@@ -148,7 +148,7 @@ export function normalizeSqliteFood(
   if (energyLooksInconsistent(nutrients)) qualityFlags.push('energy_inconsistent')
 
   const rawCat = row.food_category?.trim() ?? ''
-  const category = rawCat ? (CATEGORIES[rawCat] ?? rawCat) : null
+  const category = rawCat ? (Object.hasOwn(CATEGORIES, rawCat) ? CATEGORIES[rawCat] : rawCat) : null
   const baseAttr = opts.attribution?.trim() || LICENSES.sqlite.attribution
   const sourceId = opts.prefix ? `${opts.prefix}:${row._id}` : String(row._id)
 
