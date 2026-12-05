@@ -789,6 +789,7 @@ const en = {
   'source.usda': 'USDA',
   'source.off': 'Open Food Facts',
   'source.swiss': 'Swiss DB',
+  'source.sqlite': 'Custom SQL',
   'source.user': 'Community',
   'source.dsld': 'NIH DSLD',
   'source.custom': 'Quick entry',

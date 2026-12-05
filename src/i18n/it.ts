@@ -790,6 +790,7 @@ const it: Record<MessageKey, string> = {
   'source.usda': 'USDA',
   'source.off': 'Open Food Facts',
   'source.swiss': 'Banca dati svizzera',
+  'source.sqlite': 'SQL personalizzato',
   'source.user': 'Comunità',
   'source.dsld': 'NIH DSLD',
   'source.custom': 'Inserimento veloce',

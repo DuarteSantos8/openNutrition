@@ -46,7 +46,7 @@ export interface User {
 
 export interface Food {
   id: string
-  source: 'usda' | 'off' | 'swiss' | 'user'
+  source: 'usda' | 'off' | 'swiss' | 'sqlite' | 'user'
   sourceId: string
   name: string
   brand: string | null
