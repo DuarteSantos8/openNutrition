@@ -5,10 +5,10 @@
 
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { and, eq, isNotNull, lt } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { aiAnalyses } from '@/db/schema'
+import type { aiAnalyses } from '@/db/schema'
+import { repos } from '@/db/store'
 import { config } from '@/server/config'
 import { HttpError, notFound } from '@/server/http'
 import type { User } from '@/server/session'
@@ -95,13 +95,10 @@ export async function matchCandidate(db: Db, userId: string, c: Pick<AiCandidate
 }
 
 export async function purgeExpiredPhotos(db: Db) {
-  const expired = await db
-    .select({ id: aiAnalyses.id, imagePath: aiAnalyses.imagePath })
-    .from(aiAnalyses)
-    .where(and(isNotNull(aiAnalyses.imagePath), lt(aiAnalyses.imageExpiresAt, new Date())))
+  const expired = await repos(db).ai.expiredPhotos()
   for (const e of expired) {
     if (e.imagePath) await rm(e.imagePath, { force: true })
-    await db.update(aiAnalyses).set({ imagePath: null, imageExpiresAt: null }).where(eq(aiAnalyses.id, e.id))
+    await repos(db).ai.forgetPhoto(e.id)
   }
   return expired.length
 }
@@ -150,10 +147,7 @@ export async function analyzeMealPhoto(db: Db, user: User, file: Buffer, opts: {
     imagePath = path.join(photoDir(user.id), `${id}.jpg`)
     await writeFile(imagePath, jpeg, { mode: 0o600 })
   }
-  const [pending] = await db
-    .insert(aiAnalyses)
-    .values({ id, userId: user.id, provider: provider.id, model: provider.model, status: 'pending', imagePath, imageExpiresAt: imagePath ? new Date(Date.now() + retention * 86_400_000) : null })
-    .returning()
+  const pending = await repos(db).ai.add({ id, userId: user.id, provider: provider.id, model: provider.model, status: 'pending', imagePath, imageExpiresAt: imagePath ? new Date(Date.now() + retention * 86_400_000) : null })
 
   running.set(id, cancel)
   const job = (async () => {
@@ -164,7 +158,7 @@ export async function analyzeMealPhoto(db: Db, user: User, file: Buffer, opts: {
       const message = e instanceof AiProviderError ? e.message : (e as Error).message
       const code = e instanceof AiProviderError ? `ai_${e.kind}` : 'ai_bad_response'
       // the code goes in front of the stored text, so a later poll can still say what happened
-      const [row] = await db.update(aiAnalyses).set({ status: 'failed', error: `[${code}] ${message}`.slice(0, 500) }).where(and(eq(aiAnalyses.id, id), eq(aiAnalyses.status, 'pending'))).returning()
+      const row = await repos(db).ai.finish(id, { status: 'failed', error: `[${code}] ${message}`.slice(0, 500) })
       const status = e instanceof AiProviderError ? AI_ERROR_STATUS[e.kind] : 502
       return { row, error: new HttpError(status, code, message + '. You can still add the foods manually.', { analysisId: id }) }
     }
@@ -173,13 +167,13 @@ export async function analyzeMealPhoto(db: Db, user: User, file: Buffer, opts: {
       for (const c of dedupe(parsed.foods)) candidates.push({ ...c, matches: (await matchCandidate(db, user.id, c)).map((f) => matchDto(foodDto(f))) })
     } catch (e) {
       // the catalogue failed us, not the model: still a finished, failed analysis, not a stuck one
-      const [row] = await db.update(aiAnalyses).set({ status: 'failed', error: 'Could not look up the foods' }).where(and(eq(aiAnalyses.id, id), eq(aiAnalyses.status, 'pending'))).returning()
+      const row = await repos(db).ai.finish(id, { status: 'failed', error: 'Could not look up the foods' })
       console.error('photo matching:', (e as Error).message)
       return { row, error: new HttpError(500, 'internal', 'Something went wrong', { analysisId: id }) }
     }
     const result = { isFood: parsed.isFood, uncertainties: parsed.uncertainties, candidates }
     // a user who discarded it while it was running keeps it discarded
-    const [row] = await db.update(aiAnalyses).set({ status: 'done', result }).where(and(eq(aiAnalyses.id, id), eq(aiAnalyses.status, 'pending'))).returning()
+    const row = await repos(db).ai.finish(id, { status: 'done', result })
     return { row: row ?? pending, error: null }
   })().finally(() => running.delete(id))
 
@@ -204,11 +198,11 @@ export function analysisDto(a: Analysis) {
 
 export async function getAnalysis(db: Db, userId: string, id: string): Promise<Analysis> {
   if (!z.uuid().safeParse(id).success) throw notFound('analysis')
-  const [a] = await db.select().from(aiAnalyses).where(and(eq(aiAnalyses.id, id), eq(aiAnalyses.userId, userId))).limit(1)
+  const a = await repos(db).ai.own(userId, id)
   if (!a) throw notFound('analysis')
   if (a.status === 'pending' && Date.now() - a.createdAt.getTime() > timeoutFor(a.provider) + 60_000) {
-    const [row] = await db.update(aiAnalyses).set({ status: 'failed', error: 'The analysis was interrupted. Try the photo again.' }).where(and(eq(aiAnalyses.id, a.id), eq(aiAnalyses.status, 'pending'))).returning()
-    return row ?? (await db.select().from(aiAnalyses).where(eq(aiAnalyses.id, a.id)))[0]
+    const row = await repos(db).ai.finish(a.id, { status: 'failed', error: 'The analysis was interrupted. Try the photo again.' })
+    return row ?? (await repos(db).ai.byId(a.id)) ?? a
   }
   return a
 }
@@ -240,7 +234,7 @@ export async function confirmAnalysis(db: Db, user: User, id: string, input: z.i
         : await addEntry(db, user, { date: input.date, mealSlot: input.mealSlot, custom: item.custom, amount: 1, unit: 'serving', sourceKind: 'ai_photo', estimated: true, aiAnalysisId: a.id })
     entries.push(entryDto(e))
   }
-  await db.update(aiAnalyses).set({ status: 'confirmed', confirmedAt: new Date() }).where(eq(aiAnalyses.id, a.id))
+  await repos(db).ai.update(a.id, { status: 'confirmed', confirmedAt: new Date() })
   return entries
 }
 
@@ -248,5 +242,5 @@ export async function discardAnalysis(db: Db, userId: string, id: string) {
   const a = await getAnalysis(db, userId, id)
   running.get(a.id)?.abort()
   if (a.imagePath) await rm(a.imagePath, { force: true })
-  await db.update(aiAnalyses).set({ status: a.status === 'confirmed' ? 'confirmed' : 'discarded', imagePath: null, imageExpiresAt: null }).where(eq(aiAnalyses.id, a.id))
+  await repos(db).ai.update(a.id, { status: a.status === 'confirmed' ? 'confirmed' : 'discarded', imagePath: null, imageExpiresAt: null })
 }

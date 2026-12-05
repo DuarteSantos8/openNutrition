@@ -1,9 +1,8 @@
 // The AI provider as the admin set it in the app (app_config 'ai'), falling back to the
 // environment. The API key never leaves the server: reads say only whether one is set.
-import { asc, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { appConfig, users } from '@/db/schema'
+import { repos } from '@/db/store'
 import { claudeCode, envAiConfig, visionProvider, type AiConfig, type AiErrorKind } from './providers'
 
 // only the stored row is cached; the environment is read fresh, so a config change applies at once
@@ -11,8 +10,8 @@ let cache: { at: number; db: Db; saved: Partial<AiConfig> | undefined } | null =
 
 export async function loadAiConfig(db: Db): Promise<{ cfg: AiConfig; fromApp: boolean }> {
   if (!cache || cache.db !== db || Date.now() - cache.at > 30_000) {
-    const [row] = await db.select().from(appConfig).where(eq(appConfig.key, 'ai'))
-    cache = { at: Date.now(), db, saved: row?.value as Partial<AiConfig> | undefined }
+    const saved = await repos(db).appConfig.get<Partial<AiConfig>>('ai')
+    cache = { at: Date.now(), db, saved: saved ?? undefined }
   }
   const env = envAiConfig()
   const saved = cache.saved
@@ -51,7 +50,7 @@ export async function saveAiConfig(db: Db, input: z.infer<typeof aiConfigSchema>
   let also = owner === cfg.claudeCodeUserId ? (cfg.claudeCodeUserIds ?? []) : []
   if (bridge && picked) {
     const wanted = [...new Set(picked)].filter((id) => id !== owner)
-    also = wanted.length ? (await db.select({ id: users.id }).from(users).where(inArray(users.id, wanted))).map((u) => u.id) : []
+    also = await repos(db).account.existingIds(wanted)
   }
   // undefined leaves the bridge as it is (an older page that does not know about it)
   const cc =
@@ -73,14 +72,14 @@ export async function saveAiConfig(db: Db, input: z.infer<typeof aiConfigSchema>
     thirdParty: rest.provider === 'anthropic' ? true : rest.thirdParty,
     ...cc,
   }
-  await db.insert(appConfig).values({ key: 'ai', value }).onConflictDoUpdate({ target: appConfig.key, set: { value, updatedAt: new Date() } })
+  await repos(db).appConfig.set('ai', value)
   cache = null
   return publicAiConfig(db, adminId)
 }
 
 /** Back to the server's environment settings. */
 export async function resetAiConfig(db: Db, adminId?: string) {
-  await db.delete(appConfig).where(eq(appConfig.key, 'ai'))
+  await repos(db).appConfig.remove('ai')
   cache = null
   return publicAiConfig(db, adminId)
 }
@@ -100,7 +99,7 @@ export async function publicAiConfig(db: Db, viewerId?: string) {
   // only the admin whose Claude plan it is sees and picks the accounts
   const on = new Set(claudeCodeUserIds ?? [])
   const accounts = mine
-    ? (await db.select({ id: users.id, name: users.displayName, email: users.email }).from(users).orderBy(asc(users.displayName), asc(users.email)))
+    ? (await repos(db).account.directory())
         .filter((u) => u.id !== viewerId)
         .map((u) => ({ ...u, on: on.has(u.id) }))
     : []

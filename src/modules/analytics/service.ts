@@ -1,12 +1,11 @@
 // Historical insights from logged data only. Averages are taken over days that have at least
 // one entry (and say so); a day whose energy total is a lower bound is marked incomplete.
 
-import { and, asc, eq, gte, lte, sql, type SQL } from 'drizzle-orm'
 import { MEASURE_KINDS } from '@/lib/measurements'
 import { findPatterns } from '@/lib/patterns'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { bodyMeasurements, bodyWeights, diaryEntries, foods, supplementIntakes, userSupplements } from '@/db/schema'
+import { repos } from '@/db/store'
 import { sumNutrients } from '@/lib/nutrients/calc'
 import { NUTRIENT_BY_CODE, type NutrientCode, type NutrientMap } from '@/lib/nutrients/registry'
 import { HttpError, notFound } from '@/server/http'
@@ -17,7 +16,6 @@ import { DRI_CODES, driStatus, referenceFor, referencePerson } from '@/lib/nutri
 import { DRINKS_SLOT, waterMl } from '../diary/service'
 
 /** the portion labels of an entry's food in one string ("500 ml", "1 can"): tells a drink that is measured in grams */
-const SERVING_LABELS = sql<string>`coalesce((select string_agg(s->>'label', ' ') from jsonb_array_elements(case when jsonb_typeof(${diaryEntries.snapshot}->'servings') = 'array' then ${diaryEntries.snapshot}->'servings' else '[]'::jsonb end) s), '')`
 
 export const rangeSchema = z
   .object({ from: z.iso.date(), to: z.iso.date() })
@@ -94,14 +92,8 @@ function byDate<T extends { date: string }>(rows: T[]) {
 }
 
 export async function history(db: Db, user: User, from: string, to: string) {
-  const entries = await db
-    .select({ date: diaryEntries.date, name: diaryEntries.name, servingLabels: SERVING_LABELS, mealSlot: diaryEntries.mealSlot, nutrients: diaryEntries.nutrients, flags: diaryEntries.nutrientFlags, estimated: diaryEntries.estimated, amount: diaryEntries.amount, unit: diaryEntries.unit, equivalentQuantity: diaryEntries.equivalentQuantity, equivalentUnit: diaryEntries.equivalentUnit })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, from), lte(diaryEntries.date, to)))
-  const intakes = await db
-    .select()
-    .from(supplementIntakes)
-    .where(and(eq(supplementIntakes.userId, user.id), gte(supplementIntakes.date, from), lte(supplementIntakes.date, to)))
+  const entries = await repos(db).analytics.dayEntries(user.id, from, to)
+  const intakes = await repos(db).analytics.intakesBetween(user.id, from, to)
   const targets = await targetHistory(db, user.id)
   const forDay = await dayTargetsResolver(db, user)
 
@@ -145,11 +137,7 @@ export async function history(db: Db, user: User, from: string, to: string) {
   let streak = 0
   const last = days.length && !days[days.length - 1].logged ? days.length - 2 : days.length - 1
   for (let i = last; i >= 0 && days[i].logged; i--) streak++
-  const weights = await db
-    .select({ date: bodyWeights.date, weightKg: bodyWeights.weightKg, source: bodyWeights.source })
-    .from(bodyWeights)
-    .where(and(eq(bodyWeights.userId, user.id), gte(bodyWeights.date, from), lte(bodyWeights.date, to)))
-    .orderBy(asc(bodyWeights.date))
+  const weights = (await repos(db).analytics.weightsBetween(user.id, from, to)).map((w) => ({ date: w.date, weightKg: w.weightKg, source: w.source }))
 
   return {
     from,
@@ -192,18 +180,9 @@ export interface RingDay {
  * logged that day (one intake per dose); doses are due from the day it joined the stack.
  */
 export async function rings(db: Db, user: User, from: string, to: string): Promise<RingDay[]> {
-  const entries = await db
-    .select({ date: diaryEntries.date, name: diaryEntries.name, servingLabels: SERVING_LABELS, nutrients: diaryEntries.nutrients, flags: diaryEntries.nutrientFlags, mealSlot: diaryEntries.mealSlot, amount: diaryEntries.amount, unit: diaryEntries.unit, equivalentQuantity: diaryEntries.equivalentQuantity, equivalentUnit: diaryEntries.equivalentUnit })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, from), lte(diaryEntries.date, to)))
-  const intakes = await db
-    .select({ date: supplementIntakes.date, nutrients: supplementIntakes.nutrients, counts: supplementIntakes.countsTowardTotals, supplementId: supplementIntakes.supplementId })
-    .from(supplementIntakes)
-    .where(and(eq(supplementIntakes.userId, user.id), gte(supplementIntakes.date, from), lte(supplementIntakes.date, to)))
-  const stack = await db
-    .select({ supplementId: userSupplements.supplementId, schedule: userSupplements.schedule, active: userSupplements.active, createdAt: userSupplements.createdAt })
-    .from(userSupplements)
-    .where(eq(userSupplements.userId, user.id))
+  const entries = await repos(db).analytics.dayEntries(user.id, from, to)
+  const intakes = (await repos(db).analytics.intakesBetween(user.id, from, to)).map((i) => ({ date: i.date, nutrients: i.nutrients, counts: i.countsTowardTotals, supplementId: i.supplementId }))
+  const stack = await repos(db).analytics.stackSchedules(user.id)
   const targets = await targetHistory(db, user.id)
   const foodBy = byDate(entries)
   const suppBy = byDate(intakes)
@@ -251,26 +230,16 @@ export async function rings(db: Db, user: User, from: string, to: string): Promi
 export const weightSchema = z.object({ date: z.iso.date(), weightKg: z.number().min(20).max(400), note: z.string().max(200).nullish() })
 
 export async function upsertWeight(db: Db, userId: string, input: z.infer<typeof weightSchema>) {
-  const [row] = await db
-    .insert(bodyWeights)
-    .values({ userId, date: input.date, weightKg: input.weightKg, note: input.note ?? null })
-    .onConflictDoUpdate({ target: [bodyWeights.userId, bodyWeights.date], set: { weightKg: input.weightKg, note: input.note ?? null, source: 'manual' } })
-    .returning()
-  return row
+  return repos(db).analytics.putWeight(userId, input.date, input.weightKg, input.note ?? null)
 }
 
 export async function listWeights(db: Db, userId: string, from: string, to: string) {
-  return db
-    .select({ id: bodyWeights.id, date: bodyWeights.date, weightKg: bodyWeights.weightKg, note: bodyWeights.note, source: bodyWeights.source })
-    .from(bodyWeights)
-    .where(and(eq(bodyWeights.userId, userId), gte(bodyWeights.date, from), lte(bodyWeights.date, to)))
-    .orderBy(asc(bodyWeights.date))
+  return repos(db).analytics.weightsBetween(userId, from, to)
 }
 
 export async function deleteWeight(db: Db, userId: string, id: string) {
   if (!z.uuid().safeParse(id).success) throw notFound('weight')
-  const r = await db.delete(bodyWeights).where(and(eq(bodyWeights.id, id), eq(bodyWeights.userId, userId))).returning({ id: bodyWeights.id })
-  if (!r.length) throw notFound('weight')
+  if (!(await repos(db).analytics.removeWeight(userId, id))) throw notFound('weight')
 }
 
 export const measurementSchema = z
@@ -278,26 +247,16 @@ export const measurementSchema = z
   .refine((m) => m.kind !== 'bodyFat' || m.value <= 75, { message: 'Body fat is a percentage', path: ['value'] })
 
 export async function upsertMeasurement(db: Db, userId: string, input: z.infer<typeof measurementSchema>) {
-  const [row] = await db
-    .insert(bodyMeasurements)
-    .values({ userId, ...input })
-    .onConflictDoUpdate({ target: [bodyMeasurements.userId, bodyMeasurements.date, bodyMeasurements.kind], set: { value: input.value } })
-    .returning({ id: bodyMeasurements.id, date: bodyMeasurements.date, kind: bodyMeasurements.kind, value: bodyMeasurements.value })
-  return row
+  return repos(db).analytics.putMeasurement(userId, input.date, input.kind, input.value)
 }
 
 export async function listMeasurements(db: Db, userId: string, from: string, to: string) {
-  return db
-    .select({ id: bodyMeasurements.id, date: bodyMeasurements.date, kind: bodyMeasurements.kind, value: bodyMeasurements.value })
-    .from(bodyMeasurements)
-    .where(and(eq(bodyMeasurements.userId, userId), gte(bodyMeasurements.date, from), lte(bodyMeasurements.date, to)))
-    .orderBy(asc(bodyMeasurements.date), asc(bodyMeasurements.kind))
+  return repos(db).analytics.measurementsBetween(userId, from, to)
 }
 
 export async function deleteMeasurement(db: Db, userId: string, id: string) {
   if (!z.uuid().safeParse(id).success) throw notFound('measurement')
-  const r = await db.delete(bodyMeasurements).where(and(eq(bodyMeasurements.id, id), eq(bodyMeasurements.userId, userId))).returning({ id: bodyMeasurements.id })
-  if (!r.length) throw notFound('measurement')
+  if (!(await repos(db).analytics.removeMeasurement(userId, id))) throw notFound('measurement')
 }
 
 export function parseRange(params: URLSearchParams) {
@@ -312,14 +271,8 @@ export function parseRange(params: URLSearchParams) {
  * report says "not enough data" instead of "low". Supplements count, and are shown apart.
  */
 export async function nutrientReport(db: Db, user: User, from: string, to: string) {
-  const entries = await db
-    .select({ date: diaryEntries.date, name: diaryEntries.name, nutrients: diaryEntries.nutrients })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, from), lte(diaryEntries.date, to)))
-  const intakes = await db
-    .select({ date: supplementIntakes.date, nutrients: supplementIntakes.nutrients, counts: supplementIntakes.countsTowardTotals, name: supplementIntakes.snapshot })
-    .from(supplementIntakes)
-    .where(and(eq(supplementIntakes.userId, user.id), gte(supplementIntakes.date, from), lte(supplementIntakes.date, to)))
+  const entries = await repos(db).analytics.entryNutrients(user.id, from, to)
+  const intakes = (await repos(db).analytics.intakesBetween(user.id, from, to)).map((i) => ({ date: i.date, nutrients: i.nutrients, counts: i.countsTowardTotals, name: i.snapshot }))
   const days = new Set(entries.map((e) => e.date)).size
   const { sex, age } = referencePerson(user.settings.profile)
   const totalEnergy = entries.reduce((a, e) => a + (e.nutrients.energy ?? 0), 0)
@@ -357,17 +310,6 @@ export async function nutrientReport(db: Db, user: User, from: string, to: strin
   return { from, to, days, sex, age, items }
 }
 
-// Only foods people eat by the plate: the Swiss database's whole-food groups and the USDA survey
-// foods (FNDDS, the rows without a category: what people in the U.S. report eating). So thyme by the
-// spoon, Alaska Native specialities, fortified cereal, baby food or a branded bar never top the list.
-const EVERYDAY = sql`(
-  (${foods.source} = 'usda' and coalesce(${foods.category}, '') = '')
-  or (${foods.source} = 'swiss' and ${foods.category} ~ '^(Gemüse|Früchte/Früchte (frisch|gekocht)|Fleisch und Innereien|Fisch|Eier|Milch und Milchprodukte|Nüsse|Getreideprodukte, Hülsenfrüchte und Kartoffeln/(Hülsenfrüchte|Kartoffeln|Teigwaren|Sonstige)|Pflanzliche Proteinlieferanten und Alternativen zu tierischen Produkten/Pflanzliche Proteinlieferanten|Brote, Flocken und Frühstückscerealien/Flocken)')
-)`
-// a smaller catalogue (the bundled USDA Foundation foods) has no survey foods: then plain food groups
-const WHOLE_FOOD_GROUPS = sql`(${foods.source} = 'usda' and ${foods.category} ~ '^(Vegetables|Fruits|Beef|Lamb|Poultry|Pork|Dairy and Egg|Legumes|Finfish|Cereal Grains|Nut and Seed)')`
-const NOT_A_SOURCE = '\\m(dried|dehydrated|dry|powder|powdered|juice|baby|toddler|infant|formula|fortified|enriched|cereals?|bars?|shake|smoothie|supplement|extract|isolate|concentrate|bran|germ|spread|sweetened|flour|meal|oil|sauce|seasoning|nfs|ns as to|cookies?|cakes?|chips?|candy|chocolate|coffee|tea|instant|molasses|syrup|sandwich|ingredient|dressing|stew|stewed|style|pie|pizza|burger|jerky|sticks?|snacks?|crackers?|caviar|bear|beaver|escargot|yeast|soup|basil|parsley|cilantro)\\M|pulver|getrocknet|gedorrt|mehl|kleie|saft|thymian|minze|petersilie|basilikum|texturiert'
-
 type SourceRow = { id: string; name: string; names: Partial<Record<string, string>>; source: string; basisUnit: string; amount: number; energy: number }
 const sourcesCache = new Map<string, { at: number; rows: SourceRow[] }>()
 
@@ -383,10 +325,7 @@ export async function nutrientSources(db: Db, user: User, code: NutrientCode, pe
   const ref = base && own ? { ...base, value: own } : base
   if (!ref || ref.limit) throw new HttpError(400, 'invalid_nutrient', 'No sources list for this nutrient')
   const since = new Date(Date.parse(today + 'T12:00:00Z') - 120 * 86_400_000).toISOString().slice(0, 10)
-  const entries = await db
-    .select({ foodId: diaryEntries.foodId, name: diaryEntries.name, nutrients: diaryEntries.nutrients })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, since), lte(diaryEntries.date, today)))
+  const entries = await repos(db).analytics.entryNutrients(user.id, since, today)
   const by = new Map<string, { name: string; foodId: string | null; total: number; times: number }>()
   for (const e of entries) {
     const v = e.nutrients[code]
@@ -403,45 +342,12 @@ export async function nutrientSources(db: Db, user: User, code: NutrientCode, pe
     .sort((a, b) => b.perPortion - a.perPortion)
     .slice(0, 6)
 
-  const v = sql`(${foods.nutrients} ->> ${code})::float`
-  const kcal = sql`(${foods.nutrients} ->> 'energy')::float`
-  const score = per === '100kcal' ? sql`${v} / ${kcal} * 100` : v
-  const rankedIn = (groups: SQL) =>
-    db
-    .select({
-      id: foods.id,
-      name: foods.name,
-      names: foods.names,
-      source: foods.source,
-      basisUnit: foods.basisUnit,
-      amount: sql<number>`${v}`.as('amount'),
-      energy: sql<number>`${kcal}`.as('energy'),
-      score: sql<number>`${score}`.as('score'),
-      pick: sql<number>`row_number() over (partition by split_part(${foods.searchText}, ',', 1) order by ${score} desc)`.as('pick'),
-    })
-    .from(foods)
-    .where(
-      and(
-        eq(foods.status, 'active'),
-        sql`${foods.duplicateOf} is null`,
-        groups,
-        sql`${foods.nutrients} ? ${code}`,
-        sql`${kcal} >= 15`,
-        sql`${v} > 0`,
-        sql`${foods.searchText} !~ ${NOT_A_SOURCE}`,
-      ),
-    )
-      .as('ranked')
   // the same for everyone and slow-ish (every food with this nutrient), so kept for an hour
   const key = `${code}:${per}`
   let catalogue = sourcesCache.get(key)
   if (!catalogue || catalogue.at < Date.now() - 3_600_000) {
-    const top = async (groups: SQL) => {
-      const ranked = rankedIn(groups)
-      return (await db.select().from(ranked).where(sql`${ranked.pick} = 1`).orderBy(sql`${ranked.score} desc`).limit(12)).map(({ pick: _p, score: _s, ...f }) => f)
-    }
-    let rows = await top(EVERYDAY)
-    if (rows.length < 5) rows = await top(sql`(${EVERYDAY} or ${WHOLE_FOOD_GROUPS})`)
+    let rows: SourceRow[] = await repos(db).analytics.nutrientSources({ code, per, wider: false })
+    if (rows.length < 5) rows = await repos(db).analytics.nutrientSources({ code, per, wider: true })
     catalogue = { at: Date.now(), rows }
     sourcesCache.set(key, catalogue)
   }
@@ -459,10 +365,7 @@ export async function patterns(db: Db, user: User, today: string) {
   const to = new Date(Date.parse(today + 'T12:00:00Z') - 86_400_000).toISOString().slice(0, 10)
   const from = new Date(Date.parse(today + 'T12:00:00Z') - 56 * 86_400_000).toISOString().slice(0, 10)
   const h = await history(db, user, from, to)
-  const entries = await db
-    .select({ date: diaryEntries.date, slot: diaryEntries.mealSlot, name: diaryEntries.name, nutrients: diaryEntries.nutrients })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, from), lte(diaryEntries.date, to)))
+  const entries = await repos(db).analytics.entryNutrients(user.id, from, to)
   return findPatterns(
     h.days.map((d) => ({ date: d.date, complete: d.logged && !d.incomplete && (d.food.energy ?? 0) >= 800, energy: d.food.energy, protein: d.food.protein, fibre: d.food.fibre, targetEnergy: d.targets?.energy ?? null })),
     entries.filter((e) => e.slot !== DRINKS_SLOT).map((e) => ({ date: e.date, slot: e.slot, name: e.name, energy: e.nutrients.energy, protein: e.nutrients.protein })),

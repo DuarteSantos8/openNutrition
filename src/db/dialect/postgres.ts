@@ -29,6 +29,8 @@ export const postgresDialect: Dialect = {
   name: 'postgres',
 
   jsonText: (doc, ...keys) => path(doc, keys, true) as SQL<string | null>,
+  jsonPluck: (doc, key, field) =>
+    sql<string>`coalesce((select string_agg(x->>${field}, ' ') from jsonb_array_elements(case when jsonb_typeof(${doc}->${key}) = 'array' then ${doc}->${key} else '[]'::jsonb end) x), '')`,
   jsonNum: (doc, ...keys) => sql<number | null>`(${path(doc, keys, true)})::float`,
   jsonIsTrue: (doc, ...keys) => sql<boolean>`(${path(doc, keys, true)})::boolean is true`,
   jsonHas: (doc, key) => sql<boolean>`${doc} ? ${key}`,
