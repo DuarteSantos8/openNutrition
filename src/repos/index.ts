@@ -11,8 +11,10 @@ import { foodsRepo } from './foods'
 import { idempotencyRepo } from './idempotency'
 import { passkeysRepo } from './passkeys'
 import { pushRepo } from './push'
+import { recipesRepo } from './recipes'
 import { servingsRepo } from './servings'
 import { sessionsRepo } from './sessions'
+import { supplementsRepo } from './supplements'
 
 export interface RepoCtx {
   db: Db
@@ -29,8 +31,10 @@ const factories = {
   idempotency: idempotencyRepo,
   passkeys: passkeysRepo,
   push: pushRepo,
+  recipes: recipesRepo,
   servings: servingsRepo,
   sessions: sessionsRepo,
+  supplements: supplementsRepo,
 }
 
 export type Repos = { [K in keyof typeof factories]: ReturnType<(typeof factories)[K]> }
