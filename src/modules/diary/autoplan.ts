@@ -2,10 +2,9 @@
 // one per open meal, picked so the day lands on what is left of the energy target with enough
 // protein, then every portion scaled by the same factor (at most a quarter up or down) and rounded
 // to something you can weigh. No new foods, no guessing tastes: your breakfasts, your lunches.
-import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
-import { diaryEntries } from "@/db/schema";
+import { repos, store } from "@/db/store";
 import { HttpError } from "@/server/http";
 import type { User } from "@/server/session";
 import { targetHistory, targetsOn } from "../account/service";
@@ -106,21 +105,8 @@ export async function planDay(
   ).targets;
   if (!target?.energy)
     throw new HttpError(409, "no_target", "Set an energy target first");
-  const past = await db
-    .select()
-    .from(diaryEntries)
-    .where(
-      and(
-        eq(diaryEntries.userId, user.id),
-        gte(diaryEntries.date, addDays(today, -LOOK_BACK)),
-        lte(diaryEntries.date, addDays(today, -1)),
-      ),
-    )
-    .orderBy(asc(diaryEntries.date), asc(diaryEntries.position));
-  const already = await db
-    .select()
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, user.id), eq(diaryEntries.date, date)));
+  const past = await repos(db).diary.between(user.id, addDays(today, -LOOK_BACK), addDays(today, -1));
+  const already = await repos(db).diary.dayEntries(user.id, date);
   const eaten = already.reduce(
     (a, e) => ({
       energy: a.energy + (e.nutrients.energy ?? 0),
@@ -281,8 +267,7 @@ export async function applyPlan(
     );
   const plan = r.plan;
   // all of the day or none of it
-  return db.transaction(async (txRaw) => {
-    const tx = txRaw as unknown as Db;
+  return store(db).tx(async (s) => {
     const out: DiaryEntry[] = [];
     for (const m of plan.meals) {
       for (const i of m.items) {
@@ -296,21 +281,18 @@ export async function applyPlan(
           note: _n,
           ...rest
         } = i.source;
-        const [row] = await tx
-          .insert(diaryEntries)
-          .values({
-            ...rest,
-            date,
-            mealSlot: m.slot,
-            position: await nextPosition(tx, user.id, date, m.slot),
-            sourceKind: "copy",
-            amount: i.amount,
-            nutrients: i.nutrients,
-            nutrientFlags: i.nutrientFlags,
-            equivalentQuantity: i.equivalentQuantity,
-            equivalentUnit: i.equivalentUnit,
-          })
-          .returning();
+        const row = await s.repos.diary.add({
+          ...rest,
+          date,
+          mealSlot: m.slot,
+          position: await nextPosition(s.db, user.id, date, m.slot),
+          sourceKind: "copy",
+          amount: i.amount,
+          nutrients: i.nutrients,
+          nutrientFlags: i.nutrientFlags,
+          equivalentQuantity: i.equivalentQuantity,
+          equivalentUnit: i.equivalentUnit,
+        });
         out.push(row);
       }
     }

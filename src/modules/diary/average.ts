@@ -2,9 +2,8 @@
 // they logged for that meal on other days; with too little history, a usual share of their daily
 // target (or of a reference day) stands in. It is logged as an estimate, and average entries
 // themselves never count toward the next average.
-import { and, eq, gte, lt, sql } from 'drizzle-orm'
 import type { Db } from '@/db'
-import { diaryEntries } from '@/db/schema'
+import { repos } from '@/db/store'
 import type { User } from '@/server/session'
 import { targetHistory, targetsOn } from '../account/service'
 import { DRINKS_SLOT } from './service'
@@ -74,10 +73,7 @@ export async function averageMeal(db: Db, user: User, slotId: string, today: str
   const slot = user.settings.mealSlots.find((s) => s.id === slotId)
   if (!slot || slotId === DRINKS_SLOT) return null
   const from = new Date(Date.parse(today + 'T00:00:00Z') - AVERAGE_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10)
-  const rows = await db
-    .select({ date: diaryEntries.date, nutrients: diaryEntries.nutrients })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, user.id), eq(diaryEntries.mealSlot, slotId), gte(diaryEntries.date, from), lt(diaryEntries.date, today), sql`coalesce(${diaryEntries.snapshot}->>'source', '') <> ${AVERAGE_SOURCE}`))
+  const rows = await repos(db).diary.mealNutrients(user.id, slotId, from, today, AVERAGE_SOURCE)
   const byDate = new Map<string, Record<string, number>>()
   for (const r of rows) {
     const day = byDate.get(r.date) ?? {}

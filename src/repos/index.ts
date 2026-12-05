@@ -11,6 +11,7 @@ import { foodsRepo } from './foods'
 import { idempotencyRepo } from './idempotency'
 import { passkeysRepo } from './passkeys'
 import { pushRepo } from './push'
+import { servingsRepo } from './servings'
 import { sessionsRepo } from './sessions'
 
 export interface RepoCtx {
@@ -28,6 +29,7 @@ const factories = {
   idempotency: idempotencyRepo,
   passkeys: passkeysRepo,
   push: pushRepo,
+  servings: servingsRepo,
   sessions: sessionsRepo,
 }
 
