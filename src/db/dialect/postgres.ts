@@ -39,11 +39,15 @@ export const postgresDialect: Dialect = {
   wordEnd: '\\M',
   regex: (expr, pattern, o = {}) => sql<boolean>`${expr} ${sql.raw((o.negate ? '!' : '') + (o.caseInsensitive ? '~*' : '~'))} ${pattern}`,
   splitFirst: (expr, sep) => sql<string>`split_part(${expr}, ${sep}, 1)`,
+  concat: (...parts) => sql<string>`(${sql.join(parts.map((p) => sql`${p}`), sql` || `)})`,
+  regexCount: (expr, words) => sql<number>`regexp_count(${expr}, ${'\\m(' + words.join('|') + ')\\M'})`,
 
   descNullsLast: (expr) => sql`${expr} desc nulls last`,
   daysAgo: (n) => sql`current_date - ${sql.raw(String(Math.trunc(n)))}`,
 
   hasTrigrams: true,
+  wordSimilarity: (a, b) => sql<number>`word_similarity(${a}, ${b})`,
+  similarity: (a, b) => sql<number>`similarity(${a}, ${b})`,
 
   insertReturning: async (db, table, values) => (await w(db).insert(table).values(values).returning()) as never,
   insertOrIgnore: async (db, table, values) => void (await w(db).insert(table).values(values).onConflictDoNothing()),

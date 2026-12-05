@@ -1,0 +1,114 @@
+// The food diary: entries, day notes, favourites and saved meals.
+import { and, asc, desc, eq, inArray, max, sql } from 'drizzle-orm'
+import type { RepoCtx } from '.'
+
+type Tables = typeof import('@/db/schema')
+type NewEntry = Tables['diaryEntries']['$inferInsert']
+type EntrySet = Partial<NewEntry>
+type NewSavedMeal = Tables['savedMeals']['$inferInsert']
+
+export interface LastPortion {
+  food_id: string
+  amount: number | string
+  unit: string
+  meal_slot: string
+}
+
+export function diaryRepo({ db, dialect, t }: RepoCtx) {
+  const d = t.diaryEntries
+  const own = (userId: string, id: string) => and(eq(d.id, id), eq(d.userId, userId))
+  return {
+    async nextPosition(userId: string, date: string, slot: string): Promise<number> {
+      const [r] = await db.select({ m: max(d.position) }).from(d).where(and(eq(d.userId, userId), eq(d.date, date), eq(d.mealSlot, slot)))
+      return (r?.m == null ? -1 : Number(r.m)) + 1
+    },
+    async add(v: NewEntry) {
+      const [r] = await dialect.insertReturning(db, d, v)
+      return r
+    },
+    async own(userId: string, id: string) {
+      const [r] = await db.select().from(d).where(own(userId, id)).limit(1)
+      return r ?? null
+    },
+    async update(userId: string, id: string, set: EntrySet) {
+      const [r] = await dialect.updateReturning(db, d, set, own(userId, id))
+      return r
+    },
+    async remove(userId: string, id: string) {
+      await db.delete(d).where(own(userId, id))
+    },
+    /** The entries of a day (or one meal of it), in the order they were logged. */
+    entriesOf(userId: string, date: string, mealSlot?: string) {
+      const where = [eq(d.userId, userId), eq(d.date, date)]
+      if (mealSlot) where.push(eq(d.mealSlot, mealSlot))
+      return db.select().from(d).where(and(...where)).orderBy(asc(d.mealSlot), asc(d.position))
+    },
+    /** A day as Today shows it. */
+    dayEntries: (userId: string, date: string) => db.select().from(d).where(and(eq(d.userId, userId), eq(d.date, date))).orderBy(asc(d.position), asc(d.createdAt)),
+    entriesById: (userId: string, ids: string[]) => db.select().from(d).where(and(eq(d.userId, userId), inArray(d.id, ids))),
+    dayIntakes: (userId: string, date: string) => {
+      const i = t.supplementIntakes
+      return db.select().from(i).where(and(eq(i.userId, userId), eq(i.date, date))).orderBy(asc(i.takenAt))
+    },
+    async barcodesOf(foodIds: string[]): Promise<string[]> {
+      if (!foodIds.length) return []
+      const rows = await db.select({ b: t.foods.barcode }).from(t.foods).where(inArray(t.foods.id, foodIds))
+      return rows.flatMap((r) => (r.b ? [r.b] : []))
+    },
+    /** Each food logged lately, once, with the portion it was logged with last; newest first. */
+    async lastPortions(userId: string, limit: number): Promise<LastPortion[]> {
+      // a window function instead of Postgres's DISTINCT ON: MariaDB knows it as well
+      const res = await db.execute(sql`
+        select food_id, amount, unit, meal_slot from (
+          select ${d.foodId} as food_id, ${d.amount} as amount, ${d.unit} as unit, ${d.mealSlot} as meal_slot, ${d.createdAt} as created_at,
+                 row_number() over (partition by ${d.foodId} order by ${d.createdAt} desc) as rn
+          from ${d} where ${d.userId} = ${userId} and ${d.foodId} is not null
+        ) last_portions where rn = 1 order by created_at desc limit ${limit}`)
+      return dialect.rows<LastPortion>(res)
+    },
+
+    // ------------------------------------------------------------------ notes --
+    async note(userId: string, date: string): Promise<string | null> {
+      const n = t.dayNotes
+      const [r] = await db.select({ text: n.text }).from(n).where(and(eq(n.userId, userId), eq(n.date, date)))
+      return r?.text ?? null
+    },
+    setNote: (userId: string, date: string, text: string) => {
+      const n = t.dayNotes
+      return dialect.upsert(db, n, { userId, date, text }, { target: [n.userId, n.date], set: { text, updatedAt: new Date() } })
+    },
+    async removeNote(userId: string, date: string) {
+      const n = t.dayNotes
+      await db.delete(n).where(and(eq(n.userId, userId), eq(n.date, date)))
+    },
+
+    // ------------------------------------------------------------- favourites --
+    favour: (userId: string, foodId: string) => dialect.insertOrIgnore(db, t.favouriteFoods, { userId, foodId }),
+    async unfavour(userId: string, foodId: string) {
+      const f = t.favouriteFoods
+      await db.delete(f).where(and(eq(f.userId, userId), eq(f.foodId, foodId)))
+    },
+    async favourites(userId: string) {
+      const f = t.favouriteFoods
+      const rows = await db.select({ food: t.foods }).from(f).innerJoin(t.foods, eq(t.foods.id, f.foodId)).where(eq(f.userId, userId)).orderBy(desc(f.createdAt))
+      return rows.map((r) => r.food)
+    },
+
+    // ------------------------------------------------------------ saved meals --
+    async addSavedMeal(v: NewSavedMeal) {
+      const [r] = await dialect.insertReturning(db, t.savedMeals, v)
+      return r
+    },
+    savedMeals: (userId: string) => db.select().from(t.savedMeals).where(eq(t.savedMeals.userId, userId)).orderBy(desc(t.savedMeals.createdAt)),
+    async savedMeal(userId: string, id: string) {
+      const m = t.savedMeals
+      const [r] = await db.select().from(m).where(and(eq(m.id, id), eq(m.userId, userId))).limit(1)
+      return r ?? null
+    },
+    /** false when there was none */
+    async removeSavedMeal(userId: string, id: string): Promise<boolean> {
+      const m = t.savedMeals
+      return (await dialect.deleteReturning(db, m, and(eq(m.id, id), eq(m.userId, userId)))).length > 0
+    },
+  }
+}
