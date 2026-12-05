@@ -1,5 +1,5 @@
 // The food diary: entries, day notes, favourites and saved meals.
-import { and, asc, desc, eq, inArray, max, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, lte, max, sql } from 'drizzle-orm'
 import type { RepoCtx } from '.'
 
 type Tables = typeof import('@/db/schema')
@@ -45,6 +45,21 @@ export function diaryRepo({ db, dialect, t }: RepoCtx) {
     },
     /** A day as Today shows it. */
     dayEntries: (userId: string, date: string) => db.select().from(d).where(and(eq(d.userId, userId), eq(d.date, date))).orderBy(asc(d.position), asc(d.createdAt)),
+    /** Every entry between two dates (both included), oldest first. */
+    between: (userId: string, from: string, to: string) =>
+      db.select().from(d).where(and(eq(d.userId, userId), gte(d.date, from), lte(d.date, to))).orderBy(asc(d.date), asc(d.position)),
+    /** Entries with a catalogue food between two dates (both included). */
+    foodEntriesBetween: (userId: string, from: string, to: string) =>
+      db
+        .select({ date: d.date, slot: d.mealSlot, foodId: d.foodId, name: d.name, amount: d.amount, unit: d.unit, energy: d.nutrients })
+        .from(d)
+        .where(and(eq(d.userId, userId), gte(d.date, from), lte(d.date, to), isNotNull(d.foodId))),
+    /** One meal's nutrients per entry from `from` up to (not including) `before`, leaving out entries from the given snapshot source. */
+    mealNutrients: (userId: string, slot: string, from: string, before: string, notSource: string) =>
+      db
+        .select({ date: d.date, nutrients: d.nutrients })
+        .from(d)
+        .where(and(eq(d.userId, userId), eq(d.mealSlot, slot), gte(d.date, from), lt(d.date, before), sql`coalesce(${dialect.jsonText(d.snapshot, 'source')}, '') <> ${notSource}`)),
     entriesById: (userId: string, ids: string[]) => db.select().from(d).where(and(eq(d.userId, userId), inArray(d.id, ids))),
     dayIntakes: (userId: string, date: string) => {
       const i = t.supplementIntakes

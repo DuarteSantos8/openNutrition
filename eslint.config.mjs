@@ -3,7 +3,7 @@ import ts from 'eslint-config-next/typescript'
 
 // The database layer: only src/db and src/repos speak Drizzle and SQL. Code that has moved onto
 // the repositories is listed here, so it stays there (one module after another joins the list).
-const ON_REPOSITORIES = ['src/server/idempotency.ts', 'src/server/session.ts', 'src/modules/push/**', 'src/modules/account/**', 'src/app/api/v1/auth/**', 'src/app/api/v1/health/**', 'src/app/api/v1/me/sessions/**', 'src/modules/foods/service.ts', 'src/modules/diary/service.ts']
+const ON_REPOSITORIES = ['src/server/idempotency.ts', 'src/server/session.ts', 'src/modules/push/**', 'src/modules/account/**', 'src/app/api/v1/auth/**', 'src/app/api/v1/health/**', 'src/app/api/v1/me/sessions/**', 'src/modules/foods/service.ts', 'src/modules/diary/service.ts', 'src/modules/diary/companions.ts', 'src/modules/diary/average.ts', 'src/modules/diary/autoplan.ts', 'src/modules/foods/servings.ts']
 
 const config = [
   { ignores: ['.next/**', 'node_modules/**', 'db/**', 'coverage/**', 'playwright-report/**', 'test-results/**', 'e2e/.tmp/**', 'public/sw.js', 'mobile/node_modules/**', 'mobile/ios/**', 'mobile/www/**'] },

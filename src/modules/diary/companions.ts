@@ -1,9 +1,8 @@
 // "Usually with": foods that keep showing up in the same meal as something already in it (the coffee
 // that comes with the toast). From the last 90 days, at least three times and in at least half of the
 // meals with that food. Your usual amount comes along.
-import { and, eq, gte, isNotNull, lte } from 'drizzle-orm'
 import type { Db } from '@/db'
-import { diaryEntries } from '@/db/schema'
+import { repos } from '@/db/store'
 import { DRINKS_SLOT } from './service'
 
 const LOOK_BACK = 90
@@ -20,15 +19,10 @@ export interface Companion {
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + 'T12:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
 
 export async function companions(db: Db, userId: string, date: string): Promise<Record<string, Companion[]>> {
-  const today = await db
-    .select({ slot: diaryEntries.mealSlot, foodId: diaryEntries.foodId, name: diaryEntries.name })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, userId), eq(diaryEntries.date, date), isNotNull(diaryEntries.foodId)))
+  const diary = repos(db).diary
+  const today = await diary.foodEntriesBetween(userId, date, date)
   if (!today.length) return {}
-  const past = await db
-    .select({ date: diaryEntries.date, slot: diaryEntries.mealSlot, foodId: diaryEntries.foodId, name: diaryEntries.name, amount: diaryEntries.amount, unit: diaryEntries.unit, energy: diaryEntries.nutrients })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, userId), gte(diaryEntries.date, addDays(date, -LOOK_BACK)), lte(diaryEntries.date, addDays(date, -1)), isNotNull(diaryEntries.foodId)))
+  const past = await diary.foodEntriesBetween(userId, addDays(date, -LOOK_BACK), addDays(date, -1))
   // past meals as sets of foods, the latest entry of each food for its usual amount
   const meals = new Map<string, Set<string>>()
   const lastOf = new Map<string, (typeof past)[number]>()
