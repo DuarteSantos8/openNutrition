@@ -12,6 +12,7 @@ energy within 10 %) are listed for a moderator, who can link them (`duplicate_of
 | Open Food Facts | packaged foods, barcodes | data ODbL 1.0, images CC BY-SA 3.0 | test fixtures only |
 | USDA FoodData Central | generic foods, detailed nutrients | public domain / CC0 | Foundation Foods 2026-04 (`seed/`) |
 | Swiss Food Composition Database (FSVO) | Swiss generic foods | free use incl. commercial, with source acknowledgement | not bundled; import the workbook |
+| Custom SQLite database | custom/local food databases | local import only (not redistributable) | not bundled; import a local `.sqlite` |
 | NIH Dietary Supplement Label Database | supplement labels | US government work, public domain | 14 labels (`seed/dsld/`) |
 | Community contributions | missing products | stored on your server | none |
 
@@ -46,6 +47,13 @@ energy within 10 %) are listed for a moderator, who can link them (`duplicate_of
   marked "Schätzung" get the `estimated` flag, density is kept.
 - Terms: free of charge, commercial use allowed, subject to acknowledgement of the source. The acknowledgement
   (including the database version) is stored on every record. The workbook itself is not redistributed here.
+
+## Custom SQLite database
+
+- Import a SQLite database containing `foods`, `foodnames_v2`, and `foodmeasuretoweightmaps` tables:
+  `npm run import:sqlite -- ./imports/foods.sqlite` (optionally `--prefix=<id>` and `--attribution="<label>"`).
+- Nutrients are stored per 100 g; alternate names become search synonyms, `foodmeasuretoweightmaps`
+  becomes serving sizes (and density when a volume unit is present), and records are marked non-redistributable.
 
 ## NIH DSLD
 
