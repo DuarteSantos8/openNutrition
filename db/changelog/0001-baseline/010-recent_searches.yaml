@@ -1,0 +1,48 @@
+# Baseline: the schema as drizzle migrations 0000-0017 left it.
+# Made once by scripts/db/snapshot-to-liquibase.mjs; edit by hand from here on, and never change a changeset that has run.
+databaseChangeLog:
+  - changeSet:
+      id: '0001-baseline-recent_searches'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - tableExists:
+                tableName: recent_searches
+      changes:
+        - createTable:
+            tableName: recent_searches
+            columns:
+              - column:
+                  name: id
+                  type: '${uuid}'
+                  defaultValueComputed: '${uuid_default}'
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: recent_searches_pkey
+              - column:
+                  name: user_id
+                  type: '${uuid}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: query
+                  type: '${key_text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: '${tstz}'
+                  defaultValueComputed: '${now}'
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: recent_searches
+            indexName: recent_searches_uq
+            unique: true
+            columns:
+              - column:
+                  name: user_id
+              - column:
+                  name: query

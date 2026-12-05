@@ -1,0 +1,60 @@
+# Baseline: the schema as drizzle migrations 0000-0017 left it.
+# Made once by scripts/db/snapshot-to-liquibase.mjs; edit by hand from here on, and never change a changeset that has run.
+databaseChangeLog:
+  - changeSet:
+      id: '0001-baseline-body_measurements'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - tableExists:
+                tableName: body_measurements
+      changes:
+        - createTable:
+            tableName: body_measurements
+            columns:
+              - column:
+                  name: id
+                  type: '${uuid}'
+                  defaultValueComputed: '${uuid_default}'
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: body_measurements_pkey
+              - column:
+                  name: user_id
+                  type: '${uuid}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date
+                  type: DATE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: kind
+                  type: '${key_text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: value
+                  type: '${real}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: '${tstz}'
+                  defaultValueComputed: '${now}'
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: body_measurements
+            indexName: body_measurements_user_date_kind_uq
+            unique: true
+            columns:
+              - column:
+                  name: user_id
+              - column:
+                  name: date
+              - column:
+                  name: kind

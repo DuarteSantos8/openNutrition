@@ -1,0 +1,37 @@
+# The whole schema, in order. Add new changesets as new files at the end; never edit one that has run.
+databaseChangeLog:
+  - include: { file: properties.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/001-extensions.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-ai_analyses.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-api_tokens.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-app_config.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-body_measurements.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-body_weights.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-check_ins.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-day_notes.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-diary_entries.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-favourite_foods.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-food_barcodes.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-foods.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-idempotency_keys.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-import_runs.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-invites.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-nutrition_targets.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-opengym_links.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-pair_codes.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-passkeys.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-push_subscriptions.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-recent_searches.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-recipe_ingredients.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-recipes.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-saved_meals.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-sessions.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-supplement_ingredients.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-supplement_intakes.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-supplements.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-user_imports.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-user_servings.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-user_supplements.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/010-users.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/080-foreign-keys.yaml, relativeToChangelogFile: true }
+  - include: { file: 0001-baseline/090-trigram-indexes.yaml, relativeToChangelogFile: true }

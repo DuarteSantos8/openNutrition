@@ -8,7 +8,9 @@ import { OpfsAhpFS } from '@electric-sql/pglite/opfs-ahp'
 import { drizzle } from 'drizzle-orm/pglite'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import * as schema from '../../src/db/schema'
-import { MIGRATIONS } from '../migrations.gen'
+import { pgliteClient } from '../../src/db/migrate/clients'
+import { migratedByDrizzle, runChangelog } from '../../src/db/migrate/runner'
+import { CHANGELOG, LEGACY_MIGRATIONS } from '../migrations.gen'
 import { sha256 } from './crypto'
 import { LocalBuffer } from './buffer'
 import { readFile, writeFile } from './fs'
@@ -106,9 +108,20 @@ async function seed(): Promise<Blob | null> {
   }
 }
 
+/**
+ * Brings the database up to the app's schema: a database an app from before Liquibase made is
+ * first finished with drizzle's migrations (as they were), then the Liquibase changesets run; on
+ * such a database the baseline only records itself as run.
+ */
+async function migrate(db: Db, client: PGlite) {
+  const session = pgliteClient(client)
+  if (await session.session(migratedByDrizzle)) await migrateLegacy(db)
+  await runChangelog(session, CHANGELOG)
+}
+
 /** The same bookkeeping as drizzle's migrator, with the SQL from the bundle instead of a folder. */
-async function migrate(db: Db) {
-  const migrations = MIGRATIONS.map((m) => ({
+async function migrateLegacy(db: Db) {
+  const migrations = LEGACY_MIGRATIONS.map((m) => ({
     sql: m.sql.split('--> statement-breakpoint'),
     bps: true,
     folderMillis: m.when,
@@ -132,7 +145,7 @@ async function open(loadDataDir?: Blob): Promise<DbHandle> {
   current = client
   const db = drizzle(client, { schema }) as unknown as Db
   onStep('migrating')
-  await migrate(db)
+  await migrate(db, client)
   mark('migrated')
   onStep('ready')
   return {
