@@ -1,9 +1,10 @@
 import vitals from 'eslint-config-next/core-web-vitals'
 import ts from 'eslint-config-next/typescript'
 
-// The database layer: only src/db and src/repos speak Drizzle and SQL. Code that has moved onto
-// the repositories is listed here, so it stays there (one module after another joins the list).
-const ON_REPOSITORIES = ['src/server/idempotency.ts', 'src/server/session.ts', 'src/modules/push/**', 'src/modules/account/**', 'src/app/api/v1/auth/**', 'src/app/api/v1/health/**', 'src/app/api/v1/me/sessions/**', 'src/modules/foods/service.ts', 'src/modules/diary/service.ts', 'src/modules/diary/companions.ts', 'src/modules/diary/average.ts', 'src/modules/diary/autoplan.ts', 'src/modules/foods/servings.ts', 'src/modules/recipes/**', 'src/modules/supplements/**', 'src/modules/integration/**', 'src/modules/ai/**', 'src/modules/imports/**', 'src/modules/checkin/**', 'src/modules/analytics/**', 'src/app/api/v1/analytics/**', 'src/app/api/v1/diary/shopping/**', 'src/app/api/v1/me/progress/**']
+// The database layer: only src/db and src/repos speak Drizzle and SQL. Everything else asks a
+// repository (repos(db) from src/db/store.ts) and may import the schema for its types only.
+const ON_REPOSITORIES = ['src/**/*.{ts,tsx}', 'scripts/**/*.{ts,mts}', 'local/**/*.ts']
+const DATABASE_LAYER = ['src/db/**', 'src/repos/**', 'scripts/db/**', 'local/shims/db.ts', 'local/migrations.gen.ts']
 
 const config = [
   { ignores: ['.next/**', 'node_modules/**', 'db/**', 'coverage/**', 'playwright-report/**', 'test-results/**', 'e2e/.tmp/**', 'public/sw.js', 'mobile/node_modules/**', 'mobile/ios/**', 'mobile/www/**'] },
@@ -16,6 +17,7 @@ const config = [
   },
   {
     files: ON_REPOSITORIES,
+    ignores: DATABASE_LAYER,
     rules: {
       '@typescript-eslint/no-restricted-imports': [
         'error',
@@ -24,7 +26,10 @@ const config = [
             { name: 'drizzle-orm', message: 'Queries live in src/repos; call a repository instead.' },
             { name: '@/db/schema', allowTypeImports: true, message: 'Tables are for src/repos; import only types here.' },
           ],
-          patterns: [{ group: ['drizzle-orm/*'], message: 'Queries live in src/repos; call a repository instead.' }],
+          patterns: [
+            { group: ['drizzle-orm/*'], message: 'Queries live in src/repos; call a repository instead.' },
+            { group: ['**/db/schema'], allowTypeImports: true, message: 'Tables are for src/repos; import only types here.' },
+          ],
         },
       ],
     },
