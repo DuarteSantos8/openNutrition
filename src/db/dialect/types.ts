@@ -37,6 +37,10 @@ export interface Dialect {
   regex(expr: Expr, pattern: string, opts?: { negate?: boolean; caseInsensitive?: boolean }): SQL<boolean>
   /** The part of expr before the first sep. */
   splitFirst(expr: Expr, sep: string): SQL<string>
+  /** Text joined together. */
+  concat(...parts: (Expr | string)[]): SQL<string>
+  /** How many of the words occur in expr as whole words (Postgres counts repeats too). */
+  regexCount(expr: Expr, words: string[]): SQL<number>
 
   // ------------------------------------------------------------------ order and dates --
   /** Descending, NULLs last. */
@@ -47,6 +51,10 @@ export interface Dialect {
   // --------------------------------------------------------------------- similarity --
   /** Trigram similarity in SQL; false where the database has none (the repo then scores in JS). */
   hasTrigrams: boolean
+  /** pg_trgm's word_similarity(a, b); null where hasTrigrams is false. */
+  wordSimilarity(a: Expr | string, b: Expr | string): SQL<number> | null
+  /** pg_trgm's similarity(a, b); null where hasTrigrams is false. */
+  similarity(a: Expr | string, b: Expr | string): SQL<number> | null
 
   // ------------------------------------------------------------------------- writes --
   insertReturning<T extends PgTable>(db: Db, table: T, values: Insert<T> | Insert<T>[]): Promise<Row<T>[]>

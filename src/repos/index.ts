@@ -6,6 +6,8 @@ import type { Dialect } from '@/db/dialect/types'
 import type { Tables, Store } from '@/db/store'
 import { accountRepo } from './account'
 import { appConfigRepo } from './app-config'
+import { diaryRepo } from './diary'
+import { foodsRepo } from './foods'
 import { idempotencyRepo } from './idempotency'
 import { passkeysRepo } from './passkeys'
 import { pushRepo } from './push'
@@ -21,6 +23,8 @@ export interface RepoCtx {
 const factories = {
   account: accountRepo,
   appConfig: appConfigRepo,
+  diary: diaryRepo,
+  foods: foodsRepo,
   idempotency: idempotencyRepo,
   passkeys: passkeysRepo,
   push: pushRepo,
