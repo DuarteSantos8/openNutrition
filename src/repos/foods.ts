@@ -65,6 +65,21 @@ export function foodsRepo(ctx: RepoCtx) {
       const out = await dialect.upsertReturning(db, f, rows, { target: [f.source, f.sourceId], set })
       return out.map((r) => ({ id: r.id, source: r.source, sourceId: r.sourceId }))
     },
+    async bySource(source: Food['source'], sourceId: string): Promise<Food | null> {
+      const [r] = await db.select().from(f).where(and(eq(f.source, source), eq(f.sourceId, sourceId))).limit(1)
+      return r ?? null
+    },
+    async update(id: string, set: Partial<NewFood>) {
+      await db.update(f).set({ ...set, updatedAt: new Date() }).where(eq(f.id, id))
+    },
+    /** Bookkeeping of a catalogue import: the run's id. */
+    async startImportRun(v: { source: string; fileName: string | null; sourceVersion: string | null }): Promise<number> {
+      const [r] = await dialect.insertReturning(db, t.importRuns, v)
+      return r.id
+    },
+    async finishImportRun(id: number, stats: Record<string, number>, error: string | null) {
+      await db.update(t.importRuns).set({ status: error ? 'failed' : 'done', stats, error, finishedAt: new Date() }).where(eq(t.importRuns.id, id))
+    },
     addBarcodes: (codes: { barcode: string; foodId: string }[]) => (codes.length ? dialect.insertOrIgnore(db, fb, codes) : Promise.resolve()),
     async insert(v: NewFood): Promise<Food> {
       const [r] = await dialect.insertReturning(db, f, v)
