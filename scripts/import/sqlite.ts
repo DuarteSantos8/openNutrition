@@ -2,7 +2,7 @@
 //
 //   npm run import:sqlite -- ./imports/foods.sqlite [--prefix=db1] [--attribution="Custom DB"]
 //
-// Requires Node >= 22 (uses built-in node:sqlite). Safe to rerun: records are upserted
+// Requires Node >= 22.13 (uses built-in node:sqlite). Safe to rerun: records are upserted
 // by (source, source_id).
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'

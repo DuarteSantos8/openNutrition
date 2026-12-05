@@ -50,7 +50,7 @@ energy within 10 %) are listed for a moderator, who can link them (`duplicate_of
 
 ## Custom SQLite database
 
-- **Import**: requires Node ≥ 22 (`node:sqlite`, read-only). Run:
+- **Import**: requires Node ≥ 22.13 (`node:sqlite`, read-only). Run:
   `npm run import:sqlite -- ./imports/foods.sqlite`
   Optional flags:
   - `--prefix=<id>` — prefixes every `source_id` as `<prefix>:<_id>` so multiple SQLite files can coexist under `source = 'sqlite'` without colliding.
