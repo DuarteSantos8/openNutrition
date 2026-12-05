@@ -12,7 +12,7 @@ const nextConfig: NextConfig = {
   // Upgrade reminders in next dev/build and the default for `next upgrade --agent` (security advisories only).
   experimental: { agentUpgrade: 'security' },
   // Native / WASM packages are loaded from node_modules at runtime instead of being bundled.
-  serverExternalPackages: ['web-push', 'sharp', '@electric-sql/pglite', 'postgres'],
+  serverExternalPackages: ['web-push', 'sharp', '@electric-sql/pglite', 'postgres', 'mysql2'],
   async redirects() {
     return [{ source: '/insights', destination: '/stats', permanent: true }]
   },

@@ -1,9 +1,9 @@
 {
   "dbms": "mariadb",
   "liquibase": "4.33.0",
-  "table": "databasechangelog",
+  "table": "DATABASECHANGELOG",
   "createTable": [
-    "CREATE TABLE databasechangelog (ID VARCHAR(255) NOT NULL, AUTHOR VARCHAR(255) NOT NULL, FILENAME VARCHAR(255) NOT NULL, DATEEXECUTED datetime NOT NULL, ORDEREXECUTED INT NOT NULL, EXECTYPE VARCHAR(10) NOT NULL, MD5SUM VARCHAR(35) NULL, `DESCRIPTION` VARCHAR(255) NULL, COMMENTS VARCHAR(255) NULL, TAG VARCHAR(255) NULL, LIQUIBASE VARCHAR(20) NULL, CONTEXTS VARCHAR(255) NULL, LABELS VARCHAR(255) NULL, DEPLOYMENT_ID VARCHAR(10) NULL)"
+    "CREATE TABLE DATABASECHANGELOG (ID VARCHAR(255) NOT NULL, AUTHOR VARCHAR(255) NOT NULL, FILENAME VARCHAR(255) NOT NULL, DATEEXECUTED datetime NOT NULL, ORDEREXECUTED INT NOT NULL, EXECTYPE VARCHAR(10) NOT NULL, MD5SUM VARCHAR(35) NULL, `DESCRIPTION` VARCHAR(255) NULL, COMMENTS VARCHAR(255) NULL, TAG VARCHAR(255) NULL, LIQUIBASE VARCHAR(20) NULL, CONTEXTS VARCHAR(255) NULL, LABELS VARCHAR(255) NULL, DEPLOYMENT_ID VARCHAR(10) NULL)"
   ],
   "changeSets": [
     {
@@ -234,12 +234,12 @@
       "id": "0001-baseline-passkeys",
       "author": "opennutrition",
       "filename": "db/changelog/0001-baseline/010-passkeys.yaml",
-      "md5sum": "9:432ab09b7d1b3b0be0fbf9309d4134d4",
+      "md5sum": "9:8b76bb437d6f71cc754121910ff18b55",
       "description": "",
       "comments": "",
       "baseline": true,
       "statements": [
-        "CREATE TABLE passkeys (id VARCHAR(255) NOT NULL, user_id CHAR(36) NOT NULL, public_key TEXT NOT NULL, counter INT DEFAULT 0 NOT NULL, transports JSON DEFAULT '[]' NOT NULL, name TEXT NULL, created_at datetime(3) DEFAULT NOW(3) NOT NULL, last_used_at datetime(3) NULL, CONSTRAINT passkeys_pkey PRIMARY KEY (id))",
+        "CREATE TABLE passkeys (id VARCHAR(1400) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, user_id CHAR(36) NOT NULL, public_key TEXT NOT NULL, counter INT DEFAULT 0 NOT NULL, transports JSON DEFAULT '[]' NOT NULL, name TEXT NULL, created_at datetime(3) DEFAULT NOW(3) NOT NULL, last_used_at datetime(3) NULL, CONSTRAINT passkeys_pkey PRIMARY KEY (id))",
         "CREATE INDEX passkeys_user_idx ON passkeys(user_id)"
       ]
     },

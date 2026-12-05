@@ -18,11 +18,10 @@ if (url.startsWith('pglite:') || process.env.MIGRATE_RUNNER === 'ts') {
   const h = await createDb(url, { migrate: true })
   await h.close()
 } else {
-  // the drizzle bridge only concerns Postgres; Liquibase's preconditions then mark the baseline as run
-  if (url.startsWith('postgres')) {
-    const h = await createDb(url, { migrate: false, finishLegacy: true })
-    await h.close()
-  }
+  // Postgres: a drizzle-made database is finished to 0017 first, Liquibase's preconditions then mark
+  // the baseline as run. MariaDB: the version is checked and an empty database set to utf8mb4_bin.
+  const h = await createDb(url, { migrate: false, finishLegacy: url.startsWith('postgres') })
+  await h.close()
   const r = spawnSync(process.execPath, [path.join(import.meta.dirname, 'db/liquibase.mjs'), 'update'], { stdio: 'inherit', env: process.env })
   if (r.status !== 0) process.exit(r.status ?? 1)
 }

@@ -92,6 +92,12 @@ function parse(dbms, sql) {
       statements: stmts.filter((_, j) => j !== insert),
     })
   }
+  // Connected to MariaDB, Liquibase names its ledger DATABASECHANGELOG; offline it writes it in
+  // lower case. MariaDB on Linux tells the two apart, so the runner uses the name Liquibase reads.
+  if (dbms === 'mariadb') {
+    const upper = table.toUpperCase()
+    return { dbms, liquibase: liquibaseVersion, table: upper, createTable: createTable.map((s) => s.replace(/^(CREATE TABLE\s+)\S+/i, `$1${upper}`)), changeSets }
+  }
   return { dbms, liquibase: liquibaseVersion, table, createTable, changeSets }
 }
 

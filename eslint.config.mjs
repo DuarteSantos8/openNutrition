@@ -7,7 +7,7 @@ const ON_REPOSITORIES = ['src/**/*.{ts,tsx}', 'scripts/**/*.{ts,mts}', 'local/**
 const DATABASE_LAYER = ['src/db/**', 'src/repos/**', 'scripts/db/**', 'local/shims/db.ts', 'local/migrations.gen.ts']
 
 const config = [
-  { ignores: ['.next/**', 'node_modules/**', 'db/**', 'coverage/**', 'playwright-report/**', 'test-results/**', 'e2e/.tmp/**', 'public/sw.js', 'mobile/node_modules/**', 'mobile/ios/**', 'mobile/www/**'] },
+  { ignores: ['.next/**', '.local-out/**', 'node_modules/**', 'db/**', 'coverage/**', 'playwright-report/**', 'test-results/**', 'e2e/.tmp/**', 'public/sw.js', 'mobile/node_modules/**', 'mobile/ios/**', 'mobile/www/**'] },
   ...vitals,
   ...ts,
   {

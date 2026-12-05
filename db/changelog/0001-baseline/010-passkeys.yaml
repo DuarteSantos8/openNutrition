@@ -16,7 +16,7 @@ databaseChangeLog:
             columns:
               - column:
                   name: id
-                  type: '${key_text}'
+                  type: '${long_key_text}'
                   constraints:
                     primaryKey: true
                     primaryKeyName: passkeys_pkey
