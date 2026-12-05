@@ -9,6 +9,7 @@ import { appConfigRepo } from './app-config'
 import { diaryRepo } from './diary'
 import { foodsRepo } from './foods'
 import { idempotencyRepo } from './idempotency'
+import { integrationRepo } from './integration'
 import { passkeysRepo } from './passkeys'
 import { pushRepo } from './push'
 import { recipesRepo } from './recipes'
@@ -29,6 +30,7 @@ const factories = {
   diary: diaryRepo,
   foods: foodsRepo,
   idempotency: idempotencyRepo,
+  integration: integrationRepo,
   passkeys: passkeysRepo,
   push: pushRepo,
   recipes: recipesRepo,
