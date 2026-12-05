@@ -8,7 +8,7 @@ flowchart LR
   phone["Phone app<br>(Android, iPhone)"] -->|HTTPS| proxy["Reverse proxy<br>(Caddy, Traefik, nginx)"]
   browser["Browser / home-screen web app"] -->|HTTPS| proxy
   proxy --> app["openNutrition<br>Next.js, port 3000"]
-  app --> db[("PostgreSQL 17")]
+  app --> db[("PostgreSQL 17<br>or MariaDB 10.11+")]
   app -. barcode lookups .-> off["Open Food Facts"]
   app -. optional .-> ai["Ollama or an AI provider<br>(meal photos)"]
   app -. optional, read only .-> gym["your openGym server"]
@@ -32,6 +32,37 @@ docker compose --profile tools run --rm tools npm run db:seed   # bundled USDA f
 
 Open the app and create the first account; it becomes the admin (moderates contributed products and sets up
 AI photos).
+
+### MariaDB instead of PostgreSQL
+
+If you already run a MariaDB server (10.11 or later), openNutrition can use it instead of starting a PostgreSQL
+of its own. Create an empty database and a user:
+
+```sql
+CREATE DATABASE opennutrition CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE USER 'opennutrition'@'%' IDENTIFIED BY 'a long password';
+GRANT ALL PRIVILEGES ON opennutrition.* TO 'opennutrition'@'%';
+```
+
+Then put the address in `.env` and start with the MariaDB compose file (a server on the same machine is
+`host.docker.internal`):
+
+```bash
+MARIADB_URL=mysql://opennutrition:a%20long%20password@db.example.org:3306/opennutrition
+docker compose -f docker-compose.mariadb.yml up -d
+docker compose -f docker-compose.mariadb.yml --profile tools run --rm tools npm run db:seed
+```
+
+No MariaDB yet but you want one: set `MARIADB_PASSWORD` instead of `MARIADB_URL` and add `--profile mariadb`;
+Compose then starts MariaDB 11.4 next to the app. Without Docker, `DATABASE_URL=mysql://…` (or `mariadb://…`)
+is all the app needs.
+
+openNutrition compares text byte for byte (`utf8mb4_bin`), as on PostgreSQL. An empty database is switched to
+it on the first start; one that already has tables in another collation is refused. What works differently on
+MariaDB: the food search has no trigram index, so a misspelt word ("protien") is matched against a few thousand
+candidates in the app instead of in the database. It finds the same foods but may rank them a little
+differently, and on a catalogue of millions of products it is slower. There is no move from one database to
+the other yet; pick one before people start logging.
 
 ### Who gets in
 
@@ -124,7 +155,8 @@ git pull
 docker compose up -d --build
 ```
 
-Database migrations run by themselves when the app starts. Make a backup first: [backup-restore.md](backup-restore.md).
+Database migrations run by themselves before the app starts (the `migrate` service runs Liquibase). Make a
+backup first: [backup-restore.md](backup-restore.md). With MariaDB: `docker compose -f docker-compose.mariadb.yml up -d --build`.
 
 ## When something is off
 

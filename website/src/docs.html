@@ -22,7 +22,7 @@
     </ol>
     <p>Offline, the installed web app shows the screens it loaded last and queues what you log: food, drinks, supplement intakes and weigh-ins. They are sent when the connection is back.</p>
     <h2 id="start">Self-host with Docker</h2>
-    <p>Only needed if you want your own server, for example to sync several phones. The apps also work without one (see <a href="#phone">Phone apps</a>). You need a machine with Docker and Docker Compose. Compose starts two containers: PostgreSQL and the app.</p>
+    <p>Only needed if you want your own server, for example to sync several phones. The apps also work without one (see <a href="#phone">Phone apps</a>). You need a machine with Docker and Docker Compose. Compose starts two containers: PostgreSQL and the app. Already running a MariaDB server? openNutrition can use it instead, see <a href="#mariadb">MariaDB instead of PostgreSQL</a>.</p>
     <pre><code>git clone https://github.com/DuarteSantos8/openNutrition.git &amp;&amp; cd openNutrition
 cp .env.example .env          <span class="c"># set POSTGRES_PASSWORD, APP_URL and OFF_USER_AGENT (your contact)</span>
 docker compose up -d          <span class="c"># PostgreSQL + app on http://localhost:3000</span>
@@ -36,14 +36,25 @@ docker compose --profile tools run --rm tools npm run db:seed   <span class="c">
     <h3 id="https">Put it behind HTTPS</h3>
     <p>The camera (barcode scanning) and push reminders only work over HTTPS, except on localhost. Put the app behind a TLS reverse proxy, then set <code>APP_URL=https://…</code> and <code>TRUST_PROXY=true</code>.</p>
     <p>The image runs as a non-root user, applies database migrations on start and has a health check at <code>/api/v1/health</code>.</p>
+    <h3 id="mariadb">MariaDB instead of PostgreSQL</h3>
+    <p>With a MariaDB server of your own (10.11 or later), create an empty database and a user for it:</p>
+    <pre><code>CREATE DATABASE opennutrition CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE USER 'opennutrition'@'%' IDENTIFIED BY 'a long password';
+GRANT ALL PRIVILEGES ON opennutrition.* TO 'opennutrition'@'%';</code></pre>
+    <p>Put its address in <code>.env</code> and start with the MariaDB compose file instead of the default one. A server on the same machine is <code>host.docker.internal</code>.</p>
+    <pre><code>MARIADB_URL=mysql://opennutrition:secret@db.example.org:3306/opennutrition
+docker compose -f docker-compose.mariadb.yml up -d
+docker compose -f docker-compose.mariadb.yml --profile tools run --rm tools npm run db:seed</code></pre>
+    <p>No MariaDB yet but you want one: set <code>MARIADB_PASSWORD</code> instead and add <code>--profile mariadb</code>, and Compose starts MariaDB 11.4 next to the app. Text compares byte for byte (<code>utf8mb4_bin</code>), as on PostgreSQL; an empty database is switched to it on the first start. One difference: MariaDB has no trigram index, so a misspelt search word is matched in the app. It finds the same foods, may rank them a little differently, and is slower on a catalogue of millions of products.</p>
 
     <h2 id="config">Settings</h2>
     <p>Everything lives in <code>.env</code>. The file <code>.env.example</code> has a comment for every line. These are the ones you will touch.</p>
     <table>
         <thead><tr><th scope="col">Variable</th><th scope="col">Default</th><th scope="col">What it does</th></tr></thead>
         <tbody>
-          <tr><td><code>DATABASE_URL</code></td><td><code>pglite:./data/pglite</code></td><td><code>postgres://…</code> in production. Compose sets it for you. <code>pglite:</code> runs Postgres in-process for development and tests.</td></tr>
+          <tr><td><code>DATABASE_URL</code></td><td><code>pglite:./data/pglite</code></td><td><code>postgres://…</code>, or <code>mysql://…</code> for MariaDB 10.11+, in production. Compose sets it for you. <code>pglite:</code> runs Postgres in-process for development and tests.</td></tr>
           <tr><td><code>POSTGRES_PASSWORD</code></td><td>required with Compose</td><td>Database password Compose uses.</td></tr>
+          <tr><td><code>MARIADB_URL</code></td><td>none</td><td>With <code>docker-compose.mariadb.yml</code>: your MariaDB server, <code>mysql://user:pass@host:3306/db</code>. Or <code>MARIADB_PASSWORD</code> for the bundled one.</td></tr>
           <tr><td><code>APP_URL</code></td><td><code>http://localhost:3000</code></td><td>Public URL. <code>https://</code> makes cookies Secure. Passkeys are bound to it.</td></tr>
           <tr><td><code>RP_ID</code></td><td>host of <code>APP_URL</code></td><td>Passkey domain. Set the shared parent domain on openNutrition and openGym to use the same passkeys on both.</td></tr>
           <tr><td><code>REGISTRATION_OPEN</code></td><td><code>true</code></td><td>New accounts allowed. The first one always is.</td></tr>
@@ -103,7 +114,7 @@ docker compose --profile tools run --rm tools npm run db:seed   <span class="c">
       </table>
 
     <h2 id="backup">Backup and restore</h2>
-    <p>Two things hold your data: <b>PostgreSQL</b>, which is everything except photos, and the <b><code>/data</code> volume</b>, which only matters if people keep their meal photos.</p>
+    <p>Two things hold your data: <b>the database</b> (PostgreSQL or MariaDB), which is everything except photos, and the <b><code>/data</code> volume</b>, which only matters if people keep their meal photos.</p>
     <h3 id="backup-db">The database</h3>
     <pre><code><span class="c"># backup (consistent, while running)</span>
 docker compose exec -T db pg_dump -U opennutrition -d opennutrition -Fc &gt; opennutrition-$(date +%F).dump
@@ -114,6 +125,12 @@ docker compose exec -T db dropdb -U opennutrition opennutrition
 docker compose exec -T db createdb -U opennutrition opennutrition
 docker compose exec -T db pg_restore -U opennutrition -d opennutrition &lt; opennutrition-2026-10-10.dump
 docker compose start app</code></pre>
+    <p>On MariaDB:</p>
+    <pre><code><span class="c"># backup (consistent, while running)</span>
+mariadb-dump --single-transaction -h db.example.org -u opennutrition -p opennutrition &gt; opennutrition-$(date +%F).sql
+
+<span class="c"># restore into an empty database (utf8mb4_bin)</span>
+mariadb -h db.example.org -u opennutrition -p opennutrition &lt; opennutrition-2026-10-10.sql</code></pre>
     <h3 id="backup-photos">Photos</h3>
     <pre><code>docker run --rm -v opennutrition_uploads:/data -v "$PWD":/backup alpine tar czf /backup/uploads-$(date +%F).tgz -C /data .</code></pre>
     <p>Automate it with cron or a systemd timer, keep several generations and copy them off the machine. Then test a restore now and then. A backup you never restored is a hope, not a backup.</p>
