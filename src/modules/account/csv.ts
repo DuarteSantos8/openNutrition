@@ -1,8 +1,7 @@
 // Spreadsheet-friendly exports next to the full JSON one: one CSV per kind of record, nutrients as
 // columns in canonical units, empty cell = unknown (never 0).
-import { asc, eq } from 'drizzle-orm'
 import type { Db } from '@/db'
-import { bodyMeasurements, bodyWeights, dayNotes, diaryEntries, supplementIntakes } from '@/db/schema'
+import { repos } from '@/db/store'
 import { NUTRIENT_BY_CODE, NUTRIENT_CODES, type NutrientCode, type NutrientMap } from '@/lib/nutrients/registry'
 import type { User } from '@/server/session'
 
@@ -32,27 +31,28 @@ function nutrientColumns(maps: NutrientMap[]): NutrientCode[] {
 
 export async function exportCsv(db: Db, user: User, kind: CsvKind): Promise<string> {
   const uid = user.id
+  const csv = repos(db).account.csv
   if (kind === 'weights') {
-    const rows = await db.select().from(bodyWeights).where(eq(bodyWeights.userId, uid)).orderBy(asc(bodyWeights.date))
+    const rows = await csv.weights(uid)
     return toCsv([['date', 'weight_kg', 'source', 'note'], ...rows.map((r) => [r.date, r.weightKg, r.source, r.note])])
   }
   if (kind === 'measurements') {
-    const rows = await db.select().from(bodyMeasurements).where(eq(bodyMeasurements.userId, uid)).orderBy(asc(bodyMeasurements.date), asc(bodyMeasurements.kind))
+    const rows = await csv.measurements(uid)
     return toCsv([['date', 'kind', 'value', 'unit'], ...rows.map((r) => [r.date, r.kind, r.value, r.kind === 'bodyFat' ? '%' : 'cm'])])
   }
   if (kind === 'notes') {
-    const rows = await db.select().from(dayNotes).where(eq(dayNotes.userId, uid)).orderBy(asc(dayNotes.date))
+    const rows = await csv.notes(uid)
     return toCsv([['date', 'note'], ...rows.map((r) => [r.date, r.text])])
   }
   if (kind === 'intakes') {
-    const rows = await db.select().from(supplementIntakes).where(eq(supplementIntakes.userId, uid)).orderBy(asc(supplementIntakes.date), asc(supplementIntakes.takenAt))
+    const rows = await csv.intakes(uid)
     const cols = nutrientColumns(rows.map((r) => r.nutrients))
     return toCsv([
       ['date', 'taken_at', 'supplement', 'servings', 'scheduled_time', ...cols.map(head)],
       ...rows.map((r) => [r.date, r.takenAt.toISOString(), r.snapshot?.name, r.servings, r.scheduledTime, ...cols.map((c) => r.nutrients[c])]),
     ])
   }
-  const rows = await db.select().from(diaryEntries).where(eq(diaryEntries.userId, uid)).orderBy(asc(diaryEntries.date), asc(diaryEntries.mealSlot), asc(diaryEntries.position))
+  const rows = await csv.diary(uid)
   const cols = nutrientColumns(rows.map((r) => r.nutrients))
   return toCsv([
     ['date', 'meal', 'name', 'brand', 'amount', 'unit', 'grams_or_ml', 'estimated', ...cols.map(head)],

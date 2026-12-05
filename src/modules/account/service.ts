@@ -2,41 +2,14 @@ import { rm } from 'node:fs/promises'
 import { ACCENT_IDS } from '@/lib/accent'
 import { cleanToday } from '@/lib/todayLayout'
 import path from 'node:path'
-import { count, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { DRI_CODES } from '@/lib/nutrients/dri'
 import { ALLERGENS } from '@/lib/allergens'
 import type { NutrientCode } from '@/lib/nutrients/registry'
 import type { Db } from '@/db'
+import { repos, store } from '@/db/store'
 import { checkInvite, claimInvite } from './invites'
-import {
-  aiAnalyses,
-  apiTokens,
-  bodyMeasurements,
-  dayNotes,
-  bodyWeights,
-  diaryEntries,
-  favouriteFoods,
-  foods,
-  invites,
-  nutritionTargets,
-  recentSearches,
-  recipeIngredients,
-  recipes,
-  savedMeals,
-  sessions,
-  supplementIngredients,
-  supplementIntakes,
-  supplements,
-  userSupplements,
-  users,
-  type MacroTargets,
-  type UserSettings,
-  userServings,
-  checkIns,
-  userImports,
-  passkeys,
-} from '@/db/schema'
+import type { MacroTargets, UserSettings } from '@/db/schema'
 import { config } from '@/server/config'
 import { HttpError } from '@/server/http'
 import { DUMMY_HASH, hashPassword, verifyPassword } from '@/server/password'
@@ -100,8 +73,7 @@ export type RegistrationMode = 'open' | 'invite' | 'closed'
  */
 export async function registrationMode(db: Db): Promise<{ mode: RegistrationMode; first: boolean }> {
   if (!config().LOGIN_REQUIRED) return { mode: 'closed', first: false }
-  const [{ n }] = await db.select({ n: count() }).from(users)
-  if (n === 0) return { mode: 'open', first: true }
+  if ((await repos(db).account.userCount()) === 0) return { mode: 'open', first: true }
   return { mode: config().REGISTRATION_OPEN ? 'open' : 'invite', first: false }
 }
 
@@ -118,33 +90,28 @@ export async function registrationGate(db: Db, invite?: string): Promise<{ needs
 /** A new account, with a password or (passkey sign-up) without one. The first one administers the server. */
 export async function createAccount(db: Db, input: { id?: string; email: string; displayName: string; locale?: Locale; passwordHash: string | null; invite?: string }): Promise<User> {
   const gate = await registrationGate(db, input.invite)
-  const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
-  if (existing[0]) throw new HttpError(409, 'email_taken', 'An account with this email already exists')
+  if (await repos(db).account.byEmail(input.email)) throw new HttpError(409, 'email_taken', 'An account with this email already exists')
   // the invite is used up in the same transaction as the insert: if the account is not created,
   // the code still works, and two people racing for one code cannot both get in
-  return db.transaction(async (txRaw) => {
-    const tx = txRaw as unknown as Db
-    const inviteId = gate.needsInvite ? await claimInvite(tx, input.invite) : null
-    const [u] = await tx
-      .insert(users)
-      .values({
-        ...(input.id ? { id: input.id } : {}),
-        email: input.email,
-        passwordHash: input.passwordHash,
-        displayName: input.displayName,
-        // the first account on a fresh server administers it (moderation of contributions)
-        role: gate.first ? 'admin' : 'user',
-        locale: input.locale ?? 'en',
-        settings: { ...DEFAULT_SETTINGS, mealSlots: localizeSlots(DEFAULT_SETTINGS.mealSlots, 'en', input.locale ?? 'en') },
-      })
-      .returning()
-    if (inviteId) await tx.update(invites).set({ usedBy: u.id }).where(eq(invites.id, inviteId))
+  return store(db).tx(async (tx) => {
+    const inviteId = gate.needsInvite ? await claimInvite(tx.db, input.invite) : null
+    const u = await tx.repos.account.createUser({
+      ...(input.id ? { id: input.id } : {}),
+      email: input.email,
+      passwordHash: input.passwordHash,
+      displayName: input.displayName,
+      // the first account on a fresh server administers it (moderation of contributions)
+      role: gate.first ? 'admin' : 'user',
+      locale: input.locale ?? 'en',
+      settings: { ...DEFAULT_SETTINGS, mealSlots: localizeSlots(DEFAULT_SETTINGS.mealSlots, 'en', input.locale ?? 'en') },
+    })
+    if (inviteId) await tx.repos.account.markInviteUsedBy(inviteId, u.id)
     return u
   })
 }
 
 export async function login(db: Db, input: z.infer<typeof loginSchema>): Promise<User> {
-  const [u] = await db.select().from(users).where(eq(users.email, input.email)).limit(1)
+  const u = await repos(db).account.byEmail(input.email)
   const ok = await verifyPassword(input.password, u?.passwordHash ?? DUMMY_HASH)
   if (!u || !ok) throw new HttpError(401, 'invalid_credentials', 'Email or password is wrong')
   return u
@@ -239,12 +206,7 @@ export async function updateMe(db: Db, user: User, input: z.infer<typeof updateM
   if (input.locale && input.locale !== user.locale && !input.settings?.mealSlots)
     settings = { ...settings, mealSlots: localizeSlots(settings.mealSlots, user.locale, input.locale) }
   const { settings: _s, ...rest } = input
-  const [u] = await db
-    .update(users)
-    .set({ ...rest, settings, updatedAt: new Date() })
-    .where(eq(users.id, user.id))
-    .returning()
-  return u
+  return repos(db).account.updateUser(user.id, { ...rest, settings, updatedAt: new Date() })
 }
 
 export const changePasswordSchema = z.object({ current: z.string().max(256).default(''), next: z.string().min(10).max(256) })
@@ -252,10 +214,9 @@ export const changePasswordSchema = z.object({ current: z.string().max(256).defa
 export async function changePassword(db: Db, user: User, input: z.infer<typeof changePasswordSchema>, keepSessionId?: string) {
   // a passkey-only account sets its first password without one to confirm
   if (user.passwordHash && !(await verifyPassword(input.current, user.passwordHash))) throw new HttpError(401, 'invalid_credentials', 'Current password is wrong')
-  await db.update(users).set({ passwordHash: await hashPassword(input.next), updatedAt: new Date() }).where(eq(users.id, user.id))
+  await repos(db).account.updateUser(user.id, { passwordHash: await hashPassword(input.next), updatedAt: new Date() })
   // sign out every other device
-  const all = await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, user.id))
-  for (const s of all) if (s.id !== keepSessionId) await db.delete(sessions).where(eq(sessions.id, s.id))
+  await repos(db).account.endSessionsExcept(user.id, keepSessionId)
 }
 
 export const targetsSchema = z.object({
@@ -273,16 +234,11 @@ export const targetsSchema = z.object({
 })
 
 export async function setTargets(db: Db, userId: string, input: z.infer<typeof targetsSchema>) {
-  const [row] = await db
-    .insert(nutritionTargets)
-    .values({ userId, effectiveFrom: input.effectiveFrom, targets: input.targets })
-    .onConflictDoUpdate({ target: [nutritionTargets.userId, nutritionTargets.effectiveFrom], set: { targets: input.targets } })
-    .returning()
-  return row
+  return repos(db).account.setTargets(userId, input.effectiveFrom, input.targets)
 }
 
 export async function targetHistory(db: Db, userId: string) {
-  return db.select().from(nutritionTargets).where(eq(nutritionTargets.userId, userId)).orderBy(nutritionTargets.effectiveFrom)
+  return repos(db).account.targetHistory(userId)
 }
 
 /**
@@ -300,15 +256,7 @@ export function targetsOn(history: { effectiveFrom: string; targets: MacroTarget
 
 /** Everything stored about a user, as plain JSON. */
 export async function exportUserData(db: Db, user: User) {
-  const uid = user.id
-  const myRecipes = await db.select().from(recipes).where(eq(recipes.userId, uid))
-  const ingredients = myRecipes.length
-    ? await db.select().from(recipeIngredients).where(inArray(recipeIngredients.recipeId, myRecipes.map((r) => r.id)))
-    : []
-  const mySupps = await db.select().from(supplements).where(eq(supplements.ownerId, uid))
-  const suppIngr = mySupps.length
-    ? await db.select().from(supplementIngredients).where(inArray(supplementIngredients.supplementId, mySupps.map((s) => s.id)))
-    : []
+  const rows = await repos(db).account.exportRows(user.id)
   return {
     format: 'opennutrition-export',
     version: 1,
@@ -323,25 +271,25 @@ export async function exportUserData(db: Db, user: User) {
       settings: user.settings,
       createdAt: user.createdAt,
     },
-    targets: await db.select().from(nutritionTargets).where(eq(nutritionTargets.userId, uid)),
-    diary: await db.select().from(diaryEntries).where(eq(diaryEntries.userId, uid)).orderBy(diaryEntries.date),
-    recipes: myRecipes.map((r) => ({ ...r, ingredients: ingredients.filter((i) => i.recipeId === r.id) })),
-    savedMeals: await db.select().from(savedMeals).where(eq(savedMeals.userId, uid)),
-    favouriteFoods: await db.select().from(favouriteFoods).where(eq(favouriteFoods.userId, uid)),
-    servings: await db.select().from(userServings).where(eq(userServings.userId, uid)),
-    checkIns: await db.select().from(checkIns).where(eq(checkIns.userId, uid)).orderBy(checkIns.date),
-    imports: await db.select().from(userImports).where(eq(userImports.userId, uid)),
-    passkeys: (await db.select().from(passkeys).where(eq(passkeys.userId, uid))).map(({ publicKey: _k, ...p }) => p),
-    contributedFoods: await db.select().from(foods).where(eq(foods.createdBy, uid)),
-    supplements: mySupps.map((s) => ({ ...s, ingredients: suppIngr.filter((i) => i.supplementId === s.id) })),
-    supplementStack: await db.select().from(userSupplements).where(eq(userSupplements.userId, uid)),
-    supplementIntakes: await db.select().from(supplementIntakes).where(eq(supplementIntakes.userId, uid)).orderBy(supplementIntakes.date),
-    bodyWeights: await db.select().from(bodyWeights).where(eq(bodyWeights.userId, uid)).orderBy(bodyWeights.date),
-    dayNotes: await db.select().from(dayNotes).where(eq(dayNotes.userId, uid)).orderBy(dayNotes.date),
-    bodyMeasurements: await db.select().from(bodyMeasurements).where(eq(bodyMeasurements.userId, uid)).orderBy(bodyMeasurements.date),
-    aiAnalyses: (await db.select().from(aiAnalyses).where(eq(aiAnalyses.userId, uid))).map(({ imagePath: _p, ...a }) => a),
-    recentSearches: await db.select().from(recentSearches).where(eq(recentSearches.userId, uid)),
-    apiTokens: (await db.select().from(apiTokens).where(eq(apiTokens.userId, uid))).map(({ tokenHash: _h, ...t }) => t),
+    targets: rows.targets,
+    diary: rows.diary,
+    recipes: rows.recipes.map((r) => ({ ...r, ingredients: rows.recipeIngredients.filter((i) => i.recipeId === r.id) })),
+    savedMeals: rows.savedMeals,
+    favouriteFoods: rows.favouriteFoods,
+    servings: rows.servings,
+    checkIns: rows.checkIns,
+    imports: rows.imports,
+    passkeys: rows.passkeys.map(({ publicKey: _k, ...p }) => p),
+    contributedFoods: rows.contributedFoods,
+    supplements: rows.supplements.map((s) => ({ ...s, ingredients: rows.supplementIngredients.filter((i) => i.supplementId === s.id) })),
+    supplementStack: rows.supplementStack,
+    supplementIntakes: rows.supplementIntakes,
+    bodyWeights: rows.bodyWeights,
+    dayNotes: rows.dayNotes,
+    bodyMeasurements: rows.bodyMeasurements,
+    aiAnalyses: rows.aiAnalyses.map(({ imagePath: _p, ...a }) => a),
+    recentSearches: rows.recentSearches,
+    apiTokens: rows.apiTokens.map(({ tokenHash: _h, ...t }) => t),
   }
 }
 
@@ -354,11 +302,9 @@ export async function deleteAccount(db: Db, user: User, password: string, upload
   // proof that the owner is here: the password, or for a passkey-only account a fresh passkey tap
   const ok = user.passwordHash ? await verifyPassword(password, user.passwordHash) : passkeyOwner === user.id
   if (!ok) throw new HttpError(401, 'invalid_credentials', user.passwordHash ? 'Password is wrong' : 'Confirm with your passkey')
-  await db.transaction(async (tx) => {
-    const pending = await tx.select({ id: foods.id, status: foods.status }).from(foods).where(eq(foods.createdBy, user.id))
-    const drop = pending.filter((f) => f.status !== 'active').map((f) => f.id)
-    if (drop.length) await tx.delete(foods).where(inArray(foods.id, drop))
-    await tx.delete(users).where(eq(users.id, user.id))
+  await store(db).tx(async (tx) => {
+    await tx.repos.account.dropPendingFoodsOf(user.id)
+    await tx.repos.account.deleteUser(user.id)
   })
   await rm(path.join(uploadDir, 'meal-photos', user.id), { recursive: true, force: true })
 }

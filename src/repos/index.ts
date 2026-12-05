@@ -4,9 +4,12 @@
 import type { Db } from '@/db'
 import type { Dialect } from '@/db/dialect/types'
 import type { Tables, Store } from '@/db/store'
-import { idempotencyRepo } from './idempotency'
+import { accountRepo } from './account'
 import { appConfigRepo } from './app-config'
+import { idempotencyRepo } from './idempotency'
+import { passkeysRepo } from './passkeys'
 import { pushRepo } from './push'
+import { sessionsRepo } from './sessions'
 
 export interface RepoCtx {
   db: Db
@@ -16,9 +19,12 @@ export interface RepoCtx {
 }
 
 const factories = {
-  idempotency: idempotencyRepo,
+  account: accountRepo,
   appConfig: appConfigRepo,
+  idempotency: idempotencyRepo,
+  passkeys: passkeysRepo,
   push: pushRepo,
+  sessions: sessionsRepo,
 }
 
 export type Repos = { [K in keyof typeof factories]: ReturnType<(typeof factories)[K]> }

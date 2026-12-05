@@ -1,5 +1,5 @@
 // app_config: settings of the whole server (VAPID keys, the AI provider), one JSON value per key.
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import type { RepoCtx } from '.'
 
 export function appConfigRepo({ db, dialect, t }: RepoCtx) {
@@ -14,6 +14,10 @@ export function appConfigRepo({ db, dialect, t }: RepoCtx) {
     set: (key: string, value: unknown) => dialect.upsert(db, c, { key, value }, { target: c.key, set: { value, updatedAt: new Date() } }),
     async remove(key: string) {
       await db.delete(c).where(eq(c.key, key))
+    },
+    /** The database answers at all (the health check). */
+    async ping() {
+      await db.execute(sql`select 1`)
     },
   }
 }
