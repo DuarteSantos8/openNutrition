@@ -1,0 +1,631 @@
+# Baseline: the schema as drizzle migrations 0000-0017 left it.
+# Made once by scripts/db/snapshot-to-liquibase.mjs; edit by hand from here on, and never change a changeset that has run.
+databaseChangeLog:
+  - changeSet:
+      id: '0001-baseline-ai_analyses-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: ai_analyses
+                foreignKeyName: ai_analyses_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: ai_analyses_user_id_users_id_fk
+            baseTableName: ai_analyses
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-api_tokens-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: api_tokens
+                foreignKeyName: api_tokens_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: api_tokens_user_id_users_id_fk
+            baseTableName: api_tokens
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-body_measurements-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: body_measurements
+                foreignKeyName: body_measurements_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: body_measurements_user_id_users_id_fk
+            baseTableName: body_measurements
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-body_weights-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: body_weights
+                foreignKeyName: body_weights_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: body_weights_user_id_users_id_fk
+            baseTableName: body_weights
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+        - addForeignKeyConstraint:
+            constraintName: body_weights_import_id_user_imports_id_fk
+            baseTableName: body_weights
+            baseColumnNames: import_id
+            referencedTableName: user_imports
+            referencedColumnNames: id
+            onDelete: SET NULL
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-check_ins-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: check_ins
+                foreignKeyName: check_ins_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: check_ins_user_id_users_id_fk
+            baseTableName: check_ins
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-day_notes-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: day_notes
+                foreignKeyName: day_notes_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: day_notes_user_id_users_id_fk
+            baseTableName: day_notes
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-diary_entries-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: diary_entries
+                foreignKeyName: diary_entries_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: diary_entries_user_id_users_id_fk
+            baseTableName: diary_entries
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+        - addForeignKeyConstraint:
+            constraintName: diary_entries_food_id_foods_id_fk
+            baseTableName: diary_entries
+            baseColumnNames: food_id
+            referencedTableName: foods
+            referencedColumnNames: id
+            onDelete: SET NULL
+            onUpdate: NO ACTION
+        - addForeignKeyConstraint:
+            constraintName: diary_entries_recipe_id_recipes_id_fk
+            baseTableName: diary_entries
+            baseColumnNames: recipe_id
+            referencedTableName: recipes
+            referencedColumnNames: id
+            onDelete: SET NULL
+            onUpdate: NO ACTION
+        - addForeignKeyConstraint:
+            constraintName: diary_entries_import_id_user_imports_id_fk
+            baseTableName: diary_entries
+            baseColumnNames: import_id
+            referencedTableName: user_imports
+            referencedColumnNames: id
+            onDelete: SET NULL
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-favourite_foods-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: favourite_foods
+                foreignKeyName: favourite_foods_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: favourite_foods_user_id_users_id_fk
+            baseTableName: favourite_foods
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+        - addForeignKeyConstraint:
+            constraintName: favourite_foods_food_id_foods_id_fk
+            baseTableName: favourite_foods
+            baseColumnNames: food_id
+            referencedTableName: foods
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-food_barcodes-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: food_barcodes
+                foreignKeyName: food_barcodes_food_id_foods_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: food_barcodes_food_id_foods_id_fk
+            baseTableName: food_barcodes
+            baseColumnNames: food_id
+            referencedTableName: foods
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-foods-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: foods
+                foreignKeyName: foods_created_by_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: foods_created_by_users_id_fk
+            baseTableName: foods
+            baseColumnNames: created_by
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: SET NULL
+            onUpdate: NO ACTION
+        - addForeignKeyConstraint:
+            constraintName: foods_import_run_id_import_runs_id_fk
+            baseTableName: foods
+            baseColumnNames: import_run_id
+            referencedTableName: import_runs
+            referencedColumnNames: id
+            onDelete: SET NULL
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-idempotency_keys-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: idempotency_keys
+                foreignKeyName: idempotency_keys_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: idempotency_keys_user_id_users_id_fk
+            baseTableName: idempotency_keys
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-invites-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: invites
+                foreignKeyName: invites_created_by_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: invites_created_by_users_id_fk
+            baseTableName: invites
+            baseColumnNames: created_by
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: SET NULL
+            onUpdate: NO ACTION
+        - addForeignKeyConstraint:
+            constraintName: invites_used_by_users_id_fk
+            baseTableName: invites
+            baseColumnNames: used_by
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: SET NULL
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-nutrition_targets-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: nutrition_targets
+                foreignKeyName: nutrition_targets_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: nutrition_targets_user_id_users_id_fk
+            baseTableName: nutrition_targets
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-opengym_links-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: opengym_links
+                foreignKeyName: opengym_links_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: opengym_links_user_id_users_id_fk
+            baseTableName: opengym_links
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-pair_codes-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: pair_codes
+                foreignKeyName: pair_codes_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: pair_codes_user_id_users_id_fk
+            baseTableName: pair_codes
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+        - addForeignKeyConstraint:
+            constraintName: pair_codes_token_id_api_tokens_id_fk
+            baseTableName: pair_codes
+            baseColumnNames: token_id
+            referencedTableName: api_tokens
+            referencedColumnNames: id
+            onDelete: SET NULL
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-passkeys-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: passkeys
+                foreignKeyName: passkeys_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: passkeys_user_id_users_id_fk
+            baseTableName: passkeys
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-push_subscriptions-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: push_subscriptions
+                foreignKeyName: push_subscriptions_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: push_subscriptions_user_id_users_id_fk
+            baseTableName: push_subscriptions
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-recent_searches-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: recent_searches
+                foreignKeyName: recent_searches_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: recent_searches_user_id_users_id_fk
+            baseTableName: recent_searches
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-recipe_ingredients-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: recipe_ingredients
+                foreignKeyName: recipe_ingredients_recipe_id_recipes_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: recipe_ingredients_recipe_id_recipes_id_fk
+            baseTableName: recipe_ingredients
+            baseColumnNames: recipe_id
+            referencedTableName: recipes
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+        - addForeignKeyConstraint:
+            constraintName: recipe_ingredients_food_id_foods_id_fk
+            baseTableName: recipe_ingredients
+            baseColumnNames: food_id
+            referencedTableName: foods
+            referencedColumnNames: id
+            onDelete: SET NULL
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-recipes-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: recipes
+                foreignKeyName: recipes_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: recipes_user_id_users_id_fk
+            baseTableName: recipes
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-saved_meals-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: saved_meals
+                foreignKeyName: saved_meals_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: saved_meals_user_id_users_id_fk
+            baseTableName: saved_meals
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-sessions-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: sessions
+                foreignKeyName: sessions_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: sessions_user_id_users_id_fk
+            baseTableName: sessions
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-supplement_ingredients-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: supplement_ingredients
+                foreignKeyName: supplement_ingredients_supplement_id_supplements_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: supplement_ingredients_supplement_id_supplements_id_fk
+            baseTableName: supplement_ingredients
+            baseColumnNames: supplement_id
+            referencedTableName: supplements
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-supplement_intakes-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: supplement_intakes
+                foreignKeyName: supplement_intakes_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: supplement_intakes_user_id_users_id_fk
+            baseTableName: supplement_intakes
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+        - addForeignKeyConstraint:
+            constraintName: supplement_intakes_supplement_id_supplements_id_fk
+            baseTableName: supplement_intakes
+            baseColumnNames: supplement_id
+            referencedTableName: supplements
+            referencedColumnNames: id
+            onDelete: SET NULL
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-supplements-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: supplements
+                foreignKeyName: supplements_owner_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: supplements_owner_id_users_id_fk
+            baseTableName: supplements
+            baseColumnNames: owner_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-user_imports-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: user_imports
+                foreignKeyName: user_imports_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: user_imports_user_id_users_id_fk
+            baseTableName: user_imports
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-user_servings-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: user_servings
+                foreignKeyName: user_servings_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: user_servings_user_id_users_id_fk
+            baseTableName: user_servings
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+        - addForeignKeyConstraint:
+            constraintName: user_servings_food_id_foods_id_fk
+            baseTableName: user_servings
+            baseColumnNames: food_id
+            referencedTableName: foods
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+  - changeSet:
+      id: '0001-baseline-user_supplements-fks'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: user_supplements
+                foreignKeyName: user_supplements_user_id_users_id_fk
+      changes:
+        - addForeignKeyConstraint:
+            constraintName: user_supplements_user_id_users_id_fk
+            baseTableName: user_supplements
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
+        - addForeignKeyConstraint:
+            constraintName: user_supplements_supplement_id_supplements_id_fk
+            baseTableName: user_supplements
+            baseColumnNames: supplement_id
+            referencedTableName: supplements
+            referencedColumnNames: id
+            onDelete: CASCADE
+            onUpdate: NO ACTION
