@@ -18,6 +18,8 @@ export interface Dialect {
   // ------------------------------------------------------------------ JSON documents --
   /** The text at a path inside a JSON column (null when missing). */
   jsonText(doc: Expr, ...path: string[]): SQL<string | null>
+  /** The `field` of every object in the array doc.key, joined by spaces ('' when there is none); for word tests, not display. */
+  jsonPluck(doc: Expr, key: string, field: string): SQL<string>
   /** The number at a path inside a JSON column. */
   jsonNum(doc: Expr, ...path: string[]): SQL<number | null>
   /** Whether the value at a path is JSON true. */

@@ -1,6 +1,5 @@
-import { and, eq, gte, isNotNull, lte, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { diaryEntries } from '@/db/schema'
+import { repos } from '@/db/store'
 import { withUser } from '@/server/api'
 import { json, route } from '@/server/http'
 
@@ -14,17 +13,6 @@ export const GET = route(async (req) => {
   const day = z.iso.date()
   const from = day.parse(q.get('from'))
   const to = day.parse(q.get('to'))
-  const rows = (await db
-    .select({
-      name: diaryEntries.name,
-      foodId: diaryEntries.foodId,
-      unit: diaryEntries.equivalentUnit,
-      quantity: sql<number>`sum(${diaryEntries.equivalentQuantity})`,
-      times: sql<number>`count(*)::int`,
-    })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, from), lte(diaryEntries.date, to), isNotNull(diaryEntries.name), sql`${diaryEntries.mealSlot} <> 'drinks'`))
-    .groupBy(diaryEntries.name, diaryEntries.foodId, diaryEntries.equivalentUnit)
-    .orderBy(diaryEntries.name)) as { name: string; foodId: string | null; unit: 'g' | 'ml' | null; quantity: number | null; times: number }[]
+  const rows = await repos(db).diary.shoppingList(user.id, from, to)
   return json({ from, to, items: rows.map((r) => ({ name: r.name, foodId: r.foodId, unit: r.unit, quantity: r.quantity === null ? null : Math.round(Number(r.quantity)), times: r.times })) })
 })

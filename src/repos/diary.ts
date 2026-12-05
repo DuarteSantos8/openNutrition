@@ -1,5 +1,5 @@
 // The food diary: entries, day notes, favourites and saved meals.
-import { and, asc, desc, eq, gte, inArray, isNotNull, lt, lte, max, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, lt, lte, max, ne, sql } from 'drizzle-orm'
 import type { RepoCtx } from '.'
 
 type Tables = typeof import('@/db/schema')
@@ -69,6 +69,16 @@ export function diaryRepo({ db, dialect, t }: RepoCtx) {
       if (!foodIds.length) return []
       const rows = await db.select({ b: t.foods.barcode }).from(t.foods).where(inArray(t.foods.id, foodIds))
       return rows.flatMap((r) => (r.b ? [r.b] : []))
+    },
+    /** A shopping list: the range's foods (drinks left out) added up per name, food and unit. */
+    async shoppingList(userId: string, from: string, to: string) {
+      const rows = await db
+        .select({ name: d.name, foodId: d.foodId, unit: d.equivalentUnit, quantity: sql<number | null>`sum(${d.equivalentQuantity})`, times: count() })
+        .from(d)
+        .where(and(eq(d.userId, userId), gte(d.date, from), lte(d.date, to), isNotNull(d.name), ne(d.mealSlot, 'drinks')))
+        .groupBy(d.name, d.foodId, d.equivalentUnit)
+        .orderBy(d.name)
+      return rows.map((r) => ({ ...r, quantity: r.quantity === null ? null : Number(r.quantity), times: Number(r.times) }))
     },
     /** Each food logged lately, once, with the portion it was logged with last; newest first. */
     async lastPortions(userId: string, limit: number): Promise<LastPortion[]> {

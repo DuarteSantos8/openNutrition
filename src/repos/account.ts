@@ -1,5 +1,5 @@
 // Accounts: users, their targets, invites, the data export and deleting an account.
-import { and, asc, count, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, count, countDistinct, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
 import type { MacroTargets } from '@/db/schema'
 import type { RepoCtx } from '.'
 
@@ -38,6 +38,29 @@ export function accountRepo({ db, dialect, t }: RepoCtx) {
         .limit(1)
       return r ?? null
     },
+    /** Which of these ids are accounts on this server. */
+    async existingIds(ids: string[]): Promise<string[]> {
+      if (!ids.length) return []
+      return (await db.select({ id: u.id }).from(u).where(inArray(u.id, ids))).map((r) => r.id)
+    },
+    /** What an account has set up so far (counts only, for the "getting started" card). */
+    async progress(userId: string) {
+      const d = t.diaryEntries
+      const n = async (table: typeof t.bodyWeights | typeof t.passkeys | typeof t.userImports | typeof t.opengymLinks) => {
+        const [r] = await db.select({ n: count() }).from(table).where(eq(table.userId, userId))
+        return Number(r?.n ?? 0)
+      }
+      const [[e], weights, passkeys, imports, opengym] = await Promise.all([
+        db.select({ n: count(), days: countDistinct(d.date) }).from(d).where(eq(d.userId, userId)),
+        n(t.bodyWeights),
+        n(t.passkeys),
+        n(t.userImports),
+        n(t.opengymLinks),
+      ])
+      return { entries: Number(e?.n ?? 0), days: Number(e?.days ?? 0), weights, passkeys, imports, opengym }
+    },
+    /** Every account by name, for an admin picking people. */
+    directory: () => db.select({ id: u.id, name: u.displayName, email: u.email }).from(u).orderBy(asc(u.displayName), asc(u.email)),
     async updateUser(id: string, set: Partial<NewUser>) {
       const [r] = await dialect.updateReturning(db, u, set, eq(u.id, id))
       return r

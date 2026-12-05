@@ -1,8 +1,8 @@
 // Bringing a history over from another app: parse, show what would happen, then write diary entries
 // and weigh-ins tagged with the import, so one tap takes the whole import back out again.
-import { and, desc, eq, gte, isNotNull, lte } from 'drizzle-orm'
 import type { Db } from '@/db'
-import { bodyWeights, diaryEntries, userImports, type FoodSnapshot } from '@/db/schema'
+import type { FoodSnapshot } from '@/db/schema'
+import { repos, store } from '@/db/store'
 import { appName, mapMeal, readExport, type FoodRow, type ImportApp, type Parsed, type WeightRow } from '@/lib/import/parse'
 import { HttpError } from '@/server/http'
 import type { User } from '@/server/session'
@@ -56,10 +56,7 @@ export async function previewImport(db: Db, user: User, files: ImportFile[]) {
 async function notYetThere(db: Db, userId: string, foods: FoodRow[], weights: WeightRow[]) {
   const r = range([...foods.map((f) => f.date), ...weights.map((w) => w.date)])
   if (!r.from || !r.to) return { newFoods: foods, newWeights: weights }
-  const existing = await db
-    .select({ date: diaryEntries.date, name: diaryEntries.name, nutrients: diaryEntries.nutrients })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, userId), isNotNull(diaryEntries.importId), gte(diaryEntries.date, r.from), lte(diaryEntries.date, r.to)))
+  const existing = await repos(db).imports.importedEntriesBetween(userId, r.from, r.to)
   const seen = new Set(existing.map((e) => key(e.date, e.name, e.nutrients.energy)))
   const newFoods = foods.filter((f) => {
     const k = key(f.date, f.name, f.nutrients.energy)
@@ -67,7 +64,7 @@ async function notYetThere(db: Db, userId: string, foods: FoodRow[], weights: We
     seen.add(k)
     return true
   })
-  const have = new Set((await db.select({ date: bodyWeights.date }).from(bodyWeights).where(and(eq(bodyWeights.userId, userId), gte(bodyWeights.date, r.from), lte(bodyWeights.date, r.to)))).map((w) => w.date))
+  const have = new Set(await repos(db).imports.weightDaysBetween(userId, r.from, r.to))
   const newWeights = weights.filter((w) => {
     if (have.has(w.date)) return false
     have.add(w.date)
@@ -89,43 +86,34 @@ export async function runImport(db: Db, user: User, files: ImportFile[]) {
     ...range([...newFoods.map((f) => f.date), ...newWeights.map((w) => w.date)]),
   }
   // all or nothing: a file that fails half way leaves no partial import behind
-  return db.transaction(async (txRaw) => {
-    const tx = txRaw as unknown as Db
-    const [run] = await tx.insert(userImports).values({ userId: user.id, app, fileNames: parsed.map((p) => p.file.slice(0, 120)), stats }).returning()
+  return store(db).tx(async (s) => {
+    const run = await s.repos.imports.addRun({ userId: user.id, app, fileNames: parsed.map((p) => p.file.slice(0, 120)), stats })
     const attribution = `Imported from ${appName(app)}`
-    for (let i = 0; i < newFoods.length; i += 500) {
-      const chunk = newFoods.slice(i, i + 500)
-      await tx.insert(diaryEntries).values(
-        chunk.map((f) => {
-          const snapshot: FoodSnapshot = {
-            foodId: null, recipeId: null, source: `import:${app}`, sourceId: null, name: f.name, brand: null, basisUnit: 'serving', nutrients: f.nutrients, flags: {}, density: null,
-            servings: [{ id: 'entry', label: f.amount ?? 'entry', quantity: 1, unit: 'serving' }], defaultServingId: 'entry', packageQuantity: null, license: null, attribution, capturedFrom: null,
-          }
-          return { userId: user.id, date: f.date, mealSlot: mapMeal(f.meal, user.settings.mealSlots), sourceKind: 'import' as const, name: f.name, amount: 1, unit: 'serving:entry', nutrients: f.nutrients, nutrientFlags: {}, snapshot, note: f.amount, importId: run.id }
-        }),
-      )
-    }
-    for (let i = 0; i < newWeights.length; i += 500) {
-      await tx.insert(bodyWeights).values(newWeights.slice(i, i + 500).map((w) => ({ userId: user.id, date: w.date, weightKg: w.kg, importId: run.id })))
-    }
+    await s.repos.imports.addEntries(
+      newFoods.map((f) => {
+        const snapshot: FoodSnapshot = {
+          foodId: null, recipeId: null, source: `import:${app}`, sourceId: null, name: f.name, brand: null, basisUnit: 'serving', nutrients: f.nutrients, flags: {}, density: null,
+          servings: [{ id: 'entry', label: f.amount ?? 'entry', quantity: 1, unit: 'serving' }], defaultServingId: 'entry', packageQuantity: null, license: null, attribution, capturedFrom: null,
+        }
+        return { userId: user.id, date: f.date, mealSlot: mapMeal(f.meal, user.settings.mealSlots), sourceKind: 'import' as const, name: f.name, amount: 1, unit: 'serving:entry', nutrients: f.nutrients, nutrientFlags: {}, snapshot, note: f.amount, importId: run.id }
+      }),
+    )
+    await s.repos.imports.addWeights(newWeights.map((w) => ({ userId: user.id, date: w.date, weightKg: w.kg, importId: run.id })))
     return run
   })
 }
 
 export async function listImports(db: Db, userId: string) {
-  return db.select().from(userImports).where(eq(userImports.userId, userId)).orderBy(desc(userImports.createdAt)).limit(20)
+  return repos(db).imports.runs(userId)
 }
 
 /** Takes everything one import added back out, entries and weigh-ins alike. */
 export async function undoImport(db: Db, userId: string, id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(404, 'not_found', 'Import not found')
-  const [run] = await db.select().from(userImports).where(and(eq(userImports.id, id), eq(userImports.userId, userId))).limit(1)
+  const run = await repos(db).imports.run(userId, id)
   if (!run) throw new HttpError(404, 'not_found', 'Import not found')
   if (run.undoneAt) return { entries: 0, weights: 0 }
-  const e = await db.delete(diaryEntries).where(and(eq(diaryEntries.userId, userId), eq(diaryEntries.importId, id))).returning({ id: diaryEntries.id })
-  const w = await db.delete(bodyWeights).where(and(eq(bodyWeights.userId, userId), eq(bodyWeights.importId, id))).returning({ id: bodyWeights.id })
-  await db.update(userImports).set({ undoneAt: new Date() }).where(eq(userImports.id, id))
-  return { entries: e.length, weights: w.length }
+  return repos(db).imports.undo(userId, id)
 }
 
 /** Reads uploaded files from a form: size and count checked before anything is parsed. */
