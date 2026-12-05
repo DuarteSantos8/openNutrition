@@ -12,6 +12,7 @@ energy within 10 %) are listed for a moderator, who can link them (`duplicate_of
 | Open Food Facts | packaged foods, barcodes | data ODbL 1.0, images CC BY-SA 3.0 | test fixtures only |
 | USDA FoodData Central | generic foods, detailed nutrients | public domain / CC0 | Foundation Foods 2026-04 (`seed/`) |
 | Swiss Food Composition Database (FSVO) | Swiss generic foods | free use incl. commercial, with source acknowledgement | not bundled; import the workbook |
+| Custom SQLite database | custom/local food databases | local import only (not redistributable) | not bundled; import a local `.sqlite` |
 | NIH Dietary Supplement Label Database | supplement labels | US government work, public domain | 14 labels (`seed/dsld/`) |
 | Community contributions | missing products | stored on your server | none |
 
@@ -46,6 +47,23 @@ energy within 10 %) are listed for a moderator, who can link them (`duplicate_of
   marked "Schätzung" get the `estimated` flag, density is kept.
 - Terms: free of charge, commercial use allowed, subject to acknowledgement of the source. The acknowledgement
   (including the database version) is stored on every record. The workbook itself is not redistributed here.
+
+## Custom SQLite database
+
+- **Import**: requires Node ≥ 22.13 (`node:sqlite`, read-only). Run:
+  `npm run import:sqlite -- ./imports/foods.sqlite`
+  Optional flags:
+  - `--prefix=<id>` — prefixes every `source_id` as `<prefix>:<_id>` so multiple SQLite files can coexist under `source = 'sqlite'` without colliding.
+  - `--attribution="<label>"` — overrides the default attribution string (`Custom SQLite food database`).
+- **Expected SQLite tables**:
+  - `foods`: `_id` (integer primary key), `food_category` (`text`), `calories` (kcal), `protein` (g), `fats` (g), `carbs` (g), `fibre` (g). All nutrient values are interpreted **per 100 g** (`basis_unit = 'g'`). `NULL`, empty strings (`''`), and negative numbers are treated as unknown (omitted from `nutrients`, distinct from `0`). Category codes `I`, `PF`, `R`, and `RF` map to `Ingredient`, `Packaged Food`, `Recipe`, and `Restaurant Food`; any other non-empty string is kept as-is.
+  - `foodnames_v2`: `_id`, `food_id` (foreign key to `foods._id`), `food_name`, `canonical_food_name`. Ordered by `_id ASC`: the first non-empty `food_name` becomes the primary `name` (rows with no name are skipped), and all other distinct `food_name` and `canonical_food_name` values are indexed as search synonyms.
+  - `foodmeasuretoweightmaps`: `_id`, `food_id`, `measure_name`, `measure_weight` (grams), `measure_rank`. Ordered by `measure_rank ASC, _id ASC`:
+    - Non-positive weights and generic units already handled natively (`g`, `gram`, `grams`, `mg`, `kg`, `oz`, `ounce`, `lb`, `ml`, `milliliter`, `millilitre`, etc.) are omitted from `servings`.
+    - Remaining measures become `servings` in grams (rounded to 2 decimal places, deduplicated by `(label, quantity)`), with the highest-ranked measure set as `default_serving_id`.
+    - `density` (g/ml) is derived from the first volume measure (`ml`, `fl oz`, `fl.oz`, `l`, or household `cup`, `tbsp`, `tablespoon`, `tsp`, `teaspoon`) when `measure_weight / volume_ml` falls within `(0.2, 2.5)`.
+  - `food_db_version` *(optional)*: `current_version` is recorded on the import run and appended to `attribution` as `(v<version>)`.
+- **Quality & licensing**: records with no nutrient values receive `no_nutrition_data`; inconsistent macro energy receives `energy_inconsistent`. Imported records use `license = 'custom-sql'` (`redistributable: false`) and upsert safely by `(source, source_id)`.
 
 ## NIH DSLD
 

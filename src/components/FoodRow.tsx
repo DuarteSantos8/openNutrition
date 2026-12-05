@@ -1,10 +1,9 @@
 'use client'
 import type { Food } from '@/lib/client/types'
-import type { MessageKey } from '@/i18n'
 import { useApp } from './AppProvider'
 import { lastPortion } from './FoodSheet'
 import Icon from './Icon'
-import { foodName } from '@/lib/client/foodName'
+import { foodName, foodSourceLabel } from '@/lib/client/foodName'
 
 /**
  * One food in a list. A recent food shows the portion eaten last time; with `onQuick` it gets a
@@ -22,7 +21,7 @@ export function FoodRow({ food, onClick, onQuick, checked, showDensity }: { food
         <span className="lrow-t clamp2" title={food.name}>{foodName(food, user.locale)}</span>
         <span className="lrow-s truncate">
           {food.brand ? `${food.brand} · ` : ''}
-          {t(`source.${food.source}` as MessageKey)}
+          {foodSourceLabel(food, t)}
           {food.status === 'pending' && ` · ${t('food.pending').split('.')[0]}`}
           {food.completeness < 0.5 && <span className="miss"> · {Math.round(food.completeness * 100)}%</span>}
           {showDensity && food.nutrients.protein !== undefined && (food.nutrients.energy ?? 0) >= 10 && <span className="text-acc-ink"> · {t('add.densityValue', { g: fmt.num((food.nutrients.protein / food.nutrients.energy!) * 100, 1) })}</span>}

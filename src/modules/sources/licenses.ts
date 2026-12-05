@@ -23,6 +23,13 @@ export const LICENSES = {
     attribution: 'Swiss Food Composition Database, Federal Food Safety and Veterinary Office (FSVO), naehrwertdaten.ch',
     redistributable: true,
   },
+  sqlite: {
+    id: 'custom-sql',
+    name: 'Custom SQLite food database (local import)',
+    url: '',
+    attribution: 'Custom SQLite food database',
+    redistributable: false,
+  },
   dsld: {
     id: 'US-PD',
     name: 'U.S. Government work (public domain)',

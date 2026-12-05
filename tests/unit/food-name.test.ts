@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { tidyName } from '@/lib/client/foodName'
+import { foodSourceLabel, tidyName } from '@/lib/client/foodName'
 
 describe('tidy food names', () => {
   it('drops database filler, keeps what tells foods apart', () => {
@@ -8,5 +8,15 @@ describe('tidy food names', () => {
     expect(tidyName('Butter, NFS')).toBe('Butter')
     expect(tidyName('Salmon, red (sockeye), smoked (Alaska Native)')).toBe('Salmon, red (sockeye), smoked')
     expect(tidyName('Nutella')).toBe('Nutella')
+  })
+})
+
+describe('food source label', () => {
+  const t = (k: string) => (k === 'source.sqlite' ? 'Custom SQL' : k === 'source.usda' ? 'USDA' : k)
+  it('shows custom SQLite attribution without version suffix, falling back to i18n source name', () => {
+    expect(foodSourceLabel({ source: 'sqlite', attribution: 'Local DB (v123)' }, t)).toBe('Local DB')
+    expect(foodSourceLabel({ source: 'sqlite', attribution: 'Custom SQLite food database (v123)' }, t)).toBe('Custom SQL')
+    expect(foodSourceLabel({ source: 'sqlite', attribution: null }, t)).toBe('Custom SQL')
+    expect(foodSourceLabel({ source: 'usda', attribution: 'USDA' }, t)).toBe('USDA')
   })
 })
