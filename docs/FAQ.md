@@ -127,7 +127,7 @@ No. The numbers are starting points from published research, and you can change 
 
 ### What do I need to run it?
 
-A machine with Docker and Docker Compose. Compose starts PostgreSQL and the app. For the camera and for push reminders the app has to be reachable over HTTPS. [Getting started](https://opennutrition.ch/docs#start)
+A machine with Docker and Docker Compose. Compose starts PostgreSQL and the app, or uses a MariaDB server you already run. For the camera and for push reminders the app has to be reachable over HTTPS. [Getting started](https://opennutrition.ch/docs#start)
 
 ### Can several people use one server?
 
@@ -135,7 +135,7 @@ Yes. Everyone gets their own account and their own data. The first account becom
 
 ### How do I back it up?
 
-Dump the PostgreSQL database, and copy the uploads volume if people keep their meal photos. Both are one command each. [Backup and restore](https://opennutrition.ch/docs#backup)
+Dump the database (PostgreSQL or MariaDB), and copy the uploads volume if people keep their meal photos. Both are one command each. [Backup and restore](https://opennutrition.ch/docs#backup)
 
 Every user can also export their own data as JSON or CSV in Settings.
 

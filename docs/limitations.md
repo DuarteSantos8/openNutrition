@@ -2,7 +2,7 @@
 
 ## Manual setup an operator must do
 
-- Set `POSTGRES_PASSWORD`, `APP_URL` and `OFF_USER_AGENT` (with a contact address) in `.env`.
+- Set `POSTGRES_PASSWORD` (or `MARIADB_URL` with `docker-compose.mariadb.yml`), `APP_URL` and `OFF_USER_AGENT` (with a contact address) in `.env`.
 - Run `npm run db:seed` (tools container) once for the bundled USDA foods and supplement labels.
 - For Swiss foods: download the FSVO workbook and run the Swiss importer (not bundled, see data-sources.md).
 - For a large packaged-food catalogue: import a filtered Open Food Facts dump; otherwise products are fetched
