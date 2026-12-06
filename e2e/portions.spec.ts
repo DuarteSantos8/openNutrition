@@ -40,3 +40,29 @@ test('pick several foods and log them with one button', async ({ page }) => {
   await expect(lunch).toContainText('Banana')
   await expect(lunch).toContainText('Oats')
 })
+
+test('countable whole foods like USDA eggs default to count instead of oz', async ({ page }) => {
+  const errors: string[] = []
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('pageerror', (e) => errors.push(String(e)))
+
+  const r = await page.request.post('/api/v1/auth/register', { data: { email: `eggs-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Eggs' } })
+  expect(r.status()).toBe(201)
+  await page.request.patch('/api/v1/me', { data: { unitSystem: 'imperial', settings: { onboarded: true } } })
+  await page.goto('/add?meal=breakfast')
+  await page.getByPlaceholder('Search foods and brands').fill('egg whole')
+  await page.locator('button.lrow', { hasText: 'Eggs, Grade A, Large, egg whole' }).first().click()
+
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByRole('heading', { name: 'Eggs, Grade A, Large, egg whole' })).toBeVisible()
+  await expect(sheet.getByLabel('Amount', { exact: true })).toHaveValue('1')
+  await expect(sheet.locator('.pill-select').first()).toContainText('1 egg whole without shell')
+  await expect(sheet.locator('.fs-quick .chip')).toHaveText(['1', '2', '3', '4', '6'])
+  await sheet.locator('.fs-quick .chip', { hasText: /^2$/ }).click()
+  await expect(sheet.getByLabel('Amount', { exact: true })).toHaveValue('2')
+  await sheet.getByRole('button', { name: /^Log/ }).click()
+  await expect(page.getByRole('status').filter({ hasText: /Logged/ })).toBeVisible()
+  await page.goto('/')
+  await expect(page.locator('section[aria-label="Breakfast"]')).toContainText('Eggs, Grade A, Large, egg whole')
+  expect(errors).toEqual([])
+})

@@ -101,7 +101,7 @@ function Editor({ recipe }: { recipe: RecipeDto | null }) {
 
   function add(f: Food) {
     const basis = sheetFoodFromFood(f).basis
-    const d = defaultAmount(basis, imperial)
+    const d = defaultAmount(basis, imperial, { name: f.name, category: f.category, source: f.source })
     setIngs((s) => [...s, { key: crypto.randomUUID(), foodId: f.id, name: f.name, brand: f.brand, basis, amount: d.unit.startsWith('serving') ? 1 : d.amount, unit: d.unit, line: placing?.line }])
     if (placing) setUnplaced((u) => u.filter((x) => x !== placing))
     setPicking(false)

@@ -185,7 +185,7 @@ function MultiBar({ picked, date, meal, onDone }: { picked: Food[]; date: string
   const imperial = user.unitSystem === 'imperial'
   const rows = picked.map((f) => {
     const b = sheetFoodFromFood(f).basis
-    const p = portionFor(b, f.last, imperial)
+    const p = portionFor(b, f.last, imperial, { name: f.name, category: f.category, source: f.source })
     let nutrients
     try {
       nutrients = nutrientsFor(b, p).nutrients

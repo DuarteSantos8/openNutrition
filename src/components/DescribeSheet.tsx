@@ -81,7 +81,12 @@ function DescribeBody({ onClose, date, meal }: { onClose: () => void; date: stri
       const r = await api<{ items: Omit<Item, 'key' | 'on'>[]; ai?: boolean; aiError?: string | null }>('/api/v1/foods/describe', { body: { text, ai: aiOn } })
       setByAi(!!r.ai)
       if (aiOn && !r.ai) toast(t('describe.aiFailed'), true)
-      setItems(r.items.map((i) => ({ ...i, key: crypto.randomUUID(), on: !!i.food || !!i.estimate, amount: i.amount ?? (i.food ? defaultAmount(sheetFoodFromFood(i.food).basis, imperial).amount : null), unit: i.food && i.amount === null ? defaultAmount(sheetFoodFromFood(i.food).basis, imperial).unit : i.unit })))
+      setItems(
+        r.items.map((i) => {
+          const d = i.food ? defaultAmount(sheetFoodFromFood(i.food).basis, imperial, { name: i.food.name, category: i.food.category, source: i.food.source }) : null
+          return { ...i, key: crypto.randomUUID(), on: !!i.food || !!i.estimate, amount: i.amount ?? (d ? d.amount : null), unit: i.food && i.amount === null && d ? d.unit : i.unit }
+        }),
+      )
     } catch (e) {
       toast(errorText(e, t), true)
     } finally {
@@ -150,7 +155,7 @@ function DescribeBody({ onClose, date, meal }: { onClose: () => void; date: stri
                   <span className="desc-amt">
                     <NumberInput className="field on2 !w-24" value={i.amount} onChange={(v) => set(i.key, { amount: v })} ariaLabel={t('food.amount')} />
                     <select className="field on2 flex-1 min-w-0" value={i.unit} onChange={(e) => set(i.key, { unit: e.target.value })} aria-label={t('food.unit')}>
-                      {unitOptions(sheetFoodFromFood(i.food).basis, t, imperial).map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
+                      {unitOptions(sheetFoodFromFood(i.food).basis, t, imperial, { name: i.food.name, category: i.food.category, source: i.food.source }).map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
                     </select>
                     <span className="num small muted whitespace-nowrap">{energyOf(i)?.energy !== undefined ? fmt.energyNum(energyOf(i)!.energy!) : '?'}</span>
                   </span>
@@ -192,7 +197,7 @@ function DescribeBody({ onClose, date, meal }: { onClose: () => void; date: stri
         onClose={() => setPlacing(null)}
         initialQuery={placing?.query ?? ''}
         onPick={(f) => {
-          const d = defaultAmount(sheetFoodFromFood(f).basis, imperial)
+          const d = defaultAmount(sheetFoodFromFood(f).basis, imperial, { name: f.name, category: f.category, source: f.source })
           // with the AI's weight for it, when the food found can be measured in grams
           const g = placing?.estimate?.grams && sheetFoodFromFood(f).basis.basisUnit === 'g' ? Math.round(placing.estimate.grams) : null
           if (placing) set(placing.key, { food: f, on: true, amount: g ?? d.amount, unit: g ? 'g' : d.unit })

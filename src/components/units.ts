@@ -1,5 +1,6 @@
 // Which units the user can pick for a food, in the order they appear.
 import { nutrientsFor, type NutritionBasis } from '@/lib/nutrients/calc'
+import { matchPortionRule, ruleForServingUnit, type PortionContext } from '@/lib/nutrients/portionRules'
 import type { T } from '@/i18n'
 
 export interface UnitOption {
@@ -26,7 +27,7 @@ export function unitWord(label: string, t: T): string {
   return out
 }
 
-export function unitOptions(b: NutritionBasis, t: T, imperial: boolean): UnitOption[] {
+export function unitOptions(b: NutritionBasis, t: T, imperial: boolean, ctx?: PortionContext): UnitOption[] {
   const out: UnitOption[] = []
   for (const s of b.servings ?? []) {
     const label = s.unit === 'serving' ? unitWord(s.label, t) : `${unitWord(s.label, t)} (${round(s.quantity)} ${s.unit})`
@@ -43,6 +44,13 @@ export function unitOptions(b: NutritionBasis, t: T, imperial: boolean): UnitOpt
   if (b.basisUnit !== 'ml' && mass) massUnits.forEach((u) => first.push({ value: u, label: names[u] ?? u }))
   if (vol) volUnits.forEach((u) => first.push({ value: u, label: names[u] ?? u }))
   if (b.basisUnit === 'ml' && mass) massUnits.forEach((u) => first.push({ value: u, label: names[u] ?? u }))
+  // Float the default serving to the top when this food defaults to a serving (label or countable rule)
+  const def = defaultAmount(b, imperial, ctx)
+  if (def.unit.startsWith('serving:')) {
+    const idx = out.findIndex((o) => o.value === def.unit)
+    if (idx > 0) out.unshift(...out.splice(idx, 1))
+    return [...out, ...first]
+  }
   return b.basisUnit === 'serving' ? [...out, ...first] : [...first, ...out]
 }
 
@@ -52,14 +60,18 @@ function round(n: number) {
 
 /**
  * Where the sheet starts when this food was never logged: the product's own label serving ("1 bar"),
- * otherwise 100 g or ml. People who train weigh their food, so a catalogue's generic portion
- * ("1 reference serving (114 g)", "1 cup") is never the default.
+ * then a matched countable whole-food serving ("1 egg", "1 banana", "1 slice"), otherwise 100 g or
+ * ml (3.5 oz / 8 fl oz in imperial). Generic catalogue portions ("1 reference serving", "1 cup")
+ * never become the default.
  */
-export function defaultAmount(b: NutritionBasis, imperial: boolean): { amount: number; unit: string } {
+export function defaultAmount(b: NutritionBasis, imperial: boolean, ctx?: PortionContext): { amount: number; unit: string } {
   const s = b.defaultServingId ? (b.servings ?? []).find((x) => x.id === b.defaultServingId) : undefined
   // USDA's measured portions ("p123": "1 cup", "1 reference serving") describe the food, not a pack
   const catalogue = s && (/^p\d+$/.test(s.id) || /\breference serving\b/i.test(s.label))
   if (s && !catalogue) return { amount: 1, unit: `serving:${s.id}` }
+  // Countable whole foods & discrete units (eggs, whole fruit, slices, links, cookies) default to count
+  const matched = matchPortionRule(b, ctx)
+  if (matched) return { amount: matched.amount, unit: `serving:${matched.serving.id}` }
   // a label that never states a weight can only be logged in its own servings
   if (b.basisUnit === 'serving' && b.servings?.[0]) return { amount: 1, unit: `serving:${b.servings[0].id}` }
   if (b.basisUnit === 'ml') return imperial ? { amount: 8, unit: 'fl_oz' } : { amount: 100, unit: 'ml' }
@@ -108,17 +120,25 @@ export function convertAmount(b: NutritionBasis, amount: number | null, from: st
 }
 
 /** How much one tap on the stepper adds, by unit. */
-export function stepFor(unit: string): number {
+export function stepFor(unit: string, b?: NutritionBasis, ctx?: PortionContext): number {
   if (unit === 'g' || unit === 'ml') return 10
   if (unit === 'kg' || unit === 'l') return 0.1
+  if (b && unit.startsWith('serving:')) {
+    const step = ruleForServingUnit(b, unit, ctx)?.step
+    if (step !== undefined) return step
+  }
   if (unit.startsWith('serving:') || unit === 'package') return 0.5
   return 0.5
 }
 
 /** One-tap amounts for the chosen unit. */
-export function quickAmounts(unit: string): number[] {
+export function quickAmounts(unit: string, b?: NutritionBasis, ctx?: PortionContext): number[] {
   if (unit === 'g') return [50, 100, 150, 200, 300]
   if (unit === 'ml') return [100, 200, 250, 330, 500]
+  if (b && unit.startsWith('serving:')) {
+    const custom = ruleForServingUnit(b, unit, ctx)?.quickAmounts
+    if (custom) return custom
+  }
   if (unit.startsWith('serving:') || unit === 'package') return [0.5, 1, 1.5, 2, 3]
   if (unit === 'oz' || unit === 'fl_oz') return [1, 2, 4, 8, 12]
   return []
@@ -128,7 +148,12 @@ export function quickAmounts(unit: string): number[] {
  * The portion a food is logged with when there is no sheet to adjust it (several picked at once):
  * the last portion if its unit still exists for this food, else the usual default.
  */
-export function portionFor(b: NutritionBasis, last: { amount: number; unit: string } | null | undefined, imperial: boolean): { amount: number; unit: string } {
+export function portionFor(
+  b: NutritionBasis,
+  last: { amount: number; unit: string } | null | undefined,
+  imperial: boolean,
+  ctx?: PortionContext,
+): { amount: number; unit: string } {
   if (last && last.amount > 0) {
     // "my scoop" may not have loaded here yet; the server knows it
     if (last.unit.startsWith('serving:u-')) return { amount: last.amount, unit: last.unit }
@@ -139,5 +164,5 @@ export function portionFor(b: NutritionBasis, last: { amount: number; unit: stri
       // that unit no longer works for this food
     }
   }
-  return defaultAmount(b, imperial)
+  return defaultAmount(b, imperial, ctx)
 }

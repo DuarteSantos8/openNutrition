@@ -20,6 +20,7 @@ export interface SheetFood {
   recipeId?: string | null
   name: string
   brand: string | null
+  category?: string | null
   source: string
   basis: NutritionBasis
   license: string | null
@@ -42,6 +43,7 @@ export function sheetFoodFromFood(f: Food): SheetFood {
     foodId: f.id,
     name: f.name,
     brand: f.brand,
+    category: f.category,
     source: f.source,
     basis: {
       basisUnit: f.basisUnit,
@@ -71,7 +73,7 @@ export function sheetFoodFromFood(f: Food): SheetFood {
 export function lastPortion(f: Food, t: T, imperial: boolean): { label: string; energy: number | undefined } | null {
   if (!f.last) return null
   const b = sheetFoodFromFood(f).basis
-  const opt = unitOptions(b, t, imperial).find((o) => o.value === f.last!.unit)
+  const opt = unitOptions(b, t, imperial, { name: f.name, category: f.category, source: f.source }).find((o) => o.value === f.last!.unit)
   const n = Math.round(f.last.amount * 100) / 100
   const label = f.last.unit.startsWith('serving') ? `${n} × ${opt?.label ?? t('common.serving')}` : `${n} ${opt?.label ?? f.last.unit}`
   let energy: number | undefined
@@ -150,9 +152,10 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
     const add = myHere.filter((m) => !own.includes(m.id)).map(({ foodId: _f, ...m }) => m)
     return add.length ? { ...food.basis, servings: [...(food.basis.servings ?? []), ...add] } : food.basis
   }, [food.basis, myHere])
+  const foodCtx = useMemo(() => ({ name: food.name, category: food.category, source: food.source }), [food.name, food.category, food.source])
   // a last portion in one of "my" servings is fine even before that list has loaded
-  const lastOk = food.last && (food.last.unit.startsWith('serving:u-') || unitOptions(basis, t, imperial).some((o) => o.value === food.last!.unit))
-  const initial = entry ? { amount: entry.amount, unit: entry.unit } : lastOk ? food.last! : defaultAmount(food.basis, imperial)
+  const lastOk = food.last && (food.last.unit.startsWith('serving:u-') || unitOptions(basis, t, imperial, foodCtx).some((o) => o.value === food.last!.unit))
+  const initial = entry ? { amount: entry.amount, unit: entry.unit } : lastOk ? food.last! : defaultAmount(food.basis, imperial, foodCtx)
   const [amount, setAmount] = useState<number | null>(initial.amount)
   const [unit, setUnit] = useState(initial.unit)
   const [mealSlot, setMealSlot] = useState(entry?.mealSlot ?? meal)
@@ -161,7 +164,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
   const [fav, setFav] = useState(!!favourite)
   const [busy, setBusy] = useState(false)
 
-  const units = useMemo(() => unitOptions(basis, t, imperial), [basis, t, imperial])
+  const units = useMemo(() => unitOptions(basis, t, imperial, foodCtx), [basis, t, imperial, foodCtx])
   const [naming, setNaming] = useState<string | null>(null)
   const myUnit = myHere.find((m) => `serving:${m.id}` === unit)
   const result = useMemo(() => {
@@ -310,7 +313,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
       {/* amount: stepper, unit, one-tap amounts */}
       <div className="fs-amount">
         <div className="flex-1 min-w-0">
-          <Stepper value={amount} onChange={setAmount} step={stepFor(unit)} min={0} max={100000} ariaLabel={t('food.amount')} />
+          <Stepper value={amount} onChange={setAmount} step={stepFor(unit, basis, foodCtx)} min={0} max={100000} ariaLabel={t('food.amount')} />
         </div>
         <label className="pill-select">
           <span className="truncate">{unitShort(unit)}</span>
@@ -323,9 +326,9 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
           </select>
         </label>
       </div>
-      {quickAmounts(unit).length > 0 && (
+      {quickAmounts(unit, basis, foodCtx).length > 0 && (
         <div className="chips fs-quick" role="group" aria-label={t('food.quickAmounts')}>
-          {quickAmounts(unit).map((q) => (
+          {quickAmounts(unit, basis, foodCtx).map((q) => (
             <button key={q} className={'chip' + (amount === q ? ' on' : '')} onClick={() => setAmount(q)}>
               {q === 0.5 ? '½' : q === 1.5 ? '1½' : fmt.num(q)}
             </button>
