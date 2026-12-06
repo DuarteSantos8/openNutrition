@@ -13,7 +13,13 @@ COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
+# Liquibase (4.x: Apache License, PostgreSQL and MariaDB drivers included) and the Java it runs on
+FROM liquibase/liquibase:4.33 AS liquibase
+
 FROM deps AS tools
+COPY --from=liquibase /opt/java/openjdk /opt/java/openjdk
+COPY --from=liquibase /liquibase /opt/liquibase
+ENV JAVA_HOME=/opt/java/openjdk PATH=/opt/liquibase:/opt/java/openjdk/bin:$PATH
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 CMD ["npm", "run", "db:migrate"]
@@ -25,7 +31,9 @@ RUN groupadd -r app && useradd -r -g app -d /app app && mkdir -p /data/uploads &
 COPY --from=build --chown=app:app /app/.next/standalone ./
 COPY --from=build --chown=app:app /app/.next/static ./.next/static
 COPY --from=build --chown=app:app /app/public ./public
-COPY --from=build --chown=app:app /app/drizzle ./drizzle
+# AUTO_MIGRATE applies the SQL Liquibase generated (db/generated) and finishes drizzle-era databases (db/legacy-drizzle)
+COPY --from=build --chown=app:app /app/db/generated ./db/generated
+COPY --from=build --chown=app:app /app/db/legacy-drizzle ./db/legacy-drizzle
 USER app
 EXPOSE 3000
 VOLUME ["/data"]

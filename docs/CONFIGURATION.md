@@ -7,8 +7,11 @@ Everything is in [`.env.example`](.env.example) with a comment per line. The one
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `DATABASE_URL` | `pglite:./data/pglite` | `postgres://…` in production; `pglite:` runs Postgres in-process for dev and tests |
+| `DATABASE_URL` | `pglite:./data/pglite` | `postgres://…` or `mysql://…` / `mariadb://…` (MariaDB 10.11+) in production; `pglite:` runs Postgres in-process for dev and tests. `?ssl=true` on a MariaDB URL connects with TLS |
 | `POSTGRES_PASSWORD` | (required with Compose) | Database password Compose uses |
+| `MARIADB_URL` | none | With `docker-compose.mariadb.yml`: your MariaDB server, `mysql://user:pass@host:3306/db` |
+| `MARIADB_PASSWORD` | none | With `docker-compose.mariadb.yml --profile mariadb`: the password of the bundled MariaDB |
+| `DATABASE_POOL_MAX` | `10` | Connections to PostgreSQL or MariaDB |
 | `APP_URL` | `http://localhost:3000` | Public URL; `https://` makes cookies `Secure`; passkeys are bound to it |
 | `RP_ID` | host of `APP_URL` | Passkey domain. Set the shared parent domain (e.g. `example.org`) on openNutrition and openGym to use the same passkeys on both |
 | `PRIVACY_OPERATOR`, `PRIVACY_CONTACT`, `PRIVACY_BACKUP_RETENTION` | empty | Your name, contact and backup retention on the privacy page |

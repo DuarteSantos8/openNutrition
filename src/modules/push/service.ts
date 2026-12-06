@@ -3,11 +3,11 @@
 // or is created once and kept in app_config, so a fresh server needs no setup. A reminder goes
 // out when someone has fallen behind their water goal for the time of day, inside the window
 // they chose, at most once per chosen interval. Nothing is sent to anyone who did not turn it on.
-import { and, eq, inArray, ne, sql } from 'drizzle-orm'
 import webpush from 'web-push'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { appConfig, bodyWeights, diaryEntries, idempotencyKeys, pushSubscriptions, users, type UserSettings } from '@/db/schema'
+import type { UserSettings } from '@/db/schema'
+import { repos } from '@/db/store'
 import { translator } from '@/i18n'
 import { HttpError } from '@/server/http'
 import type { User } from '@/server/session'
@@ -22,13 +22,13 @@ export async function vapidKeys(db: Db) {
   if (keys) return keys
   if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) keys = { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY }
   else {
-    const [row] = await db.select().from(appConfig).where(eq(appConfig.key, 'vapid'))
-    if (row) keys = row.value as { publicKey: string; privateKey: string }
+    const config = repos(db).appConfig
+    const stored = await config.get<{ publicKey: string; privateKey: string }>('vapid')
+    if (stored) keys = stored
     else {
       const k = webpush.generateVAPIDKeys()
-      await db.insert(appConfig).values({ key: 'vapid', value: k }).onConflictDoNothing()
-      const [again] = await db.select().from(appConfig).where(eq(appConfig.key, 'vapid'))
-      keys = (again?.value as typeof k) ?? k
+      await config.putIfAbsent('vapid', k)
+      keys = (await config.get<typeof k>('vapid')) ?? k
     }
   }
   return keys
@@ -56,21 +56,17 @@ export const subscribeSchema = z.object({
 
 export async function subscribe(db: Db, user: User, input: z.infer<typeof subscribeSchema>, userAgent: string | null) {
   const s = input.subscription
-  await db
-    .insert(pushSubscriptions)
-    .values({ userId: user.id, endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth, userAgent: userAgent?.slice(0, 300) ?? null })
-    .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: user.id, p256dh: s.keys.p256dh, auth: s.keys.auth } })
+  await repos(db).push.subscribe({ userId: user.id, endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth, userAgent: userAgent?.slice(0, 300) ?? null })
   if (input.timezone && isTimeZone(input.timezone) && input.timezone !== user.settings.timezone)
-    await db.update(users).set({ settings: { ...user.settings, timezone: input.timezone } }).where(eq(users.id, user.id))
+    await repos(db).push.setTimezone(user, input.timezone)
 }
 
 export async function unsubscribe(db: Db, userId: string, endpoint: string) {
-  await db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpoint, endpoint)))
+  await repos(db).push.unsubscribe(userId, endpoint)
 }
 
 export async function subscriptionCount(db: Db, userId: string) {
-  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId))
-  return r?.n ?? 0
+  return repos(db).push.count(userId)
 }
 
 export interface PushMessage {
@@ -92,11 +88,11 @@ export interface PushMessage {
  * which the person asked for this very second).
  */
 export async function sendTo(db: Db, userId: string, msg: PushMessage, opts: { force?: boolean; now?: Date } = {}): Promise<number> {
-  const subs = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId))
+  const subs = await repos(db).push.subscriptions(userId)
   if (!subs.length) return 0
   if (!opts.force) {
-    const [u] = await db.select({ settings: users.settings }).from(users).where(eq(users.id, userId))
-    if (u && quietNow(u.settings, opts.now ?? new Date())) return 0
+    const settings = await repos(db).push.settingsOf(userId)
+    if (settings && quietNow(settings, opts.now ?? new Date())) return 0
   }
   const k = await vapidKeys(db)
   const subject = process.env.APP_URL?.startsWith('https://') ? process.env.APP_URL : 'mailto:admin@localhost'
@@ -111,7 +107,7 @@ export async function sendTo(db: Db, userId: string, msg: PushMessage, opts: { f
       if (code === 404 || code === 410) gone.push(s.id)
     }
   }
-  if (gone.length) await db.delete(pushSubscriptions).where(inArray(pushSubscriptions.id, gone))
+  await repos(db).push.removeSubscriptions(gone)
   return sent
 }
 
@@ -182,10 +178,7 @@ const lastSent = new Map<string, number>()
 
 /** One pass of the reminder loop; returns how many users were reminded. */
 export async function waterTick(db: Db, now = new Date()): Promise<number> {
-  const rows = await db
-    .select({ id: users.id, locale: users.locale, settings: users.settings })
-    .from(users)
-    .where(sql`(${users.settings} -> 'waterReminders' ->> 'enabled')::boolean is true`)
+  const rows = await repos(db).push.usersWith('waterReminders')
   let reminded = 0
   for (const u of rows) {
     const r = u.settings.waterReminders
@@ -195,10 +188,7 @@ export async function waterTick(db: Db, now = new Date()): Promise<number> {
     const goal = targetsOn(await targetHistory(db, u.id), local.date)?.water
     if (!goal) continue
     // every entry of the day: a drink logged with a meal counts as well
-    const drinks = await db
-      .select({ mealSlot: diaryEntries.mealSlot, name: diaryEntries.name, snapshot: diaryEntries.snapshot, amount: diaryEntries.amount, unit: diaryEntries.unit, equivalentQuantity: diaryEntries.equivalentQuantity, equivalentUnit: diaryEntries.equivalentUnit, nutrients: diaryEntries.nutrients })
-      .from(diaryEntries)
-      .where(and(eq(diaryEntries.userId, u.id), eq(diaryEntries.date, local.date)))
+    const drinks = await repos(db).push.dayEntries(u.id, local.date)
     const drank = Math.round(drinks.reduce((a, e) => a + waterMl(e), 0))
     if (!waterReminderDue({ minutes: local.minutes, from: r.from, to: r.to, everyMin: r.everyMin, goalMl: goal, drankMl: drank, lastSentMs: lastSent.get(u.id) ?? null, nowMs: now.getTime() })) continue
     const t = translator(u.locale)
@@ -229,7 +219,7 @@ export function dueDoses(items: { supplementId: string; name: string; doses: { t
 
 /** One pass of the supplement reminders; returns how many pushes went out. */
 export async function supplementTick(db: Db, now = new Date()): Promise<number> {
-  const rows = await db.select().from(users).where(sql`(${users.settings} ->> 'supplementReminders')::boolean is true`)
+  const rows = await repos(db).push.fullUsersWith('supplementReminders')
   let sent = 0
   for (const u of rows) {
     const tz = u.settings.timezone && isTimeZone(u.settings.timezone) ? u.settings.timezone : 'Europe/Zurich'
@@ -239,7 +229,7 @@ export async function supplementTick(db: Db, now = new Date()): Promise<number> 
     for (const [time, list] of groups) {
       // claimed in the database, so a restart inside the window (or a second instance) never
       // sends the same reminder twice; the idempotency table already cleans up after a week
-      const [claimed] = await db.insert(idempotencyKeys).values({ userId: u.id, key: `push:supp:${local.date}:${time}`, status: 200, response: null }).onConflictDoNothing().returning({ key: idempotencyKeys.key })
+      const claimed = await repos(db).idempotency.claim(u.id, `push:supp:${local.date}:${time}`)
       if (!claimed) continue
       const t = translator(u.locale)
       const n = await sendTo(db, u.id, {
@@ -282,21 +272,17 @@ export function weekSummary(days: WeekDay[]) {
 
 /** Sunday 19:00 to 20:00 local time: one summary push per user and week, if they asked for it. */
 export async function weeklyTick(db: Db, now = new Date()): Promise<number> {
-  const rows = await db.select({ id: users.id, locale: users.locale, settings: users.settings }).from(users).where(sql`(${users.settings} ->> 'weeklySummary')::boolean is true`)
+  const rows = await repos(db).push.usersWith('weeklySummary')
   let sent = 0
   for (const u of rows) {
     const tz = u.settings.timezone && isTimeZone(u.settings.timezone) ? u.settings.timezone : 'Europe/Zurich'
     const local = localNow(now, tz, u.settings.dayStartHour)
     const weekday = new Date(local.date + 'T12:00:00Z').getUTCDay()
     if (weekday !== 0 || local.minutes < 19 * 60 || local.minutes >= 20 * 60) continue
-    const [claimed] = await db.insert(idempotencyKeys).values({ userId: u.id, key: `push:week:${local.date}`, status: 200, response: null }).onConflictDoNothing().returning({ key: idempotencyKeys.key })
+    const claimed = await repos(db).idempotency.claim(u.id, `push:week:${local.date}`)
     if (!claimed) continue
     const from = new Date(Date.parse(local.date + 'T12:00:00Z') - 6 * 86_400_000).toISOString().slice(0, 10)
-    const totals = (await db
-      .select({ date: diaryEntries.date, kcal: sql<number>`sum((${diaryEntries.nutrients}->>'energy')::float)`, protein: sql<number>`sum((${diaryEntries.nutrients}->>'protein')::float)` })
-      .from(diaryEntries)
-      .where(and(eq(diaryEntries.userId, u.id), sql`${diaryEntries.date} between ${from} and ${local.date}`))
-      .groupBy(diaryEntries.date)) as { date: string; kcal: number | null; protein: number | null }[]
+    const totals = await repos(db).push.dailyTotals(u.id, from, local.date)
     const targets = await targetHistory(db, u.id)
     const by = new Map(totals.map((x) => [x.date, x]))
     const days: WeekDay[] = []
@@ -318,14 +304,14 @@ export async function weeklyTick(db: Db, now = new Date()): Promise<number> {
 
 /** A push when a running fast reaches its goal, once per fast. */
 export async function fastingTick(db: Db, now = new Date()): Promise<number> {
-  const rows = await db.select({ id: users.id, locale: users.locale, settings: users.settings }).from(users).where(sql`(${users.settings} -> 'fasting' ->> 'enabled')::boolean is true and ${users.settings} -> 'fasting' ->> 'startedAt' is not null`)
+  const rows = await repos(db).push.usersWith('fasting')
   let sent = 0
   for (const u of rows) {
     const f = u.settings.fasting
     if (!f?.startedAt) continue
     const hours = (now.getTime() - Date.parse(f.startedAt)) / 3_600_000
     if (hours < f.goalHours || hours > f.goalHours + 6) continue
-    const [claimed] = await db.insert(idempotencyKeys).values({ userId: u.id, key: `push:fast:${f.startedAt}`, status: 200, response: null }).onConflictDoNothing().returning({ key: idempotencyKeys.key })
+    const claimed = await repos(db).idempotency.claim(u.id, `push:fast:${f.startedAt}`)
     if (!claimed) continue
     const t = translator(u.locale)
     if (await sendTo(db, u.id, { title: t('push.fast.title'), body: t('push.fast.body', { h: f.goalHours }), tag: 'fast', url: '/' }, { now })) sent++
@@ -335,7 +321,7 @@ export async function fastingTick(db: Db, now = new Date()): Promise<number> {
 
 /** An evening nudge at the person's chosen time when nothing at all was logged that day. Once a day. */
 export async function logReminderTick(db: Db, now = new Date()): Promise<number> {
-  const rows = await db.select({ id: users.id, locale: users.locale, settings: users.settings }).from(users).where(sql`(${users.settings} -> 'logReminder' ->> 'enabled')::boolean is true`)
+  const rows = await repos(db).push.usersWith('logReminder')
   let sent = 0
   for (const u of rows) {
     const r = u.settings.logReminder
@@ -344,9 +330,8 @@ export async function logReminderTick(db: Db, now = new Date()): Promise<number>
     const local = localNow(now, tz, u.settings.dayStartHour)
     const at = toMin(r.time)
     if (local.minutes < at || local.minutes >= at + 30) continue
-    const [any] = await db.select({ id: diaryEntries.id }).from(diaryEntries).where(and(eq(diaryEntries.userId, u.id), eq(diaryEntries.date, local.date))).limit(1)
-    if (any) continue
-    const [claimed] = await db.insert(idempotencyKeys).values({ userId: u.id, key: `push:log:${local.date}`, status: 200, response: null }).onConflictDoNothing().returning({ key: idempotencyKeys.key })
+    if (await repos(db).push.anyEntry(u.id, local.date)) continue
+    const claimed = await repos(db).idempotency.claim(u.id, `push:log:${local.date}`)
     if (!claimed) continue
     const t = translator(u.locale)
     if (await sendTo(db, u.id, { title: t('push.log.title'), body: t('push.log.body'), tag: `log-${local.date}`, url: '/add' }, { now })) sent++
@@ -359,7 +344,7 @@ export async function logReminderTick(db: Db, now = new Date()): Promise<number>
  * of the target, one push with the gap. Days with nothing logged are the log reminder's job.
  */
 export async function proteinNudgeTick(db: Db, now = new Date()): Promise<number> {
-  const rows = await db.select({ id: users.id, locale: users.locale, settings: users.settings }).from(users).where(sql`(${users.settings} -> 'proteinNudge' ->> 'enabled')::boolean is true`)
+  const rows = await repos(db).push.usersWith('proteinNudge')
   let sent = 0
   for (const u of rows) {
     const r = u.settings.proteinNudge
@@ -371,12 +356,12 @@ export async function proteinNudgeTick(db: Db, now = new Date()): Promise<number
     const target = targetsOn(await targetHistory(db, u.id), local.date)?.protein
     if (!target) continue
     // food only: a glass of water is not a day with food
-    const entries = await db.select({ nutrients: diaryEntries.nutrients }).from(diaryEntries).where(and(eq(diaryEntries.userId, u.id), eq(diaryEntries.date, local.date), ne(diaryEntries.mealSlot, DRINKS_SLOT)))
+    const entries = await repos(db).push.foodNutrients(u.id, local.date, DRINKS_SLOT)
     if (!entries.length) continue
     const eaten = entries.reduce((a, e) => a + (e.nutrients.protein ?? 0), 0)
     const gap = Math.round(target - eaten)
     if (eaten >= target * 0.8 || gap < 15) continue
-    const [claimed] = await db.insert(idempotencyKeys).values({ userId: u.id, key: `push:protein:${local.date}`, status: 200, response: null }).onConflictDoNothing().returning({ key: idempotencyKeys.key })
+    const claimed = await repos(db).idempotency.claim(u.id, `push:protein:${local.date}`)
     if (!claimed) continue
     const t = translator(u.locale)
     if (await sendTo(db, u.id, { title: t('push.protein.title'), body: t('push.protein.body', { g: gap }), tag: `protein-${local.date}`, url: '/' }, { now })) sent++
@@ -386,7 +371,7 @@ export async function proteinNudgeTick(db: Db, now = new Date()): Promise<number
 
 /** Morning weigh-in reminder (opt-in): the check-in needs weigh-ins, the scale is right there. Once a day, only if none yet. */
 export async function weighInTick(db: Db, now = new Date()): Promise<number> {
-  const rows = await db.select({ id: users.id, locale: users.locale, settings: users.settings }).from(users).where(sql`(${users.settings} -> 'weighInReminder' ->> 'enabled')::boolean is true`)
+  const rows = await repos(db).push.usersWith('weighInReminder')
   let sent = 0
   for (const u of rows) {
     const r = u.settings.weighInReminder
@@ -395,9 +380,8 @@ export async function weighInTick(db: Db, now = new Date()): Promise<number> {
     const local = localNow(now, tz, u.settings.dayStartHour)
     const at = toMin(r.time)
     if (local.minutes < at || local.minutes >= at + 30) continue
-    const [w] = await db.select({ id: bodyWeights.id }).from(bodyWeights).where(and(eq(bodyWeights.userId, u.id), eq(bodyWeights.date, local.date))).limit(1)
-    if (w) continue
-    const [claimed] = await db.insert(idempotencyKeys).values({ userId: u.id, key: `push:weigh:${local.date}`, status: 200, response: null }).onConflictDoNothing().returning({ key: idempotencyKeys.key })
+    if (await repos(db).push.anyWeight(u.id, local.date)) continue
+    const claimed = await repos(db).idempotency.claim(u.id, `push:weigh:${local.date}`)
     if (!claimed) continue
     const t = translator(u.locale)
     if (await sendTo(db, u.id, { title: t('push.weigh.title'), body: t('push.weigh.body'), tag: `weigh-${local.date}`, url: '/stats' }, { now })) sent++

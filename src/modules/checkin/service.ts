@@ -1,10 +1,10 @@
 // The weekly check-in around the adaptive expenditure estimate: what you really burn (from what you
 // ate and how your trend weight moved), what that means for your targets, and a record of what you
 // decided. Nothing changes on its own: the person accepts, edits or skips.
-import { and, desc, eq, gte, lte, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { bodyWeights, checkIns, diaryEntries, type MacroTargets } from '@/db/schema'
+import type { MacroTargets } from '@/db/schema'
+import { repos } from '@/db/store'
 import { consecutiveDays, estimateExpenditure, KCAL_PER_KG, proposeTargets } from '@/lib/expenditure'
 import { PACE_KG_PER_WEEK, suggestTargets } from '@/lib/targets'
 import { liftTrends, sessionKcal, strengthVerdict } from '@/lib/training'
@@ -54,20 +54,8 @@ export function wantedPace(user: User, trendKg: number | null): { kgPerWeek: num
 
 /** Daily kcal for days that look completely logged, and every weigh-in, over the look-back window. */
 async function dailyData(db: Db, userId: string, from: string, to: string, targets: Awaited<ReturnType<typeof targetHistory>>) {
-  const rows = (await db
-    .select({
-      date: diaryEntries.date,
-      kcal: sql<number>`coalesce(sum((${diaryEntries.nutrients}->>'energy')::float), 0)`,
-      entries: sql<number>`count(*)::int`,
-      unknown: sql<number>`count(*) filter (where not (${diaryEntries.nutrients} ? 'energy'))::int`,
-    })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, userId), gte(diaryEntries.date, from), lte(diaryEntries.date, to)))
-    .groupBy(diaryEntries.date)) as { date: string; kcal: number; entries: number; unknown: number }[]
-  const weights = await db
-    .select({ date: bodyWeights.date, kg: bodyWeights.weightKg })
-    .from(bodyWeights)
-    .where(and(eq(bodyWeights.userId, userId), gte(bodyWeights.date, from), lte(bodyWeights.date, to)))
+  const rows = await repos(db).checkin.dailyEnergy(userId, from, to)
+  const weights = await repos(db).checkin.weightsBetween(userId, from, to)
   const by = new Map<string, { intake?: number; weightKg?: number }>()
   for (const r of rows) {
     // a day counts when nothing in it is unknown and it is not obviously half logged
@@ -105,8 +93,8 @@ export async function checkInState(db: Db, user: User, today: string) {
   const trendKg = [...est.points].reverse().find((p) => p.trendKg !== null)?.trendKg ?? null
   const current = targetsOn(targets, today) ?? {}
   const pace = wantedPace(user, trendKg)
-  const [last] = await db.select().from(checkIns).where(eq(checkIns.userId, user.id)).orderBy(desc(checkIns.date)).limit(1)
-  const history = await db.select().from(checkIns).where(eq(checkIns.userId, user.id)).orderBy(desc(checkIns.date)).limit(12)
+  const history = await repos(db).checkin.recent(user.id, 12)
+  const last = history[0]
   const ready = est.basis !== null && est.confidence >= 0.25 && trendKg !== null
   const due = ready && !user.settings.checkIn?.paused && (!last || daysBetween(last.date, today) >= 7)
   const proposal = ready ? proposeTargets({ tdee: est.tdee, trendKg: trendKg!, kgPerWeek: pace.kgPerWeek, current, floor: floorFor(user), perKg: user.settings.macroPerKg }) : null
@@ -173,7 +161,7 @@ export async function decideCheckIn(db: Db, user: User, today: string, input: z.
     kcalPerKg: KCAL_PER_KG,
   }
   const values = { userId: user.id, date: today, tdee: state.estimate.tdee, trendKg: state.trendKg, previous: state.current, proposed, applied, explanation, status: (input.action === 'accept' ? 'accepted' : input.action === 'edit' ? 'edited' : 'skipped') as 'accepted' | 'edited' | 'skipped' }
-  const [row] = await db.insert(checkIns).values(values).onConflictDoUpdate({ target: [checkIns.userId, checkIns.date], set: values }).returning()
+  const row = await repos(db).checkin.put(values)
   // accepted targets are ordinary targets from today on; fibre, water and the rest stay as they were
   if (applied) await setTargets(db, user.id, { effectiveFrom: today, targets: { ...state.current, ...applied } })
   return row

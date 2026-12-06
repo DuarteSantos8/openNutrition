@@ -1,10 +1,9 @@
 // Invite codes: how one more person gets an account on a server whose registration is closed.
 // A code works once, for a few days. The database keeps only its SHA-256.
 import { createHash, randomInt } from 'node:crypto'
-import { and, desc, eq, gt, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { invites, users } from '@/db/schema'
+import { repos } from '@/db/store'
 import { HttpError, notFound } from '@/server/http'
 
 /** No 0/O, 1/I/L or U: nothing to mix up when someone reads the code out loud. */
@@ -34,25 +33,17 @@ export const inviteSchema = z.object({
 
 /** A new code. This is the only time it exists in plain text: show it once. */
 export async function createInvite(db: Db, adminId: string | null, input: z.infer<typeof inviteSchema>, now = new Date()) {
-  const open = await db.select({ id: invites.id }).from(invites).where(and(isNull(invites.usedAt), gt(invites.expiresAt, now)))
-  if (open.length >= MAX_OPEN_INVITES) throw new HttpError(409, 'too_many_invites', 'There are too many open invites. Remove some first.')
+  const account = repos(db).account
+  if ((await account.openInviteCount(now)) >= MAX_OPEN_INVITES) throw new HttpError(409, 'too_many_invites', 'There are too many open invites. Remove some first.')
   const code = newInviteCode()
   const expiresAt = new Date(now.getTime() + input.days * 86_400_000)
-  const [row] = await db
-    .insert(invites)
-    .values({ codeHash: hash(normalizeInvite(code)), note: input.note || null, createdBy: adminId, expiresAt })
-    .returning({ id: invites.id })
+  const row = await account.createInvite({ codeHash: hash(normalizeInvite(code)), note: input.note || null, createdBy: adminId, expiresAt })
   return { id: row.id, code, note: input.note || null, expiresAt }
 }
 
 /** Open invites first, then the ones that were used (and by whom). Never the codes. */
 export async function listInvites(db: Db, now = new Date()) {
-  const rows = await db
-    .select({ id: invites.id, note: invites.note, createdAt: invites.createdAt, expiresAt: invites.expiresAt, usedAt: invites.usedAt, usedBy: users.displayName })
-    .from(invites)
-    .leftJoin(users, eq(users.id, invites.usedBy))
-    .orderBy(desc(invites.createdAt))
-    .limit(200)
+  const rows = await repos(db).account.listInvites()
   return rows
     .map((r) => ({ ...r, state: r.usedAt ? ('used' as const) : r.expiresAt <= now ? ('expired' as const) : ('open' as const) }))
     .filter((r) => r.state !== 'expired')
@@ -60,8 +51,7 @@ export async function listInvites(db: Db, now = new Date()) {
 
 /** Take back an invite nobody used yet. A used one stays as a record of who came in with it. */
 export async function revokeInvite(db: Db, id: string) {
-  const gone = await db.delete(invites).where(and(eq(invites.id, id), isNull(invites.usedAt))).returning({ id: invites.id })
-  if (!gone[0]) throw notFound('invite')
+  if (!(await repos(db).account.revokeInvite(id))) throw notFound('invite')
 }
 
 const bad = () => new HttpError(403, 'invite_invalid', 'This invite code does not work. It may be used up or too old.')
@@ -70,12 +60,7 @@ const bad = () => new HttpError(403, 'invite_invalid', 'This invite code does no
 export async function checkInvite(db: Db, code: unknown, now = new Date()): Promise<void> {
   const c = normalizeInvite(code)
   if (c.length !== CODE_LENGTH) throw bad()
-  const rows = await db
-    .select({ id: invites.id })
-    .from(invites)
-    .where(and(eq(invites.codeHash, hash(c)), isNull(invites.usedAt), gt(invites.expiresAt, now)))
-    .limit(1)
-  if (!rows[0]) throw bad()
+  if (!(await repos(db).account.inviteUsable(hash(c), now))) throw bad()
 }
 
 /**
@@ -85,11 +70,7 @@ export async function checkInvite(db: Db, code: unknown, now = new Date()): Prom
 export async function claimInvite(db: Db, code: unknown, now = new Date()): Promise<string> {
   const c = normalizeInvite(code)
   if (c.length !== CODE_LENGTH) throw bad()
-  const rows = await db
-    .update(invites)
-    .set({ usedAt: now })
-    .where(and(eq(invites.codeHash, hash(c)), isNull(invites.usedAt), gt(invites.expiresAt, now)))
-    .returning({ id: invites.id })
-  if (!rows[0]) throw bad()
-  return rows[0].id
+  const id = await repos(db).account.claimInvite(hash(c), now)
+  if (!id) throw bad()
+  return id
 }

@@ -20,12 +20,25 @@ services:
       timeout: 5s
       retries: 5
 
+  # Schema migrations with Liquibase (db/changelog), once per `docker compose up`, before the app starts.
+  migrate:
+    build: { context: ., target: tools }
+    image: opennutrition-tools:latest
+    depends_on:
+      db: { condition: service_healthy }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-opennutrition}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-opennutrition}
+    command: ["npm", "run", "db:migrate"]
+    restart: "no"
+
   app:
     build: { context: ., target: app }
     image: opennutrition:latest
     restart: unless-stopped
     depends_on:
       db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
     env_file: .env
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-opennutrition}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-opennutrition}

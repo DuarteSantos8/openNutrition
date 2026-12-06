@@ -2,7 +2,7 @@
 
 What to back up:
 
-1. **PostgreSQL** (everything except photos).
+1. **The database**, PostgreSQL or MariaDB (everything except photos).
 2. The **`/data` volume** (`uploads/meal-photos`), only if users keep meal photos.
 
 ## PostgreSQL with Docker Compose
@@ -21,6 +21,22 @@ docker compose start app
 
 Automate it (cron or a systemd timer), keep several generations, and copy them off the machine. Test a restore
 now and then into a scratch database.
+
+## MariaDB
+
+```bash
+# backup (consistent for InnoDB, while running)
+mariadb-dump --single-transaction --routines -h db.example.org -u opennutrition -p opennutrition > opennutrition-$(date +%F).sql
+
+# restore into an empty database (created with CHARACTER SET utf8mb4 COLLATE utf8mb4_bin)
+docker compose -f docker-compose.mariadb.yml stop app
+mariadb -h db.example.org -u opennutrition -p opennutrition < opennutrition-2026-10-10.sql
+docker compose -f docker-compose.mariadb.yml start app
+```
+
+With the bundled MariaDB (`--profile mariadb`), run the same inside its container:
+`docker compose -f docker-compose.mariadb.yml exec -T mariadb mariadb-dump --single-transaction -u opennutrition -p"$MARIADB_PASSWORD" opennutrition > backup.sql`.
+The dump includes Liquibase's ledger (`DATABASECHANGELOG`), so a restored database knows which migrations it has.
 
 ## Photos
 

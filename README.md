@@ -220,6 +220,9 @@ docker compose up -d          # PostgreSQL 17 + app on http://localhost:3000
 docker compose --profile tools run --rm tools npm run db:seed   # bundled USDA foods + supplement labels
 ```
 
+Already running a MariaDB server? `docker compose -f docker-compose.mariadb.yml up -d` uses it instead of
+PostgreSQL: [MariaDB](docs/SELF_HOSTING.md#mariadb-instead-of-postgresql).
+
 Open the app and create the first account; it becomes the admin. HTTPS, who gets in, more foods, updates
 and troubleshooting: [Self-hosting](docs/SELF_HOSTING.md). Every setting: [Configuration](docs/CONFIGURATION.md).
 
@@ -233,7 +236,7 @@ flowchart LR
   end
   subgraph home["Your server (optional)"]
     srv["openNutrition<br>Next.js"]
-    db[("PostgreSQL")]
+    db[("PostgreSQL or MariaDB")]
   end
   app -->|"on this phone only"| local
   app -->|"or: your server"| srv
@@ -244,8 +247,8 @@ flowchart LR
   srv <-. "optional: pairing code" .-> gym["openGym"]
 ```
 
-- **One codebase.** The server is a Next.js app with a versioned JSON API under `/api/v1` on PostgreSQL. The
-  on-phone mode runs the same route handlers inside the app, on PGlite (Postgres as WebAssembly).
+- **One codebase.** The server is a Next.js app with a versioned JSON API under `/api/v1` on PostgreSQL or
+  MariaDB. The on-phone mode runs the same route handlers inside the app, on PGlite (Postgres as WebAssembly).
 - **Honest numbers.** Unknown stays unknown, a partial total shows as "≥ x", estimates are flagged, and every
   entry keeps a snapshot of the food data it was logged with. How targets are worked out:
   [docs/TARGETS.md](docs/TARGETS.md).

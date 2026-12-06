@@ -1,0 +1,41 @@
+# Baseline: the schema as drizzle migrations 0000-0017 left it.
+# Made once by scripts/db/snapshot-to-liquibase.mjs; edit by hand from here on, and never change a changeset that has run.
+databaseChangeLog:
+  - changeSet:
+      id: '0001-baseline-day_notes'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - tableExists:
+                tableName: day_notes
+      changes:
+        - createTable:
+            tableName: day_notes
+            columns:
+              - column:
+                  name: user_id
+                  type: '${uuid}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date
+                  type: DATE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: text
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: '${tstz}'
+                  defaultValueComputed: '${now}'
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: day_notes
+            constraintName: day_notes_user_id_date_pk
+            columnNames: user_id, date

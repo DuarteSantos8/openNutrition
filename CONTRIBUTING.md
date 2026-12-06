@@ -22,7 +22,9 @@ src/components/ Shared UI (sheets, rows, rings, the tab bar)
 src/lib/        Pure helpers used by both sides (units, dates, the maths behind targets)
 src/i18n/       English, German, French, Italian, Spanish and Portuguese
 src/server/     Sessions, passwords, request helpers, rate limits, idempotency
-src/db/         Drizzle schema; migrations live in drizzle/
+src/db/         Drizzle schema, the database drivers and dialects (PostgreSQL, PGlite, MariaDB)
+src/repos/      Every query of the app, by area; services call these
+db/changelog/   The database schema as Liquibase changelogs (db/generated/: the SQL made from them)
 local/          The on-phone app: the same server running inside the Android/iPhone app (local/README.md)
 mobile/         The Capacitor shells for Android and iPhone
 website/        The static site at opennutrition.ch
@@ -40,6 +42,7 @@ npm ci
 npm run dev              # http://localhost:3000, Postgres in-process (pglite) unless DATABASE_URL says otherwise
 npm run db:seed          # the bundled foods and supplement labels
 npm test                 # unit and integration tests (Vitest, pglite)
+TEST_DATABASE_URL=mysql://root:pw@localhost:3306/ npx vitest run tests/integration   # the same on MariaDB
 npm run typecheck && npm run lint
 npm run build && npm run test:e2e   # the Playwright flows run against a production build
 ```
@@ -57,8 +60,10 @@ npm run build && npm run test:e2e   # the Playwright flows run against a product
 - **Nothing leaves the user's server** unless they asked for it (a barcode lookup, an AI they set up). No
   analytics, no telemetry, no third-party SDKs that phone home.
 - **Dependencies are a hard sell.** Use what is already there where you can.
-- **Database changes** are Drizzle migrations in `drizzle/` and must work on a database that already has
-  data in it.
+- **Database changes** are a new Liquibase changeset in `db/changelog/` (never edit one that has run), then
+  `npm run db:gen-sql`, and a change to `src/db/schema.ts` to match. They must work on PostgreSQL and MariaDB
+  and on a database that already has data in it. Queries go into `src/repos/`; what the two databases spell
+  differently comes from the dialect (`src/db/dialect/`). Details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#database-changes).
 - **Click through it** in a browser (and on a phone, if it is a phone thing) before you open the pull request.
 
 ## Pull requests

@@ -5,8 +5,7 @@
 //
 // Files: https://naehrwertdaten.ch (each language's download page). Same licence as the German edition.
 import readXlsxFile from 'read-excel-file/node'
-import { and, eq, sql } from 'drizzle-orm'
-import { foods } from '../../src/db/schema'
+import { repos } from '../../src/db/store'
 import { searchKey } from '../../src/modules/foods/text'
 import { swissNames } from '../../src/modules/sources/swiss'
 import { args, openDb } from './lib'
@@ -29,13 +28,13 @@ try {
       const parsed = swissNames(data[hi].map((c) => (c === null ? null : String(c))), data.slice(hi + 1) as (string | number | null)[][])
       if (!parsed) continue
       for (const it of parsed.items) {
-        const [row] = await db.select({ id: foods.id, name: foods.name, brand: foods.brand, names: foods.names, searchText: foods.searchText }).from(foods).where(and(eq(foods.source, 'swiss'), eq(foods.sourceId, prefix + it.id))).limit(1)
+        const row = await repos(db).foods.bySource('swiss', prefix + it.id)
         if (!row) continue
         const names = { ...row.names, [parsed.lang]: it.name }
         // every language's name and synonyms are searchable, so "poulet" finds "Pouletbrust"
         const extra = searchKey(it.name, ...it.synonyms)
         const searchText = row.searchText.includes(extra) ? row.searchText : `${row.searchText} ${extra}`.slice(0, 2000)
-        await db.update(foods).set({ names, searchText, updatedAt: sql`now()` }).where(eq(foods.id, row.id))
+        await repos(db).foods.update(row.id, { names, searchText })
         updated++
       }
       console.log(`${file}: ${parsed.lang}, ${parsed.items.length} names`)
