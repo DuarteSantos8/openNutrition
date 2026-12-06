@@ -25,7 +25,8 @@
     "import:off": "tsx scripts/import/off.ts",
     "import:swiss": "tsx scripts/import/swiss.ts",
     "import:dsld": "tsx scripts/import/dsld.ts",
-    "import:swiss-names": "tsx scripts/import/swiss-names.ts"
+    "import:swiss-names": "tsx scripts/import/swiss-names.ts",
+    "import:tfda": "tsx scripts/import/tfda.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",

@@ -789,6 +789,7 @@ const vi: Record<MessageKey, string> = {
   'source.usda': 'USDA',
   'source.off': 'Open Food Facts',
   'source.swiss': 'CSDL Thụy Sĩ',
+  'source.tfda': 'CSDL Đài Loan',
   'source.user': 'Cộng đồng',
   'source.dsld': 'NIH DSLD',
   'source.custom': 'Nhập nhanh',

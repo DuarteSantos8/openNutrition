@@ -12,6 +12,7 @@ energy within 10 %) are listed for a moderator, who can link them (`duplicate_of
 | Open Food Facts | packaged foods, barcodes | data ODbL 1.0, images CC BY-SA 3.0 | test fixtures only |
 | USDA FoodData Central | generic foods, detailed nutrients | public domain / CC0 | Foundation Foods 2026-04 (`seed/`) |
 | Swiss Food Composition Database (FSVO) | Swiss generic foods | free use incl. commercial, with source acknowledgement | not bundled; import the workbook |
+| Taiwan Food Nutrient Database (TFDA) | Taiwanese generic foods, cooked staples, local dishes | Open Government Data License 1.0 (Taiwan), with its attribution notice | six foods in a test fixture; import the CSV |
 | NIH Dietary Supplement Label Database | supplement labels | US government work, public domain | 14 labels (`seed/dsld/`) |
 | Community contributions | missing products | stored on your server | none |
 
@@ -46,6 +47,24 @@ energy within 10 %) are listed for a moderator, who can link them (`duplicate_of
   marked "Schätzung" get the `estimated` flag, density is kept.
 - Terms: free of charge, commercial use allowed, subject to acknowledgement of the source. The acknowledgement
   (including the database version) is stored on every record. The workbook itself is not redistributed here.
+
+## Taiwan Food Nutrient Database
+
+- Download the CSV from https://data.gov.tw/dataset/8543 (食品營養成分資料集, a ZIP holding `20_2.csv`), unzip it
+  and run `npm run import:tfda -- ./imports/20_2.csv`. The file has one row per food and nutrient; the importer
+  collects each food's rows (about 2 200 foods, updated every three months).
+- The English name ("樣品英文名稱") is the record's name, so the photo match finds it from an English description;
+  the Chinese name is kept as `names['zh-TW']`, common names ("俗名") and further English names as synonyms. When
+  the English name does not say whether the sample was raw or cooked, the sample description does, and
+  ", raw" or ", cooked" is added. Foods without an English name (about 440) keep the Chinese one.
+- Energy is "修正熱量" (fibre counted at 2 kcal/g, as on Taiwanese labels); carbohydrate is total carbohydrate,
+  fibre included, like USDA's. Fatty acid totals are converted from mg to g. Vitamin A is given as retinol
+  equivalents and 18:3 is not split into ALA and GLA: both are flagged `estimated`. Vitamin K is the sum of K1
+  and the two K2 forms. An empty cell stays unknown.
+- Terms: Open Government Data License, version 1.0 (https://data.gov.tw/license). Free use including commercial,
+  on condition of the attribution notice the licence prescribes (agency, year, dataset name and version, its
+  release statement and the licence link). Every record's attribution carries that notice; the release date in
+  it comes from `--version=YYYY-MM-DD` or, without it, from the CSV file's date.
 
 ## NIH DSLD
 

@@ -155,7 +155,7 @@ export const searchSchema = z.object({
   source: z
     .string()
     .optional()
-    .transform((s) => (s ? s.split(',').filter((x) => ['usda', 'off', 'swiss', 'user'].includes(x)) : undefined)),
+    .transform((s) => (s ? s.split(',').filter((x) => ['usda', 'off', 'swiss', 'tfda', 'user'].includes(x)) : undefined)),
   hasBarcode: z
     .enum(['true', 'false'])
     .optional()
