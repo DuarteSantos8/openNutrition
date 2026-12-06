@@ -62,6 +62,7 @@ const DEFAULT_MEAL_NAMES: Record<string, Record<string, string>> = {
   it: { breakfast: 'Colazione', lunch: 'Pranzo', dinner: 'Cena', snacks: 'Spuntini' },
   es: { breakfast: 'Desayuno', lunch: 'Almuerzo', dinner: 'Cena', snacks: 'Tentempiés' },
   pt: { breakfast: 'Pequeno-almoço', lunch: 'Almoço', dinner: 'Jantar', snacks: 'Lanches' },
+  vi: { breakfast: 'Bữa sáng', lunch: 'Bữa trưa', dinner: 'Bữa tối', snacks: 'Ăn vặt' },
 }
 
 /** Default meal names follow the language as long as the user has not renamed them. */
@@ -209,7 +210,10 @@ export const updateMeSchema = z.object({
         .array(
           z.object({
             metric: z.enum(['energy', 'protein', 'carbohydrate', 'fat', 'fibre', 'water', 'supplements']),
-            color: z.enum(['pearl', 'coral', 'amber', 'lime', 'jade', 'sky', 'violet', 'rose', 'slate']),
+            color: z.union([
+              z.enum(['pearl', 'coral', 'amber', 'lime', 'jade', 'sky', 'violet', 'rose', 'slate', 'cherry', 'tangerine', 'lemon', 'leaf', 'aqua', 'cobalt', 'grape', 'fuchsia']),
+              z.string().regex(/^#[0-9a-fA-F]{6}$/),
+            ]),
           }),
         )
         .min(1)
@@ -226,6 +230,7 @@ export const updateMeSchema = z.object({
           heightCm: z.number().min(50).max(260),
           everyday: z.enum(['sitting', 'mixed', 'active']),
           trainingDays: z.number().int().min(0).max(7),
+          restingKcal: z.number().min(600).max(5000).optional(),
         })
         .optional(),
     })

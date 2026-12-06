@@ -17,6 +17,8 @@ export const ROUTES: [string, () => Promise<unknown>][] = [
   ["/api/v1/analytics/rings", () => import("../src/app/api/v1/analytics/rings/route")],
   ["/api/v1/analytics/sources", () => import("../src/app/api/v1/analytics/sources/route")],
   ["/api/v1/auth/config", () => import("../src/app/api/v1/auth/config/route")],
+  ["/api/v1/auth/device-code/redeem", () => import("../src/app/api/v1/auth/device-code/redeem/route")],
+  ["/api/v1/auth/device-code", () => import("../src/app/api/v1/auth/device-code/route")],
   ["/api/v1/barcode/[code]", () => import("../src/app/api/v1/barcode/[code]/route")],
   ["/api/v1/body-weights/[id]", () => import("../src/app/api/v1/body-weights/[id]/route")],
   ["/api/v1/body-weights", () => import("../src/app/api/v1/body-weights/route")],
