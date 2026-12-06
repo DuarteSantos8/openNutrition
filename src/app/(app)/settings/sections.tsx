@@ -2,7 +2,7 @@
 // The settings pages. The root (settings/page.tsx) lists them; settings/[page] renders one.
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
 import { SwipeRow } from '@/components/SwipeRow'
@@ -10,6 +10,8 @@ import { ImportPage } from './ImportPage'
 import { Invites } from './Invites'
 import { UpdatesPage } from './Updates'
 import { IS_LOCAL } from '@/lib/client/local'
+import { hasPlugin } from '@/lib/client/native'
+import { disablePhoneLink, enablePhoneLink, phoneLinkOn, phoneLinkStatus, type LinkStatus } from '@/lib/client/sisterLink'
 import { saveFromApi } from '@/lib/client/saveFile'
 import { PhoneBackup } from './PhoneBackup'
 import { LookPage, NotificationsPage, TodaySettingsPage } from './personal'
@@ -1079,8 +1081,48 @@ function LinkOpenGym() {
   const { t } = useApp()
   // openGym's server links by calling this server; an app that runs on the phone alone has none to
   // call (the sheet showed https://localhost, and openGym said the address was invalid)
-  if (IS_LOCAL) return <Row icon="dumbbell" title={t('pair.row')} subtitle={t('pair.localOnly')} />
+  if (IS_LOCAL) return hasPlugin('SisterLink') ? <PhoneLinkRow /> : <Row icon="dumbbell" title={t('pair.row')} subtitle={t('pair.localOnly')} />
   return <LinkOpenGymSheet />
+}
+
+/** openGym on this phone, no server (lib/client/sisterLink.ts): one switch here and one in openGym. */
+function PhoneLinkRow() {
+  const { t } = useApp()
+  const [on, setOn] = useState(false)
+  const [st, setSt] = useState<LinkStatus | null>(null)
+  const [got, setGot] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  const refresh = useCallback(async () => setSt(await phoneLinkStatus().catch(() => null)), [])
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the switch lives in localStorage, read after mount
+    setOn(phoneLinkOn())
+    void refresh()
+  }, [refresh])
+  async function toggle(v: boolean) {
+    if (!v && !window.confirm(t('sl.offDeletes'))) return
+    setBusy(true)
+    try {
+      if (v) setGot(await enablePhoneLink())
+      else {
+        await disablePhoneLink()
+        setGot(null)
+      }
+      setOn(v)
+      await refresh()
+    } catch (e) {
+      toast(errorText(e, t), true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const sub = !st?.installed ? t('sl.notInstalled') : !st.trusted ? t('sl.untrusted') : on ? (got === false ? t('sl.waiting') : t('sl.sharing')) : t('sl.sub')
+  return (
+    <div className="lrow">
+      <span className="lrow-i" style={{ '--tint': 'var(--green)' } as React.CSSProperties}><Icon name="dumbbell" /></span>
+      <span className="lrow-m"><span className="lrow-t">{t('sl.row')}</span><span className="lrow-s">{sub}</span></span>
+      <Switch checked={on} onChange={(v) => void toggle(v)} label={t('sl.row')} disabled={busy || (!on && (!st?.installed || !st.trusted))} />
+    </div>
+  )
 }
 
 function LinkOpenGymSheet() {

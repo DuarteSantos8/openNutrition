@@ -79,6 +79,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     )
   }, [userId, locale])
 
+  // openGym on the same phone (on-phone app only): publish and pull while the link switch is on
+  useEffect(() => {
+    if (!IS_LOCAL || !userId) return
+    void import('@/lib/client/sisterLink').then((m) => m.installPhoneLinkSync())
+  }, [userId])
+
   useEffect(() => {
     if (!user) return
     applyTheme(user.theme)

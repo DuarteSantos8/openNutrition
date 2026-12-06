@@ -197,6 +197,9 @@ export async function summaryV1(db: Db, user: User, from: string, to: string) {
         protein: d.food.protein ?? null,
         carbohydrate: d.food.carbohydrate ?? null,
         fat: d.food.fat ?? null,
+        // additive in summary.v1 (readers ignore unknown fields): fibre in g, water in ml
+        fibre: d.food.fibre ?? null,
+        water: d.water,
         complete: !d.incomplete,
         estimatedShare: d.estimatedShare,
         targets: d.targets ? { energy: d.targets.energy ?? null, protein: d.targets.protein ?? null } : null,

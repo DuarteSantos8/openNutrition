@@ -74,6 +74,14 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- openGym on the same phone reads this app's link file (no server). Exported, but the
+             provider lets in only openGym, checked by package and signing certificate (LinkTrust). -->
+        <provider
+            android:name=".SisterLinkProvider"
+            android:authorities="${applicationId}.link"
+            android:exported="true"
+            android:grantUriPermissions="false" />
     </application>
 
     <!-- Permissions -->
@@ -107,6 +115,9 @@
          exists before it offers "take a photo" for <input type="file" capture>; without this it
          finds none and only shows the photo picker. -->
     <queries>
+        <!-- openGym on the same phone (the link without a server) -->
+        <package android:name="ch.duartesantos.opengym" />
+        <package android:name="ch.duartesantos.opengym.offline" />
         <!-- Health Connect on Android 13 and lower, an app of its own -->
         <package android:name="com.google.android.apps.healthdata" />
         <intent>
