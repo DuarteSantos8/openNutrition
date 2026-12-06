@@ -6,6 +6,7 @@ import { count, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { DRI_CODES } from '@/lib/nutrients/dri'
 import { ALLERGENS } from '@/lib/allergens'
+import { INSULIN_KINDS } from '@/lib/insulin'
 import type { NutrientCode } from '@/lib/nutrients/registry'
 import type { Db } from '@/db'
 import { checkInvite, claimInvite } from './invites'
@@ -36,6 +37,7 @@ import {
   checkIns,
   userImports,
   passkeys,
+  insulinDoses,
 } from '@/db/schema'
 import { config } from '@/server/config'
 import { HttpError } from '@/server/http'
@@ -203,6 +205,7 @@ export const updateMeSchema = z.object({
         .optional(),
       /** no push inside this window, in the person's own time zone */
       quietHours: z.object({ enabled: z.boolean(), from: z.string().regex(CLOCK), to: z.string().regex(CLOCK) }).optional(),
+      insulin: z.object({ enabled: z.boolean(), defaultKind: z.enum(INSULIN_KINDS).optional(), defaultInsulin: z.string().trim().max(60).optional() }).optional(),
       mealSplit: z.object({ enabled: z.boolean(), pct: z.record(z.string().max(32), z.number().int().min(0).max(100)).refine((p) => Object.keys(p).length <= 12, 'At most 12 meals') }).optional(),
       targetWeightKg: z.number().min(20).max(400).nullable().optional(),
       targetWeightSource: z.enum(['opengym', 'manual']).optional(),
@@ -344,6 +347,7 @@ export async function exportUserData(db: Db, user: User) {
     bodyWeights: await db.select().from(bodyWeights).where(eq(bodyWeights.userId, uid)).orderBy(bodyWeights.date),
     dayNotes: await db.select().from(dayNotes).where(eq(dayNotes.userId, uid)).orderBy(dayNotes.date),
     bodyMeasurements: await db.select().from(bodyMeasurements).where(eq(bodyMeasurements.userId, uid)).orderBy(bodyMeasurements.date),
+    insulinDoses: await db.select().from(insulinDoses).where(eq(insulinDoses.userId, uid)).orderBy(insulinDoses.takenAt),
     aiAnalyses: (await db.select().from(aiAnalyses).where(eq(aiAnalyses.userId, uid))).map(({ imagePath: _p, ...a }) => a),
     recentSearches: await db.select().from(recentSearches).where(eq(recentSearches.userId, uid)),
     apiTokens: (await db.select().from(apiTokens).where(eq(apiTokens.userId, uid))).map(({ tokenHash: _h, ...t }) => t),

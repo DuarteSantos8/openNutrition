@@ -21,6 +21,7 @@ import { mondayOf, weekBalance } from '@/lib/weekBalance'
 import { FastingCard } from '@/components/FastingCard'
 import { GettingStarted } from '@/components/GettingStarted'
 import { SwipeRow } from '@/components/SwipeRow'
+import { InsulinDayCard } from '@/components/Insulin'
 import { Bar, Empty, ErrorBox, Segmented, Sheet, Skeleton, toast, errorText, Tip } from '@/components/ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { addDays, localISO, PLAN_DAYS } from '@/lib/client/format'
@@ -340,6 +341,11 @@ export default function TodayPage() {
     supplements: (
       <>
         <SupplementsToday items={stack.data?.items} date={date} />
+      </>
+    ),
+    insulin: (
+      <>
+        <InsulinDayCard date={date} heading={date === today} />
       </>
     ),
     note: (

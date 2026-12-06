@@ -158,6 +158,9 @@ read) and the two apps start talking about the same person:
 - **Meal split**: give each meal a share of the day and Today shows "520 of 600 kcal" per meal.
 - **Body measurements**: waist, hips, chest, neck, arm, thigh and body fat, with the change over time,
   waist-to-height ratio and a tape estimate of body fat (Navy method) when nothing measured it.
+- **Insulin log** (off by default, Settings → Insulin): doses with units, bolus/basal/mixed/correction,
+  product, blood glucose and a note, day totals next to the supplements and on Today, history and CSV
+  export. A record only: the app never calculates or suggests a dose.
 - **Plan ahead**: log up to a week ahead (marked as planned) and get a **shopping list** summed from those days.
 - **Fasting timer**, **weekly summary** on Sunday evening, an **evening reminder** on days with nothing
   logged, a **morning weigh-in reminder** and an **evening protein check**, all opt-in. Protein targets also shown in g per kg of body weight.

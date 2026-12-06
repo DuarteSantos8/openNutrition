@@ -5,8 +5,9 @@ import type { Db } from '@/db'
 import { bodyMeasurements, bodyWeights, dayNotes, diaryEntries, supplementIntakes } from '@/db/schema'
 import { NUTRIENT_BY_CODE, NUTRIENT_CODES, type NutrientCode, type NutrientMap } from '@/lib/nutrients/registry'
 import type { User } from '@/server/session'
+import { allDoses } from '../insulin/service'
 
-export const CSV_KINDS = ['diary', 'weights', 'intakes', 'measurements', 'notes'] as const
+export const CSV_KINDS = ['diary', 'weights', 'intakes', 'measurements', 'notes', 'insulin'] as const
 export type CsvKind = (typeof CSV_KINDS)[number]
 
 type Cell = string | number | boolean | null | undefined
@@ -39,6 +40,13 @@ export async function exportCsv(db: Db, user: User, kind: CsvKind): Promise<stri
   if (kind === 'measurements') {
     const rows = await db.select().from(bodyMeasurements).where(eq(bodyMeasurements.userId, uid)).orderBy(asc(bodyMeasurements.date), asc(bodyMeasurements.kind))
     return toCsv([['date', 'kind', 'value', 'unit'], ...rows.map((r) => [r.date, r.kind, r.value, r.kind === 'bodyFat' ? '%' : 'cm'])])
+  }
+  if (kind === 'insulin') {
+    const rows = await allDoses(db, uid)
+    return toCsv([
+      ['date', 'taken_at', 'units', 'kind', 'insulin', 'glucose_mg_dl', 'note'],
+      ...rows.map((r) => [r.date, r.takenAt.toISOString(), r.units, r.kind, r.insulin, r.glucose, r.note]),
+    ])
   }
   if (kind === 'notes') {
     const rows = await db.select().from(dayNotes).where(eq(dayNotes.userId, uid)).orderBy(asc(dayNotes.date))

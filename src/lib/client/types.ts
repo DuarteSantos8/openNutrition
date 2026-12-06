@@ -34,6 +34,7 @@ export interface User {
     gettingStartedDone?: boolean
     logReminder?: { enabled: boolean; time: string }
     fasting?: { enabled: boolean; goalHours: number; startedAt: string | null; past: { start: string; end: string }[] }
+    insulin?: { enabled: boolean; defaultKind?: 'bolus' | 'basal' | 'mixed' | 'correction'; defaultInsulin?: string }
     dayTargets?: { enabled: boolean; source: 'weekdays' | 'opengym' | 'custom'; weekdays: number[]; extraKcal: number; perDay?: number[] }
     checkIn?: { kgPerWeek?: number; pctPerWeek?: number; paused?: boolean; taper?: boolean }
     dayStartHour?: number

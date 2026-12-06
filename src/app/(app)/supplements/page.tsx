@@ -7,6 +7,7 @@ import { useApp } from '@/components/AppProvider'
 import { SwipeRow } from '@/components/SwipeRow'
 import Icon from '@/components/Icon'
 import { SupplementLabel } from '@/components/SupplementParts'
+import { InsulinDayCard } from '@/components/Insulin'
 import { Empty, ErrorBox, Header, Sheet, Skeleton, Stepper, Switch, toast, errorText, Tip } from '@/components/ui'
 import { nativeRemindersAvailable, syncNativeReminders } from '@/lib/client/nativeReminders'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
@@ -148,6 +149,8 @@ export default function SupplementsPage() {
       )}
 
       {items.some((i) => i.schedule?.times.length) && <ReminderRow />}
+
+      <InsulinDayCard date={date} heading={false} />
 
       <div className="sec-t"><span>{t('supp.history')}</span><span>{fmt.date(addDays(date, -13), { day: 'numeric', month: 'short' })} – {fmt.date(date, { day: 'numeric', month: 'short' })}</span></div>
       {history.data && !history.data.items.length && <p className="small muted px-1">{t('supp.noHistory')}</p>}
