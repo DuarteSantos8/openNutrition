@@ -3,6 +3,16 @@
 Newest first. Each release is a `## vX.Y.Z (YYYY-MM-DD)` section, and the release notes on GitHub are
 that section. Written for the people using the app: what changed for them, short.
 
+## Unreleased
+
+**On your own server**
+- NixOS now has a first-class path: a Nix flake and a `services.opennutrition` NixOS module in
+  `contrib/nix`, no Docker needed. PostgreSQL, the migrations and the server are declarative systemd
+  services; the whole stack is described in [docs/NIX.md](docs/NIX.md), and `nix run .#opennutrition`
+  runs it locally with one command.
+- The one-off jobs the Docker `tools` service runs (`db:migrate`, `db:seed`, the food imports) have
+  Nix equivalents: `opennutrition-migrate`, `opennutrition-seed`, `opennutrition-import-*`.
+
 ## v0.3.0 (2026-11-30)
 
 The first release on GitHub, and the version the public beta starts with on 5 December.
