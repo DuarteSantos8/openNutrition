@@ -1,0 +1,71 @@
+# Baseline: the schema as drizzle migrations 0000-0017 left it.
+# Made once by scripts/db/snapshot-to-liquibase.mjs; edit by hand from here on, and never change a changeset that has run.
+databaseChangeLog:
+  - changeSet:
+      id: '0001-baseline-supplement_ingredients'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - tableExists:
+                tableName: supplement_ingredients
+      changes:
+        - createTable:
+            tableName: supplement_ingredients
+            columns:
+              - column:
+                  name: id
+                  type: '${uuid}'
+                  defaultValueComputed: '${uuid_default}'
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: supplement_ingredients_pkey
+              - column:
+                  name: supplement_id
+                  type: '${uuid}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: position
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: amount
+                  type: '${real}'
+              - column:
+                  name: unit
+                  type: '${text}'
+              - column:
+                  name: form
+                  type: '${text}'
+              - column:
+                  name: amount_basis
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nutrient_code
+                  type: '${text}'
+              - column:
+                  name: elemental_amount
+                  type: '${real}'
+              - column:
+                  name: elemental_source
+                  type: '${text}'
+              - column:
+                  name: notes
+                  type: '${text}'
+        - createIndex:
+            tableName: supplement_ingredients
+            indexName: supplement_ingredients_supp_idx
+            columns:
+              - column:
+                  name: supplement_id

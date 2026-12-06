@@ -6,10 +6,10 @@
 // updated, weigh-ins removed there are removed here). openGym is never written to.
 
 import { LIFTS, e1rm, type LiftBest } from '@/lib/training'
-import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { bodyWeights, opengymLinks, users, type OpenGymWorkout } from '@/db/schema'
+import type { OpenGymWorkout } from '@/db/schema'
+import { repos } from '@/db/store'
 import { config } from '@/server/config'
 import { HttpError } from '@/server/http'
 
@@ -85,7 +85,7 @@ export async function discover(): Promise<string | null> {
 }
 
 export async function status(db: Db, userId: string) {
-  const [link] = await db.select().from(opengymLinks).where(eq(opengymLinks.userId, userId))
+  const link = await repos(db).integration.link(userId)
   if (!link) return { linked: false as const, suggestion: candidates()[0] ?? null }
   return { linked: true as const, baseUrl: link.baseUrl, remoteName: link.remoteName, lastSyncAt: link.lastSyncAt, lastError: link.lastError, imported: link.imported }
 }
@@ -98,13 +98,13 @@ export async function connect(db: Db, userId: string, input: z.infer<typeof conn
   const body = (await r.json()) as { token?: string; user?: { name?: string } }
   if (!body.token) throw new HttpError(502, 'pair_invalid', 'openGym sent no token')
   const values = { userId, baseUrl: base, token: body.token, remoteName: body.user?.name ?? null, lastError: null, lastSyncAt: null, imported: 0 }
-  await db.insert(opengymLinks).values(values).onConflictDoUpdate({ target: opengymLinks.userId, set: values })
+  await repos(db).integration.putLink(values)
   return sync(db, userId)
 }
 
 export async function disconnect(db: Db, userId: string, removeImported: boolean) {
-  await db.delete(opengymLinks).where(eq(opengymLinks.userId, userId))
-  if (removeImported) await db.delete(bodyWeights).where(and(eq(bodyWeights.userId, userId), eq(bodyWeights.source, 'opengym')))
+  await repos(db).integration.removeLink(userId)
+  if (removeImported) await repos(db).integration.removeImportedWeights(userId)
 }
 
 interface Remote {
@@ -217,7 +217,8 @@ export function sync(db: Db, userId: string) {
 }
 
 async function runSync(db: Db, userId: string) {
-  const [link] = await db.select().from(opengymLinks).where(eq(opengymLinks.userId, userId))
+  const og = repos(db).integration
+  const link = await og.link(userId)
   if (!link) throw new HttpError(404, 'not_linked', 'openGym is not connected')
   const auth = { authorization: `Bearer ${link.token}`, accept: 'application/json' }
   try {
@@ -231,31 +232,27 @@ async function runSync(db: Db, userId: string) {
     const body = (await r.json()) as Remote
     const remote = remoteWeights(body)
     await syncGoal(db, userId, remoteGoal(body))
-    await db.update(opengymLinks).set({ workouts: remoteWorkouts(body), plan: remotePlan(body) }).where(eq(opengymLinks.userId, userId))
+    await og.updateLink(userId, { workouts: remoteWorkouts(body), plan: remotePlan(body) })
 
-    const local = await db.select().from(bodyWeights).where(eq(bodyWeights.userId, userId))
+    const local = await og.weightsOf(userId)
     const byDate = new Map(local.map((w) => [w.date, w]))
     let changed = 0
     for (const [date, kg] of remote) {
       const cur = byDate.get(date)
       if (!cur) {
-        const ins = await db.insert(bodyWeights).values({ userId, date, weightKg: kg, source: 'opengym' }).onConflictDoNothing().returning({ id: bodyWeights.id })
-        if (ins.length) changed++
+        if (await og.addWeight({ userId, date, weightKg: kg, source: 'opengym' })) changed++
       } else if (cur.source === 'opengym' && Math.abs(cur.weightKg - kg) > 0.001) {
-        await db.update(bodyWeights).set({ weightKg: kg }).where(eq(bodyWeights.id, cur.id))
+        await og.setWeight(cur.id, kg)
         changed++
       }
     }
     const gone = local.filter((w) => w.source === 'opengym' && !remote.has(w.date)).map((w) => w.id)
-    if (gone.length) await db.delete(bodyWeights).where(inArray(bodyWeights.id, gone))
-    await db
-      .update(opengymLinks)
-      .set({ token, remoteName: meBody.user?.name ?? link.remoteName, lastSyncAt: new Date(), lastError: null, imported: [...remote.keys()].filter((d) => byDate.get(d)?.source !== 'manual').length })
-      .where(eq(opengymLinks.userId, userId))
+    await og.removeWeights(gone)
+    await og.updateLink(userId, { token, remoteName: meBody.user?.name ?? link.remoteName, lastSyncAt: new Date(), lastError: null, imported: [...remote.keys()].filter((d) => byDate.get(d)?.source !== 'manual').length })
     return { ...(await status(db, userId)), changed, removed: gone.length }
   } catch (e) {
     const msg = e instanceof HttpError ? e.message : 'Sync failed'
-    await db.update(opengymLinks).set({ lastError: msg }).where(eq(opengymLinks.userId, userId))
+    await og.updateLink(userId, { lastError: msg })
     throw e
   }
 }
@@ -265,25 +262,26 @@ async function runSync(db: Db, userId: string) {
  * clearing it there clears a goal that came from openGym (a goal set here stays).
  */
 async function syncGoal(db: Db, userId: string, goalKg: number | null) {
-  const [u] = await db.select({ settings: users.settings }).from(users).where(eq(users.id, userId))
+  const account = repos(db).account
+  const u = await account.byId(userId)
   if (!u) return
   const s = u.settings
   if (goalKg !== null && (s.targetWeightKg !== goalKg || s.targetWeightSource !== 'opengym'))
-    await db.update(users).set({ settings: { ...s, targetWeightKg: goalKg, targetWeightSource: 'opengym' } }).where(eq(users.id, userId))
+    await account.updateUser(userId, { settings: { ...s, targetWeightKg: goalKg, targetWeightSource: 'opengym' } })
   else if (goalKg === null && s.targetWeightSource === 'opengym')
-    await db.update(users).set({ settings: { ...s, targetWeightKg: null, targetWeightSource: undefined } }).where(eq(users.id, userId))
+    await account.updateUser(userId, { settings: { ...s, targetWeightKg: null, targetWeightSource: undefined } })
 }
 
 /** Training days for the diary: completed workouts in a range and the plan from today on. */
 export async function training(db: Db, userId: string, from: string, to: string) {
-  const [link] = await db.select({ workouts: opengymLinks.workouts, plan: opengymLinks.plan }).from(opengymLinks).where(eq(opengymLinks.userId, userId))
+  const link = await repos(db).integration.link(userId)
   if (!link) return { linked: false, workouts: [], plan: {} }
   return { linked: true, workouts: link.workouts.filter((w) => w.d >= from && w.d <= to), plan: link.plan }
 }
 
 /** Sync quietly when the last one is older than a few hours (used when charts are opened). */
 export async function syncIfStale(db: Db, userId: string): Promise<void> {
-  const [link] = await db.select({ lastSyncAt: opengymLinks.lastSyncAt, lastError: opengymLinks.lastError }).from(opengymLinks).where(eq(opengymLinks.userId, userId))
+  const link = await repos(db).integration.link(userId)
   if (!link) return
   if (link.lastSyncAt && Date.now() - link.lastSyncAt.getTime() < STALE_MS) return
   // after a failed try, wait before the next one, so pages do not stall while openGym is down

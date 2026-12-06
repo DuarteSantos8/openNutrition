@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { inArray, sql } from 'drizzle-orm'
 import { foods } from '@/db/schema'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { call, freshDb, signUp } from '../helpers'
+import { call, freshDb, signUp, testDbms } from '../helpers'
 import { GET as search, POST as contribute } from '@/app/api/v1/foods/route'
 import { GET as getFood } from '@/app/api/v1/foods/[id]/route'
 import { GET as barcode } from '@/app/api/v1/barcode/[code]/route'
@@ -145,11 +145,12 @@ describe('known zeros (B6)', () => {
     expect(by.m2.nutrients.carbohydrate).toBeUndefined()
     expect(by.m3.nutrients.carbohydrate).toBeUndefined()
   })
-  it('migration 0008 fills the same zeros into rows imported before, and only adds', async () => {
+  // a drizzle migration: PostgreSQL only
+  it.skipIf(testDbms === 'mariadb')('migration 0008 fills the same zeros into rows imported before, and only adds', async () => {
     // a row as an older import stored it: straight into the table, past the import rule
     await h.db.insert(foods).values({ source: 'usda', sourceId: 'old1', name: 'Beef, round, raw', category: 'Beef Products', basisUnit: 'g', nutrients: { energy: 140, protein: 22 }, license: 'CC0-1.0', attribution: 'USDA', searchText: 'beef round raw' })
     await h.db.insert(foods).values({ source: 'usda', sourceId: 'old2', name: 'Beef jerky', category: 'Beef Products', basisUnit: 'g', nutrients: { energy: 410, protein: 33, carbohydrate: 11 }, license: 'CC0-1.0', attribution: 'USDA', searchText: 'beef jerky' })
-    const migration = readFileSync(new URL('../../drizzle/0008_meat_carbs.sql', import.meta.url), 'utf8')
+    const migration = readFileSync(new URL('../../db/legacy-drizzle/0008_meat_carbs.sql', import.meta.url), 'utf8')
     await h.db.execute(sql.raw(migration))
     const rows = await h.db.select().from(foods).where(inArray(foods.sourceId, ['old1', 'old2']))
     const by = Object.fromEntries(rows.map((r) => [r.sourceId, r]))

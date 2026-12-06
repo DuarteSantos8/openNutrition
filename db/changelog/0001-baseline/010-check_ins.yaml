@@ -1,0 +1,79 @@
+# Baseline: the schema as drizzle migrations 0000-0017 left it.
+# Made once by scripts/db/snapshot-to-liquibase.mjs; edit by hand from here on, and never change a changeset that has run.
+databaseChangeLog:
+  - changeSet:
+      id: '0001-baseline-check_ins'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - tableExists:
+                tableName: check_ins
+      changes:
+        - createTable:
+            tableName: check_ins
+            columns:
+              - column:
+                  name: id
+                  type: '${uuid}'
+                  defaultValueComputed: '${uuid_default}'
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: check_ins_pkey
+              - column:
+                  name: user_id
+                  type: '${uuid}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date
+                  type: DATE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tdee
+                  type: INTEGER
+                  constraints:
+                    nullable: false
+              - column:
+                  name: trend_kg
+                  type: '${real}'
+              - column:
+                  name: previous
+                  type: '${json}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: proposed
+                  type: '${json}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: applied
+                  type: '${json}'
+              - column:
+                  name: explanation
+                  type: '${json}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: '${tstz}'
+                  defaultValueComputed: '${now}'
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: check_ins
+            indexName: check_ins_user_date_uq
+            unique: true
+            columns:
+              - column:
+                  name: user_id
+              - column:
+                  name: date

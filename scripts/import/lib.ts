@@ -4,9 +4,8 @@
 import { createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { createGunzip } from 'node:zlib'
-import { eq } from 'drizzle-orm'
 import { createDb, type Db } from '../../src/db'
-import { importRuns } from '../../src/db/schema'
+import { repos } from '../../src/db/store'
 import { upsertFoods } from '../../src/modules/foods/service'
 import type { NormalizedFood } from '../../src/modules/sources/types'
 
@@ -28,15 +27,11 @@ export async function openDb(): Promise<{ db: Db; close: () => Promise<void> }> 
 }
 
 export async function startRun(db: Db, source: string, fileName: string | null, sourceVersion: string | null) {
-  const [r] = await db.insert(importRuns).values({ source, fileName, sourceVersion }).returning()
-  return r.id
+  return repos(db).foods.startImportRun({ source, fileName, sourceVersion })
 }
 
 export async function finishRun(db: Db, id: number, stats: Record<string, number>, error?: string) {
-  await db
-    .update(importRuns)
-    .set({ status: error ? 'failed' : 'done', stats, error: error ?? null, finishedAt: new Date() })
-    .where(eq(importRuns.id, id))
+  await repos(db).foods.finishImportRun(id, stats, error ?? null)
 }
 
 /** Collects normalized foods and writes them in batches of `size`. */

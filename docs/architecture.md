@@ -1,13 +1,16 @@
 # Architecture
 
 One Next.js (App Router) application: React UI and a versioned JSON API (`/api/v1/...`) in the same
-process, PostgreSQL through Drizzle ORM, Zod for every input. No microservices.
+process, PostgreSQL or MariaDB through Drizzle ORM, Zod for every input. No microservices.
 
 ```
 src/
   app/                 UI routes ((app) signed-in, (auth), (public)) and api/v1 route handlers
   components/          design system and shared UI (openGym idiom)
-  db/                  schema.ts (all tables) and the Postgres / PGlite client
+  db/                  schema.ts (all tables), the PostgreSQL / PGlite / MariaDB clients, store.ts,
+                       dialect/ (what the databases spell differently), migrate/ (runs db/generated)
+  repos/               every query, by area (foods, diary, account, ...): the only code besides db/ that
+                       speaks Drizzle
   i18n/                en.ts plus de, fr, it, es, pt (every pack defines every key; the compiler checks)
   lib/nutrients/       registry (codes + canonical units), units, calculation engine  <- pure
   lib/barcode.ts       GTIN normalisation (EAN-13/8, UPC-A/E)
@@ -23,13 +26,29 @@ src/
     analytics/         history, averages, body weight
     integration/       scoped API tokens, versioned summary for other apps
   server/              config, sessions, password hashing, rate limiting, HTTP helpers, the client's "today"
-scripts/               migrate, seed, import/*
+scripts/               migrate, seed, import/*, db/ (Liquibase: gen-sql, the Docker wrapper)
+db/                    changelog/ (the schema, Liquibase YAML), generated/ (its SQL per database),
+                       legacy-drizzle/ (migrations from before Liquibase, for old databases)
 mobile/                the iPhone app (Capacitor shell around your own server, docs/APP_STORES.md);
                        its native side is reached from lib/client/native.ts, which does nothing in a browser
 ```
 
 Route handlers are thin: parse with Zod, authenticate, call a module function, return JSON. Module functions
 take `(db, user, input)` and are tested directly and through the handlers.
+
+## Database
+
+Modules never write SQL. They ask a repository: `repos(db).diary.add(...)` (`src/db/store.ts` finds the
+repositories, the dialect and the tables of a handle, transactions included: `store(db).tx(async (s) => ...)`).
+A repository writes each query once with Drizzle and takes from the dialect whatever PostgreSQL and MariaDB
+spell differently: JSON access, regular expressions with word boundaries, upserts, `RETURNING` (on MariaDB:
+lock, write, read back, in one transaction), trigram similarity (MariaDB has none; the search scores
+misspellings in JavaScript, `db/dialect/trigram.ts`). The MariaDB tables are made from `schema.ts` when the
+app starts, so there is one model.
+
+The schema itself is Liquibase's (`db/changelog`). The SQL it makes is committed (`db/generated`), so the app,
+the tests and the phone apply it without Java (`db/migrate/runner.ts`), while a server can run real Liquibase
+(`npm run db:migrate`, the `migrate` service in Compose). Both keep the same ledger.
 
 ## Navigation and the page stack
 
