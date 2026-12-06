@@ -1,0 +1,89 @@
+# Baseline: the schema as drizzle migrations 0000-0017 left it.
+# Made once by scripts/db/snapshot-to-liquibase.mjs; edit by hand from here on, and never change a changeset that has run.
+databaseChangeLog:
+  - changeSet:
+      id: '0001-baseline-supplement_intakes'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - tableExists:
+                tableName: supplement_intakes
+      changes:
+        - createTable:
+            tableName: supplement_intakes
+            columns:
+              - column:
+                  name: id
+                  type: '${uuid}'
+                  defaultValueComputed: '${uuid_default}'
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: supplement_intakes_pkey
+              - column:
+                  name: user_id
+                  type: '${uuid}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: supplement_id
+                  type: '${uuid}'
+              - column:
+                  name: date
+                  type: DATE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: taken_at
+                  type: '${tstz}'
+                  defaultValueComputed: '${now}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: scheduled_time
+                  type: '${text}'
+              - column:
+                  name: servings
+                  type: '${real}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: counts_toward_totals
+                  type: '${bool}'
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nutrients
+                  type: '${json}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nutrient_flags
+                  type: '${json}'
+                  defaultValueComputed: '${json_empty_object}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: snapshot
+                  type: '${json}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: notes
+                  type: '${text}'
+              - column:
+                  name: created_at
+                  type: '${tstz}'
+                  defaultValueComputed: '${now}'
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: supplement_intakes
+            indexName: intakes_user_date_idx
+            columns:
+              - column:
+                  name: user_id
+              - column:
+                  name: date

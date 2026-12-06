@@ -1,0 +1,195 @@
+# Baseline: the schema as drizzle migrations 0000-0017 left it.
+# Made once by scripts/db/snapshot-to-liquibase.mjs; edit by hand from here on, and never change a changeset that has run.
+databaseChangeLog:
+  - changeSet:
+      id: '0001-baseline-foods'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - tableExists:
+                tableName: foods
+      changes:
+        - createTable:
+            tableName: foods
+            columns:
+              - column:
+                  name: id
+                  type: '${uuid}'
+                  defaultValueComputed: '${uuid_default}'
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: foods_pkey
+              - column:
+                  name: source
+                  type: '${key_text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: source_id
+                  type: '${key_text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: brand
+                  type: '${text}'
+              - column:
+                  name: category
+                  type: '${text}'
+              - column:
+                  name: barcode
+                  type: '${key_text}'
+              - column:
+                  name: basis_unit
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nutrients
+                  type: '${json}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nutrient_flags
+                  type: '${json}'
+                  defaultValueComputed: '${json_empty_object}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: density
+                  type: '${real}'
+              - column:
+                  name: servings
+                  type: '${json}'
+                  defaultValueComputed: '${json_empty_array}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: default_serving_id
+                  type: '${text}'
+              - column:
+                  name: package_quantity
+                  type: '${real}'
+              - column:
+                  name: package_unit
+                  type: '${text}'
+              - column:
+                  name: ingredients_text
+                  type: '${text}'
+              - column:
+                  name: image_url
+                  type: '${text}'
+              - column:
+                  name: image_license
+                  type: '${text}'
+              - column:
+                  name: license
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: attribution
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: source_url
+                  type: '${text}'
+              - column:
+                  name: language
+                  type: '${text}'
+              - column:
+                  name: completeness
+                  type: '${real}'
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: names
+                  type: '${json}'
+                  defaultValueComputed: '${json_empty_object}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: scores
+                  type: '${json}'
+                  defaultValueComputed: '${json_empty_object}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: quality_flags
+                  type: '${json}'
+                  defaultValueComputed: '${json_empty_array}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: '${key_text}'
+                  defaultValue: active
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: '${uuid}'
+              - column:
+                  name: review_note
+                  type: '${text}'
+              - column:
+                  name: duplicate_of
+                  type: '${uuid}'
+              - column:
+                  name: search_text
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: import_run_id
+                  type: INTEGER
+              - column:
+                  name: imported_at
+                  type: '${tstz}'
+                  defaultValueComputed: '${now}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: source_updated_at
+                  type: '${tstz}'
+              - column:
+                  name: created_at
+                  type: '${tstz}'
+                  defaultValueComputed: '${now}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: '${tstz}'
+                  defaultValueComputed: '${now}'
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: foods
+            indexName: foods_source_uq
+            unique: true
+            columns:
+              - column:
+                  name: source
+              - column:
+                  name: source_id
+        - createIndex:
+            tableName: foods
+            indexName: foods_barcode_idx
+            columns:
+              - column:
+                  name: barcode
+        - createIndex:
+            tableName: foods
+            indexName: foods_status_idx
+            columns:
+              - column:
+                  name: status

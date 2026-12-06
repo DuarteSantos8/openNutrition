@@ -1,0 +1,34 @@
+# Column types and defaults that differ between PostgreSQL and MariaDB.
+# Changesets use ${name}; Liquibase fills in the value for the database it runs against.
+databaseChangeLog:
+  # ids: uuid on PostgreSQL, the 36-character text form on MariaDB
+  - property: { name: uuid, value: UUID, dbms: postgresql }
+  - property: { name: uuid, value: CHAR(36), dbms: mariadb }
+  - property: { name: uuid_default, value: gen_random_uuid(), dbms: postgresql }
+  - property: { name: uuid_default, value: uuid(), dbms: mariadb }
+
+  # free text; text that is part of a key or an index must be VARCHAR on MariaDB
+  - property: { name: text, value: TEXT, dbms: postgresql }
+  - property: { name: text, value: TEXT, dbms: mariadb }
+  - property: { name: key_text, value: TEXT, dbms: postgresql }
+  - property: { name: key_text, value: VARCHAR(255), dbms: mariadb }
+
+  # JSON documents (MariaDB's JSON is LONGTEXT with a validity check)
+  - property: { name: json, value: JSONB, dbms: postgresql }
+  - property: { name: json, value: JSON, dbms: mariadb }
+  - property: { name: json_empty_object, value: "'{}'::jsonb", dbms: postgresql }
+  - property: { name: json_empty_object, value: "'{}'", dbms: mariadb }
+  - property: { name: json_empty_array, value: "'[]'::jsonb", dbms: postgresql }
+  - property: { name: json_empty_array, value: "'[]'", dbms: mariadb }
+
+  # points in time: with time zone on PostgreSQL, UTC with milliseconds on MariaDB
+  - property: { name: tstz, value: TIMESTAMP WITH TIME ZONE, dbms: postgresql }
+  - property: { name: tstz, value: DATETIME(3), dbms: mariadb }
+  - property: { name: now, value: now(), dbms: postgresql }
+  - property: { name: now, value: CURRENT_TIMESTAMP(3), dbms: mariadb }
+
+  # numbers and flags
+  - property: { name: real, value: REAL, dbms: postgresql }
+  - property: { name: real, value: DOUBLE, dbms: mariadb }
+  - property: { name: bool, value: BOOLEAN, dbms: postgresql }
+  - property: { name: bool, value: TINYINT(1), dbms: mariadb }
