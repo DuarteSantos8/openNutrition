@@ -14,10 +14,9 @@ import {
   type AuthenticatorTransportFuture,
   type RegistrationResponseJSON,
 } from '@simplewebauthn/server'
-import { and, count, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { passkeys, users } from '@/db/schema'
+import { repos } from '@/db/store'
 import { config } from '@/server/config'
 import { HttpError } from '@/server/http'
 import type { User } from '@/server/session'
@@ -98,8 +97,7 @@ const transportsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) 
 export async function signupOptions(db: Db, input: z.infer<typeof passkeySignupSchema>) {
   // checked here so nobody makes a passkey for nothing; the code is used up when the account is made
   await registrationGate(db, input.invite)
-  const taken = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
-  if (taken[0]) throw new HttpError(409, 'email_taken', 'An account with this email already exists')
+  if (await repos(db).account.byEmail(input.email)) throw new HttpError(409, 'email_taken', 'An account with this email already exists')
   const rp = relyingParty()
   const userId = crypto.randomUUID()
   const options = await generateRegistrationOptions({
@@ -132,7 +130,7 @@ export async function loginOptions() {
 /** A passkey assertion: who it belongs to, after checking signature, challenge, origin and counter. */
 export async function loginVerify(db: Db, input: z.infer<typeof ceremonySchema>): Promise<User> {
   const c = takeChallenge(input.cid, 'login')
-  const [row] = await db.select().from(passkeys).where(eq(passkeys.id, input.credential.id)).limit(1)
+  const row = await repos(db).passkeys.byId(input.credential.id)
   if (!row) throw new HttpError(404, 'unknown_passkey', 'This passkey does not belong to an account here')
   const rp = relyingParty()
   let v
@@ -150,8 +148,8 @@ export async function loginVerify(db: Db, input: z.infer<typeof ceremonySchema>)
     throw new HttpError(400, 'passkey_failed', 'The passkey could not be checked, please try again')
   }
   if (!v.verified) throw new HttpError(400, 'passkey_failed', 'The passkey could not be checked, please try again')
-  await db.update(passkeys).set({ counter: v.authenticationInfo.newCounter, lastUsedAt: new Date() }).where(eq(passkeys.id, row.id))
-  const [u] = await db.select().from(users).where(eq(users.id, row.userId)).limit(1)
+  await repos(db).passkeys.used(row.id, v.authenticationInfo.newCounter)
+  const u = await repos(db).account.byId(row.userId)
   if (!u) throw new HttpError(404, 'unknown_passkey', 'This passkey does not belong to an account here')
   return u
 }
@@ -159,12 +157,12 @@ export async function loginVerify(db: Db, input: z.infer<typeof ceremonySchema>)
 // ------------------------------------------------------- signed-in owners --
 
 export async function listPasskeys(db: Db, user: User) {
-  const rows = await db.select().from(passkeys).where(eq(passkeys.userId, user.id)).orderBy(passkeys.createdAt)
+  const rows = await repos(db).passkeys.ofUser(user.id)
   return rows.map((r) => ({ id: r.id, name: r.name, createdAt: r.createdAt, lastUsedAt: r.lastUsedAt }))
 }
 
 export async function addOptions(db: Db, user: User) {
-  const mine = await db.select({ id: passkeys.id, transports: passkeys.transports }).from(passkeys).where(eq(passkeys.userId, user.id))
+  const mine = await repos(db).passkeys.ofUser(user.id)
   if (mine.length >= MAX_PASSKEYS) throw new HttpError(409, 'passkey_limit', `An account can have at most ${MAX_PASSKEYS} passkeys`)
   const rp = relyingParty()
   const options = await generateRegistrationOptions({
@@ -189,28 +187,23 @@ export async function addPasskey(db: Db, user: User, input: z.infer<typeof addPa
 }
 
 export async function storePasskey(db: Db, userId: string, cred: NewCredential, name?: string) {
-  const [{ n }] = await db.select({ n: count() }).from(passkeys).where(eq(passkeys.userId, userId))
-  if (n >= MAX_PASSKEYS) throw new HttpError(409, 'passkey_limit', `An account can have at most ${MAX_PASSKEYS} passkeys`)
-  const [exists] = await db.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.id, cred.id)).limit(1)
-  if (exists) throw new HttpError(409, 'passkey_exists', 'This passkey is already registered')
-  const [row] = await db
-    .insert(passkeys)
-    .values({ id: cred.id, userId, publicKey: cred.publicKey, counter: cred.counter, transports: cred.transports, name: passkeyName(name), lastUsedAt: new Date() })
-    .returning()
+  const pk = repos(db).passkeys
+  if ((await pk.countOf(userId)) >= MAX_PASSKEYS) throw new HttpError(409, 'passkey_limit', `An account can have at most ${MAX_PASSKEYS} passkeys`)
+  if (await pk.byId(cred.id)) throw new HttpError(409, 'passkey_exists', 'This passkey is already registered')
+  const row = await pk.add({ id: cred.id, userId, publicKey: cred.publicKey, counter: cred.counter, transports: cred.transports, name: passkeyName(name), lastUsedAt: new Date() })
   return { id: row.id, name: row.name, createdAt: row.createdAt, lastUsedAt: row.lastUsedAt }
 }
 
 export async function renamePasskey(db: Db, user: User, id: string, name: string) {
-  const r = await db.update(passkeys).set({ name: passkeyName(name) }).where(and(eq(passkeys.id, id), eq(passkeys.userId, user.id))).returning({ id: passkeys.id })
-  if (!r.length) throw new HttpError(404, 'not_found', 'Passkey not found')
+  if (!(await repos(db).passkeys.rename(user.id, id, passkeyName(name)))) throw new HttpError(404, 'not_found', 'Passkey not found')
 }
 
 /** Never the last way in: the last passkey goes only while a password can still sign in. */
 export async function removePasskey(db: Db, user: User, id: string) {
-  const mine = await db.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.userId, user.id))
+  const mine = await repos(db).passkeys.ofUser(user.id)
   if (!mine.some((m) => m.id === id)) throw new HttpError(404, 'not_found', 'Passkey not found')
   if (mine.length === 1 && !user.passwordHash) throw new HttpError(409, 'last_way_in', 'This is your only way to sign in. Set a password or add another passkey first.')
-  await db.delete(passkeys).where(and(eq(passkeys.id, id), eq(passkeys.userId, user.id)))
+  await repos(db).passkeys.remove(user.id, id)
 }
 
 // ------------------------------------------------------------------- shared --

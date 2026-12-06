@@ -1,6 +1,5 @@
-import { eq } from 'drizzle-orm'
 import { getDb } from '@/db'
-import { users } from '@/db/schema'
+import { repos } from '@/db/store'
 import { ceremonySchema, signupVerify, storePasskey } from '@/modules/account/passkeys'
 import { createAccount } from '@/modules/account/service'
 import { body, json, route } from '@/server/http'
@@ -16,7 +15,7 @@ export const POST = route(async (req) => {
     await storePasskey(db, user.id, cred)
   } catch (e) {
     // an account nobody can sign in to is worse than none: undo it
-    await db.delete(users).where(eq(users.id, user.id))
+    await repos(db).account.deleteUser(user.id)
     throw e
   }
   const s = await createSession(db, user.id, req.headers.get('user-agent'))

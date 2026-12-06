@@ -3,10 +3,9 @@
 // and stored hashed. See docs/integration-opengym.md for the contract.
 
 import { randomInt } from 'node:crypto'
-import { and, asc, desc, eq, gt, gte, isNull, lt, lte, ne, or } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { apiTokens, bodyWeights, checkIns, dayNotes, diaryEntries, pairCodes } from '@/db/schema'
+import { repos } from '@/db/store'
 import { HttpError, notFound } from '@/server/http'
 import { newToken, sha256, type User } from '@/server/session'
 import { history, listMeasurements } from '../analytics/service'
@@ -27,27 +26,19 @@ export const tokenSchema = z.object({
 
 export async function createToken(db: Db, userId: string, input: z.infer<typeof tokenSchema>) {
   const token = `on_${newToken()}`
-  const [row] = await db
-    .insert(apiTokens)
-    .values({ userId, name: input.name, tokenHash: sha256(token), hint: token.slice(-4), scopes: input.scopes })
-    .returning()
+  const row = await repos(db).integration.createToken({ userId, name: input.name, tokenHash: sha256(token), hint: token.slice(-4), scopes: input.scopes })
   const { tokenHash: _h, ...rest } = row
   return { token, record: rest }
 }
 
 export async function listTokens(db: Db, userId: string) {
-  const rows = await db.select().from(apiTokens).where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt))).orderBy(desc(apiTokens.createdAt))
+  const rows = await repos(db).integration.liveTokens(userId)
   return rows.map(({ tokenHash: _h, ...r }) => r)
 }
 
 export async function revokeToken(db: Db, userId: string, id: string) {
   if (!z.uuid().safeParse(id).success) throw notFound('token')
-  const r = await db
-    .update(apiTokens)
-    .set({ revokedAt: new Date() })
-    .where(and(eq(apiTokens.id, id), eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt)))
-    .returning({ id: apiTokens.id })
-  if (!r.length) throw notFound('token')
+  if (!(await repos(db).integration.revokeToken(userId, id))) throw notFound('token')
 }
 
 /* ------------------------------------------------------------------ pairing codes ---- */
@@ -66,12 +57,11 @@ const normalizeCode = (raw: string) => raw.replace(/[\s-]/g, '').toUpperCase()
 export async function createPairCode(db: Db, userId: string, now = new Date()) {
   // codes that can no longer be used are only noise: drop them (used ones keep their token link
   // until they expire, then they go too)
-  await db.delete(pairCodes).where(or(lt(pairCodes.expiresAt, now), and(eq(pairCodes.userId, userId), isNull(pairCodes.usedAt))))
+  await repos(db).integration.prunePairCodes(userId, now)
   for (let attempt = 0; ; attempt++) {
     const code = Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('')
     const expiresAt = new Date(now.getTime() + PAIR_CODE_TTL_MS)
-    const [row] = await db.insert(pairCodes).values({ userId, codeHash: sha256(code), scopes: PAIR_SCOPES, expiresAt }).onConflictDoNothing().returning({ id: pairCodes.id })
-    if (row) return { code, expiresAt: expiresAt.toISOString(), scopes: PAIR_SCOPES }
+    if (await repos(db).integration.addPairCode({ userId, codeHash: sha256(code), scopes: PAIR_SCOPES, expiresAt })) return { code, expiresAt: expiresAt.toISOString(), scopes: PAIR_SCOPES }
     if (attempt > 4) throw new HttpError(503, 'busy', 'Try again')
   }
 }
@@ -94,30 +84,20 @@ export async function redeemPairCode(db: Db, input: z.infer<typeof redeemSchema>
   const bad = () => new HttpError(401, 'invalid_code', 'This code is wrong, used or expired')
   if (!/^[A-Z0-9]{6,12}$/.test(code)) throw bad()
   const hash = sha256(code)
-  const [found] = await db.select().from(pairCodes).where(eq(pairCodes.codeHash, hash)).limit(1)
+  const found = await repos(db).integration.pairCode(hash)
   if (!found || found.usedAt || found.expiresAt <= now) throw bad()
   const asked = input.scopes ?? found.scopes
   if (!asked.length || asked.some((s) => !found.scopes.includes(s))) throw new HttpError(400, 'invalid_scope', 'This code does not allow these scopes')
-  const [claimed] = await db
-    .update(pairCodes)
-    .set({ usedAt: now })
-    .where(and(eq(pairCodes.id, found.id), isNull(pairCodes.usedAt), gt(pairCodes.expiresAt, now)))
-    .returning({ id: pairCodes.id })
-  if (!claimed) throw bad()
+  if (!(await repos(db).integration.claimPairCode(found.id, now))) throw bad()
   const name = APP_NAMES[input.app.toLowerCase()] ?? input.app
   const { token, record } = await createToken(db, found.userId, { name, scopes: asked as Scope[] })
-  await db.update(pairCodes).set({ tokenId: record.id }).where(eq(pairCodes.id, found.id))
+  await repos(db).integration.linkPairCode(found.id, record.id)
   return { token, scopes: asked }
 }
 
 /** Whether the code shown in Settings has been redeemed yet (the screen polls it). */
 export async function pairCodeStatus(db: Db, userId: string, now = new Date()) {
-  const [row] = await db
-    .select({ usedAt: pairCodes.usedAt, expiresAt: pairCodes.expiresAt })
-    .from(pairCodes)
-    .where(eq(pairCodes.userId, userId))
-    .orderBy(desc(pairCodes.createdAt))
-    .limit(1)
+  const row = await repos(db).integration.latestPairCode(userId)
   if (!row) return { state: 'none' as const }
   if (row.usedAt) return { state: 'used' as const }
   return { state: row.expiresAt <= now ? ('expired' as const) : ('waiting' as const) }
@@ -132,10 +112,7 @@ export async function pairCodeStatus(db: Db, userId: string, now = new Date()) {
  * openGym never guesses one.
  */
 async function proteinMealsByDay(db: Db, user: User, from: string, to: string, targets: Map<string, number | null>) {
-  const rows = await db
-    .select({ date: diaryEntries.date, meal: diaryEntries.mealSlot, nutrients: diaryEntries.nutrients })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, from), lte(diaryEntries.date, to), ne(diaryEntries.mealSlot, DRINKS_SLOT)))
+  const rows = await repos(db).integration.mealProtein(user.id, from, to, DRINKS_SLOT)
   const perMeal = new Map<string, Map<string, number>>()
   for (const r of rows) {
     const m = perMeal.get(r.date) ?? new Map<string, number>()
@@ -143,11 +120,7 @@ async function proteinMealsByDay(db: Db, user: User, from: string, to: string, t
     perMeal.set(r.date, m)
   }
   const since = new Date(Date.parse(from + 'T12:00:00Z') - 90 * 86_400_000).toISOString().slice(0, 10)
-  const weights = await db
-    .select({ date: bodyWeights.date, kg: bodyWeights.weightKg })
-    .from(bodyWeights)
-    .where(and(eq(bodyWeights.userId, user.id), gte(bodyWeights.date, since), lte(bodyWeights.date, to)))
-    .orderBy(asc(bodyWeights.date))
+  const weights = await repos(db).integration.weightsBetween(user.id, since, to)
   const out = new Map<string, number>()
   const slots = user.settings.mealSlots.length
   let wi = -1
@@ -213,14 +186,10 @@ export async function summaryV1(db: Db, user: User, from: string, to: string) {
  */
 export async function coachView(db: Db, user: User, from: string, to: string) {
   const h = await history(db, user, from, to)
-  const entries = await db
-    .select({ date: diaryEntries.date, meal: diaryEntries.mealSlot, name: diaryEntries.name, nutrients: diaryEntries.nutrients })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, from), lte(diaryEntries.date, to)))
-    .orderBy(diaryEntries.date, diaryEntries.position)
+  const entries = await repos(db).integration.coachEntries(user.id, from, to)
   const meals = new Map(user.settings.mealSlots.map((m) => [m.id, m.name]))
-  const notes = new Map((await db.select().from(dayNotes).where(and(eq(dayNotes.userId, user.id), gte(dayNotes.date, from), lte(dayNotes.date, to)))).map((n) => [n.date, n.text]))
-  const recentCheckIns = await db.select().from(checkIns).where(eq(checkIns.userId, user.id)).orderBy(desc(checkIns.date)).limit(8)
+  const notes = new Map((await repos(db).integration.notesBetween(user.id, from, to)).map((n) => [n.date, n.text]))
+  const recentCheckIns = await repos(db).integration.recentCheckIns(user.id, 8)
   // openGym, when linked: what was trained each day and whether the lifts hold up (no exercise details)
   const og = await training(db, user.id, new Date(Date.parse(to + 'T12:00:00Z') - 34 * 86_400_000).toISOString().slice(0, 10), to)
   return {

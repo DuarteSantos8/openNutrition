@@ -1,9 +1,9 @@
 // Server-side sessions. The browser holds a random 256-bit token in an HttpOnly cookie; the
 // database holds only its SHA-256, so a leaked database cannot be replayed as cookies.
 import { createHash, randomBytes } from 'node:crypto'
-import { and, eq, gt, isNull, lt } from 'drizzle-orm'
 import type { Db } from '@/db'
-import { apiTokens, sessions, users } from '@/db/schema'
+import type { users } from '@/db/schema'
+import { repos } from '@/db/store'
 import { config, cookieSecure } from './config'
 import { HttpError } from './http'
 
@@ -24,9 +24,10 @@ export function publicUser(u: User): PublicUser {
 export async function createSession(db: Db, userId: string, userAgent: string | null): Promise<{ token: string; expiresAt: Date }> {
   const token = newToken()
   const expiresAt = new Date(Date.now() + config().SESSION_DAYS * DAY)
-  await db.insert(sessions).values({ id: sha256(token), userId, expiresAt, userAgent: userAgent?.slice(0, 300) ?? null })
+  const s = repos(db).sessions
+  await s.create({ id: sha256(token), userId, expiresAt, userAgent: userAgent?.slice(0, 300) ?? null })
   // opportunistic cleanup of expired sessions
-  await db.delete(sessions).where(lt(sessions.expiresAt, new Date()))
+  await s.deleteExpired()
   return { token, expiresAt }
 }
 
@@ -76,15 +77,10 @@ export async function authenticate(db: Db, req: Request): Promise<AuthContext | 
   const authz = req.headers.get('authorization')
   if (authz?.startsWith('Bearer ')) {
     const hash = sha256(authz.slice(7).trim())
-    const rows = await db
-      .select({ user: users, token: apiTokens })
-      .from(apiTokens)
-      .innerJoin(users, eq(users.id, apiTokens.userId))
-      .where(and(eq(apiTokens.tokenHash, hash), isNull(apiTokens.revokedAt)))
-      .limit(1)
-    if (!rows[0]) return null
-    await db.update(apiTokens).set({ lastUsedAt: new Date() }).where(eq(apiTokens.id, rows[0].token.id))
-    return { user: rows[0].user, via: 'token', scopes: rows[0].token.scopes }
+    const hit = await repos(db).sessions.token(hash)
+    if (!hit) return null
+    await repos(db).sessions.tokenUsed(hit.token.id)
+    return { user: hit.user, via: 'token', scopes: hit.token.scopes }
   }
 
   const token = readCookie(req, SESSION_COOKIE)
@@ -100,21 +96,10 @@ export async function authenticate(db: Db, req: Request): Promise<AuthContext | 
 
 async function sessionUser(db: Db, token: string): Promise<AuthContext | null> {
   const id = sha256(token)
-  const rows = await db
-    .select({ user: users, session: sessions })
-    .from(sessions)
-    .innerJoin(users, eq(users.id, sessions.userId))
-    .where(and(eq(sessions.id, id), gt(sessions.expiresAt, new Date())))
-    .limit(1)
-  const row = rows[0]
+  const row = await repos(db).sessions.live(id)
   if (!row) return null
   // sliding expiry, written at most once an hour
-  if (Date.now() - row.session.lastSeenAt.getTime() > 3_600_000) {
-    await db
-      .update(sessions)
-      .set({ lastSeenAt: new Date(), expiresAt: new Date(Date.now() + config().SESSION_DAYS * DAY) })
-      .where(eq(sessions.id, id))
-  }
+  if (Date.now() - row.session.lastSeenAt.getTime() > 3_600_000) await repos(db).sessions.extend(id, new Date(Date.now() + config().SESSION_DAYS * DAY))
   return { user: row.user, via: 'session', scopes: null, sessionId: id }
 }
 

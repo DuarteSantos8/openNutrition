@@ -1,0 +1,128 @@
+# Baseline: the schema as drizzle migrations 0000-0017 left it.
+# Made once by scripts/db/snapshot-to-liquibase.mjs; edit by hand from here on, and never change a changeset that has run.
+databaseChangeLog:
+  - changeSet:
+      id: '0001-baseline-supplements'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - tableExists:
+                tableName: supplements
+      changes:
+        - createTable:
+            tableName: supplements
+            columns:
+              - column:
+                  name: id
+                  type: '${uuid}'
+                  defaultValueComputed: '${uuid_default}'
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: supplements_pkey
+              - column:
+                  name: owner_id
+                  type: '${uuid}'
+              - column:
+                  name: source
+                  type: '${key_text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: source_id
+                  type: '${key_text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: brand
+                  type: '${text}'
+              - column:
+                  name: name
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: category
+                  type: '${text}'
+                  defaultValue: other
+                  constraints:
+                    nullable: false
+              - column:
+                  name: form
+                  type: '${text}'
+                  defaultValue: other
+                  constraints:
+                    nullable: false
+              - column:
+                  name: serving_quantity
+                  type: '${real}'
+                  defaultValueNumeric: 1
+                  constraints:
+                    nullable: false
+              - column:
+                  name: serving_unit
+                  type: '${text}'
+                  defaultValue: serving
+                  constraints:
+                    nullable: false
+              - column:
+                  name: serving_weight_g
+                  type: '${real}'
+              - column:
+                  name: servings_per_container
+                  type: '${real}'
+              - column:
+                  name: barcode
+                  type: '${key_text}'
+              - column:
+                  name: license
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: attribution
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: source_url
+                  type: '${text}'
+              - column:
+                  name: search_text
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: '${tstz}'
+                  defaultValueComputed: '${now}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: '${tstz}'
+                  defaultValueComputed: '${now}'
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: supplements
+            indexName: supplements_source_uq
+            unique: true
+            columns:
+              - column:
+                  name: source
+              - column:
+                  name: source_id
+        - createIndex:
+            tableName: supplements
+            indexName: supplements_barcode_idx
+            columns:
+              - column:
+                  name: barcode
+        - createIndex:
+            tableName: supplements
+            indexName: supplements_owner_idx
+            columns:
+              - column:
+                  name: owner_id

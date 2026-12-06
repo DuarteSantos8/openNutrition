@@ -1,0 +1,86 @@
+# openNutrition with MariaDB (10.11 or later) instead of PostgreSQL. Use this file on its own:
+#
+#   Your own MariaDB server: create an empty database and a user for it, then in .env
+#     MARIADB_URL=mysql://opennutrition:secret@mariadb.example.org:3306/opennutrition
+#   (a server on this machine is host.docker.internal), and
+#     docker compose -f docker-compose.mariadb.yml up -d
+#
+#   The MariaDB bundled here: in .env MARIADB_PASSWORD=<something long>, and
+#     docker compose -f docker-compose.mariadb.yml --profile mariadb up -d
+#
+# An empty database is switched to utf8mb4_bin (text compares byte for byte, as on PostgreSQL);
+# one that already holds tables in another collation is refused. See docs/SELF_HOSTING.md.
+#   docker compose -f docker-compose.mariadb.yml --profile tools run --rm tools npm run db:seed
+
+x-database: &database
+  DATABASE_URL: ${MARIADB_URL:-mysql://opennutrition:${MARIADB_PASSWORD:-}@mariadb:3306/opennutrition}
+
+# a MariaDB on the Docker host answers at host.docker.internal (Linux needs this mapping)
+x-host: &host
+  extra_hosts: ["host.docker.internal:host-gateway"]
+
+services:
+  mariadb:
+    profiles: ["mariadb"]
+    image: mariadb:11.4
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_bin"]
+    environment:
+      MARIADB_DATABASE: opennutrition
+      MARIADB_USER: opennutrition
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:-}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - mariadb:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Schema migrations with Liquibase (db/changelog), once per `docker compose up`, before the app starts.
+  migrate:
+    build: { context: ., target: tools }
+    image: opennutrition-tools:latest
+    <<: *host
+    depends_on:
+      mariadb: { condition: service_healthy, required: false }
+    env_file: .env
+    environment:
+      <<: *database
+    command: ["npm", "run", "db:migrate"]
+    restart: "no"
+
+  app:
+    build: { context: ., target: app }
+    image: opennutrition:latest
+    restart: unless-stopped
+    <<: *host
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    env_file: .env
+    environment:
+      <<: *database
+      UPLOAD_DIR: /data/uploads
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - uploads:/data
+
+  # One-off jobs: seed, imports. Mount ./imports for dataset files.
+  tools:
+    profiles: ["tools"]
+    build: { context: ., target: tools }
+    image: opennutrition-tools:latest
+    <<: *host
+    depends_on:
+      mariadb: { condition: service_healthy, required: false }
+    env_file: .env
+    environment:
+      <<: *database
+    volumes:
+      - ./imports:/app/imports:ro
+
+volumes:
+  mariadb:
+  uploads:
