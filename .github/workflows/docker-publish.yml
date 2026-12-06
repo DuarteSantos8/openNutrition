@@ -2,8 +2,8 @@ name: Publish Docker images
 
 # Like openGym: a published release publishes X.Y.Z, X.Y and latest (never a bare tag push: a tag
 # deleted later would leave image tags behind that look like a newer version). A push to main
-# publishes edge; any other branch its own tag, the branch name with / turned into -
-# (feat/mariadb-liquibase -> feat-mariadb-liquibase), so a branch can run from Compose or
+# publishes edge; any other branch its own tag branch-<name>, the branch name with / turned into -
+# (feat/mariadb-liquibase -> branch-feat-mariadb-liquibase), so a branch can run from Compose or
 # Portainer before it is merged. Every build is also tagged sha-<7 chars> to pin.
 # Re-running the workflow by hand on a vX.Y.Z tag republishes that version.
 #   ghcr.io/duartesantos8/opennutrition        the app (Dockerfile target "app")
@@ -74,8 +74,8 @@ jobs:
           images: ghcr.io/${{ steps.repo.outputs.owner }}/${{ matrix.image }}
           tags: |
             type=raw,value=edge,enable=${{ github.ref == 'refs/heads/main' }}
-            type=ref,event=branch,enable=${{ github.ref != 'refs/heads/main' }}
-            type=sha,prefix=sha-,enable=${{ !startsWith(github.ref, 'refs/tags/') }}
+            type=ref,event=branch,prefix=branch-,enable=${{ github.ref != 'refs/heads/main' }}
+            type=sha,prefix=sha-
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/') }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
