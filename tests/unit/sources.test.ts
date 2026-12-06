@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { normalizeOffProduct } from '@/modules/sources/off'
 import { normalizeFdcFood } from '@/modules/sources/usda'
 import { mapSwissHeader, normalizeSwissRow } from '@/modules/sources/swiss'
+import { normalizeSqliteFood } from '@/modules/sources/sqlite'
 import { normalizeDsldLabel } from '@/modules/sources/dsld'
 
 const fixture = (f: string) => JSON.parse(readFileSync(new URL(`../fixtures/${f}`, import.meta.url), 'utf8'))
@@ -149,5 +150,58 @@ describe('NIH DSLD normalisation', () => {
     expect(c.amountBasis).toBe('ingredient')
     expect(c.amount).toBe(1.5)
     expect(c.elementalAmount).toBeNull()
+  })
+})
+
+describe('Custom SQLite normalisation', () => {
+  it('maps nutrients, synonyms, category, density and servings per 100 g', () => {
+    const f = normalizeSqliteFood(
+      { _id: 21, food_category: 'R', calories: 277.4, protein: 8.5, fats: 8.1, carbs: 46.4, fibre: 6.9 },
+      [
+        { food_name: 'Parantha', canonical_food_name: 'Parantha' },
+        { food_name: 'Pan Fried Indian Flatbread', canonical_food_name: 'Flatbread' },
+      ],
+      [
+        { _id: 47452, measure_name: 'paratha', measure_weight: 50, measure_rank: 1 },
+        { _id: 47453, measure_name: 'grams', measure_weight: 1, measure_rank: 2 },
+        { _id: 472187, measure_name: 'oz', measure_weight: 28.35, measure_rank: 10 },
+        { _id: 1075458, measure_name: 'serve', measure_weight: 100, measure_rank: 1000 },
+      ],
+      { version: '1787226449', prefix: 'local', attribution: 'Local DB' },
+    )!
+    expect(f.source).toBe('sqlite')
+    expect(f.sourceId).toBe('local:21')
+    expect(f.name).toBe('Parantha')
+    expect(f.category).toBe('Recipe')
+    expect(f.basisUnit).toBe('g')
+    expect(f.nutrients).toEqual({ energy: 277.4, protein: 8.5, fat: 8.1, carbohydrate: 46.4, fibre: 6.9 })
+    expect(f.synonyms).toEqual(['Pan Fried Indian Flatbread', 'Flatbread'])
+    expect(f.servings.map((s) => s.label)).toEqual(['paratha', 'serve'])
+    expect(f.defaultServingId).toBe('m47452')
+    expect(f.attribution).toBe('Local DB (v1787226449)')
+  })
+
+  it('treats empty strings as unknown and derives density from ml measures', () => {
+    const f = normalizeSqliteFood(
+      { _id: 1150, food_category: 'I', calories: 60, protein: 3.2, fats: 3.3, carbs: 4.8, fibre: '' },
+      [{ food_name: 'Whole Milk', canonical_food_name: 'Milk' }],
+      [
+        { _id: 1, measure_name: 'ml', measure_weight: 1.03, measure_rank: 1 },
+        { _id: 2, measure_name: 'cup', measure_weight: 244, measure_rank: 2 },
+      ],
+    )!
+    expect(f.nutrients.fibre).toBeUndefined()
+    expect(f.density).toBe(1.03)
+    expect(f.servings.map((s) => s.label)).toEqual(['cup'])
+  })
+
+  it('flags records with no nutrition data and skips nameless rows', () => {
+    expect(normalizeSqliteFood({ _id: 1, food_category: 'RF', calories: '', protein: '', fats: '', carbs: '', fibre: '' }, [], [])).toBeNull()
+    const bare = normalizeSqliteFood(
+      { _id: 11561, food_category: 'RF', calories: '', protein: '', fats: '', carbs: '', fibre: '' },
+      [{ food_name: 'Burrito', canonical_food_name: null }],
+      [],
+    )!
+    expect(bare.qualityFlags).toContain('no_nutrition_data')
   })
 })

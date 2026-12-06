@@ -258,7 +258,7 @@ export const checkIns = pgTable(
 
 // ----------------------------------------------------------------- catalogue --
 
-export type FoodSource = 'usda' | 'off' | 'swiss' | 'user'
+export type FoodSource = 'usda' | 'off' | 'swiss' | 'sqlite' | 'user'
 
 export const importRuns = pgTable('import_runs', {
   id: serial('id').primaryKey(),
