@@ -2,7 +2,7 @@
 // API answers in reasonable time and the year views stay complete.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sql } from 'drizzle-orm'
-import { call, freshDb, signUp } from '../helpers'
+import { call, freshDb, signUp, testDbms } from '../helpers'
 import { upsertFoods } from '@/modules/foods/service'
 import type { NormalizedFood } from '@/modules/sources/types'
 
@@ -19,6 +19,7 @@ const food = (o: Partial<NormalizedFood>): NormalizedFood => ({
 })
 
 beforeAll(async () => {
+  if (testDbms === 'mariadb') return
   h = await freshDb()
   u = await signUp('year')
   const [oats] = await upsertFoods(h.db, [food({ sourceId: 'oats', name: 'Oats', nutrients: { energy: 379, protein: 13.2, carbohydrate: 67.7, fat: 6.5, fibre: 10.1, iron: 4.3, magnesium: 138 } })])
@@ -37,7 +38,7 @@ beforeAll(async () => {
   const n = await h.db.execute(sql`select count(*)::int as n from diary_entries where user_id = ${u.id}`)
   expect((((n as unknown as { rows?: { n: number }[] }).rows ?? (n as unknown as { n: number }[]))[0]).n).toBeGreaterThan(3000)
 }, 120_000)
-afterAll(() => h.close())
+afterAll(() => h?.close())
 
 const timed = async (path: string, params?: Record<string, string>) => {
   const mod = await import(`@/app/api/v1/${path.split('?')[0]}/route`)
@@ -46,7 +47,8 @@ const timed = async (path: string, params?: Record<string, string>) => {
   return { ...r, ms: performance.now() - t }
 }
 
-describe('a year of entries', () => {
+// the year is made with PostgreSQL's generate_series; on MariaDB the same screens are covered by the other files
+describe.skipIf(testDbms === 'mariadb')('a year of entries', () => {
   // generous ceilings for an in-process PGlite on a busy CI box; Postgres is several times faster
   it.each([
     ['analytics/history?from=' + FROM + '&to=' + TO, 4000],

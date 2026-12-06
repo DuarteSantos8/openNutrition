@@ -1,7 +1,7 @@
 // Food search. One query for both databases: what PostgreSQL and MariaDB spell differently comes
 // from the dialect. Without trigrams in SQL (MariaDB) a misspelt word ("protien") is caught by a
 // second pass that scores candidates in JavaScript (db/dialect/trigram.ts).
-import { and, desc, eq, getTableColumns, inArray, isNotNull, isNull, notInArray, or, sql, type SQL } from 'drizzle-orm'
+import { and, countDistinct, desc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { wordSimilarity } from '@/db/dialect/trigram'
 import type { RepoCtx } from '.'
 
@@ -143,28 +143,36 @@ export function searchFoodsQuery({ db, dialect, t }: RepoCtx, visible: SQL, inpu
     const items = rows.map(({ copy: _c, pos: _p, ...f }) => f as unknown as Food)
     const page = { items: items.slice(0, input.pageSize), hasMore: items.length > input.pageSize }
     if (fuzzy || page.hasMore) return page
-    // no trigrams in SQL: the last page is topped up with names a misspelling is close to
-    return { items: [...page.items, ...(await fuzzyExtras(page.items.map((f) => f.id), input.pageSize - page.items.length))], hasMore: false }
+    // No trigrams in SQL: after the names that hold every word come the ones a misspelling is close
+    // to (protien), as one list that pages on. Where this page starts in it: past the word matches
+    // (one per name, as above), so many places into the close ones.
+    const room = input.pageSize - page.items.length
+    const [{ n }] = await db.select({ n: countDistinct(foods.searchText) }).from(foods).where(and(...where))
+    const start = Math.max(0, (input.page - 1) * input.pageSize - Number(n))
+    const extra = (await closeNames()).slice(start, start + room + 1)
+    return { items: [...page.items, ...extra.slice(0, room)], hasMore: extra.length > room }
   }
 
-  async function fuzzyExtras(have: string[], room: number): Promise<Food[]> {
-    if (room <= 0) return []
+  /** Names close to a misspelt query that do not hold every word, best first, one per name (at most a few hundred). */
+  async function closeNames(): Promise<Food[]> {
     const longest = [...tokens].sort((a, b) => b.length - a.length)[0] ?? ''
     if (longest.length < 4) return []
     // candidates share at least one run of three letters with the longest word
     const grams = new Set<string>()
     for (let i = 0; i + 3 <= longest.length; i++) grams.add(longest.slice(i, i + 3))
-    const base = where.slice(0, -1) // everything but the token match
+    const base = where.slice(0, -1) // everything but the word match
     const candidates = await db
       .select()
       .from(foods)
-      .where(and(...base, or(...[...grams].slice(0, 6).map((g) => like(g))), ...(have.length ? [notInArray(foods.id, have)] : [])))
+      .where(and(...base, sql`not (${allTokens})`, or(...[...grams].slice(0, 6).map((g) => like(g)))))
       .limit(FUZZY_CANDIDATES)
+    const seen = new Set<string>()
     return candidates
       .map((f) => ({ f, s: wordSimilarity(key, f.searchText) }))
       .filter((x) => x.s >= FUZZY_MIN)
-      .sort((a, b) => b.s - a.s || a.f.searchText.length - b.f.searchText.length)
-      .slice(0, room)
+      .sort((a, b) => b.s - a.s || a.f.searchText.length - b.f.searchText.length || (a.f.id < b.f.id ? -1 : 1))
+      .filter((x) => !seen.has(x.f.searchText) && !!seen.add(x.f.searchText))
+      .slice(0, 500)
       .map((x) => x.f)
   }
 }

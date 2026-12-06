@@ -4,8 +4,10 @@
 //   postgres://user:pass@host:5432/db  -> PostgreSQL via postgres.js (production)
 //   pglite:memory                       -> in-process Postgres (WASM), in memory (tests)
 //   pglite:./data/pglite                -> in-process Postgres persisted to a directory (dev / e2e)
+//   mysql://user:pass@host:3306/db      -> MariaDB 10.11+ via mysql2 (mariadb:// works too), see mysql.ts
 //
-// Both expose the same Drizzle query builder. PGlite is single-process; never point two
+// All of them hand out a Drizzle handle typed as the PostgreSQL one; the repositories (src/repos)
+// take what differs from the dialect, see store.ts. PGlite is single-process; never point two
 // servers at the same pglite directory.
 
 import path from 'node:path'
@@ -43,6 +45,10 @@ interface MigrateOpts {
 }
 
 export async function createDb(url: string, opts: MigrateOpts = {}): Promise<DbHandle> {
+  if (/^(mysql|mariadb):/.test(url)) {
+    const { createMysqlDb } = await import('./mysql')
+    return createMysqlDb(url, { migrate: opts.migrate })
+  }
   if (url.startsWith('pglite:')) {
     const { PGlite } = await import('@electric-sql/pglite')
     const { pg_trgm } = await import('@electric-sql/pglite/contrib/pg_trgm')

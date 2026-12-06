@@ -12,6 +12,7 @@ import { CHANGELOG, ROOT, liquibase } from './liquibase.mjs'
 
 const TARGETS = [
   { dbms: 'postgresql', offline: 'offline:postgresql?version=17' },
+  { dbms: 'mariadb', offline: 'offline:mariadb?version=10.11' },
 ]
 
 /** Splits a VALUES (...) list into its literals ('' and \' escapes, NULL, numbers, functions). */
@@ -90,6 +91,12 @@ function parse(dbms, sql) {
       baseline: /(^|\/)0001-baseline\//.test(filename),
       statements: stmts.filter((_, j) => j !== insert),
     })
+  }
+  // Connected to MariaDB, Liquibase names its ledger DATABASECHANGELOG; offline it writes it in
+  // lower case. MariaDB on Linux tells the two apart, so the runner uses the name Liquibase reads.
+  if (dbms === 'mariadb') {
+    const upper = table.toUpperCase()
+    return { dbms, liquibase: liquibaseVersion, table: upper, createTable: createTable.map((s) => s.replace(/^(CREATE TABLE\s+)\S+/i, `$1${upper}`)), changeSets }
   }
   return { dbms, liquibase: liquibaseVersion, table, createTable, changeSets }
 }

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sql } from 'drizzle-orm'
-import { freshDb } from '../helpers'
+import { freshDb, testDbms } from '../helpers'
 import { foods, users } from '@/db/schema'
 
 let h: Awaited<ReturnType<typeof freshDb>>
@@ -10,12 +10,12 @@ beforeAll(async () => {
 afterAll(() => h.close())
 
 describe('schema', () => {
-  it('migrates and has pg_trgm', async () => {
+  it.skipIf(testDbms === 'mariadb')('migrates and has pg_trgm', async () => {
     const r = await h.db.execute(sql`select similarity('protein bar', 'protien bar') as s`)
     const rows = (r as unknown as { rows?: { s: number }[] }).rows ?? (r as unknown as { s: number }[])
     expect(Number(rows[0].s)).toBeGreaterThan(0.3)
   })
-  it('keeps measured zero and unknown apart in jsonb', async () => {
+  it.skipIf(testDbms === 'mariadb')('keeps measured zero and unknown apart in jsonb', async () => {
     const [f] = await h.db
       .insert(foods)
       .values({ source: 'user', sourceId: 't1', name: 'Water', basisUnit: 'ml', nutrients: { energy: 0 }, license: 'x', attribution: 'x', searchText: 'water' })
