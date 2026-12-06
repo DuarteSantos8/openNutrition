@@ -1,9 +1,9 @@
 // Recipes: nutrition calculated from ingredients, never typed in.
 
-import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { recipeIngredients, recipes, type FoodSnapshot } from '@/db/schema'
+import type { FoodSnapshot, recipeIngredients, recipes } from '@/db/schema'
+import { repos, store } from '@/db/store'
 import { computeRecipe, nutrientsFor, type RecipeResult } from '@/lib/nutrients/calc'
 import { HttpError, notFound } from '@/server/http'
 import { fetchPublicText } from '@/server/publicFetch'
@@ -45,44 +45,37 @@ export function recipeNutrition(r: Recipe, ings: RecipeIngredient[]): RecipeResu
   )
 }
 
+const fields = (input: z.infer<typeof recipeSchema>) => ({ name: input.name, servings: input.servings, cookedWeightG: input.cookedWeightG ?? null, notes: input.notes ?? null })
+
 export async function createRecipe(db: Db, userId: string, input: z.infer<typeof recipeSchema>) {
-  return db.transaction(async (tx) => {
-    const [r] = await tx
-      .insert(recipes)
-      .values({ userId, name: input.name, servings: input.servings, cookedWeightG: input.cookedWeightG ?? null, notes: input.notes ?? null })
-      .returning()
-    const rows = await buildIngredients(tx as unknown as Db, userId, r.id, input.ingredients)
-    await tx.insert(recipeIngredients).values(rows)
+  return store(db).tx(async (s) => {
+    const r = await s.repos.recipes.create(userId, fields(input))
+    await s.repos.recipes.setIngredients(r.id, await buildIngredients(s.db, userId, r.id, input.ingredients))
     return r
   })
 }
 
 export async function updateRecipe(db: Db, userId: string, id: string, input: z.infer<typeof recipeSchema>) {
   await getOwnRecipe(db, userId, id)
-  return db.transaction(async (tx) => {
-    const [r] = await tx
-      .update(recipes)
-      .set({ name: input.name, servings: input.servings, cookedWeightG: input.cookedWeightG ?? null, notes: input.notes ?? null, updatedAt: new Date() })
-      .where(and(eq(recipes.id, id), eq(recipes.userId, userId)))
-      .returning()
-    await tx.delete(recipeIngredients).where(eq(recipeIngredients.recipeId, id))
-    await tx.insert(recipeIngredients).values(await buildIngredients(tx as unknown as Db, userId, id, input.ingredients))
+  return store(db).tx(async (s) => {
+    const r = await s.repos.recipes.update(userId, id, fields(input))
+    await s.repos.recipes.setIngredients(id, await buildIngredients(s.db, userId, id, input.ingredients))
     return r
   })
 }
 
 export async function getOwnRecipe(db: Db, userId: string, id: string): Promise<{ recipe: Recipe; ingredients: RecipeIngredient[] }> {
   if (!z.uuid().safeParse(id).success) throw notFound('recipe')
-  const [recipe] = await db.select().from(recipes).where(and(eq(recipes.id, id), eq(recipes.userId, userId))).limit(1)
+  const recipe = await repos(db).recipes.own(userId, id)
   if (!recipe) throw notFound('recipe')
-  const ingredients = await db.select().from(recipeIngredients).where(eq(recipeIngredients.recipeId, id)).orderBy(asc(recipeIngredients.position))
+  const ingredients = await repos(db).recipes.ingredientsOf(id)
   return { recipe, ingredients }
 }
 
 export async function listRecipes(db: Db, userId: string) {
-  const rs = await db.select().from(recipes).where(eq(recipes.userId, userId)).orderBy(desc(recipes.updatedAt))
+  const rs = await repos(db).recipes.ofUser(userId)
   if (!rs.length) return []
-  const ings = await db.select().from(recipeIngredients).where(inArray(recipeIngredients.recipeId, rs.map((r) => r.id)))
+  const ings = await repos(db).recipes.ingredientsOfMany(rs.map((r) => r.id))
   return rs.map((r) => {
     const own = ings.filter((i) => i.recipeId === r.id).sort((a, b) => a.position - b.position)
     return recipeDto(r, own)
@@ -91,7 +84,7 @@ export async function listRecipes(db: Db, userId: string) {
 
 export async function deleteRecipe(db: Db, userId: string, id: string) {
   await getOwnRecipe(db, userId, id)
-  await db.delete(recipes).where(and(eq(recipes.id, id), eq(recipes.userId, userId)))
+  await repos(db).recipes.remove(userId, id)
 }
 
 export function recipeDto(r: Recipe, ings: RecipeIngredient[]) {

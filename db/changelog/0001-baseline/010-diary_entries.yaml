@@ -1,0 +1,138 @@
+# Baseline: the schema as drizzle migrations 0000-0017 left it.
+# Made once by scripts/db/snapshot-to-liquibase.mjs; edit by hand from here on, and never change a changeset that has run.
+databaseChangeLog:
+  - changeSet:
+      id: '0001-baseline-diary_entries'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - tableExists:
+                tableName: diary_entries
+      changes:
+        - createTable:
+            tableName: diary_entries
+            columns:
+              - column:
+                  name: id
+                  type: '${uuid}'
+                  defaultValueComputed: '${uuid_default}'
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: diary_entries_pkey
+              - column:
+                  name: user_id
+                  type: '${uuid}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date
+                  type: DATE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: meal_slot
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: position
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: food_id
+                  type: '${uuid}'
+              - column:
+                  name: recipe_id
+                  type: '${uuid}'
+              - column:
+                  name: source_kind
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: brand
+                  type: '${text}'
+              - column:
+                  name: amount
+                  type: '${real}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: unit
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: equivalent_quantity
+                  type: '${real}'
+              - column:
+                  name: equivalent_unit
+                  type: '${text}'
+              - column:
+                  name: nutrients
+                  type: '${json}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: nutrient_flags
+                  type: '${json}'
+                  defaultValueComputed: '${json_empty_object}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: snapshot
+                  type: '${json}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: estimated
+                  type: '${bool}'
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ai_analysis_id
+                  type: '${uuid}'
+              - column:
+                  name: note
+                  type: '${text}'
+              - column:
+                  name: import_id
+                  type: '${uuid}'
+              - column:
+                  name: created_at
+                  type: '${tstz}'
+                  defaultValueComputed: '${now}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: '${tstz}'
+                  defaultValueComputed: '${now}'
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: diary_entries
+            indexName: diary_user_date_idx
+            columns:
+              - column:
+                  name: user_id
+              - column:
+                  name: date
+        - createIndex:
+            tableName: diary_entries
+            indexName: diary_user_food_idx
+            columns:
+              - column:
+                  name: user_id
+              - column:
+                  name: food_id

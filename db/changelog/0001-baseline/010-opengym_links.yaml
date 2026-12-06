@@ -1,0 +1,65 @@
+# Baseline: the schema as drizzle migrations 0000-0017 left it.
+# Made once by scripts/db/snapshot-to-liquibase.mjs; edit by hand from here on, and never change a changeset that has run.
+databaseChangeLog:
+  - changeSet:
+      id: '0001-baseline-opengym_links'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - tableExists:
+                tableName: opengym_links
+      changes:
+        - createTable:
+            tableName: opengym_links
+            columns:
+              - column:
+                  name: user_id
+                  type: '${uuid}'
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: opengym_links_pkey
+              - column:
+                  name: base_url
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: token
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: remote_name
+                  type: '${text}'
+              - column:
+                  name: last_sync_at
+                  type: '${tstz}'
+              - column:
+                  name: last_error
+                  type: '${text}'
+              - column:
+                  name: imported
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: workouts
+                  type: '${json}'
+                  defaultValueComputed: '${json_empty_array}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: plan
+                  type: '${json}'
+                  defaultValueComputed: '${json_empty_object}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: '${tstz}'
+                  defaultValueComputed: '${now}'
+                  constraints:
+                    nullable: false

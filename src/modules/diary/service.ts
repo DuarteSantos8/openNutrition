@@ -4,12 +4,12 @@
 // amount recomputes from that snapshot, so a catalogue update (or a re-import) never changes
 // what a past day shows.
 
-import { and, asc, desc, eq, inArray, max, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { listMyServings, withMyServings } from '@/modules/foods/servings'
 import { VOLUME_UNITS } from '@/lib/nutrients/units'
 import type { Db } from '@/db'
-import { dayNotes, diaryEntries, favouriteFoods, foods, savedMeals, supplementIntakes, type EntrySourceKind, type FoodSnapshot, type SavedMealItem } from '@/db/schema'
+import type { diaryEntries, EntrySourceKind, FoodSnapshot, SavedMealItem } from '@/db/schema'
+import { repos } from '@/db/store'
 import { nutrientsFor, sumNutrients } from '@/lib/nutrients/calc'
 import { cleanNutrients, type NutrientMap } from '@/lib/nutrients/registry'
 import { HttpError, notFound } from '@/server/http'
@@ -152,44 +152,36 @@ export function computeEntry(snapshot: FoodSnapshot, amount: number, unitStr: st
 }
 
 export async function nextPosition(db: Db, userId: string, date: string, slot: string) {
-  const [r] = await db
-    .select({ m: max(diaryEntries.position) })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, userId), eq(diaryEntries.date, date), eq(diaryEntries.mealSlot, slot)))
-  return (r?.m ?? -1) + 1
+  return repos(db).diary.nextPosition(userId, date, slot)
 }
 
 export async function addEntry(db: Db, user: User, input: AddEntryInput): Promise<DiaryEntry> {
   assertSlot(user, input.mealSlot)
   const snapshot = await resolveSnapshot(db, user, input)
   const computed = computeEntry(snapshot, input.amount, input.unit)
-  const [row] = await db
-    .insert(diaryEntries)
-    .values({
-      userId: user.id,
-      date: input.date,
-      mealSlot: input.mealSlot,
-      position: await nextPosition(db, user.id, input.date, input.mealSlot),
-      foodId: snapshot.foodId,
-      recipeId: snapshot.recipeId ?? null,
-      sourceKind: input.sourceKind as EntrySourceKind,
-      name: snapshot.name,
-      brand: snapshot.brand,
-      amount: input.amount,
-      unit: input.unit,
-      ...computed,
-      snapshot,
-      estimated: input.estimated || input.sourceKind === 'ai_photo',
-      aiAnalysisId: input.aiAnalysisId ?? null,
-      note: input.note ?? null,
-    })
-    .returning()
-  return row
+  return repos(db).diary.add({
+    userId: user.id,
+    date: input.date,
+    mealSlot: input.mealSlot,
+    position: await nextPosition(db, user.id, input.date, input.mealSlot),
+    foodId: snapshot.foodId,
+    recipeId: snapshot.recipeId ?? null,
+    sourceKind: input.sourceKind as EntrySourceKind,
+    name: snapshot.name,
+    brand: snapshot.brand,
+    amount: input.amount,
+    unit: input.unit,
+    ...computed,
+    snapshot,
+    estimated: input.estimated || input.sourceKind === 'ai_photo',
+    aiAnalysisId: input.aiAnalysisId ?? null,
+    note: input.note ?? null,
+  })
 }
 
 async function ownEntry(db: Db, userId: string, id: string): Promise<DiaryEntry> {
   if (!z.uuid().safeParse(id).success) throw notFound('entry')
-  const [e] = await db.select().from(diaryEntries).where(and(eq(diaryEntries.id, id), eq(diaryEntries.userId, userId))).limit(1)
+  const e = await repos(db).diary.own(userId, id)
   if (!e) throw notFound('entry')
   return e
 }
@@ -209,26 +201,21 @@ export async function updateEntry(db: Db, user: User, id: string, input: z.infer
   const amount = input.amount ?? e.amount
   const u = input.unit ?? e.unit
   const computed = input.amount !== undefined || input.unit !== undefined ? computeEntry(e.snapshot, amount, u) : {}
-  const [row] = await db
-    .update(diaryEntries)
-    .set({
-      amount,
-      unit: u,
-      ...computed,
-      mealSlot: input.mealSlot ?? e.mealSlot,
-      date: input.date ?? e.date,
-      note: input.note === undefined ? e.note : input.note,
-      estimated: input.estimated ?? e.estimated,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(diaryEntries.id, id), eq(diaryEntries.userId, user.id)))
-    .returning()
-  return row
+  return repos(db).diary.update(user.id, id, {
+    amount,
+    unit: u,
+    ...computed,
+    mealSlot: input.mealSlot ?? e.mealSlot,
+    date: input.date ?? e.date,
+    note: input.note === undefined ? e.note : input.note,
+    estimated: input.estimated ?? e.estimated,
+    updatedAt: new Date(),
+  })
 }
 
 export async function deleteEntry(db: Db, userId: string, id: string) {
   await ownEntry(db, userId, id)
-  await db.delete(diaryEntries).where(and(eq(diaryEntries.id, id), eq(diaryEntries.userId, userId)))
+  await repos(db).diary.remove(userId, id)
 }
 
 function cloneValues(e: DiaryEntry, date: string, slot: string, position: number, kind: EntrySourceKind) {
@@ -241,8 +228,7 @@ export async function duplicateEntry(db: Db, user: User, id: string, target: { d
   const date = target.date ?? e.date
   const slot = target.mealSlot ?? e.mealSlot
   assertSlot(user, slot)
-  const [row] = await db.insert(diaryEntries).values(cloneValues(e, date, slot, await nextPosition(db, user.id, date, slot), 'copy')).returning()
-  return row
+  return repos(db).diary.add(cloneValues(e, date, slot, await nextPosition(db, user.id, date, slot), 'copy'))
 }
 
 export const copySchema = z.object({
@@ -255,16 +241,14 @@ export const copySchema = z.object({
 
 /** Copy a meal or repeat a whole day. Copies keep the original snapshots. */
 export async function copyEntries(db: Db, user: User, input: z.infer<typeof copySchema>): Promise<DiaryEntry[]> {
-  const where = [eq(diaryEntries.userId, user.id), eq(diaryEntries.date, input.fromDate)]
-  if (input.fromMeal) where.push(eq(diaryEntries.mealSlot, input.fromMeal))
-  const src = await db.select().from(diaryEntries).where(and(...where)).orderBy(asc(diaryEntries.mealSlot), asc(diaryEntries.position))
+  const diary = repos(db).diary
+  const src = await diary.entriesOf(user.id, input.fromDate, input.fromMeal)
   if (input.toMeal) assertSlot(user, input.toMeal)
   const out: DiaryEntry[] = []
   for (const e of src) {
     const slot = input.toMeal ?? e.mealSlot
     if (slot !== DRINKS_SLOT && !user.settings.mealSlots.some((s) => s.id === slot)) continue
-    const [row] = await db.insert(diaryEntries).values(cloneValues(e, input.toDate, slot, await nextPosition(db, user.id, input.toDate, slot), 'copy')).returning()
-    out.push(row)
+    out.push(await diary.add(cloneValues(e, input.toDate, slot, await nextPosition(db, user.id, input.toDate, slot), 'copy')))
   }
   return out
 }
@@ -276,13 +260,10 @@ export function entryDto(e: DiaryEntry) {
 
 /** One day: entries per meal with subtotals, food totals, supplement contributions and the combined total. */
 export async function getDay(db: Db, user: User, date: string) {
-  const entries = await db
-    .select()
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, user.id), eq(diaryEntries.date, date)))
-    .orderBy(asc(diaryEntries.position), asc(diaryEntries.createdAt))
-  const intakes = await db.select().from(supplementIntakes).where(and(eq(supplementIntakes.userId, user.id), eq(supplementIntakes.date, date))).orderBy(asc(supplementIntakes.takenAt))
-  const [note] = await db.select({ text: dayNotes.text }).from(dayNotes).where(and(eq(dayNotes.userId, user.id), eq(dayNotes.date, date)))
+  const diary = repos(db).diary
+  const entries = await diary.dayEntries(user.id, date)
+  const intakes = await diary.dayIntakes(user.id, date)
+  const note = await diary.note(user.id, date)
 
   const slots = [...user.settings.mealSlots]
   // entries in a slot that was since removed from settings still show up
@@ -304,9 +285,7 @@ export async function getDay(db: Db, user: User, date: string) {
   }
 
   // the same product logged as food and as a supplement on one day is probably double-counted
-  const foodBarcodes = new Set<string>()
-  const ids = entries.map((e) => e.foodId).filter(Boolean) as string[]
-  if (ids.length) for (const r of await db.select({ b: foods.barcode }).from(foods).where(inArray(foods.id, ids))) if (r.b) foodBarcodes.add(r.b)
+  const foodBarcodes = new Set(await diary.barcodesOf(entries.map((e) => e.foodId).filter(Boolean) as string[]))
   const possibleDoubleCount = intakes.filter((i) => i.countsTowardTotals && i.snapshot.barcode && foodBarcodes.has(i.snapshot.barcode)).map((i) => i.id)
 
   return {
@@ -322,7 +301,7 @@ export async function getDay(db: Db, user: User, date: string) {
     supplementIntakes: intakes.map(({ userId: _u, ...i }) => i),
     totals: { food, supplements, combined },
     possibleDoubleCount,
-    note: note?.text ?? null,
+    note,
   }
 }
 
@@ -330,43 +309,23 @@ export async function getDay(db: Db, user: User, date: string) {
 
 /** Foods eaten lately, newest first, each with the portion last logged so it can be repeated in one tap. */
 export async function recentFoods(db: Db, userId: string, limit = 20) {
-  const last = (await db.execute(sql`
-    select * from (
-      select distinct on (food_id) food_id, amount, unit, meal_slot, created_at
-      from diary_entries where user_id = ${userId} and food_id is not null
-      order by food_id, created_at desc
-    ) t order by created_at desc limit ${limit}`)) as unknown as { rows?: LastRow[] } | LastRow[]
-  const recent = Array.isArray(last) ? last : (last.rows ?? [])
-  const ids = recent.map((r) => r.food_id)
-  if (!ids.length) return []
-  const rows = await db.select().from(foods).where(inArray(foods.id, ids))
+  const recent = await repos(db).diary.lastPortions(userId, limit)
+  const rows = await repos(db).foods.byIds(recent.map((r) => r.food_id))
   const byId = new Map(rows.map((f) => [f.id, f]))
   return recent.flatMap((r) => {
     const f = byId.get(r.food_id)
     return f ? [{ ...foodDto(f), last: { amount: Number(r.amount), unit: r.unit, mealSlot: r.meal_slot } }] : []
   })
 }
-interface LastRow {
-  food_id: string
-  amount: number | string
-  unit: string
-  meal_slot: string
-}
 
 export async function setFavourite(db: Db, userId: string, foodId: string, on: boolean) {
   await getFood(db, userId, foodId)
-  if (on) await db.insert(favouriteFoods).values({ userId, foodId }).onConflictDoNothing()
-  else await db.delete(favouriteFoods).where(and(eq(favouriteFoods.userId, userId), eq(favouriteFoods.foodId, foodId)))
+  if (on) await repos(db).diary.favour(userId, foodId)
+  else await repos(db).diary.unfavour(userId, foodId)
 }
 
 export async function listFavourites(db: Db, userId: string) {
-  const rows = await db
-    .select({ food: foods })
-    .from(favouriteFoods)
-    .innerJoin(foods, eq(foods.id, favouriteFoods.foodId))
-    .where(eq(favouriteFoods.userId, userId))
-    .orderBy(desc(favouriteFoods.createdAt))
-  return rows.map((r) => foodDto(r.food))
+  return (await repos(db).diary.favourites(userId)).map(foodDto)
 }
 
 // ---------------------------------------------------------------- saved meals --
@@ -378,15 +337,14 @@ export const savedMealSchema = z.object({
 })
 
 export async function createSavedMeal(db: Db, userId: string, input: z.infer<typeof savedMealSchema>) {
-  const entries = await db.select().from(diaryEntries).where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.id, input.entryIds)))
+  const entries = await repos(db).diary.entriesById(userId, input.entryIds)
   if (entries.length !== new Set(input.entryIds).size) throw notFound('entry')
   const items: SavedMealItem[] = entries.map((e) => ({ foodId: e.foodId, recipeId: e.recipeId, name: e.name, amount: e.amount, unit: e.unit, snapshot: e.snapshot }))
-  const [row] = await db.insert(savedMeals).values({ userId, name: input.name, items }).returning()
-  return row
+  return repos(db).diary.addSavedMeal({ userId, name: input.name, items })
 }
 
 export async function listSavedMeals(db: Db, userId: string) {
-  const rows = await db.select().from(savedMeals).where(eq(savedMeals.userId, userId)).orderBy(desc(savedMeals.createdAt))
+  const rows = await repos(db).diary.savedMeals(userId)
   return rows.map((m) => ({
     ...m,
     totals: sumNutrients(m.items.map((i) => ({ nutrients: nutrientsFor(basisFromSnapshot(i.snapshot), { amount: i.amount, unit: i.unit }).nutrients }))),
@@ -395,27 +353,24 @@ export async function listSavedMeals(db: Db, userId: string) {
 
 export async function deleteSavedMeal(db: Db, userId: string, id: string) {
   if (!z.uuid().safeParse(id).success) throw notFound('saved meal')
-  const r = await db.delete(savedMeals).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, userId))).returning({ id: savedMeals.id })
-  if (!r.length) throw notFound('saved meal')
+  if (!(await repos(db).diary.removeSavedMeal(userId, id))) throw notFound('saved meal')
 }
 
 export async function logSavedMeal(db: Db, user: User, id: string, date: string, slot: string) {
   assertSlot(user, slot)
   if (!z.uuid().safeParse(id).success) throw notFound('saved meal')
-  const [m] = await db.select().from(savedMeals).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, user.id))).limit(1)
+  const m = await repos(db).diary.savedMeal(user.id, id)
   if (!m) throw notFound('saved meal')
   const out: DiaryEntry[] = []
   for (const i of m.items) {
     const computed = computeEntry(i.snapshot, i.amount, i.unit)
-    const [row] = await db
-      .insert(diaryEntries)
-      .values({
+    out.push(
+      await repos(db).diary.add({
         userId: user.id, date, mealSlot: slot, position: await nextPosition(db, user.id, date, slot),
         foodId: i.foodId, recipeId: i.recipeId, sourceKind: 'saved_meal', name: i.name, brand: i.snapshot.brand,
         amount: i.amount, unit: i.unit, ...computed, snapshot: i.snapshot,
-      })
-      .returning()
-    out.push(row)
+      }),
+    )
   }
   return out
 }
@@ -425,12 +380,9 @@ export const noteSchema = z.object({ text: z.string().trim().max(1000) })
 /** One note per day; an empty one removes it. */
 export async function setNote(db: Db, userId: string, date: string, text: string) {
   if (!text) {
-    await db.delete(dayNotes).where(and(eq(dayNotes.userId, userId), eq(dayNotes.date, date)))
+    await repos(db).diary.removeNote(userId, date)
     return null
   }
-  await db
-    .insert(dayNotes)
-    .values({ userId, date, text })
-    .onConflictDoUpdate({ target: [dayNotes.userId, dayNotes.date], set: { text, updatedAt: sql`now()` } })
+  await repos(db).diary.setNote(userId, date, text)
   return text
 }

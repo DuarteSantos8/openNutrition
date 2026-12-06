@@ -2,10 +2,10 @@
 // schedule, and intake history. Intakes snapshot the label and store their nutrient
 // contribution, computed only from declared or exactly calculated amounts.
 
-import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { supplementIngredients, supplementIntakes, supplements, userSupplements, type SupplementSnapshot } from '@/db/schema'
+import type { supplementIngredients, supplements, SupplementSnapshot } from '@/db/schema'
+import { repos } from '@/db/store'
 import { allBarcodeKeys, normalizeBarcode } from '@/lib/barcode'
 import { HttpError, notFound } from '@/server/http'
 import type { User } from '@/server/session'
@@ -18,10 +18,6 @@ export type Supplement = typeof supplements.$inferSelect
 export type SupplementIngredient = typeof supplementIngredients.$inferSelect
 
 const uuidOk = (id: string) => z.uuid().safeParse(id).success
-
-function visibleTo(userId: string): SQL {
-  return or(isNull(supplements.ownerId), eq(supplements.ownerId, userId))!
-}
 
 // ------------------------------------------------------------------ catalogue --
 
@@ -48,23 +44,16 @@ export async function upsertSupplements(db: Db, list: NormalizedSupplement[], ow
       searchText: searchKey(s.name, s.brand),
       updatedAt: new Date(),
     }
-    const [row] = await db
-      .insert(supplements)
-      .values(values)
-      .onConflictDoUpdate({ target: [supplements.source, supplements.sourceId], set: values })
-      .returning({ id: supplements.id })
-    await db.delete(supplementIngredients).where(eq(supplementIngredients.supplementId, row.id))
-    if (s.ingredients.length) await db.insert(supplementIngredients).values(s.ingredients.map((i, position) => ({ ...i, supplementId: row.id, position })))
-    ids.push(row.id)
+    ids.push(await repos(db).supplements.upsert(values, s.ingredients))
   }
   return ids
 }
 
 export async function getSupplement(db: Db, userId: string, id: string): Promise<{ supplement: Supplement; ingredients: SupplementIngredient[] }> {
   if (!uuidOk(id)) throw notFound('supplement')
-  const [s] = await db.select().from(supplements).where(and(eq(supplements.id, id), visibleTo(userId))).limit(1)
+  const s = await repos(db).supplements.visible(userId, id)
   if (!s) throw notFound('supplement')
-  const ingredients = await db.select().from(supplementIngredients).where(eq(supplementIngredients.supplementId, id)).orderBy(asc(supplementIngredients.position))
+  const ingredients = await repos(db).supplements.ingredientsOf(id)
   return { supplement: s, ingredients }
 }
 
@@ -82,18 +71,9 @@ export const supplementSearchSchema = z.object({
 
 export async function searchSupplements(db: Db, userId: string, input: z.infer<typeof supplementSearchSchema>) {
   const key = searchKey(input.q)
-  const where: SQL[] = [visibleTo(userId)]
-  if (input.category) where.push(eq(supplements.category, input.category as Supplement['category']))
-  if (key) where.push(sql`(${supplements.searchText} like ${'%' + key.replace(/[\\%_]/g, (c) => '\\' + c) + '%'} or word_similarity(${key}, ${supplements.searchText}) >= 0.45)`)
-  const rows = await db
-    .select()
-    .from(supplements)
-    .where(and(...where))
-    .orderBy(key ? sql`word_similarity(${key}, ${supplements.searchText}) desc` : desc(supplements.updatedAt), asc(supplements.name))
-    .limit(input.pageSize + 1)
-    .offset((input.page - 1) * input.pageSize)
+  const rows = await repos(db).supplements.search(userId, key, input.category, input.page, input.pageSize)
   const page = rows.slice(0, input.pageSize)
-  const ings = page.length ? await db.select().from(supplementIngredients).where(inArray(supplementIngredients.supplementId, page.map((r) => r.id))) : []
+  const ings = await repos(db).supplements.ingredientsOfMany(page.map((r) => r.id))
   return {
     items: page.map((s) => supplementDto(s, ings.filter((i) => i.supplementId === s.id).sort((a, b) => a.position - b.position))),
     hasMore: rows.length > input.pageSize,
@@ -103,7 +83,7 @@ export async function searchSupplements(db: Db, userId: string, input: z.infer<t
 export async function supplementByBarcode(db: Db, userId: string, raw: string) {
   const n = normalizeBarcode(raw)
   if (!n) throw new HttpError(400, 'invalid_barcode', 'Not a valid EAN/UPC code')
-  const [s] = await db.select().from(supplements).where(and(inArray(supplements.barcode, allBarcodeKeys(n)), visibleTo(userId))).limit(1)
+  const s = await repos(db).supplements.byBarcode(userId, allBarcodeKeys(n))
   if (!s) return null
   return getSupplement(db, userId, s.id)
 }
@@ -179,7 +159,7 @@ export async function updateUserSupplement(db: Db, user: User, id: string, input
 
 export async function deleteUserSupplement(db: Db, user: User, id: string) {
   await ownSupplement(db, user.id, id)
-  await db.delete(supplements).where(and(eq(supplements.id, id), eq(supplements.ownerId, user.id)))
+  await repos(db).supplements.removeOwn(user.id, id)
 }
 
 // ---------------------------------------------------------------------- stack --
@@ -205,53 +185,37 @@ export async function addToStack(db: Db, user: User, input: z.infer<typeof stack
     notes: input.notes ?? null,
     active: true,
   }
-  const [row] = await db
-    .insert(userSupplements)
-    .values(values)
-    .onConflictDoUpdate({ target: [userSupplements.userId, userSupplements.supplementId], set: values })
-    .returning()
-  return row
+  return repos(db).supplements.putStackItem(values)
 }
 
 async function ownStackItem(db: Db, userId: string, id: string) {
   if (!uuidOk(id)) throw notFound('stack item')
-  const [r] = await db.select().from(userSupplements).where(and(eq(userSupplements.id, id), eq(userSupplements.userId, userId))).limit(1)
+  const r = await repos(db).supplements.stackItem(userId, id)
   if (!r) throw notFound('stack item')
   return r
 }
 
 export async function updateStack(db: Db, user: User, id: string, input: z.infer<typeof stackUpdateSchema>) {
   const cur = await ownStackItem(db, user.id, id)
-  const [row] = await db
-    .update(userSupplements)
-    .set({
-      schedule: input.schedule === undefined ? cur.schedule : input.schedule,
-      favourite: input.favourite ?? cur.favourite,
-      countsTowardTotals: input.countsTowardTotals ?? cur.countsTowardTotals,
-      notes: input.notes === undefined ? cur.notes : input.notes,
-      active: input.active ?? cur.active,
-    })
-    .where(eq(userSupplements.id, id))
-    .returning()
-  return row
+  return repos(db).supplements.updateStackItem(id, {
+    schedule: input.schedule === undefined ? cur.schedule : input.schedule,
+    favourite: input.favourite ?? cur.favourite,
+    countsTowardTotals: input.countsTowardTotals ?? cur.countsTowardTotals,
+    notes: input.notes === undefined ? cur.notes : input.notes,
+    active: input.active ?? cur.active,
+  })
 }
 
 export async function removeFromStack(db: Db, user: User, id: string) {
   await ownStackItem(db, user.id, id)
-  await db.delete(userSupplements).where(and(eq(userSupplements.id, id), eq(userSupplements.userId, user.id)))
+  await repos(db).supplements.removeStackItem(user.id, id)
 }
 
 /** The stack with products, and for `date` which scheduled doses are due and which are taken. */
 export async function listStack(db: Db, user: User, date: string) {
-  const rows = await db
-    .select({ item: userSupplements, supplement: supplements })
-    .from(userSupplements)
-    .innerJoin(supplements, eq(supplements.id, userSupplements.supplementId))
-    .where(eq(userSupplements.userId, user.id))
-    .orderBy(desc(userSupplements.favourite), asc(supplements.name))
-  const ids = rows.map((r) => r.supplement.id)
-  const ings = ids.length ? await db.select().from(supplementIngredients).where(inArray(supplementIngredients.supplementId, ids)) : []
-  const intakes = await db.select().from(supplementIntakes).where(and(eq(supplementIntakes.userId, user.id), eq(supplementIntakes.date, date)))
+  const rows = await repos(db).supplements.stack(user.id)
+  const ings = await repos(db).supplements.ingredientsOfMany(rows.map((r) => r.supplement.id))
+  const intakes = await repos(db).supplements.dayIntakes(user.id, date)
   const weekday = new Date(`${date}T12:00:00Z`).getUTCDay()
   return rows.map(({ item, supplement }) => {
     const mine = intakes.filter((i) => i.supplementId === supplement.id)
@@ -307,52 +271,34 @@ export function snapshotSupplement(s: Supplement, ings: SupplementIngredient[]):
 
 export async function logIntake(db: Db, user: User, input: z.infer<typeof intakeSchema>) {
   const { supplement, ingredients } = await getSupplement(db, user.id, input.supplementId)
-  const [stack] = await db
-    .select()
-    .from(userSupplements)
-    .where(and(eq(userSupplements.userId, user.id), eq(userSupplements.supplementId, supplement.id)))
-    .limit(1)
+  const stack = await repos(db).supplements.stackItemFor(user.id, supplement.id)
   const counts = input.countsTowardTotals ?? stack?.countsTowardTotals ?? true
   if (input.scheduledTime) {
-    const dup = await db
-      .select({ id: supplementIntakes.id })
-      .from(supplementIntakes)
-      .where(and(eq(supplementIntakes.userId, user.id), eq(supplementIntakes.supplementId, supplement.id), eq(supplementIntakes.date, input.date), eq(supplementIntakes.scheduledTime, input.scheduledTime)))
-      .limit(1)
-    if (dup[0]) throw new HttpError(409, 'already_taken', 'This scheduled dose is already logged')
+    if (await repos(db).supplements.doseTaken(user.id, supplement.id, input.date, input.scheduledTime)) throw new HttpError(409, 'already_taken', 'This scheduled dose is already logged')
   }
   const snapshot = snapshotSupplement(supplement, ingredients)
   const contribution = supplementContribution(snapshot, input.servings)
-  const [row] = await db
-    .insert(supplementIntakes)
-    .values({
-      userId: user.id,
-      supplementId: supplement.id,
-      date: input.date,
-      takenAt: input.takenAt ? new Date(input.takenAt) : new Date(),
-      scheduledTime: input.scheduledTime ?? null,
-      servings: input.servings,
-      countsTowardTotals: counts,
-      nutrients: contribution.nutrients,
-      nutrientFlags: contribution.flags,
-      snapshot,
-      notes: input.notes ?? null,
-    })
-    .returning()
-  return row
+  return repos(db).supplements.addIntake({
+    userId: user.id,
+    supplementId: supplement.id,
+    date: input.date,
+    takenAt: input.takenAt ? new Date(input.takenAt) : new Date(),
+    scheduledTime: input.scheduledTime ?? null,
+    servings: input.servings,
+    countsTowardTotals: counts,
+    nutrients: contribution.nutrients,
+    nutrientFlags: contribution.flags,
+    snapshot,
+    notes: input.notes ?? null,
+  })
 }
 
 export async function deleteIntake(db: Db, user: User, id: string) {
   if (!uuidOk(id)) throw notFound('intake')
-  const r = await db.delete(supplementIntakes).where(and(eq(supplementIntakes.id, id), eq(supplementIntakes.userId, user.id))).returning({ id: supplementIntakes.id })
-  if (!r.length) throw notFound('intake')
+  if (!(await repos(db).supplements.removeIntake(user.id, id))) throw notFound('intake')
 }
 
 export async function listIntakes(db: Db, user: User, from: string, to: string) {
-  const rows = await db
-    .select()
-    .from(supplementIntakes)
-    .where(and(eq(supplementIntakes.userId, user.id), gte(supplementIntakes.date, from), lte(supplementIntakes.date, to)))
-    .orderBy(desc(supplementIntakes.takenAt))
+  const rows = await repos(db).supplements.intakesBetween(user.id, from, to)
   return rows.map(({ userId: _u, ...r }) => r)
 }

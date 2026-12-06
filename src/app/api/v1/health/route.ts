@@ -1,11 +1,10 @@
-import { sql } from 'drizzle-orm'
 import { getDb } from '@/db'
+import { repos } from '@/db/store'
 import { json } from '@/server/http'
 
 export async function GET() {
   try {
-    const db = await getDb()
-    await db.execute(sql`select 1`)
+    await repos(await getDb()).appConfig.ping()
     // `app` lets the iPhone app's server picker tell an openNutrition server from any other site
     return json({ ok: true, app: 'openNutrition' })
   } catch {

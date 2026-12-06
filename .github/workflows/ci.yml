@@ -13,6 +13,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      # db/generated/*.json must be what Liquibase makes of db/changelog (Liquibase runs in Docker)
+      - run: npm run db:gen-sql -- --check
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium

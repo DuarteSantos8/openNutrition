@@ -1,0 +1,70 @@
+# Baseline: the schema as drizzle migrations 0000-0017 left it.
+# Made once by scripts/db/snapshot-to-liquibase.mjs; edit by hand from here on, and never change a changeset that has run.
+databaseChangeLog:
+  - changeSet:
+      id: '0001-baseline-ai_analyses'
+      author: opennutrition
+      preConditions:
+        - onFail: MARK_RAN
+        - onSqlOutput: IGNORE
+        - not:
+            - tableExists:
+                tableName: ai_analyses
+      changes:
+        - createTable:
+            tableName: ai_analyses
+            columns:
+              - column:
+                  name: id
+                  type: '${uuid}'
+                  defaultValueComputed: '${uuid_default}'
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: ai_analyses_pkey
+              - column:
+                  name: user_id
+                  type: '${uuid}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: provider
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: model
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: '${text}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: image_path
+                  type: '${text}'
+              - column:
+                  name: image_expires_at
+                  type: '${tstz}'
+              - column:
+                  name: result
+                  type: '${json}'
+              - column:
+                  name: error
+                  type: '${text}'
+              - column:
+                  name: created_at
+                  type: '${tstz}'
+                  defaultValueComputed: '${now}'
+                  constraints:
+                    nullable: false
+              - column:
+                  name: confirmed_at
+                  type: '${tstz}'
+        - createIndex:
+            tableName: ai_analyses
+            indexName: ai_analyses_user_idx
+            columns:
+              - column:
+                  name: user_id

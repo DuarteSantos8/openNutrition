@@ -1,0 +1,791 @@
+{
+  "dbms": "postgresql",
+  "liquibase": "4.33.0",
+  "table": "databasechangelog",
+  "createTable": [
+    "CREATE TABLE databasechangelog (ID VARCHAR(255) NOT NULL, AUTHOR VARCHAR(255) NOT NULL, FILENAME VARCHAR(255) NOT NULL, DATEEXECUTED TIMESTAMP WITHOUT TIME ZONE NOT NULL, ORDEREXECUTED INTEGER NOT NULL, EXECTYPE VARCHAR(10) NOT NULL, MD5SUM VARCHAR(35), DESCRIPTION VARCHAR(255), COMMENTS VARCHAR(255), TAG VARCHAR(255), LIQUIBASE VARCHAR(20), CONTEXTS VARCHAR(255), LABELS VARCHAR(255), DEPLOYMENT_ID VARCHAR(10))"
+  ],
+  "changeSets": [
+    {
+      "id": "0001-baseline-extensions",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/001-extensions.yaml",
+      "md5sum": "9:c84d46d4c4c4ac2e0694e5cb255bfeaf",
+      "description": "sql",
+      "comments": "Trigram similarity for food and supplement search (PostgreSQL only).",
+      "baseline": true,
+      "statements": [
+        "CREATE EXTENSION IF NOT EXISTS pg_trgm"
+      ]
+    },
+    {
+      "id": "0001-baseline-ai_analyses",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-ai_analyses.yaml",
+      "md5sum": "9:aaca387217aae05bf9a934fe221e0f0c",
+      "description": "createTable tableName=ai_analyses; createIndex indexName=ai_analyses_user_idx, tableName=ai_analyses",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE ai_analyses (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, status TEXT NOT NULL, image_path TEXT, image_expires_at TIMESTAMP WITH TIME ZONE, result JSONB, error TEXT, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, confirmed_at TIMESTAMP WITH TIME ZONE, CONSTRAINT ai_analyses_pkey PRIMARY KEY (id))",
+        "CREATE INDEX ai_analyses_user_idx ON ai_analyses(user_id)"
+      ]
+    },
+    {
+      "id": "0001-baseline-api_tokens",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-api_tokens.yaml",
+      "md5sum": "9:dca702c773dec8dce928e4a75fa7c64b",
+      "description": "createTable tableName=api_tokens; addUniqueConstraint constraintName=api_tokens_token_hash_unique, tableName=api_tokens; createIndex indexName=api_tokens_user_idx, tableName=api_tokens",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE api_tokens (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, name TEXT NOT NULL, token_hash TEXT NOT NULL, hint TEXT NOT NULL, scopes JSONB NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, last_used_at TIMESTAMP WITH TIME ZONE, revoked_at TIMESTAMP WITH TIME ZONE, CONSTRAINT api_tokens_pkey PRIMARY KEY (id))",
+        "ALTER TABLE api_tokens ADD CONSTRAINT api_tokens_token_hash_unique UNIQUE (token_hash)",
+        "CREATE INDEX api_tokens_user_idx ON api_tokens(user_id)"
+      ]
+    },
+    {
+      "id": "0001-baseline-app_config",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-app_config.yaml",
+      "md5sum": "9:f39add6bbd6fa6ec585a419ed19c639c",
+      "description": "createTable tableName=app_config",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE app_config (key TEXT NOT NULL, value JSONB NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT app_config_pkey PRIMARY KEY (key))"
+      ]
+    },
+    {
+      "id": "0001-baseline-body_measurements",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-body_measurements.yaml",
+      "md5sum": "9:9581d99824215baea43d8f1c0b94f609",
+      "description": "createTable tableName=body_measurements; createIndex indexName=body_measurements_user_date_kind_uq, tableName=body_measurements",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE body_measurements (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, date date NOT NULL, kind TEXT NOT NULL, value REAL NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT body_measurements_pkey PRIMARY KEY (id))",
+        "CREATE UNIQUE INDEX body_measurements_user_date_kind_uq ON body_measurements(user_id, date, kind)"
+      ]
+    },
+    {
+      "id": "0001-baseline-body_weights",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-body_weights.yaml",
+      "md5sum": "9:7a57a7619e00a52e0745b242c436b939",
+      "description": "createTable tableName=body_weights; createIndex indexName=body_weights_user_date_uq, tableName=body_weights",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE body_weights (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, date date NOT NULL, weight_kg REAL NOT NULL, note TEXT, source TEXT DEFAULT 'manual' NOT NULL, import_id UUID, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT body_weights_pkey PRIMARY KEY (id))",
+        "CREATE UNIQUE INDEX body_weights_user_date_uq ON body_weights(user_id, date)"
+      ]
+    },
+    {
+      "id": "0001-baseline-check_ins",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-check_ins.yaml",
+      "md5sum": "9:c9310c4b2e946b4f52c145ff5f403f42",
+      "description": "createTable tableName=check_ins; createIndex indexName=check_ins_user_date_uq, tableName=check_ins",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE check_ins (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, date date NOT NULL, tdee INTEGER NOT NULL, trend_kg REAL, previous JSONB NOT NULL, proposed JSONB NOT NULL, applied JSONB, explanation JSONB NOT NULL, status TEXT NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT check_ins_pkey PRIMARY KEY (id))",
+        "CREATE UNIQUE INDEX check_ins_user_date_uq ON check_ins(user_id, date)"
+      ]
+    },
+    {
+      "id": "0001-baseline-day_notes",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-day_notes.yaml",
+      "md5sum": "9:b3032865c56ffdd4101558c4a240a18b",
+      "description": "createTable tableName=day_notes; addPrimaryKey constraintName=day_notes_user_id_date_pk, tableName=day_notes",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE day_notes (user_id UUID NOT NULL, date date NOT NULL, text TEXT NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL)",
+        "ALTER TABLE day_notes ADD CONSTRAINT day_notes_user_id_date_pk PRIMARY KEY (user_id, date)"
+      ]
+    },
+    {
+      "id": "0001-baseline-diary_entries",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-diary_entries.yaml",
+      "md5sum": "9:44a296c57230d2cbc2a52115eeb53378",
+      "description": "createTable tableName=diary_entries; createIndex indexName=diary_user_date_idx, tableName=diary_entries; createIndex indexName=diary_user_food_idx, tableName=diary_entries",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE diary_entries (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, date date NOT NULL, meal_slot TEXT NOT NULL, position INTEGER DEFAULT 0 NOT NULL, food_id UUID, recipe_id UUID, source_kind TEXT NOT NULL, name TEXT NOT NULL, brand TEXT, amount REAL NOT NULL, unit TEXT NOT NULL, equivalent_quantity REAL, equivalent_unit TEXT, nutrients JSONB NOT NULL, nutrient_flags JSONB DEFAULT '{}'::jsonb NOT NULL, snapshot JSONB NOT NULL, estimated BOOLEAN DEFAULT FALSE NOT NULL, ai_analysis_id UUID, note TEXT, import_id UUID, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT diary_entries_pkey PRIMARY KEY (id))",
+        "CREATE INDEX diary_user_date_idx ON diary_entries(user_id, date)",
+        "CREATE INDEX diary_user_food_idx ON diary_entries(user_id, food_id)"
+      ]
+    },
+    {
+      "id": "0001-baseline-favourite_foods",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-favourite_foods.yaml",
+      "md5sum": "9:49779481073d6f74720cef7c2afa27fc",
+      "description": "createTable tableName=favourite_foods; addPrimaryKey constraintName=favourite_foods_user_id_food_id_pk, tableName=favourite_foods",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE favourite_foods (user_id UUID NOT NULL, food_id UUID NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL)",
+        "ALTER TABLE favourite_foods ADD CONSTRAINT favourite_foods_user_id_food_id_pk PRIMARY KEY (user_id, food_id)"
+      ]
+    },
+    {
+      "id": "0001-baseline-food_barcodes",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-food_barcodes.yaml",
+      "md5sum": "9:7c4e1cc1eda3eb139e3d9a6fca05b933",
+      "description": "createTable tableName=food_barcodes; addPrimaryKey constraintName=food_barcodes_barcode_food_id_pk, tableName=food_barcodes; createIndex indexName=food_barcodes_barcode_idx, tableName=food_barcodes",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE food_barcodes (barcode TEXT NOT NULL, food_id UUID NOT NULL)",
+        "ALTER TABLE food_barcodes ADD CONSTRAINT food_barcodes_barcode_food_id_pk PRIMARY KEY (barcode, food_id)",
+        "CREATE INDEX food_barcodes_barcode_idx ON food_barcodes(barcode)"
+      ]
+    },
+    {
+      "id": "0001-baseline-foods",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-foods.yaml",
+      "md5sum": "9:69cd1b9cd21b893f8842477122d958ef",
+      "description": "createTable tableName=foods; createIndex indexName=foods_source_uq, tableName=foods; createIndex indexName=foods_barcode_idx, tableName=foods; createIndex indexName=foods_status_idx, tableName=foods",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE foods (id UUID DEFAULT gen_random_uuid() NOT NULL, source TEXT NOT NULL, source_id TEXT NOT NULL, name TEXT NOT NULL, brand TEXT, category TEXT, barcode TEXT, basis_unit TEXT NOT NULL, nutrients JSONB NOT NULL, nutrient_flags JSONB DEFAULT '{}'::jsonb NOT NULL, density REAL, servings JSONB DEFAULT '[]'::jsonb NOT NULL, default_serving_id TEXT, package_quantity REAL, package_unit TEXT, ingredients_text TEXT, image_url TEXT, image_license TEXT, license TEXT NOT NULL, attribution TEXT NOT NULL, source_url TEXT, language TEXT, completeness REAL DEFAULT 0 NOT NULL, names JSONB DEFAULT '{}'::jsonb NOT NULL, scores JSONB DEFAULT '{}'::jsonb NOT NULL, quality_flags JSONB DEFAULT '[]'::jsonb NOT NULL, status TEXT DEFAULT 'active' NOT NULL, created_by UUID, review_note TEXT, duplicate_of UUID, search_text TEXT NOT NULL, import_run_id INTEGER, imported_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, source_updated_at TIMESTAMP WITH TIME ZONE, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT foods_pkey PRIMARY KEY (id))",
+        "CREATE UNIQUE INDEX foods_source_uq ON foods(source, source_id)",
+        "CREATE INDEX foods_barcode_idx ON foods(barcode)",
+        "CREATE INDEX foods_status_idx ON foods(status)"
+      ]
+    },
+    {
+      "id": "0001-baseline-idempotency_keys",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-idempotency_keys.yaml",
+      "md5sum": "9:f2e211e21f3faac84cd9020c28b28215",
+      "description": "createTable tableName=idempotency_keys; addPrimaryKey constraintName=idempotency_keys_user_id_key_pk, tableName=idempotency_keys",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE idempotency_keys (user_id UUID NOT NULL, key TEXT NOT NULL, status INTEGER NOT NULL, response JSONB, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL)",
+        "ALTER TABLE idempotency_keys ADD CONSTRAINT idempotency_keys_user_id_key_pk PRIMARY KEY (user_id, key)"
+      ]
+    },
+    {
+      "id": "0001-baseline-import_runs",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-import_runs.yaml",
+      "md5sum": "9:db6272c1fa5a851f081cac0dcbff8cd0",
+      "description": "createTable tableName=import_runs",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE import_runs (id INTEGER GENERATED BY DEFAULT AS IDENTITY NOT NULL, source TEXT NOT NULL, source_version TEXT, file_name TEXT, status TEXT DEFAULT 'running' NOT NULL, stats JSONB DEFAULT '{}'::jsonb NOT NULL, error TEXT, started_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, finished_at TIMESTAMP WITH TIME ZONE, CONSTRAINT import_runs_pkey PRIMARY KEY (id))"
+      ]
+    },
+    {
+      "id": "0001-baseline-invites",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-invites.yaml",
+      "md5sum": "9:b8b06e652c926b163fa10f798ac8e6af",
+      "description": "createTable tableName=invites; addUniqueConstraint constraintName=invites_code_hash_unique, tableName=invites",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE invites (id UUID DEFAULT gen_random_uuid() NOT NULL, code_hash TEXT NOT NULL, note TEXT, created_by UUID, expires_at TIMESTAMP WITH TIME ZONE NOT NULL, used_at TIMESTAMP WITH TIME ZONE, used_by UUID, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT invites_pkey PRIMARY KEY (id))",
+        "ALTER TABLE invites ADD CONSTRAINT invites_code_hash_unique UNIQUE (code_hash)"
+      ]
+    },
+    {
+      "id": "0001-baseline-nutrition_targets",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-nutrition_targets.yaml",
+      "md5sum": "9:fd8ddea42d83b88a7b264821f602ef98",
+      "description": "createTable tableName=nutrition_targets; createIndex indexName=targets_user_date_uq, tableName=nutrition_targets",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE nutrition_targets (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, effective_from date NOT NULL, targets JSONB NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT nutrition_targets_pkey PRIMARY KEY (id))",
+        "CREATE UNIQUE INDEX targets_user_date_uq ON nutrition_targets(user_id, effective_from)"
+      ]
+    },
+    {
+      "id": "0001-baseline-opengym_links",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-opengym_links.yaml",
+      "md5sum": "9:4947028e735bc2ce6590255eb6f61982",
+      "description": "createTable tableName=opengym_links",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE opengym_links (user_id UUID NOT NULL, base_url TEXT NOT NULL, token TEXT NOT NULL, remote_name TEXT, last_sync_at TIMESTAMP WITH TIME ZONE, last_error TEXT, imported INTEGER DEFAULT 0 NOT NULL, workouts JSONB DEFAULT '[]'::jsonb NOT NULL, plan JSONB DEFAULT '{}'::jsonb NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT opengym_links_pkey PRIMARY KEY (user_id))"
+      ]
+    },
+    {
+      "id": "0001-baseline-pair_codes",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-pair_codes.yaml",
+      "md5sum": "9:fdc4423ff8364671fb94215164e9945e",
+      "description": "createTable tableName=pair_codes; addUniqueConstraint constraintName=pair_codes_code_hash_unique, tableName=pair_codes; createIndex indexName=pair_codes_user_idx, tableName=pair_codes",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE pair_codes (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, code_hash TEXT NOT NULL, scopes JSONB NOT NULL, expires_at TIMESTAMP WITH TIME ZONE NOT NULL, used_at TIMESTAMP WITH TIME ZONE, token_id UUID, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT pair_codes_pkey PRIMARY KEY (id))",
+        "ALTER TABLE pair_codes ADD CONSTRAINT pair_codes_code_hash_unique UNIQUE (code_hash)",
+        "CREATE INDEX pair_codes_user_idx ON pair_codes(user_id)"
+      ]
+    },
+    {
+      "id": "0001-baseline-passkeys",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-passkeys.yaml",
+      "md5sum": "9:46b7db4214cb222f3d40e2faf043bc1f",
+      "description": "createTable tableName=passkeys; createIndex indexName=passkeys_user_idx, tableName=passkeys",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE passkeys (id TEXT NOT NULL, user_id UUID NOT NULL, public_key TEXT NOT NULL, counter INTEGER DEFAULT 0 NOT NULL, transports JSONB DEFAULT '[]'::jsonb NOT NULL, name TEXT, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, last_used_at TIMESTAMP WITH TIME ZONE, CONSTRAINT passkeys_pkey PRIMARY KEY (id))",
+        "CREATE INDEX passkeys_user_idx ON passkeys(user_id)"
+      ]
+    },
+    {
+      "id": "0001-baseline-push_subscriptions",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-push_subscriptions.yaml",
+      "md5sum": "9:6eb76d2364f9261da4e0317b34d4da28",
+      "description": "createTable tableName=push_subscriptions; createIndex indexName=push_subscriptions_endpoint_uq, tableName=push_subscriptions",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE push_subscriptions (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, endpoint TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, user_agent TEXT, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT push_subscriptions_pkey PRIMARY KEY (id))",
+        "CREATE UNIQUE INDEX push_subscriptions_endpoint_uq ON push_subscriptions(endpoint)"
+      ]
+    },
+    {
+      "id": "0001-baseline-recent_searches",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-recent_searches.yaml",
+      "md5sum": "9:7b9d4edbecf99bb62764e2a26169a125",
+      "description": "createTable tableName=recent_searches; createIndex indexName=recent_searches_uq, tableName=recent_searches",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE recent_searches (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, query TEXT NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT recent_searches_pkey PRIMARY KEY (id))",
+        "CREATE UNIQUE INDEX recent_searches_uq ON recent_searches(user_id, query)"
+      ]
+    },
+    {
+      "id": "0001-baseline-recipe_ingredients",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-recipe_ingredients.yaml",
+      "md5sum": "9:633bec28e2da67d410992f6032287a78",
+      "description": "createTable tableName=recipe_ingredients; createIndex indexName=recipe_ingredients_recipe_idx, tableName=recipe_ingredients",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE recipe_ingredients (id UUID DEFAULT gen_random_uuid() NOT NULL, recipe_id UUID NOT NULL, position INTEGER DEFAULT 0 NOT NULL, food_id UUID, amount REAL NOT NULL, unit TEXT NOT NULL, snapshot JSONB NOT NULL, CONSTRAINT recipe_ingredients_pkey PRIMARY KEY (id))",
+        "CREATE INDEX recipe_ingredients_recipe_idx ON recipe_ingredients(recipe_id)"
+      ]
+    },
+    {
+      "id": "0001-baseline-recipes",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-recipes.yaml",
+      "md5sum": "9:a937f13587204d6ba18f10a8ed08e238",
+      "description": "createTable tableName=recipes; createIndex indexName=recipes_user_idx, tableName=recipes",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE recipes (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, name TEXT NOT NULL, servings REAL DEFAULT 1 NOT NULL, cooked_weight_g REAL, notes TEXT, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT recipes_pkey PRIMARY KEY (id))",
+        "CREATE INDEX recipes_user_idx ON recipes(user_id)"
+      ]
+    },
+    {
+      "id": "0001-baseline-saved_meals",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-saved_meals.yaml",
+      "md5sum": "9:96c97ea2765ede94049800894887f912",
+      "description": "createTable tableName=saved_meals; createIndex indexName=saved_meals_user_idx, tableName=saved_meals",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE saved_meals (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, name TEXT NOT NULL, items JSONB NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT saved_meals_pkey PRIMARY KEY (id))",
+        "CREATE INDEX saved_meals_user_idx ON saved_meals(user_id)"
+      ]
+    },
+    {
+      "id": "0001-baseline-sessions",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-sessions.yaml",
+      "md5sum": "9:8b499451f28ed882ba9f758430bef33b",
+      "description": "createTable tableName=sessions; createIndex indexName=sessions_user_idx, tableName=sessions",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE sessions (id TEXT NOT NULL, user_id UUID NOT NULL, expires_at TIMESTAMP WITH TIME ZONE NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, last_seen_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, user_agent TEXT, CONSTRAINT sessions_pkey PRIMARY KEY (id))",
+        "CREATE INDEX sessions_user_idx ON sessions(user_id)"
+      ]
+    },
+    {
+      "id": "0001-baseline-supplement_ingredients",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-supplement_ingredients.yaml",
+      "md5sum": "9:ab9f6fac2c7f95689779eb37a0a08060",
+      "description": "createTable tableName=supplement_ingredients; createIndex indexName=supplement_ingredients_supp_idx, tableName=supplement_ingredients",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE supplement_ingredients (id UUID DEFAULT gen_random_uuid() NOT NULL, supplement_id UUID NOT NULL, position INTEGER DEFAULT 0 NOT NULL, name TEXT NOT NULL, amount REAL, unit TEXT, form TEXT, amount_basis TEXT NOT NULL, nutrient_code TEXT, elemental_amount REAL, elemental_source TEXT, notes TEXT, CONSTRAINT supplement_ingredients_pkey PRIMARY KEY (id))",
+        "CREATE INDEX supplement_ingredients_supp_idx ON supplement_ingredients(supplement_id)"
+      ]
+    },
+    {
+      "id": "0001-baseline-supplement_intakes",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-supplement_intakes.yaml",
+      "md5sum": "9:3f5200a3c32e2465d01373e7d5893b58",
+      "description": "createTable tableName=supplement_intakes; createIndex indexName=intakes_user_date_idx, tableName=supplement_intakes",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE supplement_intakes (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, supplement_id UUID, date date NOT NULL, taken_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, scheduled_time TEXT, servings REAL NOT NULL, counts_toward_totals BOOLEAN DEFAULT TRUE NOT NULL, nutrients JSONB NOT NULL, nutrient_flags JSONB DEFAULT '{}'::jsonb NOT NULL, snapshot JSONB NOT NULL, notes TEXT, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT supplement_intakes_pkey PRIMARY KEY (id))",
+        "CREATE INDEX intakes_user_date_idx ON supplement_intakes(user_id, date)"
+      ]
+    },
+    {
+      "id": "0001-baseline-supplements",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-supplements.yaml",
+      "md5sum": "9:6f239b30082044017f7f6eef4de35ff7",
+      "description": "createTable tableName=supplements; createIndex indexName=supplements_source_uq, tableName=supplements; createIndex indexName=supplements_barcode_idx, tableName=supplements; createIndex indexName=supplements_owner_idx, tableName=supplements",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE supplements (id UUID DEFAULT gen_random_uuid() NOT NULL, owner_id UUID, source TEXT NOT NULL, source_id TEXT NOT NULL, brand TEXT, name TEXT NOT NULL, category TEXT DEFAULT 'other' NOT NULL, form TEXT DEFAULT 'other' NOT NULL, serving_quantity REAL DEFAULT 1 NOT NULL, serving_unit TEXT DEFAULT 'serving' NOT NULL, serving_weight_g REAL, servings_per_container REAL, barcode TEXT, license TEXT NOT NULL, attribution TEXT NOT NULL, source_url TEXT, search_text TEXT NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT supplements_pkey PRIMARY KEY (id))",
+        "CREATE UNIQUE INDEX supplements_source_uq ON supplements(source, source_id)",
+        "CREATE INDEX supplements_barcode_idx ON supplements(barcode)",
+        "CREATE INDEX supplements_owner_idx ON supplements(owner_id)"
+      ]
+    },
+    {
+      "id": "0001-baseline-user_imports",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-user_imports.yaml",
+      "md5sum": "9:e55c0814332421e934b9f56637d23a46",
+      "description": "createTable tableName=user_imports",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE user_imports (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, app TEXT NOT NULL, file_names JSONB DEFAULT '[]'::jsonb NOT NULL, stats JSONB NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, undone_at TIMESTAMP WITH TIME ZONE, CONSTRAINT user_imports_pkey PRIMARY KEY (id))"
+      ]
+    },
+    {
+      "id": "0001-baseline-user_servings",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-user_servings.yaml",
+      "md5sum": "9:39802e66ae950eda7d3779972341155a",
+      "description": "createTable tableName=user_servings; createIndex indexName=user_servings_uq, tableName=user_servings; createIndex indexName=user_servings_user_idx, tableName=user_servings",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE user_servings (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, food_id UUID NOT NULL, label TEXT NOT NULL, quantity REAL NOT NULL, unit TEXT NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT user_servings_pkey PRIMARY KEY (id))",
+        "CREATE UNIQUE INDEX user_servings_uq ON user_servings(user_id, food_id, label)",
+        "CREATE INDEX user_servings_user_idx ON user_servings(user_id)"
+      ]
+    },
+    {
+      "id": "0001-baseline-user_supplements",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-user_supplements.yaml",
+      "md5sum": "9:535a042bf9f2253360f92ad4ff1f6cdc",
+      "description": "createTable tableName=user_supplements; createIndex indexName=user_supplements_uq, tableName=user_supplements",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE user_supplements (id UUID DEFAULT gen_random_uuid() NOT NULL, user_id UUID NOT NULL, supplement_id UUID NOT NULL, schedule JSONB, favourite BOOLEAN DEFAULT FALSE NOT NULL, counts_toward_totals BOOLEAN DEFAULT TRUE NOT NULL, notes TEXT, active BOOLEAN DEFAULT TRUE NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT user_supplements_pkey PRIMARY KEY (id))",
+        "CREATE UNIQUE INDEX user_supplements_uq ON user_supplements(user_id, supplement_id)"
+      ]
+    },
+    {
+      "id": "0001-baseline-users",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/010-users.yaml",
+      "md5sum": "9:8d67f43b42032e4ae49b31eb68f40965",
+      "description": "createTable tableName=users; addUniqueConstraint constraintName=users_email_unique, tableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "CREATE TABLE users (id UUID DEFAULT gen_random_uuid() NOT NULL, email TEXT NOT NULL, password_hash TEXT, display_name TEXT NOT NULL, role TEXT DEFAULT 'user' NOT NULL, locale TEXT DEFAULT 'en' NOT NULL, unit_system TEXT DEFAULT 'metric' NOT NULL, energy_unit TEXT DEFAULT 'kcal' NOT NULL, theme TEXT DEFAULT 'system' NOT NULL, settings JSONB NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL, CONSTRAINT users_pkey PRIMARY KEY (id))",
+        "ALTER TABLE users ADD CONSTRAINT users_email_unique UNIQUE (email)"
+      ]
+    },
+    {
+      "id": "0001-baseline-ai_analyses-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:0a6119c1eee68917ebbb3fc32124342b",
+      "description": "addForeignKeyConstraint baseTableName=ai_analyses, constraintName=ai_analyses_user_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE ai_analyses ADD CONSTRAINT ai_analyses_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-api_tokens-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:9e38ada4cfa11e828811fd8c504aadc9",
+      "description": "addForeignKeyConstraint baseTableName=api_tokens, constraintName=api_tokens_user_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE api_tokens ADD CONSTRAINT api_tokens_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-body_measurements-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:dfeb634846bb6a98f5cb9eb9a30b1d62",
+      "description": "addForeignKeyConstraint baseTableName=body_measurements, constraintName=body_measurements_user_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE body_measurements ADD CONSTRAINT body_measurements_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-body_weights-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:817137aeb25b56dc52edb4e4969d0969",
+      "description": "addForeignKeyConstraint baseTableName=body_weights, constraintName=body_weights_user_id_users_id_fk, referencedTableName=users; addForeignKeyConstraint baseTableName=body_weights, constraintName=body_weights_import_id_user_imports_id_fk, reference...",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE body_weights ADD CONSTRAINT body_weights_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE",
+        "ALTER TABLE body_weights ADD CONSTRAINT body_weights_import_id_user_imports_id_fk FOREIGN KEY (import_id) REFERENCES user_imports (id) ON UPDATE NO ACTION ON DELETE SET NULL"
+      ]
+    },
+    {
+      "id": "0001-baseline-check_ins-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:ccf15c8ef7b440a5bb582e897d35ada3",
+      "description": "addForeignKeyConstraint baseTableName=check_ins, constraintName=check_ins_user_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE check_ins ADD CONSTRAINT check_ins_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-day_notes-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:3f5e4e829889e52cb6361f2821d684d6",
+      "description": "addForeignKeyConstraint baseTableName=day_notes, constraintName=day_notes_user_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE day_notes ADD CONSTRAINT day_notes_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-diary_entries-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:44b261ebcc936c636ab4b377b3c1c087",
+      "description": "addForeignKeyConstraint baseTableName=diary_entries, constraintName=diary_entries_user_id_users_id_fk, referencedTableName=users; addForeignKeyConstraint baseTableName=diary_entries, constraintName=diary_entries_food_id_foods_id_fk, referencedTabl...",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE diary_entries ADD CONSTRAINT diary_entries_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE",
+        "ALTER TABLE diary_entries ADD CONSTRAINT diary_entries_food_id_foods_id_fk FOREIGN KEY (food_id) REFERENCES foods (id) ON UPDATE NO ACTION ON DELETE SET NULL",
+        "ALTER TABLE diary_entries ADD CONSTRAINT diary_entries_recipe_id_recipes_id_fk FOREIGN KEY (recipe_id) REFERENCES recipes (id) ON UPDATE NO ACTION ON DELETE SET NULL",
+        "ALTER TABLE diary_entries ADD CONSTRAINT diary_entries_import_id_user_imports_id_fk FOREIGN KEY (import_id) REFERENCES user_imports (id) ON UPDATE NO ACTION ON DELETE SET NULL"
+      ]
+    },
+    {
+      "id": "0001-baseline-favourite_foods-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:bf382ee1a79fd99064f66abddc3497d2",
+      "description": "addForeignKeyConstraint baseTableName=favourite_foods, constraintName=favourite_foods_user_id_users_id_fk, referencedTableName=users; addForeignKeyConstraint baseTableName=favourite_foods, constraintName=favourite_foods_food_id_foods_id_fk, refere...",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE favourite_foods ADD CONSTRAINT favourite_foods_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE",
+        "ALTER TABLE favourite_foods ADD CONSTRAINT favourite_foods_food_id_foods_id_fk FOREIGN KEY (food_id) REFERENCES foods (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-food_barcodes-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:a5edf38b817dab9e9de5c3500fef1c46",
+      "description": "addForeignKeyConstraint baseTableName=food_barcodes, constraintName=food_barcodes_food_id_foods_id_fk, referencedTableName=foods",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE food_barcodes ADD CONSTRAINT food_barcodes_food_id_foods_id_fk FOREIGN KEY (food_id) REFERENCES foods (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-foods-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:701edcfb30e4fff8a3b617df34276b6a",
+      "description": "addForeignKeyConstraint baseTableName=foods, constraintName=foods_created_by_users_id_fk, referencedTableName=users; addForeignKeyConstraint baseTableName=foods, constraintName=foods_import_run_id_import_runs_id_fk, referencedTableName=import_runs",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE foods ADD CONSTRAINT foods_created_by_users_id_fk FOREIGN KEY (created_by) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE SET NULL",
+        "ALTER TABLE foods ADD CONSTRAINT foods_import_run_id_import_runs_id_fk FOREIGN KEY (import_run_id) REFERENCES import_runs (id) ON UPDATE NO ACTION ON DELETE SET NULL"
+      ]
+    },
+    {
+      "id": "0001-baseline-idempotency_keys-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:ef9a041c6e44dace420f82db02678e59",
+      "description": "addForeignKeyConstraint baseTableName=idempotency_keys, constraintName=idempotency_keys_user_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE idempotency_keys ADD CONSTRAINT idempotency_keys_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-invites-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:6e384ca2be255538fb325e4ae6fc215d",
+      "description": "addForeignKeyConstraint baseTableName=invites, constraintName=invites_created_by_users_id_fk, referencedTableName=users; addForeignKeyConstraint baseTableName=invites, constraintName=invites_used_by_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE invites ADD CONSTRAINT invites_created_by_users_id_fk FOREIGN KEY (created_by) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE SET NULL",
+        "ALTER TABLE invites ADD CONSTRAINT invites_used_by_users_id_fk FOREIGN KEY (used_by) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE SET NULL"
+      ]
+    },
+    {
+      "id": "0001-baseline-nutrition_targets-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:f23b4b082537a72ed0550662b0ecdd35",
+      "description": "addForeignKeyConstraint baseTableName=nutrition_targets, constraintName=nutrition_targets_user_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE nutrition_targets ADD CONSTRAINT nutrition_targets_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-opengym_links-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:3472ea1f9243064b632844d250105877",
+      "description": "addForeignKeyConstraint baseTableName=opengym_links, constraintName=opengym_links_user_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE opengym_links ADD CONSTRAINT opengym_links_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-pair_codes-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:41431ee55ee04634ee62b8d835324b7b",
+      "description": "addForeignKeyConstraint baseTableName=pair_codes, constraintName=pair_codes_user_id_users_id_fk, referencedTableName=users; addForeignKeyConstraint baseTableName=pair_codes, constraintName=pair_codes_token_id_api_tokens_id_fk, referencedTableName=...",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE pair_codes ADD CONSTRAINT pair_codes_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE",
+        "ALTER TABLE pair_codes ADD CONSTRAINT pair_codes_token_id_api_tokens_id_fk FOREIGN KEY (token_id) REFERENCES api_tokens (id) ON UPDATE NO ACTION ON DELETE SET NULL"
+      ]
+    },
+    {
+      "id": "0001-baseline-passkeys-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:f5681e87728f15cb53089cd554f697ef",
+      "description": "addForeignKeyConstraint baseTableName=passkeys, constraintName=passkeys_user_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE passkeys ADD CONSTRAINT passkeys_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-push_subscriptions-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:e0eb1a093ce957427106ffbf09a08fa6",
+      "description": "addForeignKeyConstraint baseTableName=push_subscriptions, constraintName=push_subscriptions_user_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE push_subscriptions ADD CONSTRAINT push_subscriptions_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-recent_searches-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:d13322eae3f990f1dbb8550257e51c4f",
+      "description": "addForeignKeyConstraint baseTableName=recent_searches, constraintName=recent_searches_user_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE recent_searches ADD CONSTRAINT recent_searches_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-recipe_ingredients-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:6099fc9952f74ae6e5de3eb0ba4c07be",
+      "description": "addForeignKeyConstraint baseTableName=recipe_ingredients, constraintName=recipe_ingredients_recipe_id_recipes_id_fk, referencedTableName=recipes; addForeignKeyConstraint baseTableName=recipe_ingredients, constraintName=recipe_ingredients_food_id_f...",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE recipe_ingredients ADD CONSTRAINT recipe_ingredients_recipe_id_recipes_id_fk FOREIGN KEY (recipe_id) REFERENCES recipes (id) ON UPDATE NO ACTION ON DELETE CASCADE",
+        "ALTER TABLE recipe_ingredients ADD CONSTRAINT recipe_ingredients_food_id_foods_id_fk FOREIGN KEY (food_id) REFERENCES foods (id) ON UPDATE NO ACTION ON DELETE SET NULL"
+      ]
+    },
+    {
+      "id": "0001-baseline-recipes-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:7595fdcec918764805287719df993535",
+      "description": "addForeignKeyConstraint baseTableName=recipes, constraintName=recipes_user_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE recipes ADD CONSTRAINT recipes_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-saved_meals-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:50d3560b64be42283d126b51a56cd95b",
+      "description": "addForeignKeyConstraint baseTableName=saved_meals, constraintName=saved_meals_user_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE saved_meals ADD CONSTRAINT saved_meals_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-sessions-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:572a1a3526426f8580a5b31c7b71c66e",
+      "description": "addForeignKeyConstraint baseTableName=sessions, constraintName=sessions_user_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE sessions ADD CONSTRAINT sessions_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-supplement_ingredients-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:aa296888ec069c801a0ec580f8406573",
+      "description": "addForeignKeyConstraint baseTableName=supplement_ingredients, constraintName=supplement_ingredients_supplement_id_supplements_id_fk, referencedTableName=supplements",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE supplement_ingredients ADD CONSTRAINT supplement_ingredients_supplement_id_supplements_id_fk FOREIGN KEY (supplement_id) REFERENCES supplements (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-supplement_intakes-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:979214778c0b8e6c10dc0a10a340a2af",
+      "description": "addForeignKeyConstraint baseTableName=supplement_intakes, constraintName=supplement_intakes_user_id_users_id_fk, referencedTableName=users; addForeignKeyConstraint baseTableName=supplement_intakes, constraintName=supplement_intakes_supplement_id_s...",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE supplement_intakes ADD CONSTRAINT supplement_intakes_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE",
+        "ALTER TABLE supplement_intakes ADD CONSTRAINT supplement_intakes_supplement_id_supplements_id_fk FOREIGN KEY (supplement_id) REFERENCES supplements (id) ON UPDATE NO ACTION ON DELETE SET NULL"
+      ]
+    },
+    {
+      "id": "0001-baseline-supplements-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:4143ceffaee6c28fc452c8213c760af1",
+      "description": "addForeignKeyConstraint baseTableName=supplements, constraintName=supplements_owner_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE supplements ADD CONSTRAINT supplements_owner_id_users_id_fk FOREIGN KEY (owner_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-user_imports-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:c16bca48fb2a42923f1d46198369cc5b",
+      "description": "addForeignKeyConstraint baseTableName=user_imports, constraintName=user_imports_user_id_users_id_fk, referencedTableName=users",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE user_imports ADD CONSTRAINT user_imports_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-user_servings-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:282f592d85b1d90ca701e48a80bbcfd8",
+      "description": "addForeignKeyConstraint baseTableName=user_servings, constraintName=user_servings_user_id_users_id_fk, referencedTableName=users; addForeignKeyConstraint baseTableName=user_servings, constraintName=user_servings_food_id_foods_id_fk, referencedTabl...",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE user_servings ADD CONSTRAINT user_servings_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE",
+        "ALTER TABLE user_servings ADD CONSTRAINT user_servings_food_id_foods_id_fk FOREIGN KEY (food_id) REFERENCES foods (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-user_supplements-fks",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/080-foreign-keys.yaml",
+      "md5sum": "9:83cbac62d6fef74db034bd09ced9e81b",
+      "description": "addForeignKeyConstraint baseTableName=user_supplements, constraintName=user_supplements_user_id_users_id_fk, referencedTableName=users; addForeignKeyConstraint baseTableName=user_supplements, constraintName=user_supplements_supplement_id_supplemen...",
+      "comments": "",
+      "baseline": true,
+      "statements": [
+        "ALTER TABLE user_supplements ADD CONSTRAINT user_supplements_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES users (id) ON UPDATE NO ACTION ON DELETE CASCADE",
+        "ALTER TABLE user_supplements ADD CONSTRAINT user_supplements_supplement_id_supplements_id_fk FOREIGN KEY (supplement_id) REFERENCES supplements (id) ON UPDATE NO ACTION ON DELETE CASCADE"
+      ]
+    },
+    {
+      "id": "0001-baseline-trigram-indexes",
+      "author": "opennutrition",
+      "filename": "db/changelog/0001-baseline/090-trigram-indexes.yaml",
+      "md5sum": "9:0537228429bcb23706bd464fa1793da9",
+      "description": "sql",
+      "comments": "GIN trigram indexes behind the fuzzy search (PostgreSQL only; MariaDB searches without them).",
+      "baseline": true,
+      "statements": [
+        "CREATE INDEX IF NOT EXISTS \"foods_search_trgm\" ON \"foods\" USING gin (\"search_text\" gin_trgm_ops)",
+        "CREATE INDEX IF NOT EXISTS \"supplements_search_trgm\" ON \"supplements\" USING gin (\"search_text\" gin_trgm_ops)"
+      ]
+    }
+  ]
+}
