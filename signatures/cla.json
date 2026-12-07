@@ -1,3 +1,20 @@
 {
-  "signedContributors": []
+  "signedContributors": [
+    {
+      "name": "Borgna02",
+      "id": 65545948,
+      "comment_id": 7484620801,
+      "created_at": "2026-12-07T14:09:46Z",
+      "repoId": 1411867049,
+      "pullRequestNo": 60
+    },
+    {
+      "name": "Borgna02",
+      "id": 65545948,
+      "comment_id": 7484656548,
+      "created_at": "2026-12-07T14:11:01Z",
+      "repoId": 1411867049,
+      "pullRequestNo": 60
+    }
+  ]
 }
