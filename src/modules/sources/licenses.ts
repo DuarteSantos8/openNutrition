@@ -23,6 +23,13 @@ export const LICENSES = {
     attribution: 'Swiss Food Composition Database, Federal Food Safety and Veterinary Office (FSVO), naehrwertdaten.ch',
     redistributable: true,
   },
+  csv: {
+    id: 'csv-import',
+    name: 'Imported CSV food table',
+    url: '',
+    attribution: 'Imported CSV food table',
+    redistributable: true,
+  },
   dsld: {
     id: 'US-PD',
     name: 'U.S. Government work (public domain)',

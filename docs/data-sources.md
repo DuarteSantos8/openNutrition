@@ -12,6 +12,7 @@ energy within 10 %) are listed for a moderator, who can link them (`duplicate_of
 | Open Food Facts | packaged foods, barcodes | data ODbL 1.0, images CC BY-SA 3.0 | test fixtures only |
 | USDA FoodData Central | generic foods, detailed nutrients | public domain / CC0 | Foundation Foods 2026-04 (`seed/`) |
 | Swiss Food Composition Database (FSVO) | Swiss generic foods | free use incl. commercial, with source acknowledgement | not bundled; import the workbook |
+| Generic CSV food table | regional & custom food tables | depends on your CSV (`--license`, `--attribution`) | not bundled; import any `.csv` |
 | NIH Dietary Supplement Label Database | supplement labels | US government work, public domain | 14 labels (`seed/dsld/`) |
 | Community contributions | missing products | stored on your server | none |
 
@@ -47,6 +48,20 @@ energy within 10 %) are listed for a moderator, who can link them (`duplicate_of
 - Terms: free of charge, commercial use allowed, subject to acknowledgement of the source. The acknowledgement
   (including the database version) is stored on every record. The workbook itself is not redistributed here.
 
+## Generic CSV food tables
+
+- **Import**: `npm run import:csv -- ./imports/foods.csv`
+  Optional flags:
+  - `--prefix=<id>` — prefixes every `source_id` as `<prefix>:<id>` so multiple CSV tables can coexist under `source = 'csv'` without colliding.
+  - `--attribution="<label>"` — attribution text stored on each record (and shown as the source label in lists).
+  - `--license="<spdx>"` — licence identifier stored on each record (defaults to `csv-import`).
+  - `--language=<code>` — default ISO language code when no `language` column is present (defaults to `en`).
+- **CSV format**: UTF-8 RFC 4180 CSV with a header row (case-insensitive; spaces and hyphens match underscores):
+  - **Required**: `name` (or `food_name` / `description`). Rows with an empty name are skipped.
+  - **Optional metadata**: `id` (or `source_id` / `food_id`; defaults to the 1-based row index), `brand`, `category`, `barcode` (or `gtin` / `upc` / `ean`), `synonyms` (`;` or `|` separated), `language`, `basis_unit` (`g` or `ml`, default `g`), `density` (g/ml within `(0.2, 2.5)`), `servings` (semicolon-separated `label=weight[g|ml]`, e.g. `1 cup=240g; 1 piece=50g`).
+  - **Nutrients** (per `100 g`, or per `100 ml` when `basis_unit = ml`): any canonical code from `src/lib/nutrients/registry.ts` (`energy`, `protein`, `carbohydrate`, `fat`, `fibre`, `sugars`, `saturated_fat`, `sodium`, `calcium`, `iron`, `vitamin_c`, etc.) plus common aliases (`calories`/`kcal` → `energy`, `carbs` → `carbohydrate`, `fats` → `fat`, `fiber` → `fibre`, `sugar` → `sugars`, `sat_fat` → `saturated_fat`). Empty cells stay unknown; `0` stays a measured zero.
+- **Refreshing**: re-running the command upserts records in place by `(source, source_id)`.
+
 ## NIH DSLD
 
 - In the app: "Search the NIH label database" and import a label. From the command line:
@@ -59,6 +74,7 @@ energy within 10 %) are listed for a moderator, who can link them (`duplicate_of
 1. Download the new file into `./imports` (Compose mounts it read-only into the tools container).
 2. Run the importer again. Records are updated in place by `(source, source_id)`; nothing is duplicated.
 3. Check `import_runs` for counts and errors. Diary history is unaffected (snapshots).
+4. To remove an imported dataset by source and `--prefix`, run `npm run import:delete -- --source=csv --prefix=<id>` (or `--all` for the whole source, `--dry-run` to preview).
 
 ## Commercial barcode APIs
 

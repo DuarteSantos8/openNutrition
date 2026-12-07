@@ -1,3 +1,5 @@
+import type { MessageKey } from '@/i18n'
+
 // USDA names are written for a database, not a phone screen: "Chicken, broilers or fryers, breast,
 // skinless, boneless, meat only, raw". Lists show a tidier version; the food sheet keeps the full,
 // official name so nothing is hidden.
@@ -29,4 +31,16 @@ export function tidyName(name: string): string {
     .replace(/\s{2,}/g, ' ')
     .trim()
   return s || name
+}
+
+/** Source label for lists and food sheets: uses custom CSV attribution when set, else the i18n source name. */
+export function foodSourceLabel(
+  f: { source: string; attribution?: string | null },
+  t: (k: MessageKey) => string,
+): string {
+  if (f.source === 'csv' && f.attribution) {
+    const label = f.attribution.replace(/\s*\(v[^)]+\)$/, '').trim()
+    if (label && label !== 'Imported CSV food table') return label
+  }
+  return t(`source.${f.source}` as MessageKey) ?? f.source
 }

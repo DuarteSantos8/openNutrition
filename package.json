@@ -24,6 +24,8 @@
     "import:usda": "tsx scripts/import/usda.ts",
     "import:off": "tsx scripts/import/off.ts",
     "import:swiss": "tsx scripts/import/swiss.ts",
+    "import:csv": "tsx scripts/import/csv.ts",
+    "import:delete": "tsx scripts/import/delete.ts",
     "import:dsld": "tsx scripts/import/dsld.ts",
     "import:swiss-names": "tsx scripts/import/swiss-names.ts"
   },
