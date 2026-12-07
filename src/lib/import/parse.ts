@@ -1,8 +1,9 @@
 // Reading other apps' exports. Switching apps is the biggest reason people never start, so a
-// MyFitnessPal, Cronometer or Lose It! CSV (or any CSV with a date and a calories column) becomes
+// MyFitnessPal, Cronometer, Lose It! or FatSecret CSV (or any CSV with a date and a calories column) becomes
 // diary entries and weigh-ins here. Headers are matched loosely: the apps rename them between export
 // paths and languages, and a column we do not recognise is simply left out (unknown, never zero).
 import type { NutrientCode, NutrientMap } from '@/lib/nutrients/registry'
+import { readFatSecret } from './fatsecret'
 
 /** RFC 4180 CSV (also ; or tab separated), quotes and line breaks inside quotes included. */
 export function parseCsv(text: string): string[][] {
@@ -38,7 +39,7 @@ export function parseCsv(text: string): string[][] {
   return rows
 }
 
-export type ImportApp = 'myfitnesspal' | 'cronometer' | 'loseit' | 'generic'
+export type ImportApp = 'myfitnesspal' | 'cronometer' | 'loseit' | 'fatsecret' | 'lifesum' | 'generic'
 
 export interface FoodRow {
   date: string
@@ -52,11 +53,22 @@ export interface WeightRow {
   date: string
   kg: number
 }
+/** A food or recipe of the person's own in the other app: becomes a private food here. */
+export interface OwnFoodRow {
+  name: string
+  brand: string | null
+  /** 'g': nutrients per 100 g; 'serving': per portion (a recipe) */
+  basisUnit: 'g' | 'serving'
+  nutrients: NutrientMap
+}
 export interface Parsed {
   app: ImportApp
-  kind: 'food' | 'weight'
+  kind: 'food' | 'weight' | 'foods'
   foods: FoodRow[]
   weights: WeightRow[]
+  ownFoods: OwnFoodRow[]
+  /** the goal weight the other app kept, if its export has one */
+  goalKg: number | null
   /** rows we could not read (bad date, no numbers) */
   skipped: number
   /** recognised nutrient columns, for the preview */
@@ -71,7 +83,7 @@ const NUTRIENT_HEADERS: [RegExp, NutrientCode, number][] = [
   [/^(energy kj|kj|kilojoules)$/, 'energy', 1 / 4.184],
   [/^(protein|protein g|proteins|eiweiss|eiweiss g)$/, 'protein', 1],
   [/^(carbohydrates|carbohydrates g|carbs|carbs g|carbohydrate|kohlenhydrate|kohlenhydrate g|net carbs g)$/, 'carbohydrate', 1],
-  [/^(fat|fat g|total fat|fett|fett g)$/, 'fat', 1],
+  [/^(fat|fats|fat g|total fat|fett|fett g)$/, 'fat', 1],
   [/^(saturated fat|saturated fat g|saturated|sat fat g|gesattigte fettsauren)$/, 'saturated_fat', 1],
   [/^(polyunsaturated fat|polyunsaturated g)$/, 'polyunsaturated_fat', 1],
   [/^(monounsaturated fat|monounsaturated g)$/, 'monounsaturated_fat', 1],
@@ -96,6 +108,8 @@ const NUTRIENT_HEADERS: [RegExp, NutrientCode, number][] = [
   [/^(water g|water)$/, 'water', 1],
 ]
 const DATE_HEADERS = /^(date|day|datum|tag)$/
+/** a row that sums the day up instead of being something eaten (normalised text) */
+const TOTAL_ROW = /^(daily |day |days )?(total|totals|summary|sum|gesamt|summe|tagestotal|total du jour|totale|totale giornaliero)$/
 const MEAL_HEADERS = /^(meal|group|type|mahlzeit|meal name)$/
 const NAME_HEADERS = /^(food name|name|food|description|lebensmittel)$/
 const AMOUNT_HEADERS = /^(amount|quantity|menge|serving size)$/
@@ -132,9 +146,14 @@ export function parseNumber(v: string): number | null {
 
 /** Reads one export file. Returns null when it has no date column or nothing we understand. */
 export function readExport(text: string, fileName = ''): Parsed | null {
+  // FatSecret's Detailed report is not a flat table: day, meal, food and amount are nested lines
+  const fatsecret = readFatSecret(text)
+  if (fatsecret) return fatsecret
   const rows = parseCsv(text)
   if (rows.length < 2) return null
   const head = rows[0].map(norm)
+  const lifesum = readLifesum(head, rows.slice(1))
+  if (lifesum !== undefined) return lifesum
   const col = (re: RegExp) => head.findIndex((h) => re.test(h))
   const date = col(DATE_HEADERS)
   if (date < 0) return null
@@ -164,7 +183,7 @@ export function readExport(text: string, fileName = ''): Parsed | null {
       else weights.push({ date: d, kg: Math.round(kg * 10) / 10 })
     }
     if (!weights.length) return null
-    return { app: metric >= 0 ? 'cronometer' : 'generic', kind: 'weight', foods: [], weights, skipped, columns: [] }
+    return { app: metric >= 0 ? 'cronometer' : 'generic', kind: 'weight', foods: [], weights, ownFoods: [], goalKg: null, skipped, columns: [] }
   }
 
   const nutrientCols: { i: number; code: NutrientCode; factor: number }[] = []
@@ -193,17 +212,140 @@ export function readExport(text: string, fileName = ''): Parsed | null {
       continue
     }
     const mealName = meal >= 0 ? r[meal]?.trim() || null : null
+    // some exports add a per-day sum ("Total", "Daily Total") among the meals; importing it would count the day twice
+    if (TOTAL_ROW.test(norm(mealName ?? '')) || (name >= 0 && TOTAL_ROW.test(norm(r[name] ?? '')))) {
+      skipped++
+      continue
+    }
     // MyFitnessPal's nutrition export has one row per meal and day, not per food
     const label = name >= 0 && r[name]?.trim() ? r[name].trim() : mealName ? `${appName(app)}: ${mealName}` : appName(app)
     const amt = [amount >= 0 ? r[amount]?.trim() : '', unit >= 0 ? r[unit]?.trim() : ''].filter(Boolean).join(' ')
     foods.push({ date: d, meal: mealName, name: label.slice(0, 200), amount: amt || null, nutrients })
   }
   if (!foods.length) return null
-  return { app, kind: 'food', foods, weights: [], skipped, columns: nutrientCols.map((c) => c.code) }
+  return { app, kind: 'food', foods, weights: [], ownFoods: [], goalKg: null, skipped, columns: nutrientCols.map((c) => c.code) }
+}
+
+// Lifesum's data export (Settings, Account, Download my data) is a folder of CSVs with its own
+// column names. Nutrients are for the logged amount in food.csv and recipes.csv (per portion) and
+// per 100 g in custom_foods.csv; sodium, potassium and cholesterol are in grams, not milligrams.
+const LIFESUM_NUTRIENTS: [string, NutrientCode, number][] = [
+  ['calories', 'energy', 1],
+  ['protein', 'protein', 1],
+  ['carbs', 'carbohydrate', 1],
+  ['carbs fiber', 'fibre', 1],
+  ['carbs sugar', 'sugars', 1],
+  ['fat', 'fat', 1],
+  ['fat saturated', 'saturated_fat', 1],
+  ['cholesterol', 'cholesterol', 1000],
+  ['sodium', 'sodium', 1000],
+  ['potassium', 'potassium', 1000],
+]
+
+/** Lifesum's export files by their columns; undefined when the file is not one of them. */
+function readLifesum(head: string[], body: string[][]): Parsed | null | undefined {
+  const has = (...h: string[]) => h.every((x) => head.includes(x))
+  const at = (h: string) => head.indexOf(h)
+  const cell = (r: string[], h: string) => (at(h) >= 0 ? (r[at(h)] ?? '').trim() : '')
+  const nutrientsOf = (r: string[]) => {
+    const n: NutrientMap = {}
+    for (const [h, code, factor] of LIFESUM_NUTRIENTS) {
+      const v = parseNumber(cell(r, h))
+      if (v !== null && v >= 0) n[code] = Math.round(v * factor * 100) / 100
+    }
+    return n
+  }
+  const columns = LIFESUM_NUTRIENTS.filter(([h]) => head.includes(h)).map(([, c]) => c)
+  const base = { app: 'lifesum' as const, foods: [] as FoodRow[], weights: [] as WeightRow[], ownFoods: [] as OwnFoodRow[], goalKg: null as number | null, skipped: 0, columns }
+
+  // food.csv: the diary, one row per logged food
+  if (has('date', 'meal type', 'title', 'calories', 'carbs fiber')) {
+    const out: Parsed = { ...base, kind: 'food' }
+    for (const r of body) {
+      const d = parseDate(cell(r, 'date'), false)
+      const nutrients = nutrientsOf(r)
+      const title = cell(r, 'title')
+      if (!d || !title || nutrients.energy === undefined) {
+        out.skipped++
+        continue
+      }
+      const brand = cell(r, 'brand')
+      const name = (brand ? `${title} (${brand})` : title).slice(0, 200)
+      // "1 meal serving" says nothing; anything else ("2 Slice", "150 g") is worth keeping
+      const serving = cell(r, 'serving name')
+      const qty = parseNumber(cell(r, 'amount'))
+      const grams = parseNumber(cell(r, 'amount in grams'))
+      const plain = /^meal serving$/i.test(serving) && (qty === null || qty === 1)
+      const amount = [plain ? '' : [qty ?? '', serving].filter((x) => x !== '').join(' '), grams ? `${Math.round(grams)} g` : ''].filter(Boolean).join(', ')
+      out.foods.push({ date: d, meal: cell(r, 'meal type') || null, name, amount: amount || null, nutrients })
+    }
+    return out.foods.length ? out : null
+  }
+
+  // weighins.csv: weight and the goal weight on every row
+  if (has('date', 'weight kg', 'goal weight kg')) {
+    const out: Parsed = { ...base, kind: 'weight', columns: [] }
+    for (const r of body) {
+      const d = parseDate(cell(r, 'date'), false)
+      const kg = parseNumber(cell(r, 'weight kg'))
+      if (!d || kg === null || kg < 20 || kg > 400) out.skipped++
+      else out.weights.push({ date: d, kg: Math.round(kg * 10) / 10 })
+      const goal = parseNumber(cell(r, 'goal weight kg'))
+      if (goal !== null && goal >= 20 && goal <= 400) out.goalKg = Math.round(goal * 10) / 10
+    }
+    return out.weights.length || out.goalKg !== null ? out : null
+  }
+
+  // custom_foods.csv: the person's own foods, per 100 g
+  if (has('foodid', 'title', 'calories', 'fat', 'protein', 'carbs')) {
+    const out: Parsed = { ...base, kind: 'foods' }
+    for (const r of body) {
+      const title = cell(r, 'title')
+      let n = nutrientsOf(r)
+      // some old foods are stored a hundred times too large (a pita at 17300 kcal); if the
+      // macros agree with the energy at a hundredth, that is what was meant
+      if ((n.energy ?? 0) > 902) {
+        const scaled = Object.fromEntries(Object.entries(n).map(([k, v]) => [k, Math.round((v as number) * 100) / 10000])) as NutrientMap
+        n = atwaterAgrees(scaled) ? scaled : {}
+      }
+      if (!title || n.energy === undefined || n.energy > 902) {
+        out.skipped++
+        continue
+      }
+      out.ownFoods.push({ name: title.slice(0, 200), brand: cell(r, 'brand').slice(0, 120) || null, basisUnit: 'g', nutrients: n })
+    }
+    return out.ownFoods.length ? out : null
+  }
+
+  // recipes.csv: one row per ingredient, the recipe's nutrients per portion on each
+  if (has('title', 'servings', 'calories', 'ingredient title')) {
+    const out: Parsed = { ...base, kind: 'foods' }
+    const seen = new Set<string>()
+    for (const r of body) {
+      const title = cell(r, 'title')
+      const n = nutrientsOf(r)
+      if (!title || n.energy === undefined) {
+        out.skipped++
+        continue
+      }
+      if (seen.has(title)) continue
+      seen.add(title)
+      out.ownFoods.push({ name: title.slice(0, 200), brand: null, basisUnit: 'serving', nutrients: n })
+    }
+    return out.ownFoods.length ? out : null
+  }
+  return undefined
+}
+
+/** Energy roughly what protein, carbs and fat add up to (4/4/9 kcal per g). */
+function atwaterAgrees(n: NutrientMap): boolean {
+  if (n.energy === undefined) return false
+  const est = 4 * (n.protein ?? 0) + 4 * (n.carbohydrate ?? 0) + 9 * (n.fat ?? 0)
+  return Math.abs(est - n.energy) <= Math.max(20, n.energy * 0.3)
 }
 
 export function appName(app: ImportApp): string {
-  return app === 'myfitnesspal' ? 'MyFitnessPal' : app === 'cronometer' ? 'Cronometer' : app === 'loseit' ? 'Lose It!' : 'Import'
+  return app === 'myfitnesspal' ? 'MyFitnessPal' : app === 'cronometer' ? 'Cronometer' : app === 'loseit' ? 'Lose It!' : app === 'fatsecret' ? 'FatSecret' : app === 'lifesum' ? 'Lifesum' : 'Import'
 }
 
 /** Their meal name -> one of our slots: by name first, then by time of day words, else snacks. */

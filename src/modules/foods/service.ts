@@ -1,6 +1,6 @@
 // The local food catalogue: storage, search, barcode lookup, duplicates and contributions.
 
-import { and, desc, eq, getTableColumns, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, inArray, isNull, notLike, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
 import { foodBarcodes, foods, recentSearches } from '@/db/schema'
@@ -12,7 +12,7 @@ import type { User } from '@/server/session'
 import { LICENSES } from '../sources/licenses'
 import { barcodeProviders, searchProvider } from '../sources/registry'
 import { ProviderError, type NormalizedFood } from '../sources/types'
-import { englishFor } from './terms'
+import { englishFor, vietnameseTokens } from './terms'
 import { dedupeKey, searchKey } from './text'
 
 export type Food = typeof foods.$inferSelect
@@ -189,6 +189,12 @@ export async function foodCategories(db: Db, userId: string) {
 
 // Forms nobody means unless they type them: sorted after the plain food.
 const STOPWORDS = new Set(['of', 'the', 'and', 'with', 'a', 'an', 'de', 'di', 'da', 'do', 'du', 'des', 'del', 'della', 'dei', 'd', 'la', 'le', 'les', 'el', 'il', 'lo', 'et', 'e', 'y', 'con', 'avec', 'com', 'mit', 'und', 'der', 'die', 'das', 'von'])
+// Vietnamese searches: unaccented syllables collide with most of the list above (la = lá leaf, le = lê pear,
+// da = da skin, do = đỏ red, de = dê goat, di = dì, du = đu đủ, d = đ, lo = lò/lọ, e = ê, y = ý, con = con
+// classifier, com = cơm rice), so only words that cannot be Vietnamese food words stay:
+//   va (và, and), voi (với, with), and English of / the / and / with (people mix English in).
+// Left out on purpose: "an" (ăn, to eat: "đồ ăn vặt") and "a" (à/á).
+const STOPWORDS_VI = new Set(['va', 'voi', 'of', 'the', 'and', 'with'])
 // Whole words (plural and -d forms too), so "pie" never hits "pieces".
 const UNUSUAL = ['dried', 'dehydrated', 'powder', 'freeze', 'frozen', 'canned', 'babyfood', 'infant', 'imitation', 'juice', 'nectar', 'sauce', 'chip', 'overripe', 'unripe', 'sweetened', 'concentrate', 'strained', 'fried', 'coated', 'breaded', 'cake', 'patty', 'patties', 'sandwich', 'salad', 'stick', 'scalloped', 'flavored', 'pie', 'soup', 'casserole', 'dip', 'melon', 'nugget', 'alaska', 'getrocknet', 'gedorrt', 'paniert', 'frittiert']
 // Words that mark the everyday version of a food; more of them ranks higher (English and Swiss German).
@@ -214,22 +220,24 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
   if (key) {
     // connecting words never have to match ("petto di pollo", "flocons d'avoine", "milk of ...")
     const words = key.split(' ').filter((t) => t.length > 0)
-    const content = words.filter((t) => !STOPWORDS.has(t))
-    const tokens = (content.length ? content : words).slice(0, 8)
+    const stop = locale === 'vi' ? STOPWORDS_VI : STOPWORDS
+    const content = words.filter((t) => !stop.has(t))
+    const picked = content.length ? content : words
+    const tokens = (locale === 'vi' ? vietnameseTokens(picked) : picked).slice(0, 8)
     const like = (w: string) => sql`${foods.searchText} like ${'%' + escapeLike(w) + '%'}`
     // each word, or its English equivalent ("haferflocken" -> "oats"), must appear
     const allTokens = sql.join(
       tokens.map((t) => {
-        const alts = englishFor(t).map((a) => sql.join(a.split(' ').map(like), sql` and `))
+        const alts = englishFor(t, locale).map((a) => sql.join(a.split(' ').map(like), sql` and `))
         return alts.length ? sql`(${like(t)} or ${sql.join(alts.map((a) => sql`(${a})`), sql` or `)})` : like(t)
       }),
       sql` and `,
     )
     // the same query in English, for ranking
-    const en = tokens.map((t) => englishFor(t)[0] ?? t).join(' ')
+    const en = tokens.map((t) => englishFor(t, locale)[0] ?? t).join(' ')
     // token match OR trigram word similarity, so "protien" still finds "protein"
     where.push(sql`((${allTokens}) or word_similarity(${key}, ${foods.searchText}) >= 0.45)`)
-    const first = englishFor(tokens[0])[0] ?? tokens[0]
+    const first = englishFor(tokens[0], locale)[0] ?? tokens[0]
     const unusual = UNUSUAL.filter((w) => !key.includes(w.slice(0, 5)))
     const staple = [...STAPLE, ...(STAPLE_FOR[tokens[0]] ?? [])].filter((w) => !key.includes(w))
     // names compared without commas, word by word: "chicken breast" is the start of "Chicken, breast, raw",
@@ -518,8 +526,62 @@ export async function contributeFood(db: Db, user: User, input: z.infer<typeof c
   return row
 }
 
+async function ownFood(db: Db, user: User, id: string) {
+  const [f] = await db.select().from(foods).where(and(eq(foods.id, id), eq(foods.source, 'user'))).limit(1)
+  if (!f || (f.createdBy !== user.id && user.role !== 'admin')) throw new HttpError(404, 'not_found', 'No food of yours with this id')
+  return f
+}
+
+/** Change a product you added. Others see the change after review again, unless an admin made it. */
+export async function updateContribution(db: Db, user: User, id: string, input: z.infer<typeof contributionSchema>): Promise<Food> {
+  const before = await ownFood(db, user, id)
+  let bc = null
+  if (input.barcode) {
+    bc = normalizeBarcode(input.barcode)
+    if (!bc) throw new HttpError(400, 'invalid_barcode', 'That barcode is not a valid EAN/UPC code')
+    const existing = await localBarcode(db, user.id, allBarcodeKeys(bc))
+    if (existing && existing.id !== id) throw new HttpError(409, 'barcode_exists', 'A product with this barcode already exists', { foodId: existing.id })
+  }
+  const nutrients = cleanNutrients(input.nutrients)
+  if (nutrients.energy === undefined) throw new HttpError(400, 'energy_required', 'Energy (kcal) is required')
+  const servings = input.servings.map((s, i) => ({ id: `s${i + 1}`, ...s }))
+  const [row] = await db
+    .update(foods)
+    .set({
+      name: input.name,
+      brand: input.brand ?? null,
+      category: input.category ?? null,
+      barcode: bc?.canonical ?? null,
+      basisUnit: input.basisUnit,
+      nutrients,
+      density: input.density ?? null,
+      servings,
+      defaultServingId: servings[0]?.id ?? null,
+      packageQuantity: input.packageQuantity ?? null,
+      packageUnit: input.packageQuantity ? input.basisUnit : null,
+      ingredientsText: input.ingredientsText ?? before.ingredientsText,
+      completeness: completeness(nutrients),
+      qualityFlags: energyLooksInconsistent(nutrients) ? ['energy_inconsistent'] : [],
+      status: user.role === 'admin' ? before.status : 'pending',
+      searchText: searchKey(input.name, input.brand),
+      updatedAt: new Date(),
+    })
+    .where(eq(foods.id, id))
+    .returning()
+  await db.delete(foodBarcodes).where(eq(foodBarcodes.foodId, id))
+  if (bc) await db.insert(foodBarcodes).values(allBarcodeKeys(bc).map((b) => ({ barcode: b, foodId: id }))).onConflictDoNothing()
+  return row
+}
+
+/** Delete a product you added. Diary entries keep their own copy of the values, so no day changes. */
+export async function deleteContribution(db: Db, user: User, id: string) {
+  await ownFood(db, user, id)
+  await db.delete(foods).where(eq(foods.id, id))
+}
+
 export async function pendingContributions(db: Db) {
-  return db.select().from(foods).where(eq(foods.status, 'pending')).orderBy(foods.createdAt).limit(200)
+  // own foods brought over from another app are private: they are not offered for review
+  return db.select().from(foods).where(and(eq(foods.status, 'pending'), notLike(foods.sourceId, 'import:%'))).orderBy(foods.createdAt).limit(200)
 }
 
 export async function reviewContribution(db: Db, id: string, decision: 'approve' | 'reject', note: string | null) {
