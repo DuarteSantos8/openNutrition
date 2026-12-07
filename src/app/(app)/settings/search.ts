@@ -25,6 +25,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   ...page('drinks', 'drinks.title', ['drinks.goal', 'drinks.reminders', 'fast.title']),
   ...page('meals', 'settings.meals', ['settings.addMeal']),
   { href: '/supplements', key: 'tab.supplements' },
+  ...page('insulin', 'insulin.title', ['insulin.setting', 'insulin.defaults', 'settings.exportCsvInsulin']),
   ...page('notifications', 'notif.title', ['notif.reminders', 'drinks.push.enable', 'supp.remind', 'push.log.setting', 'push.weigh.setting', 'push.protein.setting', 'push.week.setting', 'notif.quiet', 'notif.test']),
   ...page('general', 'settings.general', ['settings.language', 'allergen.title', 'settings.units', 'settings.unitSystem', 'settings.energy', 'settings.dayStart']),
   ...page('look', 'look.title', ['settings.theme', 'look.accent', 'look.textSize', 'look.motion']),

@@ -89,6 +89,7 @@ function SettingsRoot({ cur, ai, og, login, signOut }: { cur: Targets | null | u
         <SettingsLink id="drinks" value={cur?.water ? fmt.litres(cur.water) : t('settings.notSet')} />
         <SettingsLink id="meals" value={String(user.settings.mealSlots.length)} />
         <Row icon="pill" tint="var(--green)" title={t('tab.supplements')} chevron href="/supplements" />
+        <SettingsLink id="insulin" value={user.settings.insulin?.enabled ? t('settings.on') : t('settings.off')} />
       </Section>
       <Section>
         <SettingsLink id="notifications" value={remindersOn(user.settings) ? t('notif.count', { n: remindersOn(user.settings) }) : t('notif.none')} />

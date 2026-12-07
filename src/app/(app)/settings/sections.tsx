@@ -28,6 +28,7 @@ import type { MessageKey } from '@/i18n'
 import { ALLERGENS } from '@/lib/allergens'
 import { DEFAULT_DAY_TARGETS, balanceWeek, weekBalance } from '@/lib/dayTargets'
 import { intlLocale } from '@/i18n/locales'
+import { INSULIN_CSV, InsulinSettingsPage } from '@/components/Insulin'
 
 export const PAGES = {
   targets: { title: 'settings.targets', icon: 'target', tint: 'var(--green)' },
@@ -35,6 +36,7 @@ export const PAGES = {
   drinks: { title: 'drinks.title', icon: 'glass', tint: 'var(--rc-sky)' },
   notifications: { title: 'notif.title', icon: 'bell', tint: 'var(--red)' },
   meals: { title: 'settings.meals', icon: 'utensils', tint: 'var(--orange)' },
+  insulin: { title: 'insulin.title', icon: 'syringe', tint: 'var(--red)' },
   general: { title: 'settings.general', icon: 'globe', tint: 'var(--teal)' },
   look: { title: 'look.title', icon: 'moon', tint: 'var(--indigo)' },
   // a page under Look & Today: its back button goes there, and the settings root does not list it
@@ -60,6 +62,8 @@ export function SettingsPageBody({ page }: { page: PageId }) {
       return <DrinksPage />
     case 'meals':
       return <MealsPage />
+    case 'insulin':
+      return <InsulinSettingsPage />
     case 'general':
       return <GeneralPage />
     case 'look':
@@ -944,6 +948,7 @@ const EXPORTS: { path: string; title: MessageKey; tint: string }[] = [
   { path: '/api/v1/me/export?format=csv&kind=intakes', title: 'settings.exportCsvIntakes', tint: 'var(--green)' },
   { path: '/api/v1/me/export?format=csv&kind=measurements', title: 'settings.exportCsvMeasurements', tint: 'var(--green)' },
   { path: '/api/v1/me/export?format=csv&kind=notes', title: 'settings.exportCsvNotes', tint: 'var(--green)' },
+  { path: INSULIN_CSV, title: 'settings.exportCsvInsulin', tint: 'var(--green)' },
 ]
 
 function DataPage() {
