@@ -74,6 +74,7 @@ energy within 10 %) are listed for a moderator, who can link them (`duplicate_of
 1. Download the new file into `./imports` (Compose mounts it read-only into the tools container).
 2. Run the importer again. Records are updated in place by `(source, source_id)`; nothing is duplicated.
 3. Check `import_runs` for counts and errors. Diary history is unaffected (snapshots).
+4. To remove an imported dataset by source and `--prefix`, run `npm run import:delete -- --source=csv --prefix=<id>` (or `--all` for the whole source, `--dry-run` to preview).
 
 ## Commercial barcode APIs
 
