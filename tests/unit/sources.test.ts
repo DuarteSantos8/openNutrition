@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { normalizeOffProduct } from '@/modules/sources/off'
 import { normalizeFdcFood } from '@/modules/sources/usda'
 import { mapSwissHeader, normalizeSwissRow } from '@/modules/sources/swiss'
+import { mapCsvHeader, normalizeCsvRow, parseCsv } from '@/modules/sources/csv'
 import { normalizeDsldLabel } from '@/modules/sources/dsld'
 
 const fixture = (f: string) => JSON.parse(readFileSync(new URL(`../fixtures/${f}`, import.meta.url), 'utf8'))
@@ -149,5 +150,45 @@ describe('NIH DSLD normalisation', () => {
     expect(c.amountBasis).toBe('ingredient')
     expect(c.amount).toBe(1.5)
     expect(c.elementalAmount).toBeNull()
+  })
+})
+
+describe('Generic CSV normalisation', () => {
+  it('parses RFC 4180 CSV and maps nutrients, synonyms, servings and density', () => {
+    const csv = [
+      'id,name,category,calories,protein,fats,carbs,fibre,synonyms,servings,density',
+      '21,"Parantha, plain",Recipe,277.4,8.5,8.1,46.4,6.9,"Pan Fried Flatbread;Aloo Paratha","1 paratha=50g; 1 serve=100g",',
+      '1150,Whole Milk,Dairy,60,3.2,3.3,4.8,,"Full Cream Milk","1 cup=244ml",1.03',
+    ].join('\n')
+    const rows = parseCsv(csv)
+    const map = mapCsvHeader(rows[0])
+
+    const f1 = normalizeCsvRow(rows[1], map, 1, { prefix: 'regional', attribution: 'Regional DB', license: 'CC0-1.0' })!
+    expect(f1.source).toBe('csv')
+    expect(f1.sourceId).toBe('regional:21')
+    expect(f1.name).toBe('Parantha, plain')
+    expect(f1.category).toBe('Recipe')
+    expect(f1.nutrients).toEqual({ energy: 277.4, protein: 8.5, fat: 8.1, carbohydrate: 46.4, fibre: 6.9 })
+    expect(f1.synonyms).toEqual(['Pan Fried Flatbread', 'Aloo Paratha'])
+    expect(f1.servings).toEqual([
+      { id: 's1', label: '1 paratha', quantity: 50, unit: 'g' },
+      { id: 's2', label: '1 serve', quantity: 100, unit: 'g' },
+    ])
+    expect(f1.defaultServingId).toBe('s1')
+    expect(f1.attribution).toBe('Regional DB')
+    expect(f1.license).toBe('CC0-1.0')
+
+    const f2 = normalizeCsvRow(rows[2], map, 2)!
+    expect(f2.nutrients.fibre).toBeUndefined()
+    expect(f2.density).toBe(1.03)
+    expect(f2.servings).toEqual([{ id: 's1', label: '1 cup', quantity: 244, unit: 'ml' }])
+  })
+
+  it('flags rows with no nutrition data and skips nameless rows', () => {
+    const map = mapCsvHeader(['name', 'energy', 'protein'])
+    expect(normalizeCsvRow(['', '100', '5'], map, 1)).toBeNull()
+    const bare = normalizeCsvRow(['Plain Water', '', ''], map, 2)!
+    expect(bare.sourceId).toBe('2')
+    expect(bare.qualityFlags).toContain('no_nutrition_data')
   })
 })

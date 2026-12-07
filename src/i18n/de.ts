@@ -790,6 +790,7 @@ const de: Record<MessageKey, string> = {
   'source.usda': 'USDA',
   'source.off': 'Open Food Facts',
   'source.swiss': 'Schweizer DB',
+  'source.csv': 'CSV-Import',
   'source.user': 'Community',
   'source.dsld': 'NIH DSLD',
   'source.custom': 'Schnelleintrag',
