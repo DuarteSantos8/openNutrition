@@ -1,7 +1,7 @@
 // Shared plumbing for the import scripts: database handle, run bookkeeping, batching,
 // streaming readers. Every importer upserts by (source, source_id) and can be rerun safely.
 
-import { createReadStream } from 'node:fs'
+import { createReadStream, existsSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { createGunzip } from 'node:zlib'
 import { eq } from 'drizzle-orm'
@@ -22,6 +22,7 @@ export function args(): { positional: string[]; flags: Record<string, string> } 
 }
 
 export async function openDb(): Promise<{ db: Db; close: () => Promise<void> }> {
+  if (!process.env.DATABASE_URL && existsSync('.env')) process.loadEnvFile?.('.env')
   const url = process.env.DATABASE_URL
   if (!url) throw new Error('DATABASE_URL is not set')
   return createDb(url, { migrate: true })
