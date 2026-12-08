@@ -130,9 +130,9 @@ async function round() {
   const status = await syncStatus()
   if (!status.connected) return
   try {
-    const out = await local<{ pairing: string; server: string; token: string; serverCursor: string | null; cursor: string; batches: unknown[][]; refs: unknown }>('/api/local/sync/outbox')
+    const out = await local<{ pairing: string; server: string; token: string; serverCursor: string | null; cursor: string; batches: { changes: unknown[]; refs: unknown }[] }>('/api/local/sync/outbox')
     const pushed = []
-    for (const changes of out.batches) pushed.push(await net(`${out.server}/api/v1/sync`, 'POST', out.token, { changes, refs: out.refs }))
+    for (const b of out.batches) pushed.push(await net(`${out.server}/api/v1/sync`, 'POST', out.token, b))
     const pulled = await net(`${out.server}/api/v1/sync${out.serverCursor ? `?since=${out.serverCursor}` : ''}`, 'GET', out.token)
     const r = await local<{ applied: number }>('/api/local/sync/inbox', { pairing: out.pairing, sentCursor: out.cursor, pushed, pulled })
     await announce(r.applied)

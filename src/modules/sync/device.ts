@@ -11,7 +11,7 @@
 // Catalogue records have other ids here than on the server: both directions send `refs` along, and push()
 // swaps the ids (service.ts). A pairing id ties a round's answers to the connection that asked: answers
 // that come back after "stop syncing" (or after connecting another server) are thrown away.
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import type { Db } from '@/db'
 import { appConfig, foods, supplementIngredients, supplements, type SyncTable } from '@/db/schema'
 import { HttpError } from '@/server/http'
@@ -23,6 +23,8 @@ import { columnsOf, keyProp, SPEC, SPECS } from './tables'
 const KEY = 'sync.device'
 /** the server takes at most this many changes per request */
 export const BATCH = 500
+/** and at most this many catalogue foods (and as many supplements) in its refs */
+export const REF_LIMIT = 5000
 
 export interface DeviceSyncState {
   /** this connection; a new one on every connect */
@@ -44,7 +46,14 @@ export interface DeviceSyncState {
 }
 
 type Change = { table: SyncTable; key: string; updatedAt: string; deleted?: boolean; row?: Record<string, unknown> }
+type Refs = PullResult['refs']
+export interface Batch {
+  changes: Change[]
+  /** only the catalogue records these changes point at */
+  refs: Refs
+}
 const iso = (v: unknown) => new Date(v as string).toISOString()
+const rowsOf = (r: unknown): unknown[] => (r as { rows?: unknown[] }).rows ?? (r as unknown[])
 
 export async function readState(db: Db): Promise<DeviceSyncState | null> {
   const [r] = await db.select().from(appConfig).where(eq(appConfig.key, KEY))
@@ -81,9 +90,10 @@ export async function recordError(db: Db, message: string) {
  * The first round sends everything except the account itself: a fresh phone's default settings must
  * not overwrite the server's.
  */
-export async function outbox(db: Db, user: User): Promise<{ pairing: string; cursor: string; batches: Change[][]; refs: PullResult['refs'] }> {
+export async function outbox(db: Db, user: User): Promise<{ pairing: string; server: string; token: string; serverCursor: string | null; cursor: string; batches: Batch[] }> {
+  // one read of the state: the server, token, pairing and cursors all belong to the same connection
   const s = await readState(db)
-  if (!s) throw new Error('not connected')
+  if (!s) throw new HttpError(409, 'not_connected', 'Not connected to a server')
   const p = await pull(db, user.id, s.localCursor)
   const changes: Change[] = []
   for (const [table, rows] of Object.entries(p.changes) as [SyncTable, Record<string, unknown>[]][]) {
@@ -96,9 +106,53 @@ export async function outbox(db: Db, user: User): Promise<{ pairing: string; cur
   for (const [table, list] of Object.entries(p.deleted) as [SyncTable, { key: string; at: string }[]][]) {
     for (const d of list) if (table !== 'users') changes.push({ table, key: d.key, updatedAt: d.at, deleted: true })
   }
-  const batches: Change[][] = []
-  for (let i = 0; i < changes.length; i += BATCH) batches.push(changes.slice(i, i + BATCH))
-  return { pairing: s.pairing, cursor: p.cursor, batches, refs: p.refs }
+  return { pairing: s.pairing, server: s.server, token: s.token, serverCursor: s.serverCursor, cursor: p.cursor, batches: batched(ordered(changes), p.refs) }
+}
+
+/** The catalogue ids a change points at (the same fields the server's refs cover). */
+function catalogueIdsOf(c: Change): { foods: unknown[]; supplements: unknown[] } {
+  const r = c.row ?? {}
+  const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []).map((i) => i?.foodId)
+  switch (c.table) {
+    case 'favourite_foods':
+      return { foods: [c.key], supplements: [] }
+    case 'diary_entries':
+    case 'user_servings':
+      return { foods: [r.foodId], supplements: [] }
+    case 'recipes':
+      return { foods: list(r.ingredients), supplements: [] }
+    case 'saved_meals':
+      return { foods: list(r.items), supplements: [] }
+    case 'user_supplements':
+    case 'supplement_intakes':
+      return { foods: [], supplements: [r.supplementId] }
+    default:
+      return { foods: [], supplements: [] }
+  }
+}
+
+/** Batches of at most BATCH changes, each with the refs it needs, never more than REF_LIMIT of a kind. */
+export function batched(changes: Change[], refs: Refs, limit = REF_LIMIT): Batch[] {
+  const known = { foods: new Map(refs.foods.map((f) => [f.id as string, f])), supplements: new Map(refs.supplements.map((x) => [x.id as string, x])) }
+  const out: Batch[] = []
+  let cur = { changes: [] as Change[], foods: new Map<string, Record<string, unknown>>(), supplements: new Map<string, Record<string, unknown>>() }
+  const flush = () => {
+    if (cur.changes.length) out.push({ changes: cur.changes, refs: { foods: [...cur.foods.values()], supplements: [...cur.supplements.values()] } })
+    cur = { changes: [], foods: new Map(), supplements: new Map() }
+  }
+  for (const c of changes) {
+    const ids = catalogueIdsOf(c)
+    const need = (kind: 'foods' | 'supplements') => [...new Set(ids[kind].filter((v): v is string => typeof v === 'string' && known[kind].has(v)))]
+    const nf = need('foods')
+    const ns = need('supplements')
+    const fits = (kind: 'foods' | 'supplements', n: string[]) => cur[kind].size + n.filter((id) => !cur[kind].has(id)).length <= limit
+    if (cur.changes.length >= BATCH || !fits('foods', nf) || !fits('supplements', ns)) flush()
+    cur.changes.push(c)
+    for (const id of nf) cur.foods.set(id, known.foods.get(id)!)
+    for (const id of ns) cur.supplements.set(id, known.supplements.get(id)!)
+  }
+  flush()
+  return out
 }
 
 /** Upserts in the order records point at each other, then deletes the other way round: a batch never needs a later one. */
@@ -149,6 +203,11 @@ async function storeRefs(db: Db, refs: PullResult['refs']) {
  * cursors, so the next round starts where this one ended.
  */
 export async function inbox(db: Db, user: User, input: { pairing?: string; sentCursor: string; pushed: PushResult[]; pulled: PullResult }) {
+  // one transaction: a connect or stop syncing that comes in meanwhile waits until the round is in (or out)
+  return db.transaction((tx) => inboxIn(tx as unknown as Db, user, input))
+}
+
+async function inboxIn(db: Db, user: User, input: { pairing?: string; sentCursor: string; pushed: PushResult[]; pulled: PullResult }) {
   const s = await readState(db)
   if (!s) throw new HttpError(409, 'not_connected', 'Not connected to a server')
   if (s.pairing && input.pairing !== s.pairing) throw new HttpError(409, 'stale', 'This round belongs to an earlier connection')
@@ -169,16 +228,33 @@ export async function inbox(db: Db, user: User, input: { pairing?: string; sentC
       changes.push({ table: r.table, key: local(r.table, key), updatedAt: iso(r.current.updatedAt), row: r.current })
       // the phone's own record lost its date (or name) to the server's: it goes, unless changed here after that
       if (r.reason === 'conflict') changes.push({ table: r.table, key: r.key, updatedAt: iso(r.current.updatedAt), deleted: true })
-    } else if (r.reason === 'deleted') changes.push({ table: r.table, key: r.key, updatedAt: r.at ?? now, deleted: true })
+    } else if (r.reason === 'deleted' && r.at) changes.push({ table: r.table, key: r.key, updatedAt: r.at, deleted: true })
+    // a server that does not say when it was removed: nothing is removed here on a guess
+    else if (r.reason === 'deleted') problems.push({ table: r.table, key: r.key, reason: 'deleted', message: 'removed on the server (time unknown): kept here' })
     else problems.push({ table: r.table, key: r.key, reason: r.reason, ...(r.message ? { message: r.message } : {}) })
   }
   // removed there by a later record of the same date (or name); an edit here after that time stays
-  for (const r of input.pushed.flatMap((p) => p.replaced)) changes.push({ table: r.table, key: r.key, updatedAt: r.at ?? now, deleted: true })
+  for (const r of input.pushed.flatMap((p) => p.replaced)) {
+    if (r.at) changes.push({ table: r.table, key: r.key, updatedAt: r.at, deleted: true })
+    else problems.push({ table: r.table, key: r.key, reason: 'replaced', message: 'replaced on the server (time unknown): kept here' })
+  }
+  let account: Change | null = null
   for (const [table, rows] of Object.entries(input.pulled.changes) as [SyncTable, Record<string, unknown>[]][]) {
     for (const row of rows) {
-      // a phone that has just been connected takes the account settings from the server, however new its own are
-      const at = table === 'users' && s.serverCursor === null ? now : iso(row.updatedAt)
-      changes.push({ table, key: local(table, String(row[keyProp(SPEC[table])])), updatedAt: at, row })
+      const c = { table, key: local(table, String(row[keyProp(SPEC[table])])), updatedAt: iso(row.updatedAt), row }
+      if (table === 'users' && s.serverCursor === null) account = c
+      else changes.push(c)
+    }
+  }
+  // a phone that has just been connected takes the account settings from the server, however new its own
+  // defaults are, keeping the server's time (so nothing goes back as a newer edit). A change made here
+  // while this round was out is newer: it is compared by time as usual.
+  if (account) {
+    const [edited] = rowsOf(await db.execute(sql`select 1 as x from sync_log where user_id = ${user.id}::uuid and table_name = 'users' and row_key = ${user.id} and change_xid >= ${input.sentCursor}::bigint`))
+    if (edited) changes.push(account)
+    else {
+      const r = await push(db, user, { changes: [account] }, { adoptAccount: true })
+      for (const x of r.rejected) problems.push({ table: x.table, key: x.key, reason: `here: ${x.reason}`, ...(x.message ? { message: x.message } : {}) })
     }
   }
   for (const [table, list] of Object.entries(input.pulled.deleted) as [SyncTable, { key: string; at: string }[]][]) {

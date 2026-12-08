@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { localUser } from '@/modules/account/local'
 import { connect, disconnect, inbox, outbox, publicState, readState, recordError } from '@/modules/sync/device'
+import { errorResponse, HttpError } from '@/server/http'
 import { getDb } from './shims/db'
 import type { LocalRequest } from './protocol'
 
@@ -19,9 +20,18 @@ const parse = <T>(r: LocalRequest, schema: z.ZodType<T>): T | null => {
 const connectSchema = z.object({ server: z.url().max(300), token: z.string().min(10).max(200), serverUserId: z.uuid(), serverName: z.string().max(200).nullish() })
 const inboxSchema = z.object({ pairing: z.string().max(64).optional(), sentCursor: z.string().regex(/^\d+$/), pushed: z.array(z.any()), pulled: z.any() })
 
-/** /api/local/sync/…, or null when the path is not one of these. */
+/** /api/local/sync/…, or null when the path is not one of these. A refusal keeps its status and code (409 stale, not_connected). */
 export async function syncRoute(r: LocalRequest, url: URL): Promise<Response | null> {
   if (!url.pathname.startsWith('/api/local/sync')) return null
+  try {
+    return await handle(r, url)
+  } catch (e) {
+    if (e instanceof HttpError) return errorResponse(e)
+    throw e
+  }
+}
+
+async function handle(r: LocalRequest, url: URL): Promise<Response> {
   const db = await getDb()
   const path = url.pathname.replace(/\/$/, '')
   const m = r.method.toUpperCase()
@@ -37,10 +47,7 @@ export async function syncRoute(r: LocalRequest, url: URL): Promise<Response | n
     return ok({ connected: false })
   }
   if (path === '/api/local/sync/outbox' && m === 'GET') {
-    const s = await readState(db)
-    if (!s) return ok({ error: { code: 'not_connected', message: 'Not connected to a server' } }, 409)
-    const o = await outbox(db, await localUser(db))
-    return ok({ server: s.server, token: s.token, serverCursor: s.serverCursor, ...o })
+    return ok(await outbox(db, await localUser(db)))
   }
   if (path === '/api/local/sync/inbox' && m === 'POST') {
     const input = parse(r, inboxSchema)

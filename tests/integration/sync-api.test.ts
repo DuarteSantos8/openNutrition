@@ -322,3 +322,30 @@ describe('sync API: review findings', () => {
     expect((await call(pullRoute, 'GET', '/x', { cookie: eli.cookie })).json.changes.favourite_foods ?? []).toEqual([])
   })
 })
+
+describe('sync API: second review', () => {
+  const snap = (o: Row = {}): Row => ({ foodId: null, source: 'custom', sourceId: null, name: 'Chai', brand: null, basisUnit: 'serving', nutrients: { energy: 90 }, flags: {}, density: null, servings: [{ id: 'entry', label: 'entry', quantity: 1, unit: 'serving' }], defaultServingId: 'entry', packageQuantity: null, license: null, attribution: null, capturedFrom: null, ...o })
+
+  it('a saved-meal item whose amount cannot be worked out is refused (the list would break on it)', async () => {
+    for (const item of [
+      { name: 'Bogus', amount: 1, unit: 'bogus', snapshot: snap() },
+      { name: 'No serving', amount: 1, unit: 'serving', snapshot: snap({ basisUnit: 'g', servings: [], defaultServingId: null }) },
+    ]) {
+      const r = await push(noa, [{ table: 'saved_meals', key: crypto.randomUUID(), updatedAt: ago(5), row: { name: 'Meal', items: [item] } }])
+      expect(r.rejected, item.unit).toMatchObject([{ reason: 'invalid' }])
+    }
+  })
+
+  it('an imported food sent in the same batch as its import (food first) keeps its import id, and stays private on an admin account', async () => {
+    const imp = crypto.randomUUID()
+    const food = crypto.randomUUID()
+    const stats = { entries: 0, weights: 0, days: 0, skipped: 0, duplicates: 0, from: null, to: null }
+    const r = await push(noa, [
+      { table: 'foods', key: food, updatedAt: ago(5), row: { name: 'Imported muesli', brand: null, basisUnit: 'g', nutrients: { energy: 380 }, servings: [], sourceId: `import:${imp}:0` } },
+      { table: 'user_imports', key: imp, updatedAt: ago(6), row: { app: 'lifesum', fileNames: [], stats } },
+    ])
+    expect(r).toMatchObject({ applied: 2, rejected: [] })
+    const f = (await pull(noa)).changes.foods.find((x) => x.id === food)!
+    expect(f).toMatchObject({ sourceId: `import:${imp}:0`, status: 'pending' }) // noa is the admin: still not published
+  })
+})

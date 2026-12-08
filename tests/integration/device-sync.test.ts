@@ -13,7 +13,7 @@ import { GET as meRoute } from '@/app/api/v1/me/route'
 import { POST as addEntry } from '@/app/api/v1/diary/entries/route'
 import { DELETE as delEntry, PATCH as patchEntry } from '@/app/api/v1/diary/entries/[id]/route'
 import { PATCH as patchMe } from '@/app/api/v1/me/route'
-import { connect, disconnect, inbox, ordered, outbox, readState } from '@/modules/sync/device'
+import { batched, connect, disconnect, inbox, ordered, outbox, readState } from '@/modules/sync/device'
 import { DEFAULT_SETTINGS } from '@/modules/account/service'
 import { upsertFoods } from '@/modules/foods/service'
 import { resetRateLimits } from '@/server/ratelimit'
@@ -40,8 +40,8 @@ async function round(db: Db = phone.db, who: User = me, tok: () => string = () =
   const auth = { headers: { authorization: `Bearer ${tok()}` } }
   const out = await outbox(db, who)
   const pushed = []
-  for (const changes of out.batches) {
-    const r = await call(pushRoute, 'POST', '/x', { ...auth, body: { changes, refs: out.refs } })
+  for (const b of out.batches) {
+    const r = await call(pushRoute, 'POST', '/x', { ...auth, body: b })
     expect(r.status, JSON.stringify(r.json)).toBe(200)
     pushed.push(JSON.parse(JSON.stringify(r.json)))
   }
@@ -226,7 +226,7 @@ describe('a phone and its server', () => {
     const out = await outbox(phone.db, me) // the round goes out with amount 4 ...
     await new Promise((r) => setTimeout(r, 20))
     await call(delEntry, 'DELETE', '/x', { cookie: noa.cookie, params: { id: e.id } }) // ... the laptop deletes it ...
-    const pushed = [(await call(pushRoute, 'POST', '/x', { ...bearer(), body: { changes: out.batches[0], refs: out.refs } })).json]
+    const pushed = [(await call(pushRoute, 'POST', '/x', { ...bearer(), body: out.batches[0] })).json]
     expect(pushed[0].rejected).toMatchObject([{ key: e.id, reason: 'deleted' }])
     await new Promise((r) => setTimeout(r, 20))
     await phone.db.update(diaryEntries).set({ amount: 5 }).where(eq(diaryEntries.id, e.id)) // ... and the phone edits again, later
@@ -287,6 +287,91 @@ describe('a phone connected for the first time', () => {
       expect(s.settings.dayStartHour).toBe(3)
     } finally {
       await p2.close()
+    }
+  })
+})
+
+describe('outbox batches', () => {
+  it('each batch carries only the refs its changes point at, and is split before a kind goes over the limit', () => {
+    const at = new Date().toISOString()
+    const ref = (id: string) => ({ id, source: 'usda', sourceId: id })
+    const refs = { foods: ['a', 'b', 'c', 'd'].map(ref), supplements: [] }
+    const fav = (id: string) => ({ table: 'favourite_foods' as const, key: id, updatedAt: at, row: { foodId: id } })
+    const list = batched([fav('a'), fav('b'), { table: 'body_weights', key: 'w', updatedAt: at, row: {} }, fav('c'), fav('own')], refs, 2)
+    expect(list.map((b) => [b.changes.map((c) => c.key), b.refs.foods.map((f) => f.id)])).toEqual([
+      [['a', 'b', 'w'], ['a', 'b']],
+      [['c', 'own'], ['c']], // 'own' is the person's own food: no ref
+    ])
+  })
+})
+
+describe('a first round that overlaps other edits', () => {
+  async function freshPhone(device: string) {
+    const db = (await createDb('pglite:memory', { migrate: true }))
+    const [who] = await db.db.insert(users).values({ email: 'local@opennutrition.invalid', displayName: 'You', role: 'admin', settings: { ...DEFAULT_SETTINGS } }).returning()
+    resetRateLimits()
+    const { code } = (await call(makeCode, 'POST', '/x', { cookie: noa.cookie })).json
+    const tok = (await call(pairRoute, 'POST', '/x', { body: { code, device } })).json.token as string
+    await connect(db.db, { server: 'https://192.168.1.11:3443', token: tok, serverUserId: noa.id, serverName: 'noa' })
+    return { h: db, db: db.db, who, tok }
+  }
+  async function halfRound(p: Awaited<ReturnType<typeof freshPhone>>) {
+    const auth = { headers: { authorization: `Bearer ${p.tok}` } }
+    const out = await outbox(p.db, p.who)
+    const pushed: unknown[] = []
+    for (const b of out.batches) pushed.push(JSON.parse(JSON.stringify((await call(pushRoute, 'POST', '/x', { ...auth, body: b })).json)))
+    const pulled = JSON.parse(JSON.stringify((await call(pullRoute, 'GET', '/x', auth)).json))
+    return { finish: () => inbox(p.db, p.who, { pairing: out.pairing, sentCursor: out.cursor, pushed: pushed as never, pulled }) }
+  }
+  const settingsOf = async (db: Db, id: string) => (await db.select().from(users).where(eq(users.id, id)))[0].settings
+
+  it('a server edit made after the first download is not overwritten by the copy the phone adopts', async () => {
+    const p = await freshPhone('Tab')
+    try {
+      await call(patchMe, 'PATCH', '/x', { cookie: noa.cookie, body: { settings: { dayStartHour: 2 } } })
+      const r = await halfRound(p)
+      await new Promise((x) => setTimeout(x, 20))
+      expect((await call(patchMe, 'PATCH', '/x', { cookie: noa.cookie, body: { settings: { dayStartHour: 4 } } })).status).toBe(200) // after the GET
+      await r.finish()
+      expect((await settingsOf(p.db, p.who.id)).dayStartHour).toBe(2) // adopted, with the server's time
+      await round(p.db, p.who, () => p.tok)
+      expect((await settingsOf(server.db, noa.id)).dayStartHour).toBe(4) // the later edit stays
+      expect((await settingsOf(p.db, p.who.id)).dayStartHour).toBe(4) // and reaches the phone
+    } finally {
+      await p.h.close()
+    }
+  })
+
+  it('a phone edit made while the first round is out is kept and goes up', async () => {
+    const p = await freshPhone('Watch')
+    try {
+      await call(patchMe, 'PATCH', '/x', { cookie: noa.cookie, body: { settings: { dayStartHour: 1 } } })
+      await new Promise((x) => setTimeout(x, 20))
+      const r = await halfRound(p)
+      await p.db.update(users).set({ settings: { ...DEFAULT_SETTINGS, dayStartHour: 5 } }).where(eq(users.id, p.who.id))
+      await r.finish()
+      expect((await settingsOf(p.db, p.who.id)).dayStartHour).toBe(5)
+      await round(p.db, p.who, () => p.tok)
+      expect((await settingsOf(server.db, noa.id)).dayStartHour).toBe(5)
+    } finally {
+      await p.h.close()
+    }
+  })
+
+  it('a server answer without a deletion time removes nothing here', async () => {
+    const p = await freshPhone('Old')
+    try {
+      await round(p.db, p.who, () => p.tok)
+      const [e] = await p.db.insert(diaryEntries).values({ userId: p.who.id, date: '2026-12-08', mealSlot: 'lunch', sourceKind: 'custom', name: 'Rasam', amount: 1, unit: 'serving', nutrients: { energy: 60 }, snapshot: { foodId: null, source: 'custom', sourceId: null, name: 'Rasam', brand: null, basisUnit: 'serving', nutrients: { energy: 60 }, flags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, license: null, attribution: null, capturedFrom: null } }).returning()
+      const out = await outbox(p.db, p.who)
+      const s = await readState(p.db)
+      const pulled = JSON.parse(JSON.stringify((await call(pullRoute, 'GET', `/x?since=${s!.serverCursor}`, { headers: { authorization: `Bearer ${p.tok}` } })).json))
+      const pushed = [{ applied: 0, rejected: [{ table: 'diary_entries', key: e.id, reason: 'deleted' }], replaced: [{ table: 'diary_entries', key: e.id }], refs: { foods: [], supplements: [] } }]
+      const r = await inbox(p.db, p.who, { pairing: out.pairing, sentCursor: out.cursor, pushed: pushed as never, pulled })
+      expect(r.problems).toBe(2)
+      expect((await entries(p.db, p.who.id)).map((x) => x.id)).toContain(e.id)
+    } finally {
+      await p.h.close()
     }
   })
 })

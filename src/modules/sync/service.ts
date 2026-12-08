@@ -242,7 +242,12 @@ const pgCode = (e: unknown): string | undefined => {
 }
 const message = (e: unknown) => (e instanceof z.ZodError ? e.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') : e instanceof Error ? e.message : String(e))
 
-export async function push(db: Db, user: User, input: z.infer<typeof pushSchema>): Promise<PushResult> {
+export interface PushOptions {
+  /** the phone's own first round only: take the server's account row whatever the times (see device.ts) */
+  adoptAccount?: boolean
+}
+
+export async function push(db: Db, user: User, input: z.infer<typeof pushSchema>, opts: PushOptions = {}): Promise<PushResult> {
   const order = new Map(SPECS.map((s, i) => [s.name, i]))
   const ups = input.changes.filter((c) => !c.deleted).sort((a, b) => order.get(a.table)! - order.get(b.table)!)
   const dels = input.changes.filter((c) => c.deleted).sort((a, b) => order.get(b.table)! - order.get(a.table)!)
@@ -259,7 +264,7 @@ export async function push(db: Db, user: User, input: z.infer<typeof pushSchema>
         const refused = await tx.transaction(async (sp) => {
           const t = sp as unknown as Db
           await t.execute(sql`select set_config('opennutrition.sync_time', ${at.toISOString()}, true)`)
-          return applyChange(t, SPEC[c.table], user, c, at, out.replaced)
+          return applyChange(t, SPEC[c.table], user, c, at, out.replaced, opts)
         })
         if (refused) out.rejected.push({ table: sent.table, key: sent.key, ...refused })
         else out.applied++
@@ -285,10 +290,13 @@ async function refusal(db: Db, s: TableSpec, userId: string, key: string, at: Da
   return cur ? { reason: 'newer', current: cur } : { reason: 'forbidden' }
 }
 
-async function applyChange(t: Db, s: TableSpec, user: User, c: Change, at: Date, replaced: PushResult['replaced']): Promise<Refusal | null> {
+async function applyChange(t: Db, s: TableSpec, user: User, c: Change, at: Date, replaced: PushResult['replaced'], opts: PushOptions = {}): Promise<Refusal | null> {
   const key = String(columnSchema(s.key).parse(c.key))
   const updatedAt = columnsOf(s.table).updatedAt
   if (s.updateOnly && (key !== user.id || c.deleted)) return { reason: 'forbidden' }
+  // one sync write per record at a time, until its transaction ends: covers a record that is not here
+  // (yet), which no row lock can hold (an edit and a delete of an already-gone record from two devices)
+  await t.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${user.id}:${s.name}:${key}`}, 0))`)
 
   if (c.deleted) {
     const gone = await t.delete(s.table).where(and(ownedBy(s, user.id), eq(s.key, key), lte(updatedAt, at))).returning({ k: s.key })
@@ -309,7 +317,7 @@ async function applyChange(t: Db, s: TableSpec, user: User, c: Change, at: Date,
     // the account screen's own checks; settings are replaced whole, so the parts every reader needs must be there
     const row = rowSchema(s).parse(raw)
     const checked = { ...updateMeSchema.omit({ settings: true }).parse(row), ...(row.settings !== undefined ? { settings: fullSettings.parse(row.settings) } : {}) }
-    const done = await t.update(users).set({ ...checked, updatedAt: at } as Partial<typeof users.$inferInsert>).where(and(eq(users.id, user.id), lt(users.updatedAt, at))).returning({ id: users.id })
+    const done = await t.update(users).set({ ...checked, updatedAt: at } as Partial<typeof users.$inferInsert>).where(opts.adoptAccount ? eq(users.id, user.id) : and(eq(users.id, user.id), lt(users.updatedAt, at))).returning({ id: users.id })
     return done.length ? null : refusal(t, s, user.id, key, at)
   }
 
@@ -450,7 +458,8 @@ const CUSTOM: Record<Custom, (t: Db, user: User, key: string, raw: Row) => Promi
         attribution: LICENSES.user.attribution,
         completeness: completeness(nutrients),
         qualityFlags: energyLooksInconsistent(nutrients) ? ['energy_inconsistent'] : [],
-        status: user.role === 'admin' ? (before?.status ?? 'active') : 'pending',
+        // an imported food stays private (as the import made it); the owner sees it anyway
+        status: sourceId.startsWith('import:') ? 'pending' : user.role === 'admin' ? (before?.status ?? 'active') : 'pending',
         searchText: searchKey(input.name, input.brand),
       },
       after: async () => {
@@ -503,7 +512,7 @@ const CUSTOM: Record<Custom, (t: Db, user: User, key: string, raw: Row) => Promi
     }
   },
 
-  /** as "save as meal": every item a sound copy of its food (the shape only: a meal saved long ago still syncs, as it is);
+  /** as "save as meal": every item a sound copy of its food whose amount works out against it;
    *  a food or recipe the person cannot reach here keeps only its copy */
   async saved_meals(t, user, _key, raw) {
     const input = z
@@ -517,7 +526,9 @@ const CUSTOM: Record<Custom, (t: Db, user: User, key: string, raw: Row) => Promi
       .merge(createdAt)
       .parse(raw)
     const items = []
-    for (const it of input.items) {
+    for (const [i, it] of input.items.entries()) {
+      // the saved-meals list works every item out: one that cannot be would break the whole list
+      checkAmount(it.snapshot as unknown as FoodSnapshot, it.amount, it.unit, `items.${i}`)
       const foodId = it.foodId && (await canSee(t, user.id, 'food', it.foodId)) ? it.foodId : null
       const recipeId = it.recipeId && (await canSee(t, user.id, 'recipe', it.recipeId)) ? it.recipeId : null
       items.push({ ...it, foodId, recipeId, snapshot: { ...it.snapshot, foodId } })
