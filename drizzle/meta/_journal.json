@@ -134,6 +134,13 @@
       "when": 1796556074062,
       "tag": "0018_search_text_fold_d",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796734963212,
+      "tag": "0019_sync_change_tracking",
+      "breakpoints": true
     }
   ]
 }
