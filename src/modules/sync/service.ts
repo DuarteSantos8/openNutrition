@@ -236,6 +236,8 @@ function translate(s: TableSpec, c: Change, m: IdMap): Change {
   return { ...c, key, row }
 }
 
+/** deadlock, serialization failure, lock not available */
+const TRANSIENT = new Set(['40P01', '40001', '55P03'])
 const pgCode = (e: unknown): string | undefined => {
   for (let c = e as { code?: string; cause?: unknown } | undefined; c; c = c.cause as typeof c) if (typeof c.code === 'string') return c.code
   return undefined
@@ -255,11 +257,16 @@ export async function push(db: Db, user: User, input: z.infer<typeof pushSchema>
   await db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('opennutrition.sync_apply', 'on', true)`)
     const ids = await catalogueIds(tx as unknown as Db, input.refs)
+    // answers name the record as the sender knows it; the work uses this install's ids
+    const work = [...ups, ...dels].map((sent) => ({ sent, c: translate(SPEC[sent.table], sent, ids) }))
+    // one sync write per record at a time, until the transaction ends. Taken for the whole batch up front, in
+    // one fixed order, so two pushes of the same records never wait on each other in a circle. It also covers
+    // a record that is not here (yet), which no row lock can hold.
+    const locks = [...new Set(work.map(({ c }) => `${user.id}:${c.table}:${c.key}`))].sort()
+    for (const k of locks) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${k}, 0))`)
     const now = Date.now()
-    for (const sent of [...ups, ...dels]) {
+    for (const { sent, c } of work) {
       const at = new Date(Math.min(Date.parse(sent.updatedAt), now))
-      // answers name the record as the sender knows it
-      const c = translate(SPEC[sent.table], sent, ids)
       try {
         const refused = await tx.transaction(async (sp) => {
           const t = sp as unknown as Db
@@ -269,6 +276,9 @@ export async function push(db: Db, user: User, input: z.infer<typeof pushSchema>
         if (refused) out.rejected.push({ table: sent.table, key: sent.key, ...refused })
         else out.applied++
       } catch (e) {
+        // a deadlock, a serialization failure or a lock timeout says nothing about the change: the whole
+        // request fails, and the device sends it again next round (its cursor stays where it was)
+        if (TRANSIENT.has(pgCode(e) ?? '')) throw new HttpError(503, 'busy', 'The server is busy, try again in a moment')
         out.rejected.push({ table: sent.table, key: sent.key, reason: 'invalid', message: message(e) })
       }
     }
@@ -294,9 +304,6 @@ async function applyChange(t: Db, s: TableSpec, user: User, c: Change, at: Date,
   const key = String(columnSchema(s.key).parse(c.key))
   const updatedAt = columnsOf(s.table).updatedAt
   if (s.updateOnly && (key !== user.id || c.deleted)) return { reason: 'forbidden' }
-  // one sync write per record at a time, until its transaction ends: covers a record that is not here
-  // (yet), which no row lock can hold (an edit and a delete of an already-gone record from two devices)
-  await t.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${user.id}:${s.name}:${key}`}, 0))`)
 
   if (c.deleted) {
     const gone = await t.delete(s.table).where(and(ownedBy(s, user.id), eq(s.key, key), lte(updatedAt, at))).returning({ k: s.key })

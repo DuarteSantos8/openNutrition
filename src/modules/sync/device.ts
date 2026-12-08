@@ -238,6 +238,7 @@ async function inboxIn(db: Db, user: User, input: { pairing?: string; sentCursor
     if (r.at) changes.push({ table: r.table, key: r.key, updatedAt: r.at, deleted: true })
     else problems.push({ table: r.table, key: r.key, reason: 'replaced', message: 'replaced on the server (time unknown): kept here' })
   }
+  let applied = 0
   let account: Change | null = null
   for (const [table, rows] of Object.entries(input.pulled.changes) as [SyncTable, Record<string, unknown>[]][]) {
     for (const row of rows) {
@@ -254,6 +255,7 @@ async function inboxIn(db: Db, user: User, input: { pairing?: string; sentCursor
     if (edited) changes.push(account)
     else {
       const r = await push(db, user, { changes: [account] }, { adoptAccount: true })
+      applied += r.applied // the screens reload the account when something came in
       for (const x of r.rejected) problems.push({ table: x.table, key: x.key, reason: `here: ${x.reason}`, ...(x.message ? { message: x.message } : {}) })
     }
   }
@@ -261,7 +263,6 @@ async function inboxIn(db: Db, user: User, input: { pairing?: string; sentCursor
     for (const d of list) if (table !== 'users') changes.push({ table, key: d.key, updatedAt: d.at, deleted: true })
   }
 
-  let applied = 0
   const all = ordered(changes)
   for (let i = 0; i < all.length; i += BATCH) {
     const r = await push(db, user, { changes: all.slice(i, i + BATCH), refs: refs as Parameters<typeof push>[2]['refs'] })

@@ -376,6 +376,26 @@ describe('a first round that overlaps other edits', () => {
   })
 })
 
+describe('an account with nothing in it but its settings', () => {
+  it('the first round still counts the adopted account as applied, so the screens reload it', async () => {
+    const kai = await signUp('kai')
+    await call(patchMe, 'PATCH', '/x', { cookie: kai.cookie, body: { settings: { dayStartHour: 2 } } })
+    const p = await createDb('pglite:memory', { migrate: true })
+    try {
+      const [who] = await p.db.insert(users).values({ email: 'local@opennutrition.invalid', displayName: 'You', role: 'admin', settings: { ...DEFAULT_SETTINGS } }).returning()
+      resetRateLimits()
+      const { code } = (await call(makeCode, 'POST', '/x', { cookie: kai.cookie })).json
+      const tok = (await call(pairRoute, 'POST', '/x', { body: { code, device: 'Phone' } })).json.token as string
+      await connect(p.db, { server: 'https://192.168.1.11:3443', token: tok, serverUserId: kai.id, serverName: 'kai' })
+      const r = await round(p.db, who, () => tok)
+      expect(r.applied).toBe(1)
+      expect((await p.db.select().from(users).where(eq(users.id, who.id)))[0].settings.dayStartHour).toBe(2)
+    } finally {
+      await p.close()
+    }
+  })
+})
+
 describe('inbox batches', () => {
   it('upserts in the order records point at each other, deletes after them the other way round', () => {
     const at = new Date().toISOString()
