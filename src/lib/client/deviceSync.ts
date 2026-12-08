@@ -131,8 +131,11 @@ export function syncNow(): Promise<SyncStatus> {
 async function round() {
   const status = await syncStatus()
   if (!status.connected) return
+  // the connection whose credentials this round uses: the status's until the outbox answers, then the outbox's
+  let pairing = status.pairing
   try {
     const out = await local<{ pairing: string; server: string; token: string; serverCursor: string | null; cursor: string; batches: { changes: unknown[]; refs: unknown }[] }>('/api/local/sync/outbox')
+    pairing = out.pairing
     const pushed = []
     for (const b of out.batches) pushed.push(await net(`${out.server}/api/v1/sync`, 'POST', out.token, b))
     const pulled = await net(`${out.server}/api/v1/sync${out.serverCursor ? `?since=${out.serverCursor}` : ''}`, 'GET', out.token)
@@ -140,8 +143,8 @@ async function round() {
     await announce(r.applied)
   } catch (e) {
     // no answer at all (no network, server off, wrong address): a fixed word the screen translates
-    // recorded on the connection this round started with, not on one made meanwhile
-    if (!(e instanceof SyncError && e.code === 'stale')) await local('/api/local/sync/error', { message: e instanceof SyncError ? e.message : UNREACHABLE, pairing: status.pairing }).catch(() => {})
+    // recorded on that connection only: the worker drops it if another one has been made meanwhile
+    if (!(e instanceof SyncError && e.code === 'stale')) await local('/api/local/sync/error', { message: e instanceof SyncError ? e.message : UNREACHABLE, pairing }).catch(() => {})
     await announce(0)
     throw e
   }

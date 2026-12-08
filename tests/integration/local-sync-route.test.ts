@@ -44,6 +44,7 @@ describe('/api/local/sync', () => {
   })
 
   it('an error from a round of an earlier connection is not written onto the new one, nor brings back a stopped one', async () => {
+    await connect(box.db!.db, { server: 'https://c.example', token: 'token-cccccccccc', serverUserId: crypto.randomUUID() })
     const before = await (await req('GET', '/api/local/sync'))!.json()
     await req('POST', '/api/local/sync/error', { message: 'unreachable', pairing: 'an-earlier-pairing' })
     expect((await (await req('GET', '/api/local/sync'))!.json()).lastError).toBeNull()
@@ -51,6 +52,17 @@ describe('/api/local/sync', () => {
     expect((await (await req('GET', '/api/local/sync'))!.json()).lastError).toBe('unreachable')
     await disconnect(box.db!.db)
     await req('POST', '/api/local/sync/error', { message: 'unreachable', pairing: before.pairing })
+    expect(await (await req('GET', '/api/local/sync'))!.json()).toEqual({ connected: false })
+  })
+
+  it('an inbox after stop syncing is 409 not_connected and leaves the phone disconnected', async () => {
+    await connect(box.db!.db, { server: 'https://d.example', token: 'token-dddddddddd', serverUserId: crypto.randomUUID() })
+    const o = await (await req('GET', '/api/local/sync/outbox'))!.json()
+    await disconnect(box.db!.db)
+    const pulled = { cursor: '7', full: true, changes: {}, deleted: {}, refs: { foods: [], supplements: [] } }
+    const r = (await req('POST', '/api/local/sync/inbox', { pairing: o.pairing, sentCursor: o.cursor, pushed: [], pulled }))!
+    expect(r.status).toBe(409)
+    expect((await r.json()).error.code).toBe('not_connected')
     expect(await (await req('GET', '/api/local/sync'))!.json()).toEqual({ connected: false })
   })
 })
