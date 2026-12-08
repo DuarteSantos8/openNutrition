@@ -39,8 +39,8 @@ export interface PullResult {
   /** true when this is everything (no cursor given): the device replaces its copy */
   full: boolean
   changes: Partial<Record<SyncTable, Row[]>>
-  /** keys of records removed (or no longer the person's) */
-  deleted: Partial<Record<SyncTable, string[]>>
+  /** records removed (or no longer the person's), and when */
+  deleted: Partial<Record<SyncTable, { key: string; at: string }[]>>
   /** catalogue foods and supplements the records point at, so the device can show them */
   refs: { foods: Row[]; supplements: Row[] }
 }
@@ -71,12 +71,12 @@ export async function pull(db: Db, userId: string, since: string | null): Promis
       let wanted: Map<SyncTable, string[]> | null = null
       if (since !== null) {
         wanted = new Map()
-        const log = rowsOf<{ table_name: SyncTable; row_key: string; deleted: boolean }>(
-          await t.execute(sql`select table_name, row_key, deleted from sync_log where user_id = ${userId}::uuid and change_xid >= ${since}::bigint`),
+        const log = rowsOf<{ table_name: SyncTable; row_key: string; deleted: boolean; changed_at: string | Date }>(
+          await t.execute(sql`select table_name, row_key, deleted, changed_at from sync_log where user_id = ${userId}::uuid and change_xid >= ${since}::bigint`),
         )
         for (const l of log) {
           if (!SPEC[l.table_name]) continue
-          if (l.deleted) (deleted[l.table_name] ??= []).push(l.row_key)
+          if (l.deleted) (deleted[l.table_name] ??= []).push({ key: l.row_key, at: new Date(l.changed_at).toISOString() })
           else wanted.set(l.table_name, [...(wanted.get(l.table_name) ?? []), l.row_key])
         }
       }
@@ -88,7 +88,7 @@ export async function pull(db: Db, userId: string, since: string | null): Promis
           // logged as changed but not (or no longer) the person's: gone, as far as the device is concerned
           const have = new Set(found.map((r) => String(r[keyProp(s)])))
           const gone = keys.filter((k) => !have.has(k))
-          if (gone.length) (deleted[s.name] ??= []).push(...gone)
+          if (gone.length) (deleted[s.name] ??= []).push(...gone.map((key) => ({ key, at: new Date().toISOString() })))
         }
         if (found.length) changes[s.name] = (await withChildren(t, s, found)).map((r) => publicRow(s, r))
       }

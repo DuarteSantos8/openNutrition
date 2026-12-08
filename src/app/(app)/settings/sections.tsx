@@ -12,6 +12,7 @@ import { UpdatesPage } from './Updates'
 import { IS_LOCAL } from '@/lib/client/local'
 import { saveFromApi } from '@/lib/client/saveFile'
 import { PhoneBackup } from './PhoneBackup'
+import { PhoneSync } from './PhoneSync'
 import { LookPage, NotificationsPage, TodaySettingsPage } from './personal'
 import { usePatchMe } from './usePatchMe'
 import { NumberInput, Row, Section, Segmented, SelectRow, Sheet, Stepper, Switch, toast, errorText } from '@/components/ui'
@@ -954,6 +955,7 @@ function DataPage() {
   const [newToken, setNewToken] = useState<string | null>(null)
   return (
     <>
+      {IS_LOCAL && <PhoneSync />}
       {IS_LOCAL && <PhoneBackup />}
       <OpenGymSection />
       <Section>

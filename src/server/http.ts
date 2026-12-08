@@ -112,7 +112,7 @@ export const corsPreflight = corsRoute(async () => new Response(null, { status: 
  * cross-site POSTs; this closes the rest. Requests with a bearer token are exempt because they
  * do not ride on ambient cookies.
  */
-function checkOrigin(req: Request) {
+export function checkOrigin(req: Request) {
   if (req.headers.get('authorization')?.startsWith('Bearer ')) return
   const origin = req.headers.get('origin')
   if (!origin) return // non-browser clients (curl, tests) send no Origin and carry no ambient cookie risk

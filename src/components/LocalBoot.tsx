@@ -14,6 +14,8 @@ export function LocalBoot() {
     void import('@local/client').then((m) => {
       if (gone) return
       m.warmUp()
+      // 'sync with my server', when it is set up (Settings): nothing happens otherwise
+      void import('@/lib/client/deviceSync').then((d) => d.startAutoSync())
       setStep(m.bootState().step)
       off = m.onBoot(setStep)
     })

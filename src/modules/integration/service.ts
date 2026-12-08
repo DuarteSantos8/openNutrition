@@ -18,6 +18,7 @@ import { DEVICE_SCOPE, isDeviceCode } from '../account/deviceCode'
 export const SCOPES = {
   'summary:read': 'Daily nutrition totals, protein meals per day, body weight and your fasting timer (start and goal only; no individual foods, no photos)',
   'coach:read': 'A coach\'s read-only view: daily totals, the foods eaten, day notes, body weight, measurements, check-ins and openGym sessions with lift trends (no photos, nothing can be changed)',
+  sync: 'Everything, to keep a phone that works offline in step with this server: reads and changes all your records (no password, sessions or tokens)',
 } as const
 export type Scope = keyof typeof SCOPES
 

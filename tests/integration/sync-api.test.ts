@@ -24,7 +24,7 @@ const catalogueFood = (o: Partial<NormalizedFood>): NormalizedFood => ({
 })
 const pull = async (who: typeof noa, since?: string) =>
   (await call(pullRoute, 'GET', since ? `/x?since=${since}` : '/x', { cookie: who.cookie })).json as {
-    cursor: string; full: boolean; changes: Record<string, Row[]>; deleted: Record<string, string[]>; refs: { foods: Row[]; supplements: Row[] }
+    cursor: string; full: boolean; changes: Record<string, Row[]>; deleted: Record<string, { key: string; at: string }[]>; refs: { foods: Row[]; supplements: Row[] }
   }
 const push = async (who: typeof noa, changes: Row[]) => {
   const r = await call(pushRoute, 'POST', '/x', { cookie: who.cookie, body: { changes } })
@@ -108,7 +108,7 @@ describe('sync API', () => {
     await push(noa, [{ table: 'diary_entries', key: id, updatedAt: ago(10), row: phoneEntry({ mealSlot: 'snack' }) }])
     const before = (await pull(noa)).cursor
     expect(await push(noa, [{ table: 'diary_entries', key: id, updatedAt: ago(2), deleted: true }])).toMatchObject({ applied: 1, rejected: [] })
-    expect((await pull(noa, before)).deleted.diary_entries).toEqual([id])
+    expect((await pull(noa, before)).deleted.diary_entries).toMatchObject([{ key: id }])
     const stale = await push(noa, [{ table: 'diary_entries', key: id, updatedAt: ago(8), row: phoneEntry({ mealSlot: 'snack', amount: 1 }) }])
     expect(stale.rejected).toMatchObject([{ key: id, reason: 'deleted' }])
   })
