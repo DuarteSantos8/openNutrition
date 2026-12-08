@@ -9,7 +9,7 @@ by your NixOS configuration. This document covers both.
 
 ### What the flake provides
 
-`contrib/nix/flake.nix` (inputs: `nixpkgs` pinned to the `nixos-26.05` release branch, `flake-utils`) exposes,
+`contrib/nix/flake.nix` (inputs: `nixpkgs` pinned to the `nixos-26.11` release branch, `flake-utils`) exposes,
 per supported system:
 
 | Output | What it is |

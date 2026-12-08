@@ -3,10 +3,9 @@
 
   inputs = {
     # A release branch, not nixos-unstable: this flake is contributed packaging
-    # that has to keep evaluating for self-hosters on a channel. unstable has
-    # moved on to 26.11, which already dropped x86_64-darwin — one of the systems
-    # eachDefaultSystem evaluates.
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    # that has to keep evaluating for self-hosters on a channel. 26.11 is the
+    # current stable branch.
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     flake-utils.url = "github:numtide/flake-utils";
   };
 
