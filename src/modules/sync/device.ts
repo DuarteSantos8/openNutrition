@@ -7,19 +7,26 @@
 // GET /api/v1/sync?since= the server's cursor; inbox() applies both answers here with the same rules
 // the server uses (the later change wins). Records this phone takes from the server are logged here
 // too and go back once more next round; the server sees the same time and leaves them alone.
+//
+// Catalogue records have other ids here than on the server: both directions send `refs` along, and push()
+// swaps the ids (service.ts). A pairing id ties a round's answers to the connection that asked: answers
+// that come back after "stop syncing" (or after connecting another server) are thrown away.
 import { eq } from 'drizzle-orm'
 import type { Db } from '@/db'
 import { appConfig, foods, supplementIngredients, supplements, type SyncTable } from '@/db/schema'
+import { HttpError } from '@/server/http'
 import type { User } from '@/server/session'
 import { searchKey } from '../foods/text'
 import { pull, push, type PullResult, type PushResult } from './service'
-import { columnsOf, keyProp, SPEC } from './tables'
+import { columnsOf, keyProp, SPEC, SPECS } from './tables'
 
 const KEY = 'sync.device'
 /** the server takes at most this many changes per request */
 export const BATCH = 500
 
 export interface DeviceSyncState {
+  /** this connection; a new one on every connect */
+  pairing: string
   /** the server's address (origin) */
   server: string
   token: string
@@ -57,7 +64,7 @@ export function publicState(s: DeviceSyncState | null) {
 }
 
 export async function connect(db: Db, input: { server: string; token: string; serverUserId: string; serverName?: string | null }) {
-  await saveState(db, { server: input.server, token: input.token, serverUserId: input.serverUserId, serverName: input.serverName ?? null, serverCursor: null, localCursor: null, lastSyncAt: null, lastError: null, problems: [] })
+  await saveState(db, { pairing: crypto.randomUUID(), server: input.server, token: input.token, serverUserId: input.serverUserId, serverName: input.serverName ?? null, serverCursor: null, localCursor: null, lastSyncAt: null, lastError: null, problems: [] })
 }
 
 export async function disconnect(db: Db) {
@@ -74,7 +81,7 @@ export async function recordError(db: Db, message: string) {
  * The first round sends everything except the account itself: a fresh phone's default settings must
  * not overwrite the server's.
  */
-export async function outbox(db: Db, user: User): Promise<{ cursor: string; batches: Change[][] }> {
+export async function outbox(db: Db, user: User): Promise<{ pairing: string; cursor: string; batches: Change[][]; refs: PullResult['refs'] }> {
   const s = await readState(db)
   if (!s) throw new Error('not connected')
   const p = await pull(db, user.id, s.localCursor)
@@ -91,7 +98,15 @@ export async function outbox(db: Db, user: User): Promise<{ cursor: string; batc
   }
   const batches: Change[][] = []
   for (let i = 0; i < changes.length; i += BATCH) batches.push(changes.slice(i, i + BATCH))
-  return { cursor: p.cursor, batches }
+  return { pairing: s.pairing, cursor: p.cursor, batches, refs: p.refs }
+}
+
+/** Upserts in the order records point at each other, then deletes the other way round: a batch never needs a later one. */
+export function ordered(changes: Change[]): Change[] {
+  const rank = new Map(SPECS.map((x, i) => [x.name, i]))
+  const ups = changes.filter((c) => !c.deleted).sort((a, b) => rank.get(a.table)! - rank.get(b.table)!)
+  const dels = changes.filter((c) => c.deleted).sort((a, b) => rank.get(b.table)! - rank.get(a.table)!)
+  return [...ups, ...dels]
 }
 
 /** A row from JSON back into what the database layer takes: timestamps as dates. */
@@ -133,12 +148,18 @@ async function storeRefs(db: Db, refs: PullResult['refs']) {
  * instead, a record removed there, one replaced there) and what GET returned. Then remember both
  * cursors, so the next round starts where this one ended.
  */
-export async function inbox(db: Db, user: User, input: { sentCursor: string; pushed: PushResult[]; pulled: PullResult }) {
+export async function inbox(db: Db, user: User, input: { pairing?: string; sentCursor: string; pushed: PushResult[]; pulled: PullResult }) {
   const s = await readState(db)
-  if (!s) throw new Error('not connected')
+  if (!s) throw new HttpError(409, 'not_connected', 'Not connected to a server')
+  if (s.pairing && input.pairing !== s.pairing) throw new HttpError(409, 'stale', 'This round belongs to an earlier connection')
   const now = new Date().toISOString()
   const local = (table: SyncTable, key: string) => (table === 'users' ? user.id : key)
-  await storeRefs(db, input.pulled.refs)
+  const refs: PullResult['refs'] = { foods: [...input.pulled.refs.foods], supplements: [...input.pulled.refs.supplements] }
+  for (const p of input.pushed) {
+    refs.foods.push(...(p.refs?.foods ?? []))
+    refs.supplements.push(...(p.refs?.supplements ?? []))
+  }
+  await storeRefs(db, refs)
 
   const changes: Change[] = []
   const problems: DeviceSyncState['problems'] = []
@@ -146,27 +167,36 @@ export async function inbox(db: Db, user: User, input: { sentCursor: string; pus
     if ((r.reason === 'newer' || r.reason === 'conflict') && r.current) {
       const key = r.reason === 'conflict' ? String(r.current[keyProp(SPEC[r.table])]) : r.key
       changes.push({ table: r.table, key: local(r.table, key), updatedAt: iso(r.current.updatedAt), row: r.current })
-      // the phone's own record lost its date (or name) to the server's: it goes
-      if (r.reason === 'conflict') changes.push({ table: r.table, key: r.key, updatedAt: now, deleted: true })
-    } else if (r.reason === 'deleted') changes.push({ table: r.table, key: r.key, updatedAt: now, deleted: true })
+      // the phone's own record lost its date (or name) to the server's: it goes, unless changed here after that
+      if (r.reason === 'conflict') changes.push({ table: r.table, key: r.key, updatedAt: iso(r.current.updatedAt), deleted: true })
+    } else if (r.reason === 'deleted') changes.push({ table: r.table, key: r.key, updatedAt: r.at ?? now, deleted: true })
     else problems.push({ table: r.table, key: r.key, reason: r.reason, ...(r.message ? { message: r.message } : {}) })
   }
-  for (const r of input.pushed.flatMap((p) => p.replaced)) changes.push({ table: r.table, key: r.key, updatedAt: now, deleted: true })
+  // removed there by a later record of the same date (or name); an edit here after that time stays
+  for (const r of input.pushed.flatMap((p) => p.replaced)) changes.push({ table: r.table, key: r.key, updatedAt: r.at ?? now, deleted: true })
   for (const [table, rows] of Object.entries(input.pulled.changes) as [SyncTable, Record<string, unknown>[]][]) {
-    for (const row of rows) changes.push({ table, key: local(table, String(row[keyProp(SPEC[table])])), updatedAt: iso(row.updatedAt), row })
+    for (const row of rows) {
+      // a phone that has just been connected takes the account settings from the server, however new its own are
+      const at = table === 'users' && s.serverCursor === null ? now : iso(row.updatedAt)
+      changes.push({ table, key: local(table, String(row[keyProp(SPEC[table])])), updatedAt: at, row })
+    }
   }
   for (const [table, list] of Object.entries(input.pulled.deleted) as [SyncTable, { key: string; at: string }[]][]) {
     for (const d of list) if (table !== 'users') changes.push({ table, key: d.key, updatedAt: d.at, deleted: true })
   }
 
   let applied = 0
-  for (let i = 0; i < changes.length; i += BATCH) {
-    const r = await push(db, user, { changes: changes.slice(i, i + BATCH) })
+  const all = ordered(changes)
+  for (let i = 0; i < all.length; i += BATCH) {
+    const r = await push(db, user, { changes: all.slice(i, i + BATCH), refs: refs as Parameters<typeof push>[2]['refs'] })
     applied += r.applied
     // here, "newer" only means this phone changed the record again meanwhile: it goes next round
     for (const x of r.rejected) if (x.reason === 'invalid' || x.reason === 'forbidden') problems.push({ table: x.table, key: x.key, reason: `here: ${x.reason}`, ...(x.message ? { message: x.message } : {}) })
   }
-  const next: DeviceSyncState = { ...s, serverCursor: input.pulled.cursor, localCursor: input.sentCursor, lastSyncAt: now, lastError: null, problems: problems.slice(0, 50) }
+  // stopped (or connected elsewhere) meanwhile: what came in stays, the old connection is not brought back
+  const still = await readState(db)
+  if (!still || still.pairing !== s.pairing) return { applied, problems: problems.length }
+  const next: DeviceSyncState = { ...still, serverCursor: input.pulled.cursor, localCursor: input.sentCursor, lastSyncAt: now, lastError: null, problems: problems.slice(0, 50) }
   await saveState(db, next)
   return { applied, problems: problems.length }
 }

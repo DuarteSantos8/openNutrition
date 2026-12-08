@@ -8,10 +8,17 @@
 //   is here, so the device can take it. Each record is checked like the screens check it: the owner is
 //   always the signed-in person, a pointer at a record they cannot see is cleared (or the row refused
 //   when it cannot do without), and own foods, supplements and recipes go through the same rules.
+//
+// Catalogue foods and supplements have an id of their own on every install (each imports the catalogue
+// itself), so both directions carry `refs`: the catalogue records the changes point at, with their
+// source and source id. The side that takes the changes swaps each id for its own record of the same
+// source and source id before applying them.
 import { and, asc, eq, inArray, isNull, lt, lte, ne, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
 import { foodBarcodes, foods, recipeIngredients, recipes, supplementIngredients, supplements, SYNC_TABLES, userImports, users, type FoodSnapshot, type SyncTable } from '@/db/schema'
+import type { PgColumn } from 'drizzle-orm/pg-core'
+import { updateMeSchema } from '../account/service'
 import { allBarcodeKeys, normalizeBarcode } from '@/lib/barcode'
 import { energyLooksInconsistent, nutrientsFor } from '@/lib/nutrients/calc'
 import { cleanNutrients, completeness } from '@/lib/nutrients/registry'
@@ -31,7 +38,14 @@ const ownedBy = (s: TableSpec, userId: string): SQL => (s.owned ? and(eq(s.owner
 
 // ---------------------------------------------------------------------- pull --
 
-export const pullSchema = z.object({ since: z.string().regex(/^\d{1,19}$/).optional() })
+const BIGINT_MAX = 9223372036854775807n
+export const pullSchema = z.object({
+  since: z
+    .string()
+    .regex(/^\d{1,19}$/)
+    .refine((v) => /^\d{1,19}$/.test(v) && BigInt(v) <= BIGINT_MAX, 'not a cursor')
+    .optional(),
+})
 
 export interface PullResult {
   /** send it back as `since` next time */
@@ -56,7 +70,9 @@ async function withChildren(db: Db, s: TableSpec, list: Row[]): Promise<Row[]> {
   const by = new Map<string, Row[]>()
   for (const k of kids as Row[]) {
     const parent = (k.recipeId ?? k.supplementId) as string
-    by.set(parent, [...(by.get(parent) ?? []), k])
+    const list = by.get(parent)
+    if (list) list.push(k)
+    else by.set(parent, [k])
   }
   return list.map((r) => ({ ...r, ingredients: by.get(r.id as string) ?? [] }))
 }
@@ -77,7 +93,11 @@ export async function pull(db: Db, userId: string, since: string | null): Promis
         for (const l of log) {
           if (!SPEC[l.table_name]) continue
           if (l.deleted) (deleted[l.table_name] ??= []).push({ key: l.row_key, at: new Date(l.changed_at).toISOString() })
-          else wanted.set(l.table_name, [...(wanted.get(l.table_name) ?? []), l.row_key])
+          else {
+            const list = wanted.get(l.table_name)
+            if (list) list.push(l.row_key)
+            else wanted.set(l.table_name, [l.row_key])
+          }
         }
       }
       for (const s of SPECS) {
@@ -92,20 +112,23 @@ export async function pull(db: Db, userId: string, since: string | null): Promis
         }
         if (found.length) changes[s.name] = (await withChildren(t, s, found)).map((r) => publicRow(s, r))
       }
-      return { cursor, full: since === null, changes, deleted, refs: await referenced(t, userId, changes) }
+      return { cursor, full: since === null, changes, deleted, refs: await referenced(t, userId, changes, deleted) }
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
   )
 }
 
-async function referenced(db: Db, userId: string, changes: PullResult['changes']): Promise<PullResult['refs']> {
+/** The catalogue foods and supplements these records point at (a removed favourite is known by its food). */
+async function referenced(db: Db, userId: string, changes: PullResult['changes'], deleted: PullResult['deleted'] = {}): Promise<PullResult['refs']> {
   const foodIds = new Set<string>()
   const suppIds = new Set<string>()
-  const add = (set: Set<string>, v: unknown) => typeof v === 'string' && set.add(v)
+  const add = (set: Set<string>, v: unknown) => typeof v === 'string' && z.uuid().safeParse(v).success && set.add(v)
   for (const r of changes.diary_entries ?? []) add(foodIds, r.foodId)
   for (const r of changes.favourite_foods ?? []) add(foodIds, r.foodId)
+  for (const d of deleted.favourite_foods ?? []) add(foodIds, d.key)
   for (const r of changes.user_servings ?? []) add(foodIds, r.foodId)
   for (const r of changes.recipes ?? []) for (const i of (r.ingredients as Row[]) ?? []) add(foodIds, i.foodId)
+  for (const r of changes.saved_meals ?? []) for (const i of Array.isArray(r.items) ? (r.items as Row[]) : []) add(foodIds, i?.foodId)
   for (const r of changes.user_supplements ?? []) add(suppIds, r.supplementId)
   for (const r of changes.supplement_intakes ?? []) add(suppIds, r.supplementId)
   const fs = foodIds.size
@@ -123,6 +146,8 @@ async function referenced(db: Db, userId: string, changes: PullResult['changes']
 
 // ---------------------------------------------------------------------- push --
 
+const catalogueIdentity = { id: z.uuid(), source: z.string().min(1).max(40), sourceId: z.string().max(300).nullable() }
+
 export const pushSchema = z.object({
   changes: z
     .array(
@@ -136,6 +161,8 @@ export const pushSchema = z.object({
       }),
     )
     .max(500),
+  /** the sender's catalogue records the changes point at: matched here by source and source id */
+  refs: z.object({ foods: z.array(z.looseObject(catalogueIdentity)).max(5000), supplements: z.array(z.looseObject(catalogueIdentity)).max(5000) }).optional(),
 })
 type Change = z.infer<typeof pushSchema>['changes'][number]
 
@@ -146,12 +173,67 @@ export interface Refusal {
   message?: string
   /** the record as it is here, to take instead */
   current?: Row
+  /** deleted: when it was removed here */
+  at?: string
 }
 export interface PushResult {
   applied: number
   rejected: ({ table: SyncTable; key: string } & Refusal)[]
-  /** records here that a pushed one replaced (same date or name, older): the device drops them */
-  replaced: { table: SyncTable; key: string }[]
+  /** records here that a pushed one replaced (same date or name, older), and the time of the change that did: the device drops them */
+  replaced: { table: SyncTable; key: string; at: string }[]
+  /** the catalogue records the `current` rows point at */
+  refs: PullResult['refs']
+}
+
+// ------------------------------------------------------------ catalogue ids --
+
+type IdMap = { food: Map<string, string>; supplement: Map<string, string> }
+
+/** The sender's catalogue id -> this install's id of the same source and source id (only where they differ). */
+async function catalogueIds(db: Db, refs: z.infer<typeof pushSchema>['refs']): Promise<IdMap> {
+  const out: IdMap = { food: new Map(), supplement: new Map() }
+  if (!refs) return out
+  for (const [kind, table, list] of [
+    ['food', foods, refs.foods],
+    ['supplement', supplements, refs.supplements],
+  ] as const) {
+    const known = list.filter((r): r is typeof r & { sourceId: string } => r.sourceId !== null)
+    for (let i = 0; i < known.length; i += 200) {
+      const part = known.slice(i, i + 200)
+      const found = await db
+        .select({ id: table.id, source: table.source, sourceId: table.sourceId })
+        .from(table)
+        .where(or(...part.map((r) => and(eq(table.source as PgColumn, r.source), eq(table.sourceId as PgColumn, r.sourceId)))))
+      const here = new Map(found.map((f) => [`${f.source}\u0000${f.sourceId}`, f.id]))
+      for (const r of part) {
+        const id = here.get(`${r.source}\u0000${r.sourceId}`)
+        if (id && id !== r.id) out[kind].set(r.id, id)
+      }
+    }
+  }
+  return out
+}
+
+/** A change with the sender's catalogue ids swapped for this install's. */
+function translate(s: TableSpec, c: Change, m: IdMap): Change {
+  if (!m.food.size && !m.supplement.size) return c
+  const swap = (kind: RefKind, v: unknown) => (typeof v === 'string' && (kind === 'food' || kind === 'supplement') ? (m[kind].get(v) ?? v) : v)
+  const keyRef = s.refs?.find((r) => r.column === keyProp(s))
+  const key = keyRef ? (swap(keyRef.kind, c.key) as string) : c.key
+  if (!c.row) return { ...c, key }
+  const row: Row = { ...c.row }
+  for (const r of s.refs ?? []) if (r.column in row) row[r.column] = swap(r.kind, row[r.column])
+  const list = s.name === 'recipes' ? 'ingredients' : s.name === 'saved_meals' ? 'items' : null
+  if (list && Array.isArray(row[list])) {
+    row[list] = (row[list] as unknown[]).map((i) => {
+      if (!i || typeof i !== 'object') return i
+      const item: Row = { ...(i as Row), foodId: swap('food', (i as Row).foodId) }
+      const snap = item.snapshot as Row | undefined
+      if (snap && typeof snap === 'object') item.snapshot = { ...snap, foodId: swap('food', snap.foodId) }
+      return item
+    })
+  }
+  return { ...c, key, row }
 }
 
 const pgCode = (e: unknown): string | undefined => {
@@ -164,24 +246,30 @@ export async function push(db: Db, user: User, input: z.infer<typeof pushSchema>
   const order = new Map(SPECS.map((s, i) => [s.name, i]))
   const ups = input.changes.filter((c) => !c.deleted).sort((a, b) => order.get(a.table)! - order.get(b.table)!)
   const dels = input.changes.filter((c) => c.deleted).sort((a, b) => order.get(b.table)! - order.get(a.table)!)
-  const out: PushResult = { applied: 0, rejected: [], replaced: [] }
+  const out: PushResult = { applied: 0, rejected: [], replaced: [], refs: { foods: [], supplements: [] } }
   await db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('opennutrition.sync_apply', 'on', true)`)
+    const ids = await catalogueIds(tx as unknown as Db, input.refs)
     const now = Date.now()
-    for (const c of [...ups, ...dels]) {
-      const at = new Date(Math.min(Date.parse(c.updatedAt), now))
+    for (const sent of [...ups, ...dels]) {
+      const at = new Date(Math.min(Date.parse(sent.updatedAt), now))
+      // answers name the record as the sender knows it
+      const c = translate(SPEC[sent.table], sent, ids)
       try {
         const refused = await tx.transaction(async (sp) => {
           const t = sp as unknown as Db
           await t.execute(sql`select set_config('opennutrition.sync_time', ${at.toISOString()}, true)`)
           return applyChange(t, SPEC[c.table], user, c, at, out.replaced)
         })
-        if (refused) out.rejected.push({ table: c.table, key: c.key, ...refused })
+        if (refused) out.rejected.push({ table: sent.table, key: sent.key, ...refused })
         else out.applied++
       } catch (e) {
-        out.rejected.push({ table: c.table, key: c.key, reason: 'invalid', message: message(e) })
+        out.rejected.push({ table: sent.table, key: sent.key, reason: 'invalid', message: message(e) })
       }
     }
+    const currents: PullResult['changes'] = {}
+    for (const r of out.rejected) if (r.current) (currents[r.table] ??= []).push(r.current)
+    if (Object.keys(currents).length) out.refs = await referenced(tx as unknown as Db, user.id, currents)
   })
   return out
 }
@@ -206,19 +294,32 @@ async function applyChange(t: Db, s: TableSpec, user: User, c: Change, at: Date,
     const gone = await t.delete(s.table).where(and(ownedBy(s, user.id), eq(s.key, key), lte(updatedAt, at))).returning({ k: s.key })
     if (gone.length) return null
     const cur = await current(t, s, user.id, key)
-    return cur ? { reason: 'newer', current: cur } : null // already gone
+    if (cur) return { reason: 'newer', current: cur }
+    // already gone: still remember the later time, so an edit made between the two deletes cannot bring it back
+    await t.execute(sql`
+      insert into sync_log (user_id, table_name, row_key, change_xid, deleted, changed_at)
+      values (${user.id}::uuid, ${s.name}, ${key}, pg_current_xact_id()::text::bigint, true, ${at.toISOString()}::timestamptz)
+      on conflict (user_id, table_name, row_key) do update set change_xid = excluded.change_xid, changed_at = excluded.changed_at
+      where sync_log.deleted and sync_log.changed_at < excluded.changed_at`)
+    return null
   }
 
   const raw = c.row ?? {}
   if (s.updateOnly) {
-    const done = await t.update(users).set({ ...rowSchema(s).parse(raw), updatedAt: at }).where(and(eq(users.id, user.id), lt(users.updatedAt, at))).returning({ id: users.id })
+    // the account screen's own checks; settings are replaced whole, so the parts every reader needs must be there
+    const row = rowSchema(s).parse(raw)
+    const checked = { ...updateMeSchema.omit({ settings: true }).parse(row), ...(row.settings !== undefined ? { settings: fullSettings.parse(row.settings) } : {}) }
+    const done = await t.update(users).set({ ...checked, updatedAt: at } as Partial<typeof users.$inferInsert>).where(and(eq(users.id, user.id), lt(users.updatedAt, at))).returning({ id: users.id })
     return done.length ? null : refusal(t, s, user.id, key, at)
   }
 
+  // hold the record (when it is here) before looking for its deletion: a delete running now either
+  // finished first (and its tombstone is seen below) or waits until this write is in, and wins after it
+  await t.select({ k: s.key }).from(s.table).where(and(ownedBy(s, user.id), eq(s.key, key))).for('update')
   const [tomb] = rowsOf<{ changed_at: string | Date }>(
     await t.execute(sql`select changed_at from sync_log where user_id = ${user.id}::uuid and table_name = ${s.name} and row_key = ${key} and deleted`),
   )
-  if (tomb && new Date(tomb.changed_at) >= at) return { reason: 'deleted' }
+  if (tomb && new Date(tomb.changed_at) >= at) return { reason: 'deleted', at: new Date(tomb.changed_at).toISOString() }
 
   const { values: prepared, after } = s.custom ? await CUSTOM[s.name as Custom](t, user, key, raw) : { values: rowSchema(s).parse(raw), after: undefined }
   // the key can be a pointer too (a favourite is known by its food)
@@ -247,11 +348,12 @@ async function applyChange(t: Db, s: TableSpec, user: User, c: Change, at: Date,
     const cols = columnsOf(s.table)
     const prop = (col: unknown) => Object.keys(cols).find((p) => cols[p] === col)!
     const same = and(...s.unique.map((col) => eq(col, values[prop(col)] as never)))
-    const [other] = (await t.select().from(s.table).where(same)) as Row[]
+    // held from the comparison to the delete, so an edit to it cannot slip in between
+    const [other] = (await t.select().from(s.table).where(and(same, eq(s.owner, user.id))).for('update')) as Row[]
     if (!other) throw e
     if (new Date(other.updatedAt as string) >= at) return { reason: 'conflict', current: publicRow(s, other) }
-    await t.delete(s.table).where(and(same, eq(s.owner, user.id)))
-    replaced.push({ table: s.name, key: String(other[keyProp(s)]) })
+    await t.delete(s.table).where(and(eq(s.key, other[keyProp(s)] as never), eq(s.owner, user.id)))
+    replaced.push({ table: s.name, key: String(other[keyProp(s)]), at: at.toISOString() })
     written = await write()
   }
   if (!written.length) return refusal(t, s, user.id, key, at)
@@ -274,24 +376,63 @@ async function canSee(t: Db, userId: string, kind: RefKind, id: string): Promise
 
 // --------------------------------------------- own foods, supplements, recipes --
 
-type Custom = 'foods' | 'supplements' | 'recipes'
+type Custom = 'foods' | 'supplements' | 'recipes' | 'saved_meals'
 type Prepared = { values: Row; after?: () => Promise<unknown> }
 const createdAt = z.object({ createdAt: z.iso.datetime({ offset: true }).transform((v) => new Date(v)).optional() })
 
+/** The account's settings as a device replaces them: the account screen's checks, and what every reader relies on present. */
+const settingsInput = (updateMeSchema.shape.settings as unknown as z.ZodOptional<z.ZodObject<z.ZodRawShape>>).unwrap()
+const fullSettings = settingsInput.required({ mealSlots: true, photoRetentionDays: true, aiPhotoConsent: true, showMicronutrients: true }).loose()
+
+/** A food as copied into a diary entry, recipe or saved meal: what the nutrient maths reads must be sound. */
+const snapshotSchema = z.looseObject({
+  foodId: z.string().max(64).nullish(),
+  source: z.string().max(60).optional(),
+  sourceId: z.string().max(300).nullish(),
+  name: z.string().min(1).max(300),
+  brand: z.string().max(300).nullish(),
+  basisUnit: z.enum(['g', 'ml', 'serving']),
+  nutrients: z.record(z.string(), z.number().finite().min(0).max(1_000_000)),
+  flags: z.record(z.string(), z.unknown()).default({}),
+  density: z.number().finite().positive().max(10).nullable().default(null),
+  servings: z.array(z.looseObject({ id: z.string().max(40), label: z.string().max(200), quantity: z.number().finite().positive().max(1_000_000), unit: z.enum(['g', 'ml', 'serving']) })).max(50).default([]),
+  defaultServingId: z.string().max(40).nullable().default(null),
+  packageQuantity: z.object({ quantity: z.number().finite().positive(), unit: z.enum(['g', 'ml']) }).nullable().default(null),
+})
+
+/** The amount must work out against the food, to finite numbers. */
+function checkAmount(snapshot: FoodSnapshot, amount: number, unit: string, where: string) {
+  let n: ReturnType<typeof nutrientsFor>
+  try {
+    n = nutrientsFor(basisFromSnapshot(snapshot), { amount, unit })
+  } catch {
+    throw new HttpError(422, 'invalid_ingredient', `${where}: the amount does not fit the food`)
+  }
+  if (!Number.isFinite(n.basisQuantity) || !Object.values(n.nutrients).every((v) => Number.isFinite(v))) throw new HttpError(422, 'invalid_ingredient', `${where}: the amount does not fit the food`)
+}
+
+/** Own foods from an import keep their import:<id>: source id (out of the review queue, found by undo), when that import is the person's. */
+const IMPORTED = /^import:([0-9a-f-]{36}):/
+
 const CUSTOM: Record<Custom, (t: Db, user: User, key: string, raw: Row) => Promise<Prepared>> = {
-  /** as the "add a product" screen: nutrients cleaned, energy required, the search key, licence and review status set here */
+  /** as the "add a product" screen: nutrients cleaned, energy required, the search key, licence and review status set here.
+   *  Per serving too: imports store foods that way (the screen itself only makes per 100 g / 100 ml). */
   async foods(t, user, key, raw) {
-    const input = contributionSchema.merge(createdAt).parse(raw)
+    const input = contributionSchema.extend({ basisUnit: z.enum(['g', 'ml', 'serving']) }).merge(createdAt).parse(raw)
     const nutrients = cleanNutrients(input.nutrients)
     if (nutrients.energy === undefined) throw new HttpError(400, 'energy_required', 'Energy (kcal) is required')
+    const perServing = input.basisUnit === 'serving'
     const bc = input.barcode ? normalizeBarcode(input.barcode) : null
-    const servings = input.servings.map((s, i) => ({ id: `s${i + 1}`, ...s }))
+    const servings = perServing ? [] : input.servings.map((s, i) => ({ id: `s${i + 1}`, ...s }))
     const [before] = await t.select({ status: foods.status, sourceId: foods.sourceId }).from(foods).where(and(eq(foods.id, key), eq(foods.createdBy, user.id)))
+    const claimed = typeof raw.sourceId === 'string' && raw.sourceId.length <= 300 ? raw.sourceId : null
+    const imp = claimed?.match(IMPORTED)
+    const sourceId = before?.sourceId ?? (imp && (await canSee(t, user.id, 'import', imp[1])) ? claimed! : key)
     return {
       values: {
         ...(input.createdAt ? { createdAt: input.createdAt } : {}),
         source: 'user',
-        sourceId: before?.sourceId ?? key,
+        sourceId,
         name: input.name,
         brand: input.brand ?? null,
         category: input.category ?? null,
@@ -299,11 +440,11 @@ const CUSTOM: Record<Custom, (t: Db, user: User, key: string, raw: Row) => Promi
         basisUnit: input.basisUnit,
         nutrients,
         nutrientFlags: {},
-        density: input.density ?? null,
+        density: perServing ? null : (input.density ?? null),
         servings,
         defaultServingId: servings[0]?.id ?? null,
-        packageQuantity: input.packageQuantity ?? null,
-        packageUnit: input.packageQuantity ? input.basisUnit : null,
+        packageQuantity: perServing ? null : (input.packageQuantity ?? null),
+        packageUnit: !perServing && input.packageQuantity ? input.basisUnit : null,
         ingredientsText: input.ingredientsText ?? null,
         license: LICENSES.user.id,
         attribution: LICENSES.user.attribution,
@@ -341,7 +482,7 @@ const CUSTOM: Record<Custom, (t: Db, user: User, key: string, raw: Row) => Promi
       .merge(createdAt)
       .extend({
         ingredients: z
-          .array(z.object({ foodId: z.uuid().nullish(), amount: z.number().positive().max(100000), unit: z.string().min(1).max(40), snapshot: z.record(z.string(), z.unknown()) }))
+          .array(z.object({ foodId: z.uuid().nullish(), amount: z.number().positive().max(100000), unit: z.string().min(1).max(40), snapshot: snapshotSchema }))
           .min(1)
           .max(60),
       })
@@ -349,11 +490,7 @@ const CUSTOM: Record<Custom, (t: Db, user: User, key: string, raw: Row) => Promi
     const rows: (typeof recipeIngredients.$inferInsert)[] = []
     for (const [position, ing] of input.ingredients.entries()) {
       const snapshot = ing.snapshot as unknown as FoodSnapshot
-      try {
-        nutrientsFor(basisFromSnapshot(snapshot), { amount: ing.amount, unit: ing.unit })
-      } catch {
-        throw new HttpError(422, 'invalid_ingredient', `ingredients.${position}: the amount does not fit the food`)
-      }
+      checkAmount(snapshot, ing.amount, ing.unit, `ingredients.${position}`)
       const foodId = ing.foodId && (await canSee(t, user.id, 'food', ing.foodId)) ? ing.foodId : null
       rows.push({ recipeId: key, position, foodId, amount: ing.amount, unit: ing.unit, snapshot })
     }
@@ -364,6 +501,28 @@ const CUSTOM: Record<Custom, (t: Db, user: User, key: string, raw: Row) => Promi
         await t.insert(recipeIngredients).values(rows)
       },
     }
+  },
+
+  /** as "save as meal": every item a sound copy of its food (the shape only: a meal saved long ago still syncs, as it is);
+   *  a food or recipe the person cannot reach here keeps only its copy */
+  async saved_meals(t, user, _key, raw) {
+    const input = z
+      .object({
+        name: z.string().trim().min(1).max(80),
+        items: z
+          .array(z.object({ foodId: z.uuid().nullish(), recipeId: z.uuid().nullish(), name: z.string().min(1).max(300), amount: z.number().finite().positive().max(100000), unit: z.string().min(1).max(40), snapshot: snapshotSchema }))
+          .min(1)
+          .max(60),
+      })
+      .merge(createdAt)
+      .parse(raw)
+    const items = []
+    for (const it of input.items) {
+      const foodId = it.foodId && (await canSee(t, user.id, 'food', it.foodId)) ? it.foodId : null
+      const recipeId = it.recipeId && (await canSee(t, user.id, 'recipe', it.recipeId)) ? it.recipeId : null
+      items.push({ ...it, foodId, recipeId, snapshot: { ...it.snapshot, foodId } })
+    }
+    return { values: { ...(input.createdAt ? { createdAt: input.createdAt } : {}), name: input.name, items } }
   },
 }
 

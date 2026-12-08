@@ -17,7 +17,7 @@ const parse = <T>(r: LocalRequest, schema: z.ZodType<T>): T | null => {
 }
 
 const connectSchema = z.object({ server: z.url().max(300), token: z.string().min(10).max(200), serverUserId: z.uuid(), serverName: z.string().max(200).nullish() })
-const inboxSchema = z.object({ sentCursor: z.string().regex(/^\d+$/), pushed: z.array(z.any()), pulled: z.any() })
+const inboxSchema = z.object({ pairing: z.string().max(64).optional(), sentCursor: z.string().regex(/^\d+$/), pushed: z.array(z.any()), pulled: z.any() })
 
 /** /api/local/sync/…, or null when the path is not one of these. */
 export async function syncRoute(r: LocalRequest, url: URL): Promise<Response | null> {

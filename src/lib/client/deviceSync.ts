@@ -77,6 +77,14 @@ export function serverOrigin(raw: string): string | null {
   }
 }
 
+/** After every round: the status for the settings card, and whether records came in (screens then reload). */
+export const SYNC_EVENT = 'on:server-sync'
+export type SyncEventDetail = { status: SyncStatus; applied: number }
+const announce = async (applied: number) => {
+  const status = await syncStatus().catch(() => null)
+  if (status) window.dispatchEvent(new CustomEvent<SyncEventDetail>(SYNC_EVENT, { detail: { status, applied } }))
+}
+
 export const syncStatus = () => local<SyncStatus>('/api/local/sync')
 
 /** Trade a sign-in code from the server (Settings → Sign in on another device) for a sync token, then sync. */
@@ -89,7 +97,11 @@ export async function connectServer(rawServer: string, code: string, device = 'p
   return syncStatus()
 }
 
-export const disconnectServer = () => local<SyncStatus>('/api/local/sync/disconnect', {})
+export const disconnectServer = async () => {
+  const s = await local<SyncStatus>('/api/local/sync/disconnect', {})
+  void announce(0)
+  return s
+}
 
 let running: Promise<SyncStatus> | null = null
 let again = false
@@ -118,14 +130,16 @@ async function round() {
   const status = await syncStatus()
   if (!status.connected) return
   try {
-    const out = await local<{ server: string; token: string; serverCursor: string | null; cursor: string; batches: unknown[][] }>('/api/local/sync/outbox')
+    const out = await local<{ pairing: string; server: string; token: string; serverCursor: string | null; cursor: string; batches: unknown[][]; refs: unknown }>('/api/local/sync/outbox')
     const pushed = []
-    for (const changes of out.batches) pushed.push(await net(`${out.server}/api/v1/sync`, 'POST', out.token, { changes }))
+    for (const changes of out.batches) pushed.push(await net(`${out.server}/api/v1/sync`, 'POST', out.token, { changes, refs: out.refs }))
     const pulled = await net(`${out.server}/api/v1/sync${out.serverCursor ? `?since=${out.serverCursor}` : ''}`, 'GET', out.token)
-    await local('/api/local/sync/inbox', { sentCursor: out.cursor, pushed, pulled })
+    const r = await local<{ applied: number }>('/api/local/sync/inbox', { pairing: out.pairing, sentCursor: out.cursor, pushed, pulled })
+    await announce(r.applied)
   } catch (e) {
     // no answer at all (no network, server off, wrong address): a fixed word the screen translates
-    await local('/api/local/sync/error', { message: e instanceof SyncError ? e.message : UNREACHABLE }).catch(() => {})
+    if (!(e instanceof SyncError && e.code === 'stale')) await local('/api/local/sync/error', { message: e instanceof SyncError ? e.message : UNREACHABLE }).catch(() => {})
+    await announce(0)
     throw e
   }
 }

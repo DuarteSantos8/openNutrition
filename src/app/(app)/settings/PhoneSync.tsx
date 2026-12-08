@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
 import { Row, Section, toast } from '@/components/ui'
-import { connectServer, disconnectServer, SyncError, syncNow, syncStatus, UNREACHABLE, type SyncStatus } from '@/lib/client/deviceSync'
+import { connectServer, disconnectServer, SYNC_EVENT, SyncError, syncNow, syncStatus, UNREACHABLE, type SyncEventDetail, type SyncStatus } from '@/lib/client/deviceSync'
 
 export function PhoneSync() {
   const { t, user } = useApp()
@@ -16,6 +16,10 @@ export function PhoneSync() {
 
   useEffect(() => {
     void syncStatus().then(setStatus).catch(() => setStatus({ connected: false }))
+    // rounds in the background (a timer, a change, the app coming back) keep the card current
+    const on = (e: Event) => setStatus((e as CustomEvent<SyncEventDetail>).detail.status)
+    window.addEventListener(SYNC_EVENT, on)
+    return () => window.removeEventListener(SYNC_EVENT, on)
   }, [])
 
   const failed = (e: unknown) => {

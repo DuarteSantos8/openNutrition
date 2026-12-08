@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { and, eq } from 'drizzle-orm'
 import { call, freshDb, signUp } from '../helpers'
 import { createDb, type Db } from '@/db'
-import { bodyWeights, diaryEntries, foods, recipes, users } from '@/db/schema'
+import { bodyWeights, diaryEntries, favouriteFoods, foods, recipes, savedMeals, users } from '@/db/schema'
 import { POST as makeCode } from '@/app/api/v1/auth/device-code/route'
 import { POST as pairRoute } from '@/app/api/v1/sync/pair/route'
 import { GET as pullRoute, POST as pushRoute } from '@/app/api/v1/sync/route'
@@ -13,7 +13,7 @@ import { GET as meRoute } from '@/app/api/v1/me/route'
 import { POST as addEntry } from '@/app/api/v1/diary/entries/route'
 import { DELETE as delEntry, PATCH as patchEntry } from '@/app/api/v1/diary/entries/[id]/route'
 import { PATCH as patchMe } from '@/app/api/v1/me/route'
-import { connect, inbox, outbox, readState } from '@/modules/sync/device'
+import { connect, disconnect, inbox, ordered, outbox, readState } from '@/modules/sync/device'
 import { DEFAULT_SETTINGS } from '@/modules/account/service'
 import { upsertFoods } from '@/modules/foods/service'
 import { resetRateLimits } from '@/server/ratelimit'
@@ -36,18 +36,19 @@ const catalogueFood = (o: Partial<NormalizedFood>): NormalizedFood => ({
 const bearer = () => ({ headers: { authorization: `Bearer ${token}` } })
 
 /** What the page does: outbox here, POST there, GET there, inbox here. */
-async function round() {
-  const out = await outbox(phone.db, me)
+async function round(db: Db = phone.db, who: User = me, tok: () => string = () => token) {
+  const auth = { headers: { authorization: `Bearer ${tok()}` } }
+  const out = await outbox(db, who)
   const pushed = []
   for (const changes of out.batches) {
-    const r = await call(pushRoute, 'POST', '/x', { ...bearer(), body: { changes } })
+    const r = await call(pushRoute, 'POST', '/x', { ...auth, body: { changes, refs: out.refs } })
     expect(r.status, JSON.stringify(r.json)).toBe(200)
     pushed.push(JSON.parse(JSON.stringify(r.json)))
   }
-  const s = await readState(phone.db)
-  const g = await call(pullRoute, 'GET', s!.serverCursor ? `/x?since=${s!.serverCursor}` : '/x', bearer())
+  const s = await readState(db)
+  const g = await call(pullRoute, 'GET', s!.serverCursor ? `/x?since=${s!.serverCursor}` : '/x', auth)
   expect(g.status).toBe(200)
-  return inbox(phone.db, me, { sentCursor: out.cursor, pushed, pulled: JSON.parse(JSON.stringify(g.json)) })
+  return inbox(db, who, { pairing: out.pairing, sentCursor: out.cursor, pushed, pulled: JSON.parse(JSON.stringify(g.json)) })
 }
 
 /** a diary entry as the phone's own server writes it */
@@ -195,6 +196,64 @@ describe('a phone and its server', () => {
     expect(f).toMatchObject({ createdBy: noa.id, source: 'user' })
   })
 
+  it('catalogue foods are matched by source and source id: favourites and saved meals point at the right food on each side', async () => {
+    const [phoneOats] = await phone.db.select().from(foods).where(and(eq(foods.source, 'usda'), eq(foods.sourceId, 'oats')))
+    expect(phoneOats.id).not.toBe(oats)
+    // the phone favourites its oats; the server gets a favourite of its own oats
+    await phone.db.insert(favouriteFoods).values({ userId: me.id, foodId: phoneOats.id })
+    expect((await round()).problems).toBe(0)
+    expect((await server.db.select().from(favouriteFoods).where(eq(favouriteFoods.userId, noa.id))).map((f) => f.foodId)).toEqual([oats])
+    // the server saves a meal with its oats and favourites rice, which the phone has never had
+    const rice = (await upsertFoods(server.db, [catalogueFood({ sourceId: 'rice', name: 'Rice', nutrients: { energy: 360 } })]))[0].id
+    await server.db.insert(favouriteFoods).values({ userId: noa.id, foodId: rice })
+    const snap = { foodId: oats, source: 'usda', sourceId: 'oats', name: 'Oats', brand: null, basisUnit: 'g' as const, nutrients: { energy: 379 }, flags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, license: null, attribution: null, capturedFrom: null }
+    const [meal] = await server.db.insert(savedMeals).values({ userId: noa.id, name: 'Porridge', items: [{ foodId: oats, recipeId: null, name: 'Oats', amount: 60, unit: 'g', snapshot: snap }] }).returning()
+    expect((await round()).problems).toBe(0)
+    const [down] = await phone.db.select().from(savedMeals).where(eq(savedMeals.id, meal.id))
+    expect(down.items[0].foodId).toBe(phoneOats.id)
+    const favs = (await phone.db.select().from(favouriteFoods).where(eq(favouriteFoods.userId, me.id))).map((f) => f.foodId).sort()
+    expect(favs).toEqual([phoneOats.id, rice].sort()) // rice came along with the server's id
+    // removing the oats favourite on the phone removes the server's
+    await phone.db.delete(favouriteFoods).where(and(eq(favouriteFoods.userId, me.id), eq(favouriteFoods.foodId, phoneOats.id)))
+    expect((await round()).problems).toBe(0)
+    expect((await server.db.select().from(favouriteFoods).where(eq(favouriteFoods.userId, noa.id))).map((f) => f.foodId)).toEqual([rice])
+  })
+
+  it('an edit made here while a round is out is not undone by the server\'s older delete', async () => {
+    const e = await phoneEntry(phone.db, { name: 'Pongal' })
+    await round()
+    await phone.db.update(diaryEntries).set({ amount: 4 }).where(eq(diaryEntries.id, e.id))
+    const out = await outbox(phone.db, me) // the round goes out with amount 4 ...
+    await new Promise((r) => setTimeout(r, 20))
+    await call(delEntry, 'DELETE', '/x', { cookie: noa.cookie, params: { id: e.id } }) // ... the laptop deletes it ...
+    const pushed = [(await call(pushRoute, 'POST', '/x', { ...bearer(), body: { changes: out.batches[0], refs: out.refs } })).json]
+    expect(pushed[0].rejected).toMatchObject([{ key: e.id, reason: 'deleted' }])
+    await new Promise((r) => setTimeout(r, 20))
+    await phone.db.update(diaryEntries).set({ amount: 5 }).where(eq(diaryEntries.id, e.id)) // ... and the phone edits again, later
+    const s = await readState(phone.db)
+    const g = (await call(pullRoute, 'GET', `/x?since=${s!.serverCursor}`, bearer())).json
+    await inbox(phone.db, me, { pairing: out.pairing, sentCursor: out.cursor, pushed: JSON.parse(JSON.stringify(pushed)), pulled: JSON.parse(JSON.stringify(g)) })
+    expect((await entries(phone.db, me.id)).find((x) => x.id === e.id)?.amount).toBe(5)
+    await round() // the later edit wins on the server too
+    await same()
+    expect((await entries(server.db, noa.id)).find((x) => x.id === e.id)?.amount).toBe(5)
+  })
+
+  it('answers that come back after "stop syncing" and a new connection are thrown away', async () => {
+    const out = await outbox(phone.db, me)
+    const g = (await call(pullRoute, 'GET', '/x', bearer())).json
+    const before = await readState(phone.db)
+    await disconnect(phone.db)
+    await connect(phone.db, { server: before!.server, token, serverUserId: noa.id, serverName: 'noa' })
+    await expect(inbox(phone.db, me, { pairing: out.pairing, sentCursor: out.cursor, pushed: [], pulled: JSON.parse(JSON.stringify(g)) })).rejects.toMatchObject({ code: 'stale' })
+    const after = await readState(phone.db)
+    expect(after).toMatchObject({ serverCursor: null, localCursor: null })
+    expect(after!.pairing).not.toBe(out.pairing)
+    // the new connection starts over cleanly
+    expect((await round()).problems).toBe(0)
+    await same()
+  })
+
   it('a token that was revoked stops the phone, and nothing on the phone is lost', async () => {
     const { apiTokens } = await import('@/db/schema')
     await server.db.update(apiTokens).set({ revokedAt: new Date() })
@@ -202,5 +261,46 @@ describe('a phone and its server', () => {
     const r = await call(pushRoute, 'POST', '/x', { ...bearer(), body: { changes: [] } })
     expect(r.status).toBe(401)
     expect((await entries(phone.db, me.id)).map((e) => e.name)).toContain('Upma')
+  })
+})
+
+describe('a phone connected for the first time', () => {
+  it('takes the server\'s settings, though its own fresh account is newer', async () => {
+    // on the server, some time ago: the day starts at 3
+    expect((await call(patchMe, 'PATCH', '/x', { cookie: noa.cookie, body: { settings: { dayStartHour: 3 } } })).status).toBe(200)
+    await new Promise((r) => setTimeout(r, 20))
+    // a phone set up just now, with its defaults
+    const p2 = await createDb('pglite:memory', { migrate: true })
+    try {
+      const [me2] = await p2.db.insert(users).values({ email: 'local@opennutrition.invalid', displayName: 'You', role: 'admin', settings: { ...DEFAULT_SETTINGS } }).returning()
+      resetRateLimits()
+      const { code } = (await call(makeCode, 'POST', '/x', { cookie: noa.cookie })).json
+      const tok2 = (await call(pairRoute, 'POST', '/x', { body: { code, device: 'Pixel' } })).json.token
+      await connect(p2.db, { server: 'https://192.168.1.11:3443', token: tok2, serverUserId: noa.id, serverName: 'noa' })
+      expect((await round(p2.db, me2, () => tok2)).problems).toBe(0)
+      const [p] = await p2.db.select().from(users).where(eq(users.id, me2.id))
+      expect(p.settings.dayStartHour).toBe(3)
+      expect(p.email).toBe('local@opennutrition.invalid')
+      // and the next round leaves the server's as they are
+      await round(p2.db, me2, () => tok2)
+      const [s] = await server.db.select().from(users).where(eq(users.id, noa.id))
+      expect(s.settings.dayStartHour).toBe(3)
+    } finally {
+      await p2.close()
+    }
+  })
+})
+
+describe('inbox batches', () => {
+  it('upserts in the order records point at each other, deletes after them the other way round', () => {
+    const at = new Date().toISOString()
+    const list = ordered([
+      { table: 'body_weights', key: 'w', updatedAt: at, row: {} },
+      { table: 'diary_entries', key: 'gone', updatedAt: at, deleted: true },
+      { table: 'user_imports', key: 'i', updatedAt: at, row: {} },
+      { table: 'user_imports', key: 'gone-import', updatedAt: at, deleted: true },
+      { table: 'foods', key: 'f', updatedAt: at, row: {} },
+    ])
+    expect(list.map((c) => c.key)).toEqual(['i', 'f', 'w', 'gone', 'gone-import'])
   })
 })

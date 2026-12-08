@@ -60,10 +60,11 @@ export const SPECS: TableSpec[] = [
     writable: ['displayName', 'locale', 'unitSystem', 'energyUnit', 'theme', 'settings'],
     hidden: ['email', 'passwordHash', 'role'],
   },
+  // before own foods: an imported food is checked against its import
+  { name: 'user_imports', table: userImports, ...u(userImports) },
   { name: 'foods', table: foods, owner: foods.createdBy, key: foods.id, pk: [foods.id], owned: eq(foods.source, 'user'), hidden: ['searchText'], custom: true },
   { name: 'supplements', table: supplements, owner: supplements.ownerId, key: supplements.id, pk: [supplements.id], owned: isNotNull(supplements.ownerId), hidden: ['searchText'], custom: true },
   { name: 'recipes', table: recipes, ...u(recipes), custom: true },
-  { name: 'user_imports', table: userImports, ...u(userImports) },
   { name: 'nutrition_targets', table: nutritionTargets, ...u(nutritionTargets), unique: [nutritionTargets.userId, nutritionTargets.effectiveFrom] },
   { name: 'check_ins', table: checkIns, ...u(checkIns), unique: [checkIns.userId, checkIns.date] },
   {
@@ -76,7 +77,7 @@ export const SPECS: TableSpec[] = [
     name: 'diary_entries', table: diaryEntries, ...u(diaryEntries),
     refs: [{ column: 'foodId', kind: 'food' }, { column: 'recipeId', kind: 'recipe' }, { column: 'importId', kind: 'import' }],
   },
-  { name: 'saved_meals', table: savedMeals, ...u(savedMeals) },
+  { name: 'saved_meals', table: savedMeals, ...u(savedMeals), custom: true },
   { name: 'user_supplements', table: userSupplements, ...u(userSupplements), unique: [userSupplements.userId, userSupplements.supplementId], refs: [{ column: 'supplementId', kind: 'supplement', required: true }] },
   { name: 'supplement_intakes', table: supplementIntakes, ...u(supplementIntakes), refs: [{ column: 'supplementId', kind: 'supplement' }] },
   { name: 'body_weights', table: bodyWeights, ...u(bodyWeights), unique: [bodyWeights.userId, bodyWeights.date], refs: [{ column: 'importId', kind: 'import' }] },

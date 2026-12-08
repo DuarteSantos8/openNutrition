@@ -211,3 +211,114 @@ describe('sync API', () => {
     expect((await call(pullRoute, 'GET', '/x')).status).toBe(401)
   })
 })
+
+describe('sync API: review findings', () => {
+  const snap = (o: Row = {}): Row => ({ foodId: null, source: 'custom', sourceId: null, name: 'Chai', brand: null, basisUnit: 'serving', nutrients: { energy: 90 }, flags: {}, density: null, servings: [{ id: 'entry', label: 'entry', quantity: 1, unit: 'serving' }], defaultServingId: 'entry', packageQuantity: null, license: null, attribution: null, capturedFrom: null, ...o })
+
+  it('a cursor out of the bigint range is refused, not a server error', async () => {
+    expect((await call(pullRoute, 'GET', '/x?since=9999999999999999999', { cookie: noa.cookie })).status).toBe(400)
+    expect((await call(pullRoute, 'GET', '/x?since=9223372036854775807', { cookie: noa.cookie })).status).toBe(200)
+  })
+
+  it('a second delete of a record already gone keeps the later time: an edit between the two deletes cannot bring it back', async () => {
+    const id = crypto.randomUUID()
+    await push(noa, [{ table: 'diary_entries', key: id, updatedAt: ago(40), row: phoneEntry({ name: 'Twice gone' }) }])
+    expect((await push(noa, [{ table: 'diary_entries', key: id, updatedAt: ago(30), deleted: true }])).applied).toBe(1)
+    expect((await push(noa, [{ table: 'diary_entries', key: id, updatedAt: ago(10), deleted: true }])).applied).toBe(1)
+    // an edit at -20 min: after the first delete, before the second
+    const r = await push(noa, [{ table: 'diary_entries', key: id, updatedAt: ago(20), row: phoneEntry({ name: 'Back?' }) }])
+    expect(r.rejected).toMatchObject([{ reason: 'deleted' }])
+    expect(Date.parse(r.rejected[0].at)).toBeGreaterThan(Date.parse(ago(11)))
+    // an older second delete does not weaken it
+    await push(noa, [{ table: 'diary_entries', key: id, updatedAt: ago(35), deleted: true }])
+    expect((await push(noa, [{ table: 'diary_entries', key: id, updatedAt: ago(15), row: phoneEntry() }])).rejected).toMatchObject([{ reason: 'deleted' }])
+  })
+
+  it('account settings are checked like the account screen checks them, and must be whole', async () => {
+    const me = (await pull(noa)).changes.users[0]
+    const at = () => new Date(Date.now() + 5).toISOString()
+    for (const settings of [{ ...me.settings, mealSlots: null }, { ...me.settings, photoRetentionDays: 'never' }, { weeklySummary: true }]) {
+      const r = await push(noa, [{ table: 'users', key: noa.id, updatedAt: at(), row: { ...me, settings } }])
+      expect(r.rejected, JSON.stringify(settings)).toMatchObject([{ reason: 'invalid' }])
+    }
+    expect((await push(noa, [{ table: 'users', key: noa.id, updatedAt: at(), row: { ...me, locale: 'xx' } }])).rejected).toMatchObject([{ reason: 'invalid' }])
+    // settings the screen does not know stay as they are
+    expect((await push(noa, [{ table: 'users', key: noa.id, updatedAt: at(), row: { ...me, settings: { ...me.settings, somethingNew: 1 } } }])).applied).toBe(1)
+    expect((await pull(noa)).changes.users[0].settings.somethingNew).toBe(1)
+  })
+
+  it('saved meals: items must be a list of sound copies; a food or recipe out of reach keeps only its copy', async () => {
+    const at = ago(5)
+    const bad = [{}, [{ name: 'x', amount: 1, unit: 'serving', snapshot: snap({ nutrients: { energy: 'lots' } }) }], [{ name: 'x', amount: -1, unit: 'serving', snapshot: snap() }]]
+    for (const items of bad) {
+      const r = await push(noa, [{ table: 'saved_meals', key: crypto.randomUUID(), updatedAt: at, row: { name: 'Bad', items } }])
+      expect(r.rejected, JSON.stringify(items)).toMatchObject([{ reason: 'invalid' }])
+    }
+    const id = crypto.randomUUID()
+    const elisRecipe = (await call(createRecipe, 'POST', '/x', { cookie: eli.cookie, body: { name: 'Eli dal', servings: 2, ingredients: [{ foodId: oats, amount: 100, unit: 'g' }] } })).json.recipe.id
+    const r = await push(noa, [{ table: 'saved_meals', key: id, updatedAt: at, row: { name: 'Breakfast', items: [
+      { foodId: oats, recipeId: null, name: 'Oats', amount: 50, unit: 'g', snapshot: snap({ foodId: oats, basisUnit: 'g', nutrients: { energy: 379 } }) },
+      { foodId: crypto.randomUUID(), recipeId: null, name: 'Gone', amount: 1, unit: 'serving', snapshot: snap() },
+      { foodId: null, recipeId: elisRecipe, name: 'Eli dal', amount: 1, unit: 'serving', snapshot: snap() },
+    ] } }])
+    expect(r).toMatchObject({ applied: 1, rejected: [] })
+    const meal = (await pull(noa)).changes.saved_meals.find((m) => m.id === id)!
+    expect(meal.items.map((i: Row) => [i.foodId, i.recipeId])).toEqual([[oats, null], [null, null], [null, null]])
+  })
+
+  it('own foods stored per serving (as imports make them) are taken', async () => {
+    const id = crypto.randomUUID()
+    const r = await push(noa, [{ table: 'foods', key: id, updatedAt: ago(5), row: { name: 'Lifesum lasagne', brand: null, basisUnit: 'serving', nutrients: { energy: 540 }, servings: [] } }])
+    expect(r).toMatchObject({ applied: 1, rejected: [] })
+    expect((await pull(noa)).changes.foods.find((f) => f.id === id)).toMatchObject({ basisUnit: 'serving', packageQuantity: null })
+  })
+
+  it('an imported own food keeps its import:<id>: source id, only when that import is the person\'s', async () => {
+    const imp = crypto.randomUUID()
+    const elis = crypto.randomUUID()
+    const stats = { entries: 0, weights: 0, days: 0, skipped: 0, duplicates: 0, from: null, to: null }
+    await push(noa, [{ table: 'user_imports', key: imp, updatedAt: ago(6), row: { app: 'lifesum', fileNames: [], stats } }])
+    await push(eli, [{ table: 'user_imports', key: elis, updatedAt: ago(6), row: { app: 'lifesum', fileNames: [], stats } }])
+    const mine = crypto.randomUUID()
+    const theirs = crypto.randomUUID()
+    const food = (sourceId: string) => ({ name: 'Imported', brand: null, basisUnit: 'g', nutrients: { energy: 100 }, servings: [], sourceId })
+    // the food comes first in the batch; the import it belongs to is applied before it anyway
+    await push(eli, [
+      { table: 'foods', key: crypto.randomUUID(), updatedAt: ago(5), row: food(`import:${elis}:9`) },
+    ])
+    const r = await push(noa, [
+      { table: 'foods', key: mine, updatedAt: ago(5), row: food(`import:${imp}:0`) },
+      { table: 'foods', key: theirs, updatedAt: ago(5), row: food(`import:${elis}:1`) },
+    ])
+    expect(r).toMatchObject({ applied: 2, rejected: [] })
+    const fs = (await pull(noa)).changes.foods
+    expect(fs.find((f) => f.id === mine)!.sourceId).toBe(`import:${imp}:0`)
+    expect(fs.find((f) => f.id === theirs)!.sourceId).toBe(theirs)
+  })
+
+  it('recipe ingredients must be sound copies of their food', async () => {
+    const r = await push(noa, [{ table: 'recipes', key: crypto.randomUUID(), updatedAt: ago(5), row: { name: 'NaN soup', servings: 1, ingredients: [{ foodId: null, amount: 100, unit: 'g', snapshot: snap({ basisUnit: 'g', nutrients: { energy: 'x' } }) }] } }])
+    expect(r.rejected).toMatchObject([{ reason: 'invalid' }])
+  })
+
+  it('catalogue ids are swapped by source and source id, both ways', async () => {
+    // the phone knows the same oats under another id
+    const phoneOats = crypto.randomUUID()
+    const refs = { foods: [{ id: phoneOats, source: 'usda', sourceId: 'oats' }], supplements: [] }
+    const r = await call(pushRoute, 'POST', '/x', { cookie: eli.cookie, body: { refs, changes: [
+      { table: 'favourite_foods', key: phoneOats, updatedAt: ago(5), row: { foodId: phoneOats } },
+      { table: 'diary_entries', key: crypto.randomUUID(), updatedAt: ago(5), row: phoneEntry({ foodId: phoneOats }) },
+    ] } })
+    expect(r.json).toMatchObject({ applied: 2, rejected: [] })
+    const p = (await call(pullRoute, 'GET', '/x', { cookie: eli.cookie })).json
+    expect(p.changes.favourite_foods.map((f: Row) => f.foodId)).toEqual([oats])
+    // a losing change gets the server's record back, with the catalogue records it points at
+    const lost = await call(pushRoute, 'POST', '/x', { cookie: eli.cookie, body: { refs, changes: [{ table: 'favourite_foods', key: phoneOats, updatedAt: ago(60), row: { foodId: phoneOats } }] } })
+    expect(lost.json.rejected).toMatchObject([{ reason: 'newer', key: phoneOats }])
+    expect(lost.json.refs.foods.map((f: Row) => [f.id, f.sourceId])).toEqual([[oats, 'oats']])
+    // removing it from the phone, by the phone's id
+    const del = await call(pushRoute, 'POST', '/x', { cookie: eli.cookie, body: { refs, changes: [{ table: 'favourite_foods', key: phoneOats, updatedAt: ago(1), deleted: true }] } })
+    expect(del.json).toMatchObject({ applied: 1, rejected: [] })
+    expect((await call(pullRoute, 'GET', '/x', { cookie: eli.cookie })).json.changes.favourite_foods ?? []).toEqual([])
+  })
+})

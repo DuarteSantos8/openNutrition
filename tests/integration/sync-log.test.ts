@@ -90,14 +90,15 @@ describe('sync change tracking', () => {
     const a = await one(noa.id, 'diary_entries', id)
     await h.db.transaction(async (tx) => {
       await tx.execute(sql`select set_config('opennutrition.sync_apply', 'on', true)`)
-      await tx.execute(sql`update diary_entries set amount = 35, updated_at = '2026-12-08T07:15:00Z' where id = ${id}::uuid`)
+      await tx.execute(sql`update diary_entries set amount = 35, updated_at = '2020-01-01T07:15:00Z' where id = ${id}::uuid`)
     })
-    expect(new Date((await rows<{ updated_at: string }>(sql`select updated_at from diary_entries where id = ${id}::uuid`))[0].updated_at).toISOString()).toBe('2026-12-08T07:15:00.000Z')
+    expect(new Date((await rows<{ updated_at: string }>(sql`select updated_at from diary_entries where id = ${id}::uuid`))[0].updated_at).toISOString()).toBe('2020-01-01T07:15:00.000Z')
     expect(BigInt((await one(noa.id, 'diary_entries', id))!.change_xid)).toBeGreaterThan(BigInt(a!.change_xid))
     // the setting ends with its transaction
     await h.db.execute(sql`update diary_entries set amount = 36 where id = ${id}::uuid`)
-    expect(new Date((await rows<{ updated_at: string }>(sql`select updated_at from diary_entries where id = ${id}::uuid`))[0].updated_at).getFullYear()).toBeGreaterThan(2026 - 1)
-    expect((await rows<{ updated_at: string }>(sql`select updated_at::text from diary_entries where id = ${id}::uuid`))[0].updated_at).not.toContain('07:15:00')
+    const [after] = await rows<{ updated_at: string; now: string }>(sql`select updated_at, now() as now from diary_entries where id = ${id}::uuid`)
+    // stamped by this write, not the device's time any more
+    expect(Math.abs(new Date(after.updated_at).getTime() - new Date(after.now).getTime())).toBeLessThan(60_000)
   })
 
   it('an ingredient change is a change of its recipe', async () => {

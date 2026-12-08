@@ -60,6 +60,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [setUser],
   )
 
+  // the on-phone app synced records in from the person's server: every screen and the account reload
+  useEffect(() => {
+    const onSync = (e: Event) => {
+      if (!((e as CustomEvent<{ applied: number }>).detail?.applied > 0)) return
+      invalidate('/api/')
+      void load()
+    }
+    window.addEventListener('on:server-sync', onSync)
+    return () => window.removeEventListener('on:server-sync', onSync)
+  }, [load])
+
   useEffect(() => {
     void load()
     const onUnauth = () => router.replace(`/login?next=${encodeURIComponent(pathname)}`)

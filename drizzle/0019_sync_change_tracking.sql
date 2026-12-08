@@ -23,7 +23,7 @@ CREATE INDEX "sync_log_user_xid_idx" ON "sync_log" USING btree ("user_id","chang
 -- Change tracking for syncing devices (issue #68), part 1: every user-owned table has updated_at, and
 -- sync_log records which of a person's records changed or were deleted, and in which transaction.
 -- Triggers do both, so every write path is covered: the API, imports and their undo, the openGym weight
--- sync, account deletion. Nothing reads sync_log yet; the sync API comes next.
+-- sync, account deletion. The sync API (src/modules/sync/service.ts) reads sync_log for incremental pulls.
 --
 -- updated_at on the new columns starts as created_at. From now on it is stamped by the database on
 -- every update that changes something. A sync that applies another device's change sets
