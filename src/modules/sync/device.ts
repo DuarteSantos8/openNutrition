@@ -80,9 +80,14 @@ export async function disconnect(db: Db) {
   await saveState(db, null)
 }
 
-export async function recordError(db: Db, message: string) {
-  const s = await readState(db)
-  if (s) await saveState(db, { ...s, lastError: message.slice(0, 300) })
+/** A round's failure, on the connection it belongs to: one that comes back after a reconnect (or after stop syncing) is dropped. */
+export async function recordError(db: Db, message: string, pairing?: string) {
+  await db.transaction(async (tx) => {
+    const t = tx as unknown as Db
+    const s = await readState(t)
+    if (!s || (s.pairing && pairing !== s.pairing)) return
+    await saveState(t, { ...s, lastError: message.slice(0, 300) })
+  })
 }
 
 /**

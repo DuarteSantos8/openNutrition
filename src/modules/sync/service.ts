@@ -254,6 +254,17 @@ export async function push(db: Db, user: User, input: z.infer<typeof pushSchema>
   const ups = input.changes.filter((c) => !c.deleted).sort((a, b) => order.get(a.table)! - order.get(b.table)!)
   const dels = input.changes.filter((c) => c.deleted).sort((a, b) => order.get(b.table)! - order.get(a.table)!)
   const out: PushResult = { applied: 0, rejected: [], replaced: [], refs: { foods: [], supplements: [] } }
+  try {
+    await pushIn(db, user, input, opts, ups, dels, out)
+  } catch (e) {
+    // also while taking the locks or committing: the device sends the batch again next round
+    if (TRANSIENT.has(pgCode(e) ?? '')) throw new HttpError(503, 'busy', 'The server is busy, try again in a moment')
+    throw e
+  }
+  return out
+}
+
+async function pushIn(db: Db, user: User, input: z.infer<typeof pushSchema>, opts: PushOptions, ups: Change[], dels: Change[], out: PushResult) {
   await db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('opennutrition.sync_apply', 'on', true)`)
     const ids = await catalogueIds(tx as unknown as Db, input.refs)
@@ -286,7 +297,6 @@ export async function push(db: Db, user: User, input: z.infer<typeof pushSchema>
     for (const r of out.rejected) if (r.current) (currents[r.table] ??= []).push(r.current)
     if (Object.keys(currents).length) out.refs = await referenced(tx as unknown as Db, user.id, currents)
   })
-  return out
 }
 
 async function current(db: Db, s: TableSpec, userId: string, key: string): Promise<Row | undefined> {

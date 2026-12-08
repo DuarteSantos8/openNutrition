@@ -42,4 +42,15 @@ describe('/api/local/sync', () => {
     const state = await (await req('GET', '/api/local/sync'))!.json()
     expect(state).toMatchObject({ connected: true, server: 'https://b.example', serverCursor: null, lastError: null })
   })
+
+  it('an error from a round of an earlier connection is not written onto the new one, nor brings back a stopped one', async () => {
+    const before = await (await req('GET', '/api/local/sync'))!.json()
+    await req('POST', '/api/local/sync/error', { message: 'unreachable', pairing: 'an-earlier-pairing' })
+    expect((await (await req('GET', '/api/local/sync'))!.json()).lastError).toBeNull()
+    await req('POST', '/api/local/sync/error', { message: 'unreachable', pairing: before.pairing })
+    expect((await (await req('GET', '/api/local/sync'))!.json()).lastError).toBe('unreachable')
+    await disconnect(box.db!.db)
+    await req('POST', '/api/local/sync/error', { message: 'unreachable', pairing: before.pairing })
+    expect(await (await req('GET', '/api/local/sync'))!.json()).toEqual({ connected: false })
+  })
 })

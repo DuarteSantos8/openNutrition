@@ -55,8 +55,8 @@ async function handle(r: LocalRequest, url: URL): Promise<Response> {
     return ok(await inbox(db, await localUser(db), input))
   }
   if (path === '/api/local/sync/error' && m === 'POST') {
-    const input = parse(r, z.object({ message: z.string().max(1000) }))
-    if (input) await recordError(db, input.message)
+    const input = parse(r, z.object({ message: z.string().max(1000), pairing: z.string().max(64).optional() }))
+    if (input) await recordError(db, input.message, input.pairing)
     return ok({ ok: true })
   }
   return ok({ error: { code: 'not_found', message: 'No such route' } }, 404)

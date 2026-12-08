@@ -14,6 +14,8 @@ export interface SyncStatus {
   serverName?: string | null
   lastSyncAt?: string | null
   lastError?: string | null
+  /** the connection this status belongs to */
+  pairing?: string
   problems?: { table: string; key: string; reason: string; message?: string }[]
 }
 
@@ -138,7 +140,8 @@ async function round() {
     await announce(r.applied)
   } catch (e) {
     // no answer at all (no network, server off, wrong address): a fixed word the screen translates
-    if (!(e instanceof SyncError && e.code === 'stale')) await local('/api/local/sync/error', { message: e instanceof SyncError ? e.message : UNREACHABLE }).catch(() => {})
+    // recorded on the connection this round started with, not on one made meanwhile
+    if (!(e instanceof SyncError && e.code === 'stale')) await local('/api/local/sync/error', { message: e instanceof SyncError ? e.message : UNREACHABLE, pairing: status.pairing }).catch(() => {})
     await announce(0)
     throw e
   }
