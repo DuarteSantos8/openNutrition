@@ -27,7 +27,8 @@ CREATE INDEX "sync_log_user_xid_idx" ON "sync_log" USING btree ("user_id","chang
 --
 -- updated_at on the new columns starts as created_at. From now on it is stamped by the database on
 -- every update that changes something. A sync that applies another device's change sets
--- opennutrition.sync_apply = 'on' for its transaction, so the device's own time is kept.
+-- opennutrition.sync_apply = 'on' for its transaction, so the device's own time is kept, and
+-- opennutrition.sync_time to the time of the change on the device, which sync_log.changed_at then records.
 UPDATE "body_measurements" SET "updated_at" = "created_at";--> statement-breakpoint
 UPDATE "body_weights" SET "updated_at" = "created_at";--> statement-breakpoint
 UPDATE "check_ins" SET "updated_at" = "created_at";--> statement-breakpoint
@@ -50,7 +51,8 @@ BEGIN
   -- the account itself is being deleted (cascade): nothing is left to sync
   IF del AND NOT EXISTS (SELECT 1 FROM "users" WHERE "id" = uid) THEN RETURN; END IF;
   INSERT INTO "sync_log" ("user_id", "table_name", "row_key", "change_xid", "deleted", "changed_at")
-  VALUES (uid, tbl, k, pg_current_xact_id()::text::bigint, del, now())
+  VALUES (uid, tbl, k, pg_current_xact_id()::text::bigint, del,
+          coalesce(nullif(current_setting('opennutrition.sync_time', true), '')::timestamptz, now()))
   ON CONFLICT ("user_id", "table_name", "row_key") DO UPDATE
     SET "change_xid" = EXCLUDED."change_xid", "deleted" = EXCLUDED."deleted", "changed_at" = EXCLUDED."changed_at";
 END

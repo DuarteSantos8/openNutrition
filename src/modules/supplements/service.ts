@@ -133,7 +133,7 @@ export const userSupplementSchema = z.object({
   ingredients: z.array(ingredientSchema).max(80),
 })
 
-function fromUserInput(input: z.infer<typeof userSupplementSchema>, sourceId: string): NormalizedSupplement {
+export function fromUserInput(input: z.infer<typeof userSupplementSchema>, sourceId: string): NormalizedSupplement {
   let barcode: string | null = null
   if (input.barcode) {
     const n = normalizeBarcode(input.barcode)
