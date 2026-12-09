@@ -401,5 +401,15 @@ describe('sync API: JSON columns are checked for what their readers need', () =>
     await refused([{ table: 'check_ins', key: crypto.randomUUID(), updatedAt: ago(3), row: { date: '2026-01-02', tdee: 2200, trendKg: 70, previous: { energy: 2000 }, proposed: { energy: -5 }, applied: null, explanation: {}, status: 'skipped' } }])
     await refused([{ table: 'user_imports', key: crypto.randomUUID(), updatedAt: ago(3), row: { app: 'lifesum', fileNames: [], stats: {} } }])
   })
+
+  it('targets a check-in stored past the target screen limits still sync', async () => {
+    // 10,000 kcal with no protein or fat leaves 2,500 g carbs, past the 2,000 g a person may type
+    const big = { energy: 10000, protein: 0, fat: 0, carbohydrate: 2500 }
+    const r = await push(noa, [
+      { table: 'check_ins', key: crypto.randomUUID(), updatedAt: ago(3), row: { date: '2026-01-03', tdee: 9800, trendKg: 70, previous: { energy: 10000 }, proposed: big, applied: big, explanation: {}, status: 'accepted' } },
+      { table: 'nutrition_targets', key: crypto.randomUUID(), updatedAt: ago(3), row: { effectiveFrom: '2026-01-03', targets: big } },
+    ])
+    expect(r).toMatchObject({ applied: 2, rejected: [] })
+  })
 })
 

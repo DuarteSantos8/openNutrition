@@ -433,7 +433,9 @@ const snapshotSchema = z.looseObject({
 
 const nutrientMap = z.record(z.string().max(60), z.number().finite().min(0).max(1_000_000))
 const nutrientFlags = z.record(z.string().max(60), z.enum(['trace', 'estimated', 'derived', 'calculated', 'partial']))
-const macroTargets = targetsSchema.shape.targets
+// targets as stored, not as typed: a check-in can move them past the target screen's input limits
+// (carbs take what protein and fat leave), so only finite, nonnegative numbers are asked for here
+const macroTargets = z.object(Object.fromEntries(Object.keys(targetsSchema.shape.targets.shape).map((k) => [k, nutrientMap.valueType.optional()])))
 const supplementSnapshot = z.looseObject({
   name: z.string().min(1).max(300),
   servingQuantity: z.number().finite().positive().max(1_000_000),
