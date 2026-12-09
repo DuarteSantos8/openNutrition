@@ -18,8 +18,10 @@ test('the status-bar fill stays behind the header and the add-page meal pills', 
   await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true } } })
 
   await page.goto('/settings')
+  // AppProvider renders its skeleton until /api/v1/me resolves; wait for the real layout.
+  await expect(page.locator('.hdr h1')).toBeVisible()
+  await expect(page.locator('.fb-search')).toBeVisible()
   await setSafeArea(page)
-  await page.waitForTimeout(50)
   const settings = await page.evaluate(() => {
     const hdr = document.querySelector<HTMLElement>('.hdr')!
     const h1 = document.querySelector<HTMLElement>('.hdr h1')!
@@ -40,7 +42,7 @@ test('the status-bar fill stays behind the header and the add-page meal pills', 
   expect(settings.fillTop).toBeLessThan(settings.h1Bottom)
 
   await page.evaluate(() => window.scrollTo(0, 160))
-  await page.waitForTimeout(50)
+  await page.waitForFunction(() => window.scrollY >= 160)
   const scrolled = await page.evaluate(() => {
     const hdr = document.querySelector<HTMLElement>('.hdr')!
     const search = document.querySelector<HTMLElement>('.fb-search')!
@@ -50,8 +52,9 @@ test('the status-bar fill stays behind the header and the add-page meal pills', 
   expect(scrolled.hdrBottom).toBeLessThanOrEqual(0)
 
   await page.goto('/add')
+  await expect(page.locator('.fs-where')).toBeVisible()
+  await expect(page.locator('.fb-search')).toBeVisible()
   await setSafeArea(page)
-  await page.waitForTimeout(50)
   const add = await page.evaluate(() => {
     const where = document.querySelector<HTMLElement>('.fs-where')!
     const search = document.querySelector<HTMLElement>('.fb-search')!

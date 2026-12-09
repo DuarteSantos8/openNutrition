@@ -47,7 +47,9 @@ export default defineConfig({
         USDA_ENABLED: 'false',
         UPLOAD_DIR: 'e2e/.tmp/uploads',
         APP_URL: `http://localhost:${PORT}`,
-        REGISTER_LIMIT_PER_HOUR: '50',
+        // The suite creates more than 50 accounts in one run; keep the production default (5)
+        // and the per-address test out of the e2e path.
+        REGISTER_LIMIT_PER_HOUR: '100',
       },
     },
   ],

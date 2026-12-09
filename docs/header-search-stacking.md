@@ -44,8 +44,11 @@ horizontal cut in the screenshot was the background overlay, not the line box.
 The header and the add-page pills now paint above the sticky search:
 
 ```css
-.hdr, .fs-where { position: relative; z-index: 7; }
+.hdr, .page-in > .fs-where { position: relative; z-index: 7; }
 ```
+
+The `>` matters: `FoodSheet` also uses `.fs-where` inside a `.sheet`, and the sheet header
+must keep covering those pills. Only the page-level row is elevated.
 
 The status-bar fill still paints under the search; content above the search paints above
 it. The header/pills scroll away normally, and the search remains sticky at
@@ -67,9 +70,10 @@ maximum is 140%; 150% was extra margin):
   accepted overlap: the header is leaving, the search is arriving.
 - scroll `160`: the header is fully out (`bottom < 0`)
 
-The add page has the same geometry: `.fs-where` is 44 px tall, the gap to the search is
-12 px, so the `sat+4` fill overlaps the lower `sat-8` px of the pills; with `z-index: 7`
-the pills stay visible.
+The add page has the same geometry: `.page-in > .fs-where` is 44 px tall, the gap to the
+search is 12 px, so the `sat+4` fill overlaps the lower `sat-8` px of the pills; with
+`z-index: 7` the page-level pills stay visible. The same class inside a sheet is not
+elevated.
 
 `e2e/header-stacking.spec.ts` covers the stacking contract with computed z-index, the
 geometric overlap, and the sticky position. It does not use a screenshot baseline: the fill
@@ -79,8 +83,8 @@ occlusion; a pixel/screenshot baseline would be needed for a true visual asserti
 ## Future changes
 
 - The fill extends `sat+4` above the search. Any content that can sit in that band needs a
-  stacking context above 6 (or the fill must be redesigned). The header and `.fs-where` are
-  the current cases; add the same rule if another control is placed there.
+  stacking context above 6 (or the fill must be redesigned). The header and the page-level
+  `.fs-where` are the current cases; add the same rule if another control is placed there.
 - Do not remove the fill to fix the title: it exists so the food list does not scroll behind
   the status bar/clock.
 - If CJK glyph overflow appears after a font change, raise `.hdr h1` line-height (1.15-1.2)

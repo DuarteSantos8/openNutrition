@@ -275,8 +275,9 @@ body {
 .edge-back-shade { position: fixed; inset: 0; background: #000; opacity: .35; pointer-events: none; z-index: 0; }
 
 /* .fb-search's status-bar fill extends sat+4 above the search. Anything that can sit in that band
-   (the header, the meal/date pills) needs a stacking context above its z-index 6, or the fill cuts
-   it. */
+   (the header, the page-level meal/date pills) needs a stacking context above its z-index 6, or the
+   fill cuts it. The .fs-where inside a sheet stays at its old stacking order so the sheet header
+   keeps covering it. */
 .hdr { position: relative; z-index: 7; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 8px 0 18px; }
 .hdr > div { min-width: 0; }
 /* the way up, above the title: plain accent text, with a hit area of 44 px */
@@ -686,7 +687,10 @@ button.hm-c { cursor: pointer; }
 @media (max-width: 359px) { .fs-macro-v { font-size: 0.9375rem; } .fs-macro { padding-inline-start: 6px; } }
 .fs-macro-v small { font-size: 0.75rem; font-weight: 400; color: var(--label-2); }
 .fs-macro-l { font-size: 0.6875rem; color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fs-where { position: relative; z-index: 7; display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.fs-where { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+/* Only the page-level row sits in the search fill band; the same class inside a sheet must keep the
+   sheet header above it. */
+.page-in > .fs-where { position: relative; z-index: 7; }
 .fs-where .pill-select { max-width: 60%; }
 .fs-where .pill-date { min-height: 44px; display: inline-flex; align-items: center; border-radius: 10px; padding: 0 14px; }
 .sheet-foot { position: sticky; bottom: calc(-20px - var(--sab)); margin: 12px -18px calc(-20px - var(--sab)); padding: 10px 18px calc(12px + var(--sab)); background: linear-gradient(to top, var(--bg-el) 75%, transparent); z-index: 3; }
