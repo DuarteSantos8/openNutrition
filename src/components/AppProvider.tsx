@@ -8,8 +8,9 @@ import { translator, type T } from '@/i18n'
 import { api, ApiError, invalidate } from '@/lib/client/api'
 import { onOutbox, setOutboxUser } from '@/lib/client/outbox'
 import { toast } from './ui'
-import { makeFormat, setDayStart, type Fmt } from '@/lib/client/format'
-import type { User } from '@/lib/client/types'
+import { localISO, makeFormat, setDayStart, type Fmt } from '@/lib/client/format'
+import { nativeRemindersAvailable, syncNativeReminders } from '@/lib/client/nativeReminders'
+import type { StackItem, User } from '@/lib/client/types'
 import { browserLocale } from '@/i18n/locales'
 import { applyAccent } from '@/lib/accent'
 import { hideBoot } from '@/lib/client/boot'
@@ -78,6 +79,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
       (label, message) => toast(t('sync.failed', { name: label || t('sync.change'), message }), true),
     )
   }, [userId, locale])
+
+  // Native dose reminders store the supplement names; rebuild them when the language changes,
+  // even when the Supplements page is not mounted.
+  const supplementReminders = user?.settings.supplementReminders ?? false
+  useEffect(() => {
+    if (!userId || !supplementReminders || !nativeRemindersAvailable()) return
+    let live = true
+    void api<{ items: StackItem[] }>(`/api/v1/stack?date=${localISO()}`)
+      .then((r) => {
+        if (live) void syncNativeReminders(r.items, translator(locale)('tab.supplements'), true, locale)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [userId, locale, supplementReminders])
 
   useEffect(() => {
     if (!user) return

@@ -23,7 +23,7 @@ let h: Awaited<ReturnType<typeof freshDb>>
 let alice: Awaited<ReturnType<typeof signUp>>
 let bob: Awaited<ReturnType<typeof signUp>>
 let chinese: Awaited<ReturnType<typeof signUp>>
-let wheyId: string, d3Id: string, mgCatalogId: string, caseinId: string, fishOilId: string, plantId: string, creatineId: string
+let wheyId: string, d3Id: string, mgCatalogId: string, caseinId: string, fishOilId: string, plantId: string, creatineId: string, vitaminCId: string
 
 beforeAll(async () => {
   h = await freshDb()
@@ -32,7 +32,7 @@ beforeAll(async () => {
   chinese = await signUp('chinese')
   const { PATCH: patchMe } = await import('@/app/api/v1/me/route')
   await call(patchMe, 'PATCH', '/x', { cookie: chinese.cookie, body: { locale: 'zh-Hans' } })
-  ;[wheyId, d3Id, mgCatalogId, caseinId, fishOilId, plantId, creatineId] = await upsertSupplements(h.db, [label('258811'), label('62813'), label('204235'), label('79900'), label('178317'), label('258877'), label('245197')])
+  ;[wheyId, d3Id, mgCatalogId, caseinId, fishOilId, plantId, creatineId, vitaminCId] = await upsertSupplements(h.db, [label('258811'), label('62813'), label('204235'), label('79900'), label('178317'), label('258877'), label('245197'), label('73206')])
 })
 afterAll(() => h.close())
 
@@ -62,10 +62,10 @@ describe('catalogue', () => {
 })
 
 describe('Chinese search terms', () => {
-  it('finds protein sources by their Chinese names without collapsing them', async () => {
-    const searchZh = (q: string) => call(search, 'GET', `/api/v1/supplements?q=${encodeURIComponent(q)}`, { cookie: chinese.cookie })
-    const ids = (r: { json: { items: { id: string }[] } }) => r.json.items.map((x) => x.id)
+  const searchZh = (q: string) => call(search, 'GET', `/api/v1/supplements?q=${encodeURIComponent(q)}`, { cookie: chinese.cookie })
+  const ids = (r: { json: { items: { id: string }[] } }) => r.json.items.map((x) => x.id)
 
+  it('finds protein sources by their Chinese names without collapsing them', async () => {
     // the words are not adjacent, so 植物蛋白 must match them one by one, not as one phrase
     await h.db.update(supplements).set({ name: 'Plant-Based Protein Powder', searchText: 'plant based protein powder acme' }).where(eq(supplements.id, plantId))
 
@@ -86,6 +86,18 @@ describe('Chinese search terms', () => {
     const both = await searchZh('乳清蛋白粉和肌酸')
     expect(ids(both)).not.toContain(wheyId)
     expect(ids(both)).not.toContain(creatineId)
+  })
+
+  it('does not match a vitamin qualifier as a substring', async () => {
+    const r = await searchZh('维生素c')
+    expect(ids(r)).toContain(vitaminCId)
+    expect(ids(r)).not.toContain(d3Id)
+  })
+
+  it('splits a conjunction in a mixed Chinese and Latin term', async () => {
+    const r = await searchZh('维生素d和镁')
+    expect(ids(r)).not.toContain(d3Id)
+    expect(ids(r)).not.toContain(mgCatalogId)
   })
 })
 
@@ -113,17 +125,19 @@ describe('reviewed translations (C)', () => {
     expect(intake.json.intake.snapshot.names).toEqual({ 'zh-Hans': '巧克力乳清', 'zh-Hant': '巧克力乳清' })
     expect(intake.json.intake.snapshot.ingredients.find((i: { form: string | null }) => i.form === 'Whey Protein Isolate').formNames).toEqual({ 'zh-Hans': '分离乳清蛋白' })
 
-    // the snapshot is frozen: a later translation does not rewrite history
-    whey.names = { 'zh-Hans': '新名字' }
-    await upsertSupplements(h.db, [whey])
-    // names merge: the zh-Hant from the first pass is kept
-    const merged = await call(getSupp, 'GET', '/x', { cookie: alice.cookie, params: { id: wheyId } })
-    expect(merged.json.supplement.names).toEqual({ 'zh-Hans': '新名字', 'zh-Hant': '巧克力乳清' })
+    // a query with a failed term group does not fall back to whole-query similarity
+    const both = await call(search, 'GET', `/api/v1/supplements?q=${encodeURIComponent('分离乳清蛋白和肌酸')}`, { cookie: chinese.cookie })
+    expect(both.json.items.map((x: { id: string }) => x.id)).not.toContain(wheyId)
+
+    // the explicit translation import corrects the stored name; history is already frozen
+    await h.db.update(supplements).set({ names: { 'zh-Hans': '新名字', 'zh-Hant': '巧克力乳清' } }).where(eq(supplements.id, wheyId))
+    const corrected = await call(getSupp, 'GET', '/x', { cookie: alice.cookie, params: { id: wheyId } })
+    expect(corrected.json.supplement.names).toEqual({ 'zh-Hans': '新名字', 'zh-Hant': '巧克力乳清' })
     const history = await call(intakes, 'GET', '/api/v1/intakes?from=2026-10-08&to=2026-10-08', { cookie: alice.cookie })
     expect(history.json.items[0].snapshot.names).toEqual({ 'zh-Hans': '巧克力乳清', 'zh-Hant': '巧克力乳清' })
 
-    // a re-import without translations keeps the reviewed names
-    await upsertSupplements(h.db, [label('258811')])
+    // a later re-seed with the bundled names keeps the operator correction (seed fills missing locales)
+    await upsertSupplements(h.db, [whey])
     const kept = await call(getSupp, 'GET', '/x', { cookie: alice.cookie, params: { id: wheyId } })
     expect(kept.json.supplement.names).toEqual({ 'zh-Hans': '新名字', 'zh-Hant': '巧克力乳清' })
     expect(kept.json.supplement.ingredients.find((i: { name: string; form: string | null }) => i.name === 'Protein' && !i.form).names).toEqual({ 'zh-Hans': '乳清蛋白' })
@@ -271,7 +285,7 @@ describe('dose reminders', () => {
 
 describe('search keys of supplements stored before the đ fold', () => {
   it('migration 0018 repairs them, so "dau ca" finds "Dầu cá"', async () => {
-    await h.db.update(supplements).set({ name: 'Dầu cá Omega 3', searchText: 'au ca omega 3' }).where(eq(supplements.id, wheyId))
+    await h.db.update(supplements).set({ name: 'Đầu cá Omega 3', searchText: 'au ca omega 3' }).where(eq(supplements.id, wheyId))
     await runMigration(h.db, '0018_search_text_fold_d.sql')
     const r = await call(search, 'GET', '/api/v1/supplements?q=dau%20ca', { cookie: alice.cookie })
     expect(r.json.items.map((x: { id: string }) => x.id)).toContain(wheyId)

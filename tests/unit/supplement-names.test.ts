@@ -5,11 +5,13 @@ import { ingredientName, supplementName } from '@/lib/supplements/names'
 
 describe('supplement ingredient names', () => {
   it('keeps the protein source apart in Simplified Chinese', () => {
-    expect(ingredientName({ name: 'Whey Protein Isolate' }, 'zh-Hans')).toBe('乳清蛋白粉')
-    expect(ingredientName({ name: 'Micellar Casein' }, 'zh-Hans')).toBe('酪蛋白粉')
+    expect(ingredientName({ name: 'Whey Protein Isolate' }, 'zh-Hans')).toBe('分离乳清蛋白')
+    expect(ingredientName({ name: 'Micellar Casein' }, 'zh-Hans')).toBe('胶束酪蛋白')
     expect(ingredientName({ name: 'Soy Protein Isolate' }, 'zh-Hans')).toBe('大豆蛋白粉')
     expect(ingredientName({ name: 'Yeast Protein' }, 'zh-Hans')).toBe('酵母蛋白粉')
     expect(ingredientName({ name: 'Pea Protein' }, 'zh-Hans')).toBe('豌豆蛋白粉')
+    expect(ingredientName({ name: 'Whey Protein Isolate' }, 'zh-Hant')).toBe('分離乳清蛋白')
+    expect(ingredientName({ name: 'Micellar Casein' }, 'zh-Hant')).toBe('膠束酪蛋白')
   })
 
   it('reads common nutrients and the Traditional script', () => {
@@ -47,8 +49,9 @@ describe('supplement ingredient names', () => {
     expect(ingredientName({ name: 'Pantothenic Acid' }, 'zh-Hans')).toBe('泛酸')
   })
 
-  it('matches a compound name with its parenthetical form', () => {
-    expect(ingredientName({ name: 'Magnesium citrate (trimagnesium dicitrate, anhydrous)' }, 'zh-Hans')).toBe('柠檬酸镁')
+  it('keeps the parenthetical qualifier with the translated base name', () => {
+    expect(ingredientName({ name: 'Magnesium citrate (trimagnesium dicitrate, anhydrous)' }, 'zh-Hans')).toBe('柠檬酸镁 (trimagnesium dicitrate, anhydrous)')
+    expect(ingredientName({ name: 'Magnesium (as magnesium citrate)' }, 'zh-Hans')).toBe('镁 (as magnesium citrate)')
     expect(ingredientName({ name: 'Magnesium oxide' }, 'zh-Hans')).toBe('氧化镁')
   })
 })

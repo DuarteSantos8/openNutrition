@@ -8,10 +8,10 @@ const nameKey = (s: string) => s.replace(/\([^)]*\)/g, ' ').normalize('NFD').rep
 
 const HANS: Record<string, string> = {
   // protein sources
-  'Whey Protein Isolate': '乳清蛋白粉',
+  'Whey Protein Isolate': '分离乳清蛋白',
   'Whey Protein': '乳清蛋白',
   Whey: '乳清',
-  'Micellar Casein': '酪蛋白粉',
+  'Micellar Casein': '胶束酪蛋白',
   Casein: '酪蛋白',
   'Soy Protein Isolate': '大豆蛋白粉',
   'Soy Protein': '大豆蛋白',
@@ -126,6 +126,8 @@ const HANS: Record<string, string> = {
 
 /** Traditional Chinese where it differs from Simplified; identical words stay as they are. */
 const HANT: Record<string, string> = {
+  'Whey Protein Isolate': '分離乳清蛋白',
+  'Micellar Casein': '膠束酪蛋白',
   Protein: '蛋白質',
   'Total Protein': '總蛋白質',
   'Fish Oil': '魚油',
@@ -215,9 +217,18 @@ function ingredientDict(locale: string): Record<string, string> {
   return {}
 }
 
+/** The parenthetical qualifier, verbatim: "Magnesium citrate (anhydrous)" keeps "(anhydrous)". */
+const parenthetical = (s: string) => (s.match(/\([^)]*\)/g) ?? []).join(' ')
+
 /** The ingredient name to show: a stored name (C), else the dictionary (B), else the source. */
 export function ingredientName(i: { name: string; names?: Partial<Record<string, string>> | null }, locale: string): string {
-  return localName(i.names, locale) ?? ingredientDict(locale)[nameKey(i.name)] ?? i.name
+  const stored = localName(i.names, locale)
+  if (stored) return stored
+  const translated = ingredientDict(locale)[nameKey(i.name)]
+  if (!translated) return i.name
+  // the dictionary key drops the qualifier so it can find the base name; keep the qualifier on screen
+  const detail = parenthetical(i.name)
+  return detail ? `${translated} ${detail}` : translated
 }
 
 /** The product name to show: a stored name (C), else the source. B does not translate products. */

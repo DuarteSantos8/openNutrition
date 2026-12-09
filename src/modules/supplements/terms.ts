@@ -18,8 +18,8 @@ const ZH: Record<string, string[]> = {
   分離大豆蛋白: ['soy protein isolate'], 大豆分離蛋白: ['soy protein isolate'], 大豆濃縮蛋白: ['soy protein concentrate'],
   乳清分离蛋白: ['whey protein isolate'], 分离乳清蛋白: ['whey protein isolate'], 乳清浓缩蛋白: ['whey protein concentrate'], 浓缩乳清蛋白: ['whey protein concentrate'],
   分離乳清蛋白: ['whey protein isolate'], 乳清分離蛋白: ['whey protein isolate'], 濃縮乳清蛋白: ['whey protein concentrate'], 乳清濃縮蛋白: ['whey protein concentrate'],
-  豌豆分离蛋白: ['pea protein isolate'], 豌豆浓缩蛋白: ['pea protein concentrate'],
-  分離豌豆蛋白: ['pea protein isolate'], 濃縮豌豆蛋白: ['pea protein concentrate'],
+  豌豆分离蛋白: ['pea protein isolate'], 分离豌豆蛋白: ['pea protein isolate'], 豌豆浓缩蛋白: ['pea protein concentrate'], 浓缩豌豆蛋白: ['pea protein concentrate'],
+  分離豌豆蛋白: ['pea protein isolate'], 豌豆分離蛋白: ['pea protein isolate'], 濃縮豌豆蛋白: ['pea protein concentrate'], 豌豆濃縮蛋白: ['pea protein concentrate'],
   蛋白粉: ['protein'], 蛋白: ['protein'],
   // common supplements
   肌酸: ['creatine'], 一水肌酸: ['creatine monohydrate'],

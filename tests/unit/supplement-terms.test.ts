@@ -34,6 +34,11 @@ describe('Chinese supplement terms', () => {
     expect(supplementEnglishFor('分離大豆蛋白', 'zh-Hant')).toEqual(['soy protein isolate'])
     expect(supplementEnglishFor('分離乳清蛋白', 'zh-Hant')).toEqual(['whey protein isolate'])
     expect(supplementEnglishFor('濃縮乳清蛋白', 'zh-Hant')).toEqual(['whey protein concentrate'])
+    expect(supplementEnglishFor('豌豆分離蛋白', 'zh-Hant')).toEqual(['pea protein isolate'])
+    expect(supplementEnglishFor('分離豌豆蛋白', 'zh-Hant')).toEqual(['pea protein isolate'])
+    expect(supplementEnglishFor('豌豆濃縮蛋白', 'zh-Hant')).toEqual(['pea protein concentrate'])
+    expect(supplementEnglishFor('分离豌豆蛋白', 'zh-Hans')).toEqual(['pea protein isolate'])
+    expect(supplementEnglishFor('浓缩豌豆蛋白', 'zh-Hans')).toEqual(['pea protein concentrate'])
   })
 
   it('keeps the Latin qualifier of a vitamin', () => {

@@ -37,7 +37,7 @@ export async function upsertSupplements(db: Db, list: NormalizedSupplement[], ow
       .from(supplements)
       .where(and(eq(supplements.source, s.source), eq(supplements.sourceId, s.sourceId)))
       .limit(1)
-    const names = mergeNames(existing?.names, s.names ?? {})
+    const names = mergeNames(s.names ?? {}, existing?.names ?? {})
     const values = {
       ownerId,
       source: s.source,
@@ -77,8 +77,8 @@ export async function upsertSupplements(db: Db, list: NormalizedSupplement[], ow
       const key = rowKey(i)
       return {
         ...i,
-        names: mergeNames(keptNames.get(key), i.names ?? {}),
-        formNames: mergeNames(keptFormNames.get(key), i.formNames ?? {}),
+        names: mergeNames(i.names ?? {}, keptNames.get(key) ?? {}),
+        formNames: mergeNames(i.formNames ?? {}, keptFormNames.get(key) ?? {}),
         supplementId: row.id,
         position,
       }
@@ -117,18 +117,24 @@ export async function searchSupplements(db: Db, userId: string, input: z.infer<t
   if (input.category) where.push(eq(supplements.category, input.category as Supplement['category']))
   const escapeLike = (w: string) => w.replace(/[\\%_]/g, (c) => '\\' + c)
   const like = (w: string) => sql`${supplements.searchText} like ${'%' + escapeLike(w) + '%'}`
-  // An English alternative is matched word by word: "plant protein" finds "Plant-Based Protein Powder".
-  const wordsIn = (w: string) => sql.join(w.split(' ').filter(Boolean).map(like), sql` and `)
-  // "乳清蛋白粉和肌酸" is two terms joined by 和, not one term with alternatives.
-  const words = key.split(' ').flatMap((w) => (/[㐀-鿿]/.test(w) && !/[a-z0-9]/.test(w) ? w.split(/[和与及、]/).filter(Boolean) : [w]))
+  // An English alternative matches whole words: a "vitamin c" query must not hit "cholecalciferol",
+  // while "plant protein" still finds "Plant-Based Protein Powder".
+  const escapeRegex = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const word = (w: string) => sql`${supplements.searchText} ~ ${'\\m' + escapeRegex(w) + '\\M'}`
+  const wordsIn = (w: string) => sql.join(w.split(' ').filter(Boolean).map(word), sql` and `)
+  // a conjunction joins terms even when one contains Latin characters ("维生素d和镁")
+  const words = key.split(' ').flatMap((w) => (/[和与及、]/.test(w) ? w.split(/[和与及、]/).filter(Boolean) : [w]))
   const groups = words.map((w) => {
     const alts = supplementEnglishFor(w, locale)
     return alts.length ? [w, ...alts] : [w]
   })
   if (key && groups.length) {
-    const groupSql = (g: string[]) => sql`(${sql.join([like(g[0]), ...g.slice(1).map((a) => sql`(${wordsIn(a)})`)], sql` or `)})`
-    const all = sql.join(groups.map(groupSql), sql` and `)
-    where.push(sql`((${all}) or word_similarity(${key}, ${supplements.searchText}) >= 0.45)`)
+    // every group must match; fuzzy only inside a group, so it cannot bypass a failed term
+    const groupSql = (g: string[]) => {
+      const exact = sql.join([like(g[0]), ...g.slice(1).map((a) => sql`(${wordsIn(a)})`)], sql` or `)
+      return sql`(${exact} or word_similarity(${g[0]}, ${supplements.searchText}) >= 0.45)`
+    }
+    where.push(sql.join(groups.map(groupSql), sql` and `))
   } else if (key) {
     // a query made only of conjunction characters ("和") has no terms left
     where.push(sql`word_similarity(${key}, ${supplements.searchText}) >= 0.45`)
