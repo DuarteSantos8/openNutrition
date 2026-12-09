@@ -49,9 +49,11 @@ describe('supplement ingredient names', () => {
     expect(ingredientName({ name: 'Pantothenic Acid' }, 'zh-Hans')).toBe('泛酸')
   })
 
-  it('keeps the parenthetical qualifier with the translated base name', () => {
-    expect(ingredientName({ name: 'Magnesium citrate (trimagnesium dicitrate, anhydrous)' }, 'zh-Hans')).toBe('柠檬酸镁 (trimagnesium dicitrate, anhydrous)')
-    expect(ingredientName({ name: 'Magnesium (as magnesium citrate)' }, 'zh-Hans')).toBe('镁 (as magnesium citrate)')
+  it('translates common parenthetical qualifiers', () => {
+    expect(ingredientName({ name: 'Magnesium citrate (trimagnesium dicitrate, anhydrous)' }, 'zh-Hans')).toBe('柠檬酸镁（二柠檬酸三镁，无水）')
+    expect(ingredientName({ name: 'Magnesium (as magnesium citrate)' }, 'zh-Hans')).toBe('镁（以柠檬酸镁形式）')
+    expect(ingredientName({ name: 'Zinc gluconate (anhydrous)' }, 'zh-Hans')).toBe('葡萄糖酸锌（无水）')
+    expect(ingredientName({ name: 'Magnesium citrate (trimagnesium dicitrate, anhydrous)' }, 'zh-Hant')).toBe('檸檬酸鎂（二檸檬酸三鎂，無水）')
     expect(ingredientName({ name: 'Magnesium oxide' }, 'zh-Hans')).toBe('氧化镁')
   })
 })

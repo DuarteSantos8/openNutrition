@@ -207,18 +207,68 @@ const HANT: Record<string, string> = {
   'Monk Fruit extract': '羅漢果提取物',
 }
 
+/** Parenthetical qualifiers worth translating; an unknown qualifier stays in the source language. */
+const QUALIFIERS_HANS: Record<string, string> = {
+  'trimagnesium dicitrate, anhydrous': '二柠檬酸三镁，无水',
+  'trimagnesium dicitrate': '二柠檬酸三镁',
+  anhydrous: '无水',
+  monohydrate: '一水合物',
+  dihydrate: '二水合物',
+  tetrahydrate: '四水合物',
+  hexahydrate: '六水合物',
+  heptahydrate: '七水合物',
+  hydrochloride: '盐酸盐',
+  salt: '盐',
+}
+const QUALIFIERS_HANT: Record<string, string> = {
+  'trimagnesium dicitrate, anhydrous': '二檸檬酸三鎂，無水',
+  'trimagnesium dicitrate': '二檸檬酸三鎂',
+  anhydrous: '無水',
+  monohydrate: '一水合物',
+  dihydrate: '二水合物',
+  tetrahydrate: '四水合物',
+  hexahydrate: '六水合物',
+  heptahydrate: '七水合物',
+  hydrochloride: '鹽酸鹽',
+  salt: '鹽',
+}
+
 const normalize = (m: Record<string, string>) => Object.fromEntries(Object.entries(m).map(([k, v]) => [nameKey(k), v]))
 const ZH_HANS = normalize(HANS)
 const ZH_HANT = { ...ZH_HANS, ...normalize(HANT) }
+const isHant = (locale: string) => /^zh-(hant|tw|hk|mo)(-|$)/i.test(locale)
+const isZh = (locale: string) => /^zh(-|$)/i.test(locale)
+const normalizedQualifier = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
 
 function ingredientDict(locale: string): Record<string, string> {
-  if (/^zh-(hant|tw|hk|mo)(-|$)/i.test(locale)) return ZH_HANT
-  if (/^zh(-|$)/i.test(locale)) return ZH_HANS
+  if (isHant(locale)) return ZH_HANT
+  if (isZh(locale)) return ZH_HANS
   return {}
 }
 
-/** The parenthetical qualifier, verbatim: "Magnesium citrate (anhydrous)" keeps "(anhydrous)". */
-const parenthetical = (s: string) => (s.match(/\([^)]*\)/g) ?? []).join(' ')
+function qualifierDict(locale: string): Record<string, string> {
+  if (isHant(locale)) return QUALIFIERS_HANT
+  if (isZh(locale)) return QUALIFIERS_HANS
+  return {}
+}
+
+/** Translate "(trimagnesium dicitrate, anhydrous)" and "(as magnesium citrate)"; keep what we do not know. */
+function localizedParentheticals(name: string, locale: string): string {
+  const groups = [...name.matchAll(/\(([^)]*)\)/g)].map((m) => m[1].trim())
+  if (!groups.length) return ''
+  const qualifiers = qualifierDict(locale)
+  const words = groups.map((inner) => {
+    const key = normalizedQualifier(inner)
+    const as = /^as (.+)$/.exec(key)
+    if (as) {
+      const base = ingredientDict(locale)[nameKey(as[1])]
+      return base ? `以${base}形式` : inner
+    }
+    return qualifiers[key] ?? inner
+  })
+  const [open, close, sep] = isZh(locale) ? ['（', '）', '；'] : [' (', ')', '; ']
+  return `${open}${words.join(sep)}${close}`
+}
 
 /** The ingredient name to show: a stored name (C), else the dictionary (B), else the source. */
 export function ingredientName(i: { name: string; names?: Partial<Record<string, string>> | null }, locale: string): string {
@@ -226,9 +276,8 @@ export function ingredientName(i: { name: string; names?: Partial<Record<string,
   if (stored) return stored
   const translated = ingredientDict(locale)[nameKey(i.name)]
   if (!translated) return i.name
-  // the dictionary key drops the qualifier so it can find the base name; keep the qualifier on screen
-  const detail = parenthetical(i.name)
-  return detail ? `${translated} ${detail}` : translated
+  // the dictionary key drops the qualifier so it can find the base name; translate the qualifier too
+  return translated + localizedParentheticals(i.name, locale)
 }
 
 /** The product name to show: a stored name (C), else the source. B does not translate products. */
