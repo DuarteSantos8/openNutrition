@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { call, freshDb, signUp } from '../helpers'
 import { POST as add } from '@/app/api/v1/diary/entries/route'
 import { GET as frequent } from '@/app/api/v1/foods/frequent/route'
+import { PATCH as updateMe } from '@/app/api/v1/me/route'
 import { upsertFoods } from '@/modules/foods/service'
 import type { NormalizedFood } from '@/modules/sources/types'
 
@@ -53,5 +54,19 @@ describe('frequent foods', () => {
   it('refuses a bad date or meal', async () => {
     expect((await call(frequent, 'GET', '/x?today=yesterday', { cookie: ola.cookie })).status).toBe(400)
     expect((await call(frequent, 'GET', '/x?today=2026-12-07&meal=x%27y', { cookie: ola.cookie })).status).toBe(400)
+  })
+  it('counts as far back as the setting says', async () => {
+    const set = (frequentDays: number) => call(updateMe, 'PATCH', '/x', { cookie: ola.cookie, body: { settings: { frequentDays } } })
+    const names = async () => (await list(ola.cookie, 'today=2026-12-07')).map((f) => f.name)
+    expect((await set(365)).status).toBe(200)
+    expect(await names()).toEqual(['Oats', 'Apple', 'Cake'])
+    await set(0)
+    expect(await names()).toEqual(['Oats', 'Apple', 'Cake'])
+    // 30 days are today and the 29 before it: twice on the 31st day back does not count
+    for (let i = 0; i < 2; i++) await log(ola.cookie, '2026-11-07', 'lunch', milk)
+    await set(30)
+    expect(await names()).toEqual(['Oats', 'Apple'])
+    expect((await set(7)).status).toBe(400)
+    expect(await list(bo.cookie, 'today=2026-12-07')).toEqual([])
   })
 })

@@ -23,7 +23,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   ...page('targets', 'settings.targets', ['settings.recalc', 'how.title', 'dayT.title', 'split.title', 'perKg.enable', 'settings.targetsHistory']),
   ...page('rings', 'rings.title', ['rings.add', 'rings.colour', 'rings.goal']),
   ...page('drinks', 'drinks.title', ['drinks.goal', 'drinks.reminders', 'fast.title']),
-  ...page('meals', 'settings.meals', ['settings.addMeal']),
+  ...page('meals', 'settings.meals', ['settings.addMeal', 'settings.frequent']),
   { href: '/settings/plan', key: 'mplan.title', page: 'settings.meals' },
   { href: '/supplements', key: 'tab.supplements' },
   ...page('notifications', 'notif.title', ['notif.reminders', 'drinks.push.enable', 'supp.remind', 'push.log.setting', 'push.weigh.setting', 'push.protein.setting', 'push.week.setting', 'notif.quiet', 'notif.test']),

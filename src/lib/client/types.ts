@@ -13,6 +13,7 @@ export interface User {
   theme: 'system' | 'dark' | 'light'
   settings: {
     mealSlots: { id: string; name: string }[]
+    frequentDays?: number
     photoRetentionDays: number
     aiPhotoConsent: boolean
     showMicronutrients: string[]
