@@ -410,6 +410,11 @@ describe('sync API: JSON columns are checked for what their readers need', () =>
       { table: 'nutrition_targets', key: crypto.randomUUID(), updatedAt: ago(3), row: { effectiveFrom: '2026-01-03', targets: big } },
     ])
     expect(r).toMatchObject({ applied: 2, rejected: [] })
+    // the server writes them with no upper limit, so neither does the sync; finite and not negative is all
+    const huge = { energy: 2_000_000, carbohydrate: 500_000 }
+    const h = await push(noa, [{ table: 'check_ins', key: crypto.randomUUID(), updatedAt: ago(3), row: { date: '2026-01-04', tdee: 2_000_000, trendKg: 70, previous: big, proposed: huge, applied: null, explanation: {}, status: 'skipped' } }])
+    expect(h).toMatchObject({ applied: 1, rejected: [] })
+    await refused([{ table: 'nutrition_targets', key: crypto.randomUUID(), updatedAt: ago(3), row: { effectiveFrom: '2026-01-05', targets: { energy: -1 } } }])
   })
 })
 
