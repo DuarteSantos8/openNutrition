@@ -3,6 +3,9 @@
 Run your own openNutrition server, so every phone and browser in the house shares one diary. If you only
 want the app on one Android phone, you need none of this: pick "Use on this phone only" in the app.
 
+On NixOS, skip Docker: the repo ships a Nix flake and a `services.opennutrition` NixOS module — see
+[openNutrition on NixOS](NIX.md).
+
 ```mermaid
 flowchart LR
   phone["Phone app<br>(Android, iPhone)"] -->|HTTPS| proxy["Reverse proxy<br>(Caddy, Traefik, nginx)"]

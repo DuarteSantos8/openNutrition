@@ -20,3 +20,7 @@ website/app/*.apk
 
 # accuracy benchmark: downloaded photos and raw answers
 bench/.cache/
+
+# Nix build result symlinks (contrib/nix)
+result
+result-*
