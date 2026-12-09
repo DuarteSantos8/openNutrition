@@ -18,7 +18,7 @@ import { z } from 'zod'
 import type { Db } from '@/db'
 import { foodBarcodes, foods, recipeIngredients, recipes, savedMeals, supplementIngredients, supplements, SYNC_TABLES, userImports, users, type FoodSnapshot, type SyncTable } from '@/db/schema'
 import type { PgColumn } from 'drizzle-orm/pg-core'
-import { updateMeSchema } from '../account/service'
+import { targetsSchema, updateMeSchema } from '../account/service'
 import { allBarcodeKeys, normalizeBarcode } from '@/lib/barcode'
 import { energyLooksInconsistent, nutrientsFor } from '@/lib/nutrients/calc'
 import { cleanNutrients, completeness } from '@/lib/nutrients/registry'
@@ -29,7 +29,7 @@ import { contributionSchema } from '../foods/service'
 import { searchKey } from '../foods/text'
 import { recipeSchema } from '../recipes/service'
 import { LICENSES } from '../sources/licenses'
-import { fromUserInput, userSupplementSchema } from '../supplements/service'
+import { fromUserInput, stackSchema, userSupplementSchema } from '../supplements/service'
 import { columnSchema, columnsOf, keyProp, ownerProp, publicRow, rowSchema, SPEC, SPECS, type RefKind, type TableSpec } from './tables'
 
 type Row = Record<string, unknown>
@@ -346,7 +346,7 @@ async function applyChange(t: Db, s: TableSpec, user: User, c: Change, at: Date,
   )
   if (tomb && new Date(tomb.changed_at) >= at) return { reason: 'deleted', at: new Date(tomb.changed_at).toISOString() }
 
-  const { values: prepared, after } = s.custom ? await CUSTOM[s.name as Custom](t, user, key, raw) : { values: rowSchema(s).parse(raw), after: undefined }
+  const { values: prepared, after } = s.custom ? await CUSTOM[s.name as Custom](t, user, key, raw) : { values: shaped(s, rowSchema(s).parse(raw)), after: undefined }
   // the key can be a pointer too (a favourite is known by its food)
   const withKey: Row = { ...prepared, [keyProp(s)]: key }
   for (const ref of s.refs ?? []) {
@@ -426,6 +426,47 @@ const snapshotSchema = z.looseObject({
   defaultServingId: z.string().max(40).nullable().default(null),
   packageQuantity: z.object({ quantity: z.number().finite().positive(), unit: z.enum(['g', 'ml']) }).nullable().default(null),
 })
+
+// ------------------------------------------------------------------ JSON shapes --
+// A JSON column is only checked to be an object or list by its database type; what the screens and
+// statistics then read from it is checked here, so one bad row cannot break a page for the account.
+
+const nutrientMap = z.record(z.string().max(60), z.number().finite().min(0).max(1_000_000))
+const nutrientFlags = z.record(z.string().max(60), z.enum(['trace', 'estimated', 'derived', 'calculated', 'partial']))
+const macroTargets = targetsSchema.shape.targets
+const supplementSnapshot = z.looseObject({
+  name: z.string().min(1).max(300),
+  servingQuantity: z.number().finite().positive().max(1_000_000),
+  servingUnit: z.string().min(1).max(40),
+  ingredients: z
+    .array(
+      z.looseObject({
+        name: z.string().min(1).max(300),
+        amount: z.number().finite().min(0).max(1_000_000).nullable(),
+        unit: z.string().max(40).nullish(),
+        amountBasis: z.enum(['nutrient', 'compound', 'ingredient']),
+        nutrientCode: z.string().max(60).nullish(),
+        elementalAmount: z.number().finite().min(0).max(1_000_000).nullish(),
+      }),
+    )
+    .max(80),
+})
+const SHAPES: Partial<Record<SyncTable, z.ZodObject>> = {
+  diary_entries: z.object({ nutrients: nutrientMap, nutrientFlags, snapshot: snapshotSchema }),
+  supplement_intakes: z.object({ nutrients: nutrientMap, nutrientFlags, snapshot: supplementSnapshot }),
+  user_supplements: z.object({ schedule: stackSchema.shape.schedule }),
+  nutrition_targets: z.object({ targets: macroTargets }),
+  check_ins: z.object({ previous: macroTargets, proposed: macroTargets, applied: macroTargets.nullable() }),
+  user_imports: z.object({
+    fileNames: z.array(z.string().max(300)).max(100),
+    stats: z.looseObject({ entries: z.number().int().min(0), weights: z.number().int().min(0), foods: z.number().int().min(0).optional() }),
+  }),
+}
+/** The row with its JSON columns checked (those it carries; a missing one keeps its default). */
+function shaped(s: TableSpec, row: Row): Row {
+  const shape = SHAPES[s.name]
+  return shape ? { ...row, ...shape.partial().parse(row) } : row
+}
 
 /** The amount must work out against the food, to finite numbers. */
 function checkAmount(snapshot: FoodSnapshot, amount: number, unit: string, where: string) {

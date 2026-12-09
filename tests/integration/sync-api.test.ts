@@ -366,3 +366,40 @@ describe('sync API: second review', () => {
     expect(entries.find((e) => e.id === b)!.savedMealId).toBeNull()
   })
 })
+
+describe('sync API: JSON columns are checked for what their readers need', () => {
+  const ingredient = { name: 'Vitamin D3', amount: 60000, unit: 'IU', form: null, amountBasis: 'nutrient', nutrientCode: 'vitamin_d', elementalAmount: 1500, elementalSource: 'declared' }
+  const suppSnap = (o: Row = {}): Row => ({ supplementId: null, name: 'D3 sachet', brand: null, category: 'vitamin', servingQuantity: 1, servingUnit: 'sachet', servingWeightG: null, barcode: null, source: 'user', license: 'user-contributed', ingredients: [ingredient], ...o })
+  const refused = async (changes: Row[]) => expect((await push(noa, changes)).rejected).toMatchObject([{ reason: 'invalid' }])
+
+  it('diary entries: nutrients must be numbers, flags known words, the copy sound', async () => {
+    for (const over of [{ nutrients: { energy: 'x' } }, { nutrients: { energy: Number.MAX_VALUE * 10 } }, { nutrientFlags: { energy: 'guess' } }, { snapshot: { name: 'No basis' } }])
+      await refused([{ table: 'diary_entries', key: crypto.randomUUID(), updatedAt: ago(3), row: phoneEntry(over) }])
+    // a nutrient that is not known stays missing, not zero
+    const id = crypto.randomUUID()
+    expect(await push(noa, [{ table: 'diary_entries', key: id, updatedAt: ago(3), row: phoneEntry({ nutrients: { protein: 5 } }) }])).toMatchObject({ applied: 1, rejected: [] })
+    expect((await pull(noa)).changes.diary_entries.find((e) => e.id === id)!.nutrients).toEqual({ protein: 5 })
+  })
+
+  it('the stack: a schedule has times, days and servings, or is none at all', async () => {
+    const supp = crypto.randomUUID()
+    await push(noa, [{ table: 'supplements', key: supp, updatedAt: ago(4), row: { name: 'D3 sachet', brand: null, category: 'vitamin', form: 'powder', servingQuantity: 1, servingUnit: 'sachet', ingredients: [{ ...ingredient, notes: null }] } }])
+    for (const schedule of [{}, { times: ['25:00'], days: [], servings: 1 }, { times: [], days: [9], servings: 1 }])
+      await refused([{ table: 'user_supplements', key: crypto.randomUUID(), updatedAt: ago(3), row: { supplementId: supp, schedule } }])
+    expect(await push(noa, [{ table: 'user_supplements', key: crypto.randomUUID(), updatedAt: ago(3), row: { supplementId: supp, schedule: null } }])).toMatchObject({ applied: 1, rejected: [] })
+  })
+
+  it('supplement intakes: the label copy has its ingredients list (empty is fine)', async () => {
+    const intake = (o: Row): Row => ({ date: D, takenAt: ago(3), servings: 1, nutrients: {}, snapshot: suppSnap(), ...o })
+    for (const over of [{ snapshot: {} }, { snapshot: suppSnap({ ingredients: undefined }) }, { snapshot: suppSnap({ ingredients: [{ ...ingredient, amount: 'lots' }] }) }, { nutrients: { calcium: 'x' } }])
+      await refused([{ table: 'supplement_intakes', key: crypto.randomUUID(), updatedAt: ago(3), row: intake(over) }])
+    expect(await push(noa, [{ table: 'supplement_intakes', key: crypto.randomUUID(), updatedAt: ago(3), row: intake({ snapshot: suppSnap({ ingredients: [] }) }) }])).toMatchObject({ applied: 1, rejected: [] })
+  })
+
+  it('targets, check-ins and imports: numbers where the screens add them up', async () => {
+    await refused([{ table: 'nutrition_targets', key: crypto.randomUUID(), updatedAt: ago(3), row: { effectiveFrom: '2026-01-01', targets: { energy: 'x' } } }])
+    await refused([{ table: 'check_ins', key: crypto.randomUUID(), updatedAt: ago(3), row: { date: '2026-01-02', tdee: 2200, trendKg: 70, previous: { energy: 2000 }, proposed: { energy: -5 }, applied: null, explanation: {}, status: 'skipped' } }])
+    await refused([{ table: 'user_imports', key: crypto.randomUUID(), updatedAt: ago(3), row: { app: 'lifesum', fileNames: [], stats: {} } }])
+  })
+})
+
