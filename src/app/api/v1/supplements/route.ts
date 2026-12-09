@@ -4,7 +4,7 @@ import { body, json, query, route } from '@/server/http'
 
 export const GET = route(async (req) => {
   const { db, user } = await withUser(req)
-  return json(await searchSupplements(db, user.id, query(req, supplementSearchSchema)))
+  return json(await searchSupplements(db, user.id, query(req, supplementSearchSchema), user.locale))
 })
 
 /** Add your own product from its label. */

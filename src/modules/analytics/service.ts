@@ -8,6 +8,8 @@ import { z } from 'zod'
 import type { Db } from '@/db'
 import { bodyMeasurements, bodyWeights, diaryEntries, foods, supplementIntakes, userSupplements } from '@/db/schema'
 import { sumNutrients } from '@/lib/nutrients/calc'
+import { localName } from '@/i18n/locales'
+import { ingredientName, supplementName } from '@/lib/supplements/names'
 import { NUTRIENT_BY_CODE, type NutrientCode, type NutrientMap } from '@/lib/nutrients/registry'
 import { HttpError, notFound } from '@/server/http'
 import type { User } from '@/server/session'
@@ -127,15 +129,19 @@ export async function history(db: Db, user: User, from: string, to: string) {
     }
   })
 
-  // supplement intake per ingredient per day (e.g. creatine 5 g), from the label snapshots
-  const suppSeries = new Map<string, { unit: string; byDate: Record<string, number> }>()
+  // supplement intake per ingredient per day (e.g. creatine 5 g), from the label snapshots.
+  // Group by the English source name: the same ingredient logged before and after a translation
+  // stays one series; only the label follows the person's language.
+  const suppSeries = new Map<string, { unit: string; label: string; byDate: Record<string, number> }>()
   for (const i of intakes) {
     for (const ing of i.snapshot.ingredients) {
       if (ing.amount === null || !ing.unit || ing.amountBasis === 'nutrient' && ['energy', 'carbohydrate', 'fat', 'sugars', 'cholesterol'].includes(ing.nutrientCode ?? '')) continue
       const key = `${ing.name}|${ing.unit}`
-      if (!suppSeries.has(key)) suppSeries.set(key, { unit: ing.unit, byDate: {} })
-      const s = suppSeries.get(key)!
+      const localized = localName(ing.names, user.locale)
+      const s = suppSeries.get(key) ?? { unit: ing.unit, label: localized ?? ingredientName(ing, user.locale), byDate: {} }
+      if (localized) s.label = localized
       s.byDate[i.date] = (s.byDate[i.date] ?? 0) + ing.amount * i.servings
+      suppSeries.set(key, s)
     }
   }
 
@@ -165,7 +171,7 @@ export async function history(db: Db, user: User, from: string, to: string) {
       currentStreak: streak,
       incompleteDays: logged.filter((d) => d.incomplete).length,
     },
-    supplements: [...suppSeries.entries()].map(([key, v]) => ({ name: key.split('|')[0], unit: v.unit, byDate: v.byDate })),
+    supplements: [...suppSeries.values()].map((v) => ({ name: v.label, unit: v.unit, byDate: v.byDate })),
     bodyWeights: weights,
   }
 }
@@ -317,7 +323,7 @@ export async function nutrientReport(db: Db, user: User, from: string, to: strin
     .from(diaryEntries)
     .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, from), lte(diaryEntries.date, to)))
   const intakes = await db
-    .select({ date: supplementIntakes.date, nutrients: supplementIntakes.nutrients, counts: supplementIntakes.countsTowardTotals, name: supplementIntakes.snapshot })
+    .select({ date: supplementIntakes.date, nutrients: supplementIntakes.nutrients, counts: supplementIntakes.countsTowardTotals, supplementId: supplementIntakes.supplementId, name: supplementIntakes.snapshot })
     .from(supplementIntakes)
     .where(and(eq(supplementIntakes.userId, user.id), gte(supplementIntakes.date, from), lte(supplementIntakes.date, to)))
   const days = new Set(entries.map((e) => e.date)).size
@@ -329,20 +335,28 @@ export async function nutrientReport(db: Db, user: User, from: string, to: strin
     const ref = own ? { ...base, value: own } : base
     let food = 0
     let known = 0
-    const bySource = new Map<string, number>()
+    const bySource = new Map<string, { label: string; value: number }>()
+    const addSource = (key: string, label: string, value: number, prefer = false) => {
+      const cur = bySource.get(key)
+      bySource.set(key, { label: prefer ? label : (cur?.label ?? label), value: (cur?.value ?? 0) + value })
+    }
     for (const e of entries) {
       const v = e.nutrients[code]
       if (v === undefined) continue
       food += v
       known += e.nutrients.energy ?? 0
-      if (v > 0) bySource.set(e.name, (bySource.get(e.name) ?? 0) + v)
+      if (v > 0) addSource(`food:${e.name}`, e.name, v)
     }
     let supp = 0
     for (const i of intakes) {
       const v = i.counts ? i.nutrients[code] : undefined
       if (v === undefined) continue
       supp += v
-      if (v > 0) bySource.set(i.name.name, (bySource.get(i.name.name) ?? 0) + v)
+      if (v > 0) {
+        const localized = localName(i.name.names, user.locale)
+        // one product stays one source across a translation change
+        addSource(`supp:${i.supplementId ?? i.name.name}`, localized ?? supplementName(i.name, user.locale), v, !!localized)
+      }
     }
     const coverage = totalEnergy > 0 ? known / totalEnergy : 0
     const avgFood = days ? food / days : 0
@@ -351,7 +365,8 @@ export async function nutrientReport(db: Db, user: User, from: string, to: strin
     // a supplement that alone covers the reference settles it, whatever the food data says
     let status = driStatus(avg, ref, coverage)
     if (status === 'unknown' && !ref.limit && avgSupp >= ref.value && (ref.ul === null || avg <= ref.ul)) status = 'good'
-    const sources = [...bySource.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, v]) => ({ name, share: food + supp > 0 ? Math.round((v / (food + supp)) * 100) / 100 : 0 }))
+    const total = food + supp
+    const sources = [...bySource.values()].sort((a, b) => b.value - a.value).slice(0, 3).map((s) => ({ name: s.label, share: total > 0 ? Math.round((s.value / total) * 100) / 100 : 0 }))
     return { code, unit: NUTRIENT_BY_CODE[code].unit, avg: Math.round(avg * 100) / 100, avgFood: Math.round(avgFood * 100) / 100, avgSupp: Math.round(avgSupp * 100) / 100, reference: ref.value, standard: base.value, own: !!own, ul: ref.ul, limit: ref.limit, pct: Math.round((avg / ref.value) * 100), coverage: Math.round(coverage * 100) / 100, status, sources }
   })
   return { from, to, days, sex, age, items }

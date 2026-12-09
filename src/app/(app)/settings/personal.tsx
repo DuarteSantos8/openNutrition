@@ -370,7 +370,7 @@ export function NotificationsPage() {
       if (on && !(await allowNativeReminders())) throw new Error(t('iphone.notifyDenied'))
       await patch({ settings: { supplementReminders: on } })
       const stack = await api<{ items: StackItem[] }>(`/api/v1/stack?date=${localISO()}`)
-      await syncNativeReminders(stack.items, t('tab.supplements'), on)
+      await syncNativeReminders(stack.items, t('tab.supplements'), on, user.locale)
       if (on) toast(t('supp.remindOn'))
     } catch (e) {
       toast(errorText(e, t), true)

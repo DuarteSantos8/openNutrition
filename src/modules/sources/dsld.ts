@@ -29,6 +29,8 @@ export interface NormalizedSupplement {
   license: string
   attribution: string
   sourceUrl: string | null
+  /** Reviewed translations (C), by locale; the English name stays the source of truth. */
+  names?: Partial<Record<string, string>>
   ingredients: NormalizedIngredient[]
 }
 

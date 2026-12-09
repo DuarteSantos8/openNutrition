@@ -1,0 +1,31 @@
+{
+  "supplements": {
+    "178317": { "zh-Hans": "Omega-3 鱼油", "zh-Hant": "Omega-3 魚油" },
+    "180062": { "zh-Hans": "E.S.P. 训练前 西瓜味", "zh-Hant": "E.S.P. 訓練前 西瓜味" },
+    "204235": { "zh-Hans": "柠檬酸镁", "zh-Hant": "檸檬酸鎂" },
+    "210889": { "zh-Hans": "Optimal 肌酸", "zh-Hant": "Optimal 肌酸" },
+    "245197": { "zh-Hans": "肌酸粉", "zh-Hant": "肌酸粉" },
+    "248640": { "zh-Hans": "吡啶甲酸锌", "zh-Hant": "吡啶甲酸鋅" },
+    "253226": { "zh-Hans": "甘氨酸镁 400", "zh-Hant": "甘胺酸鎂 400" },
+    "258811": { "zh-Hans": "100% 分离乳清蛋白 巧克力薄荷味", "zh-Hant": "100% 分離乳清蛋白 巧克力薄荷" },
+    "258877": { "zh-Hans": "P 100% 植物蛋白 香草味", "zh-Hant": "P 100% 植物蛋白 香草味" },
+    "282512": { "zh-Hans": "SaltStick 电解质速溶片 西瓜味", "zh-Hant": "SaltStick 電解質速溶片 西瓜味" },
+    "62813": { "zh-Hans": "维生素 D3 2,000 IU", "zh-Hant": "維生素 D3 2,000 IU" },
+    "66727": { "zh-Hans": "Mega Men 复合维生素", "zh-Hant": "Mega Men 複合維生素" },
+    "73206": { "zh-Hans": "维生素 C 1000 mg", "zh-Hant": "維生素 C 1000 mg" },
+    "79900": { "zh-Hans": "100% 胶束酪蛋白 野草莓味", "zh-Hant": "100% 膠束酪蛋白 野草莓味" }
+  },
+  "ingredients": {
+    "Whey Protein Isolate": { "zh-Hans": "分离乳清蛋白", "zh-Hant": "分離乳清蛋白" },
+    "Micellar Casein": { "zh-Hans": "胶束酪蛋白", "zh-Hant": "膠束酪蛋白" },
+    "Protein": { "zh-Hans": "蛋白质", "zh-Hant": "蛋白質" },
+    "Total Protein": { "zh-Hans": "总蛋白质", "zh-Hant": "總蛋白質" },
+    "Plant Protein Blend": { "zh-Hans": "植物蛋白混合", "zh-Hant": "植物蛋白混合" },
+    "Creatine": { "zh-Hans": "肌酸", "zh-Hant": "肌酸" },
+    "Creatine Monohydrate": { "zh-Hans": "一水肌酸", "zh-Hant": "一水肌酸" },
+    "Fish Oil": { "zh-Hans": "鱼油", "zh-Hant": "魚油" },
+    "Fish Oil concentrate": { "zh-Hans": "浓缩鱼油", "zh-Hant": "濃縮魚油" },
+    "Magnesium Citrate": { "zh-Hans": "柠檬酸镁", "zh-Hant": "檸檬酸鎂" },
+    "Vitamin D": { "zh-Hans": "维生素 D", "zh-Hant": "維生素 D" }
+  }
+}

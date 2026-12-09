@@ -14,6 +14,7 @@ import { NumberInput, Segmented, Switch, toast, errorText } from '@/components/u
 import { LOCALES } from '@/i18n'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { addDays, goBack, localISO } from '@/lib/client/format'
+import { supplementName } from '@/lib/supplements/names'
 import type { Supplement, User } from '@/lib/client/types'
 import { PACE_KG_PER_WEEK, suggestTargets, type Everyday, type Goal, type Pace, type Sex } from '@/lib/targets'
 import type { MessageKey } from '@/i18n'
@@ -572,7 +573,7 @@ function CountUp({ value, format }: { value: number; format: (v: number) => stri
 }
 
 function SuppRow({ id, value, onChange }: { id: SuppId; value: { when: When; productId: string | null }; onChange: (v: { when: When; productId: string | null }) => void }) {
-  const { t } = useApp()
+  const { t, user } = useApp()
   const def = SUPPS.find((s) => s.id === id)!
   const r = useApi<{ items: Supplement[] }>(`/api/v1/supplements?q=${encodeURIComponent(def.q)}&pageSize=6`)
   const items = r.data?.items ?? []
@@ -586,7 +587,7 @@ function SuppRow({ id, value, onChange }: { id: SuppId; value: { when: When; pro
             <select className="sel-plain !text-start !max-w-full small" value={value.productId ?? ''} onChange={(e) => onChange({ ...value, productId: e.target.value || null })} aria-label={t('welcome.supps.product')}>
               <option value="">{t('welcome.supps.generic')}</option>
               {items.map((s) => (
-                <option key={s.id} value={s.id}>{[s.brand, s.name].filter(Boolean).join(' · ')}</option>
+                <option key={s.id} value={s.id}>{[s.brand, supplementName(s, user.locale)].filter(Boolean).join(' · ')}</option>
               ))}
             </select>
           )}

@@ -526,6 +526,8 @@ export const supplements = pgTable(
     license: text('license').notNull(),
     attribution: text('attribution').notNull(),
     sourceUrl: text('source_url'),
+    /** Reviewed translations (C), by locale. The English `name` stays the source of truth. */
+    names: jsonb('names').$type<Partial<Record<string, string>>>().notNull().default({}),
     searchText: text('search_text').notNull(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -561,6 +563,10 @@ export const supplementIngredients = pgTable(
     /** In the nutrient's canonical unit. */
     elementalAmount: real('elemental_amount'),
     elementalSource: text('elemental_source', { enum: ['declared', 'calculated'] }),
+    /** Reviewed translations (C), by locale. The English `name` stays the source of truth. */
+    names: jsonb('names').$type<Partial<Record<string, string>>>().notNull().default({}),
+    /** The same, for the chemical form line (`form`), which is often where the source word lives. */
+    formNames: jsonb('form_names').$type<Partial<Record<string, string>>>().notNull().default({}),
     notes: text('notes'),
   },
   (t) => [index('supplement_ingredients_supp_idx').on(t.supplementId)],
@@ -594,6 +600,8 @@ export interface SupplementSnapshot {
   supplementId: string
   brand: string | null
   name: string
+  /** The translations as they were when the dose was logged: history does not change on a rename. */
+  names?: Partial<Record<string, string>>
   category: SupplementCategory
   servingQuantity: number
   servingUnit: string
@@ -603,6 +611,8 @@ export interface SupplementSnapshot {
   license: string
   ingredients: {
     name: string
+    names?: Partial<Record<string, string>>
+    formNames?: Partial<Record<string, string>>
     amount: number | null
     unit: string | null
     form: string | null

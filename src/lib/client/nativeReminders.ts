@@ -2,6 +2,7 @@
 // reminders on the phone itself (@capacitor/local-notifications): one repeating notification per
 // planned time and weekday, naming every supplement due then. They are rebuilt from the stack
 // whenever it loads, so a changed schedule is picked up the next time the app shows it.
+import { supplementName } from '@/lib/supplements/names'
 import { callNative, hasPlugin } from './native'
 import type { StackItem } from './types'
 
@@ -29,11 +30,11 @@ const parseTime = (s: string) => {
  * 0 = Sunday … 6 = Saturday as in SupplementSchedule. Supplements due at the same time on the same
  * day share one notification ("Creatine, Vitamin D").
  */
-export function planSupplementReminders(items: Pick<StackItem, 'active' | 'schedule' | 'supplement'>[], title: string): PlannedReminder[] {
+export function planSupplementReminders(items: Pick<StackItem, 'active' | 'schedule' | 'supplement'>[], title: string, locale = 'en'): PlannedReminder[] {
   const slots = new Map<string, { hour: number; minute: number; weekday?: number; names: string[] }>()
   for (const item of items) {
     if (!item.active || !item.schedule?.times.length) continue
-    const name = item.supplement.name
+    const name = supplementName(item.supplement, locale)
     const days = item.schedule.days.length ? [...new Set(item.schedule.days)].filter((d) => d >= 0 && d <= 6) : [null]
     for (const time of item.schedule.times) {
       const at = parseTime(time)
@@ -80,14 +81,14 @@ export async function exactAlarmsAllowed(): Promise<boolean> {
 }
 
 /** Replaces what is scheduled with the plan (or with nothing, `on` false). Never throws. */
-export async function syncNativeReminders(items: Pick<StackItem, 'active' | 'schedule' | 'supplement'>[], title: string, on: boolean): Promise<void> {
+export async function syncNativeReminders(items: Pick<StackItem, 'active' | 'schedule' | 'supplement'>[], title: string, on: boolean, locale = 'en'): Promise<void> {
   if (!nativeRemindersAvailable()) return
   try {
     const pending = await callNative<{ notifications?: { id: number }[] }>('LocalNotifications', 'getPending')
     const ours = (pending.notifications ?? []).filter((n) => isOurReminder(Number(n.id)))
     if (ours.length) await callNative('LocalNotifications', 'cancel', { notifications: ours.map((n) => ({ id: Number(n.id) })) })
     if (!on) return
-    const plan = planSupplementReminders(items, title)
+    const plan = planSupplementReminders(items, title, locale)
     if (!plan.length) return
     // Android: an exact alarm the phone does not allow makes the plugin open the system's "Alarms &
     // reminders" page on every schedule. The Google Play build has no USE_EXACT_ALARM (Play keeps

@@ -138,7 +138,7 @@ export interface Intake {
   servings: number
   countsTowardTotals: boolean
   nutrients: NutrientMap
-  snapshot: { name: string; brand: string | null; servingQuantity: number; servingUnit: string; ingredients: SupplementIngredient[] }
+  snapshot: { name: string; names?: Partial<Record<string, string>>; brand: string | null; servingQuantity: number; servingUnit: string; ingredients: SupplementIngredient[] }
 }
 
 export interface Day {
@@ -155,6 +155,9 @@ export interface Day {
 export interface SupplementIngredient {
   id?: string
   name: string
+  /** reviewed translations (C) */
+  names?: Partial<Record<string, string>>
+  formNames?: Partial<Record<string, string>>
   amount: number | null
   unit: string | null
   form: string | null
@@ -172,6 +175,8 @@ export interface Supplement {
   sourceId: string
   brand: string | null
   name: string
+  /** reviewed translations (C) */
+  names?: Partial<Record<string, string>>
   category: string
   form: string
   servingQuantity: number
