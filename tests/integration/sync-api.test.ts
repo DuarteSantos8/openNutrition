@@ -348,4 +348,21 @@ describe('sync API: second review', () => {
     const f = (await pull(noa)).changes.foods.find((x) => x.id === food)!
     expect(f).toMatchObject({ sourceId: `import:${imp}:0`, status: 'pending' }) // noa is the admin: still not published
   })
+
+  it('a diary entry keeps the saved meal it was logged from, sent in the same batch (entry first); one of another account is cleared', async () => {
+    const meal = { name: 'Chai break', items: [{ foodId: null, recipeId: null, name: 'Chai', amount: 1, unit: 'serving', snapshot: snap() }] }
+    const mine = crypto.randomUUID()
+    const elis = crypto.randomUUID()
+    expect(await push(eli, [{ table: 'saved_meals', key: elis, updatedAt: ago(5), row: meal }])).toMatchObject({ applied: 1, rejected: [] })
+    const [a, b] = [crypto.randomUUID(), crypto.randomUUID()]
+    const r = await push(noa, [
+      { table: 'diary_entries', key: a, updatedAt: ago(4), row: phoneEntry({ savedMealId: mine, sourceKind: 'saved_meal' }) },
+      { table: 'diary_entries', key: b, updatedAt: ago(4), row: phoneEntry({ savedMealId: elis, sourceKind: 'saved_meal' }) },
+      { table: 'saved_meals', key: mine, updatedAt: ago(5), row: meal },
+    ])
+    expect(r).toMatchObject({ applied: 3, rejected: [] })
+    const entries = (await pull(noa)).changes.diary_entries
+    expect(entries.find((e) => e.id === a)!.savedMealId).toBe(mine)
+    expect(entries.find((e) => e.id === b)!.savedMealId).toBeNull()
+  })
 })

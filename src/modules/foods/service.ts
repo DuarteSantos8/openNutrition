@@ -59,7 +59,7 @@ function toRow(raw: NormalizedFood, importRunId: number | null) {
     scores: f.scores ?? {},
     names: f.names ?? {},
     // every language's name finds the food: "lait" finds the carton labelled "Milch"
-    searchText: searchKey(f.name, f.brand, ...(f.synonyms ?? []), ...Object.values(f.names ?? {}).filter((n) => n && n !== f.name)).slice(0, 2000),
+    searchText: searchKey(f.name, f.brand, ...(f.synonyms ?? []), ...new Set(Object.values(f.names ?? {}).filter((n) => n && n !== f.name))).slice(0, 2000),
     importRunId,
     importedAt: new Date(),
     sourceUpdatedAt: f.sourceUpdatedAt,
@@ -155,7 +155,7 @@ export const searchSchema = z.object({
   source: z
     .string()
     .optional()
-    .transform((s) => (s ? s.split(',').filter((x) => ['usda', 'off', 'swiss', 'user'].includes(x)) : undefined)),
+    .transform((s) => (s ? s.split(',').filter((x) => ['usda', 'off', 'swiss', 'tfda', 'csv', 'user'].includes(x)) : undefined)),
   hasBarcode: z
     .enum(['true', 'false'])
     .optional()
@@ -254,7 +254,7 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
       ...(unusual.length ? [sql`(case when ${foods.searchText} ~ ${'\\m(' + unusual.join('|') + ')(s|es|d|ed)?\\M'} then 1 else 0 end) asc`] : []),
       // what was typed beats its translation: "Haferflocken" lists the Swiss record before "Oats";
       // in French "pomme" is the name of an apple, not the start of "Pommes frites"
-      sql`(case when ${locale && locale !== 'en' ? sql`lower(${foods.names} ->> ${locale}) ~ ${'^' + reEscape(input.q.trim().toLowerCase()) + '(s|es)?\\s*(,|\\(|$)'}` : sql`false`} then 3 when ${startsWith(key)} then 2 when ${startsWith(en)} then 1 else 0 end) desc`,
+      sql`(case when ${locale && locale !== 'en' ? sql`lower(${locale === 'zh-Hant' ? sql`coalesce(${foods.names} ->> 'zh-Hant', ${foods.names} ->> 'zh-TW')` : sql`${foods.names} ->> ${locale}`}) ~ ${'^' + reEscape(input.q.trim().toLowerCase()) + '(s|es)?\\s*(,|\\(|$)'}` : sql`false`} then 3 when ${startsWith(key)} then 2 when ${startsWith(en)} then 1 else 0 end) desc`,
       // "milk whole" should list milk before "yogurt, whole milk": the name starts with the first word
       sql`(case when ${startsWith(tokens[0])} or ${startsWith(first)} then 1 else 0 end) desc`,
       // the everyday form: "chicken" means a raw breast, "oats" rolled, "banana" ripe, not overripe
@@ -319,13 +319,13 @@ export async function recentSearchList(db: Db, userId: string): Promise<string[]
 }
 
 /** Explicit search of a live provider (never per keystroke). Results are stored locally so they get stable ids. */
-export async function searchExternal(db: Db, userId: string, providerId: string, q: string): Promise<Food[]> {
+export async function searchExternal(db: Db, userId: string, providerId: string, q: string, opts: { countryTag?: string } = {}): Promise<Food[]> {
   const p = searchProvider(providerId)
   if (!p?.search) throw new HttpError(400, 'provider_unavailable', 'This provider is not enabled on this server')
   if (q.trim().length < 2) return []
   let found: NormalizedFood[]
   try {
-    found = await p.search(q.trim(), { pageSize: 20 })
+    found = await p.search(q.trim(), { pageSize: 20, countryTag: opts.countryTag })
   } catch (e) {
     throw providerHttpError(e)
   }
@@ -367,7 +367,8 @@ async function localBarcode(db: Db, userId: string, keys: string[]): Promise<Foo
     .from(foodBarcodes)
     .innerJoin(foods, eq(foods.id, foodBarcodes.foodId))
     .where(and(inArray(foodBarcodes.barcode, keys), visibleTo(userId)))
-    .orderBy(sql`(case when ${foods.duplicateOf} is null then 0 else 1 end)`, desc(foods.completeness))
+    // your own product first (a copy you filled in wins over the catalogue's gaps), then originals, then the most complete
+    .orderBy(sql`(case when ${foods.createdBy} = ${userId} then 0 else 1 end)`, sql`(case when ${foods.duplicateOf} is null then 0 else 1 end)`, desc(foods.completeness))
     .limit(1)
   return rows[0]?.food ?? null
 }
@@ -480,6 +481,8 @@ export const contributionSchema = z.object({
   packageQuantity: z.number().positive().max(1_000_000).nullish(),
   density: z.number().positive().max(5).nullish(),
   ingredientsText: z.string().max(4000).nullish(),
+  /** a copy of a catalogue food, filled in by hand (TestFlight: "copy and edit it as your own"): it may share the barcode */
+  copyOf: z.string().uuid().nullish(),
 })
 
 export async function contributeFood(db: Db, user: User, input: z.infer<typeof contributionSchema>): Promise<Food> {
@@ -488,7 +491,9 @@ export async function contributeFood(db: Db, user: User, input: z.infer<typeof c
     bc = normalizeBarcode(input.barcode)
     if (!bc) throw new HttpError(400, 'invalid_barcode', 'That barcode is not a valid EAN/UPC code')
     const existing = await localBarcode(db, user.id, allBarcodeKeys(bc))
-    if (existing) throw new HttpError(409, 'barcode_exists', 'A product with this barcode already exists', { foodId: existing.id })
+    // a copy may keep the barcode of the food it copies; your own product with it stays one of a kind
+    if (existing && !(input.copyOf && existing.createdBy !== user.id))
+      throw new HttpError(409, 'barcode_exists', 'A product with this barcode already exists', { foodId: existing.id })
   }
   const nutrients = cleanNutrients(input.nutrients)
   if (nutrients.energy === undefined) throw new HttpError(400, 'energy_required', 'Energy (kcal) is required')

@@ -1,6 +1,9 @@
 import { rm } from 'node:fs/promises'
 import { ACCENT_IDS } from '@/lib/accent'
 import { cleanToday } from '@/lib/todayLayout'
+import { cleanPlan, MAX_PLAN } from '@/lib/mealPlan'
+import { offCountryTag } from '@/lib/offCountry'
+import { cleanStats } from '@/lib/statsLayout'
 import path from 'node:path'
 import { count, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
@@ -63,6 +66,8 @@ const DEFAULT_MEAL_NAMES: Record<string, Record<string, string>> = {
   es: { breakfast: 'Desayuno', lunch: 'Almuerzo', dinner: 'Cena', snacks: 'Tentempiés' },
   pt: { breakfast: 'Pequeno-almoço', lunch: 'Almoço', dinner: 'Jantar', snacks: 'Lanches' },
   vi: { breakfast: 'Bữa sáng', lunch: 'Bữa trưa', dinner: 'Bữa tối', snacks: 'Ăn vặt' },
+  'zh-Hans': { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snacks: '加餐' },
+  'zh-Hant': { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snacks: '點心' },
 }
 
 /** Default meal names follow the language as long as the user has not renamed them. */
@@ -200,6 +205,20 @@ export const updateMeSchema = z.object({
         .object({ order: z.array(z.string().max(24)).max(24), hidden: z.array(z.string().max(24)).max(24) })
         .transform((v) => cleanToday(v))
         .nullable()
+        .optional(),
+      /** Stats cards (#47): same shape and rules as today */
+      stats: z
+        .object({ order: z.array(z.string().max(24)).max(24), hidden: z.array(z.string().max(24)).max(24) })
+        .transform((v) => cleanStats(v))
+        .nullable()
+        .optional(),
+      /** Open Food Facts searches can ask for products sold in this country (ISO code), null = everywhere */
+      offCountry: z.string().regex(/^[A-Z]{2}$/).refine((c) => offCountryTag(c) !== null, 'Unknown country').nullable().optional(),
+      /** saved meals on certain weekdays, shown on Today until eaten (lib/mealPlan.ts) */
+      mealPlan: z
+        .array(z.object({ id: z.string().regex(/^[a-z0-9]{1,12}$/), mealId: z.uuid(), slot: z.string().regex(/^[a-z0-9_-]{1,32}$/), days: z.array(z.number().int().min(0).max(6)).max(7) }))
+        .max(MAX_PLAN * 2)
+        .transform((p) => cleanPlan(p))
         .optional(),
       /** no push inside this window, in the person's own time zone */
       quietHours: z.object({ enabled: z.boolean(), from: z.string().regex(CLOCK), to: z.string().regex(CLOCK) }).optional(),

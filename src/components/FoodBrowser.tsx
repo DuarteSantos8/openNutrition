@@ -52,6 +52,12 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
   const [multi, setMulti] = useState(false)
   const [byProtein, setByProtein] = useState(false)
   const [picked, setPicked] = useState<Food[]>([])
+  // Recent in two orders: the latest first, or what you log most often (#61, in a meal: that meal)
+  const [often, setOftenState] = useState(() => typeof window !== 'undefined' && localStorage.getItem('on.recentOrder') === 'often')
+  const setOften = (v: boolean) => {
+    setOftenState(v)
+    localStorage.setItem('on.recentOrder', v ? 'often' : 'latest')
+  }
   const favs = useApi<{ items: Food[] }>('/api/v1/favourites')
   const favIds = new Set(favs.data?.items.map((f) => f.id))
   const dq = useDebounced(q.trim(), 220)
@@ -152,7 +158,24 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
           </div>
           {view === 'categories' && <Categories onPick={setCategory} />}
           {view === 'recent' && <Tip id="swipe-food" icon="plus">{t('tip.swipeFood')}</Tip>}
-          {view === 'recent' && <FoodList path="/api/v1/foods/recent" favIds={favIds} empty={t('add.noRecent')} icon="history" onPick={(f) => pick(f, 'recent')} pickedIds={pickedIds} onQuick={(f) => void logLast(f, date, meal, t).catch((e) => toast(errorText(e, t), true))} />}
+          {view === 'recent' && (
+            <div className="chips mb-2" role="group" aria-label={t('add.order')}>
+              <button type="button" className={'chip' + (often ? '' : ' on')} aria-pressed={!often} onClick={() => setOften(false)}>{t('add.order.latest')}</button>
+              <button type="button" className={'chip' + (often ? ' on' : '')} aria-pressed={often} onClick={() => setOften(true)}>{t('add.order.often')}</button>
+            </div>
+          )}
+          {view === 'recent' && (
+            <FoodList
+              key={often ? 'often' : 'latest'}
+              path={often ? `/api/v1/foods/frequent?today=${localISO()}${mode === 'log' && meal !== 'drinks' ? `&meal=${meal}` : ''}` : '/api/v1/foods/recent'}
+              favIds={favIds}
+              empty={often ? t(mode === 'log' ? 'add.noFrequentMeal' : 'add.noFrequent') : t('add.noRecent')}
+              icon={often ? 'chartLine' : 'history'}
+              onPick={(f) => pick(f, 'recent')}
+              pickedIds={pickedIds}
+              onQuick={(f) => void logLast(f, date, meal, t).catch((e) => toast(errorText(e, t), true))}
+            />
+          )}
           {view === 'favourites' && <FoodList path="/api/v1/favourites" favIds={favIds} empty={t('add.noFavourites')} icon="star" onPick={(f) => pick(f, 'favourite')} pickedIds={pickedIds} />}
           {view === 'mine' && <FoodList path="/api/v1/foods?mine=true&pageSize=50" favIds={favIds} empty={t('foods.noMine')} icon="plusCircle" onPick={(f) => pick(f, 'search')} action={<Link href="/contribute" className="btn tinted sm">{t('foods.addProduct')}</Link>} />}
           {view === 'recipes' && <Recipes onPick={(food) => setSelected({ food, kind: 'recipe' })} />}
@@ -201,7 +224,7 @@ function MultiBar({ picked, date, meal, onDone }: { picked: Food[]; date: string
     try {
       // one after the other, through the same queue as single logs (works offline too)
       for (const r of rows) await api('/api/v1/diary/entries', { hint: { name: r.f.name, nutrients: r.nutrients }, body: { date, mealSlot: meal, foodId: r.f.id, amount: r.p.amount, unit: r.p.unit, sourceKind: r.f.last ? 'recent' : 'search' } })
-      invalidate('/api/v1/diary/', '/api/v1/foods/recent', '/api/v1/analytics/')
+      invalidate('/api/v1/diary/', '/api/v1/foods/recent', '/api/v1/foods/frequent', '/api/v1/analytics/')
       toast(t('add.multiLogged', { n: rows.length }))
       onDone()
       router.push(date === localISO() ? '/' : `/?date=${date}`)
@@ -235,10 +258,10 @@ function localMatches(q: string, list: Food[]): Food[] {
 }
 
 function SearchResults({ q, category, byProtein, onPick, pickedIds }: { q: string; category: string | null; byProtein?: boolean; onPick: (f: Food) => void; pickedIds?: Set<string> | null }) {
-  const { t } = useApp()
+  const { t, user } = useApp()
   const [page, setPage] = useState(1)
   const [seen, setSeen] = useState(q + '|' + category + '|' + byProtein)
-  const [online, setOnline] = useState<{ provider: string; items: Food[] } | null>(null)
+  const [online, setOnline] = useState<{ provider: string; items: Food[]; country?: string | null } | null>(null)
   const [onlineBusy, setOnlineBusy] = useState(false)
   const [onlineError, setOnlineError] = useState<ApiError | null>(null)
   // a new query starts again on page one, without the previous online results
@@ -258,12 +281,15 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds }: { q: strin
   const favs = useApi<{ items: Food[] }>(offline ? '/api/v1/favourites' : null)
   const local = offline ? localMatches(q, [...(favs.data?.items ?? []), ...(recent.data?.items ?? [])]) : []
 
-  async function searchOnline(provider: 'off' | 'usda') {
+  // a preferred country (#59): Open Food Facts can stay in it, or search everywhere as before
+  const country = user.settings.offCountry ?? null
+  const countryName = country ? new Intl.DisplayNames([user.locale], { type: 'region' }).of(country) ?? country : null
+  async function searchOnline(provider: 'off' | 'usda', inCountry = false) {
     setOnlineBusy(true)
     setOnlineError(null)
     try {
-      const r = await api<{ items: Food[] }>('/api/v1/foods/external-search', { body: { provider, q } })
-      setOnline({ provider, items: r.items })
+      const r = await api<{ items: Food[] }>('/api/v1/foods/external-search', { body: { provider, q, inCountry } })
+      setOnline({ provider, items: r.items, country: inCountry ? countryName : null })
     } catch (e) {
       setOnlineError(e as ApiError)
     } finally {
@@ -302,10 +328,17 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds }: { q: strin
 
       {q.length >= 2 && res.data && (
         <div className="sect-b mt-1">
+          {live('off') && countryName && (
+            <button className="lrow tap" onClick={() => searchOnline('off', true)} disabled={onlineBusy}>
+              <span className="lrow-i" style={{ '--tint': 'var(--blue)' } as React.CSSProperties}><Icon name="mapPin" /></span>
+              <span className="lrow-m"><span className="lrow-t">{onlineBusy ? t('common.loading') : t('add.searchIn', { country: countryName })}</span></span>
+              <span className="lrow-c"><Icon name="chevronRight" /></span>
+            </button>
+          )}
           {live('off') && (
             <button className="lrow tap" onClick={() => searchOnline('off')} disabled={onlineBusy}>
               <span className="lrow-i" style={{ '--tint': 'var(--blue)' } as React.CSSProperties}><Icon name="globe" /></span>
-              <span className="lrow-m"><span className="lrow-t">{onlineBusy ? t('common.loading') : t('add.searchOnline')}</span><span className="lrow-s">{t('add.searchOnlineHint')}</span></span>
+              <span className="lrow-m"><span className="lrow-t">{onlineBusy && !countryName ? t('common.loading') : countryName ? t('add.searchEverywhere') : t('add.searchOnline')}</span><span className="lrow-s">{t('add.searchOnlineHint')}</span></span>
               <span className="lrow-c"><Icon name="chevronRight" /></span>
             </button>
           )}
@@ -326,7 +359,7 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds }: { q: strin
       {onlineError && <div className="mt-3"><ErrorBox error={onlineError} t={t} /></div>}
       {online && (
         <>
-          <div className="sec-t"><span>{t('add.onlineResults')}</span><span>{t(`source.${online.provider}` as MessageKey)}</span></div>
+          <div className="sec-t"><span>{t('add.onlineResults')}</span><span>{t(`source.${online.provider}` as MessageKey)}{online.country ? ` · ${online.country}` : ''}</span></div>
           {online.items.length === 0 ? <Empty icon="globe" title={t('add.noResults')} /> : <section className="sect-b">{online.items.map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} checked={pickedIds ? pickedIds.has(f.id) : undefined} />)}</section>}
         </>
       )}

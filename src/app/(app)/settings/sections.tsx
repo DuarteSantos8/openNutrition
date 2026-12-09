@@ -13,8 +13,10 @@ import { IS_LOCAL } from '@/lib/client/local'
 import { saveFromApi } from '@/lib/client/saveFile'
 import { PhoneBackup } from './PhoneBackup'
 import { PhoneSync } from './PhoneSync'
-import { LookPage, NotificationsPage, TodaySettingsPage } from './personal'
+import { LookPage, NotificationsPage, TodaySettingsPage, StatsSettingsPage } from './personal'
 import { usePatchMe } from './usePatchMe'
+import { PlanPage } from './plan'
+import { countryCodes } from '@/lib/offCountry'
 import { NumberInput, Row, Section, Segmented, SelectRow, Sheet, Stepper, Switch, toast, errorText } from '@/components/ui'
 import { LOCALES } from '@/i18n'
 import { MEAL_TINT, mealIcon, nutrientIcon } from '@/lib/client/icons'
@@ -36,10 +38,12 @@ export const PAGES = {
   drinks: { title: 'drinks.title', icon: 'glass', tint: 'var(--rc-sky)' },
   notifications: { title: 'notif.title', icon: 'bell', tint: 'var(--red)' },
   meals: { title: 'settings.meals', icon: 'utensils', tint: 'var(--orange)' },
+  plan: { title: 'mplan.title', icon: 'calendar', tint: 'var(--green)', parent: 'meals' },
   general: { title: 'settings.general', icon: 'globe', tint: 'var(--teal)' },
   look: { title: 'look.title', icon: 'moon', tint: 'var(--indigo)' },
   // a page under Look & Today: its back button goes there, and the settings root does not list it
   today: { title: 'today.custom.title', icon: 'house', tint: 'var(--orange)', parent: 'look' },
+  stats: { title: 'stats.custom.title', icon: 'chartLine', tint: 'var(--teal)', parent: 'look' },
   photos: { title: 'settings.ai', icon: 'sparkles', tint: 'var(--purple)' },
   data: { title: 'settings.data', icon: 'lock', tint: 'var(--blue)' },
   import: { title: 'import.title', icon: 'download', tint: 'var(--indigo)' },
@@ -61,12 +65,16 @@ export function SettingsPageBody({ page }: { page: PageId }) {
       return <DrinksPage />
     case 'meals':
       return <MealsPage />
+    case 'plan':
+      return <PlanPage />
     case 'general':
       return <GeneralPage />
     case 'look':
       return <LookPage />
     case 'today':
       return <TodaySettingsPage />
+    case 'stats':
+      return <StatsSettingsPage />
     case 'notifications':
       return <NotificationsPage />
     case 'photos':
@@ -570,6 +578,9 @@ function MealsPage() {
   const dirty = JSON.stringify(slots) !== JSON.stringify(user.settings.mealSlots)
   return (
     <>
+      <Section>
+        <SettingsLink id="plan" value={user.settings.mealPlan?.length ? String(user.settings.mealPlan.length) : undefined} subtitle={t('mplan.sub')} />
+      </Section>
       <Section footer={t('settings.mealsHint')}>
         {slots.map((s, i) => (
           <div key={s.id} className="lrow">
@@ -593,6 +604,14 @@ function MealsPage() {
 }
 
 // ------------------------------------------------------------------ general --
+
+/** Countries in the person's language, sorted by name (for the Open Food Facts country) */
+function countryOptions(locale: string) {
+  const names = new Intl.DisplayNames([locale], { type: 'region' })
+  return countryCodes()
+    .map((code) => ({ code, name: names.of(code) ?? code }))
+    .sort((a, b) => a.name.localeCompare(b.name, locale))
+}
 
 function GeneralPage() {
   const { t, user } = useApp()
@@ -624,6 +643,16 @@ function GeneralPage() {
         </div>
         <div className="sect-f">{t('allergen.hint')}</div>
       </section>
+      <Section title={t('offc.title')} footer={t('offc.hint')}>
+        <div className="lrow">
+          <span className="lrow-i" style={{ '--tint': 'var(--blue)' } as React.CSSProperties}><Icon name="mapPin" /></span>
+          <span className="lrow-m"><span className="lrow-t">{t('offc.country')}</span></span>
+          <select className="field on2 !w-auto max-w-[52%]" value={user.settings.offCountry ?? ''} onChange={(e) => patch({ settings: { offCountry: e.target.value || null } })} aria-label={t('offc.country')}>
+            <option value="">{t('offc.everywhere')}</option>
+            {countryOptions(user.locale).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+          </select>
+        </div>
+      </Section>
       <Section title={t('settings.units')}>
         <div className="lrow">
           <span className="lrow-i" style={{ '--tint': 'var(--teal)' } as React.CSSProperties}><Icon name="scale" /></span>

@@ -24,7 +24,7 @@ import {
   type SyncTable,
 } from '@/db/schema'
 
-export type RefKind = 'food' | 'recipe' | 'supplement' | 'import'
+export type RefKind = 'food' | 'recipe' | 'supplement' | 'import' | 'saved_meal'
 
 export interface TableSpec {
   name: SyncTable
@@ -73,11 +73,12 @@ export const SPECS: TableSpec[] = [
   },
   { name: 'user_servings', table: userServings, ...u(userServings), unique: [userServings.userId, userServings.foodId, userServings.label], refs: [{ column: 'foodId', kind: 'food', required: true }] },
   { name: 'recent_searches', table: recentSearches, ...u(recentSearches), unique: [recentSearches.userId, recentSearches.query] },
+  // before diary entries: an entry remembers the saved meal it was logged from
+  { name: 'saved_meals', table: savedMeals, ...u(savedMeals), custom: true },
   {
     name: 'diary_entries', table: diaryEntries, ...u(diaryEntries),
-    refs: [{ column: 'foodId', kind: 'food' }, { column: 'recipeId', kind: 'recipe' }, { column: 'importId', kind: 'import' }],
+    refs: [{ column: 'foodId', kind: 'food' }, { column: 'recipeId', kind: 'recipe' }, { column: 'importId', kind: 'import' }, { column: 'savedMealId', kind: 'saved_meal' }],
   },
-  { name: 'saved_meals', table: savedMeals, ...u(savedMeals), custom: true },
   { name: 'user_supplements', table: userSupplements, ...u(userSupplements), unique: [userSupplements.userId, userSupplements.supplementId], refs: [{ column: 'supplementId', kind: 'supplement', required: true }] },
   { name: 'supplement_intakes', table: supplementIntakes, ...u(supplementIntakes), refs: [{ column: 'supplementId', kind: 'supplement' }] },
   { name: 'body_weights', table: bodyWeights, ...u(bodyWeights), unique: [bodyWeights.userId, bodyWeights.date], refs: [{ column: 'importId', kind: 'import' }] },

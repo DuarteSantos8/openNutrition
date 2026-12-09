@@ -16,7 +16,7 @@
 import { and, asc, eq, inArray, isNull, lt, lte, ne, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { foodBarcodes, foods, recipeIngredients, recipes, supplementIngredients, supplements, SYNC_TABLES, userImports, users, type FoodSnapshot, type SyncTable } from '@/db/schema'
+import { foodBarcodes, foods, recipeIngredients, recipes, savedMeals, supplementIngredients, supplements, SYNC_TABLES, userImports, users, type FoodSnapshot, type SyncTable } from '@/db/schema'
 import type { PgColumn } from 'drizzle-orm/pg-core'
 import { updateMeSchema } from '../account/service'
 import { allBarcodeKeys, normalizeBarcode } from '@/lib/barcode'
@@ -395,7 +395,9 @@ async function canSee(t: Db, userId: string, kind: RefKind, id: string): Promise
         ? t.select({ id: recipes.id }).from(recipes).where(and(eq(recipes.id, id), eq(recipes.userId, userId)))
         : kind === 'supplement'
           ? t.select({ id: supplements.id }).from(supplements).where(and(eq(supplements.id, id), or(isNull(supplements.ownerId), eq(supplements.ownerId, userId))))
-          : t.select({ id: userImports.id }).from(userImports).where(and(eq(userImports.id, id), eq(userImports.userId, userId)))
+          : kind === 'saved_meal'
+            ? t.select({ id: savedMeals.id }).from(savedMeals).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, userId)))
+            : t.select({ id: userImports.id }).from(userImports).where(and(eq(userImports.id, id), eq(userImports.userId, userId)))
   return (await q.limit(1)).length > 0
 }
 
