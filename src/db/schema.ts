@@ -11,6 +11,7 @@
 import { sql } from 'drizzle-orm'
 import {
   type AnyPgColumn,
+  bigint,
   boolean,
   date,
   index,
@@ -238,6 +239,7 @@ export const nutritionTargets = pgTable(
     effectiveFrom: date('effective_from', { mode: 'string' }).notNull(),
     targets: jsonb('targets').$type<MacroTargets>().notNull(),
     createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex('targets_user_date_uq').on(t.userId, t.effectiveFrom)],
 )
@@ -261,6 +263,7 @@ export const checkIns = pgTable(
     explanation: jsonb('explanation').$type<Record<string, unknown>>().notNull(),
     status: text('status', { enum: ['accepted', 'edited', 'skipped'] }).notNull(),
     createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex('check_ins_user_date_uq').on(t.userId, t.date)],
 )
@@ -350,6 +353,7 @@ export const favouriteFoods = pgTable(
     userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     foodId: uuid('food_id').notNull().references(() => foods.id, { onDelete: 'cascade' }),
     createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.foodId] })],
 )
@@ -365,6 +369,7 @@ export const userServings = pgTable(
     quantity: real('quantity').notNull(),
     unit: text('unit', { enum: ['g', 'ml'] }).notNull(),
     createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex('user_servings_uq').on(t.userId, t.foodId, t.label), index('user_servings_user_idx').on(t.userId)],
 )
@@ -376,6 +381,7 @@ export const recentSearches = pgTable(
     userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     query: text('query').notNull(),
     createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex('recent_searches_uq').on(t.userId, t.query)],
 )
@@ -443,6 +449,7 @@ export const userImports = pgTable('user_imports', {
   fileNames: jsonb('file_names').$type<string[]>().notNull().default([]),
   stats: jsonb('stats').$type<{ entries: number; weights: number; days: number; skipped: number; duplicates: number; from: string | null; to: string | null; /** own foods and recipes it added (absent on older imports) */ foods?: number; /** the goal weight it set, when there was none */ goalKg?: number | null }>().notNull(),
   createdAt: createdAt(),
+  updatedAt: updatedAt(),
   undoneAt: ts('undone_at'),
 })
 
@@ -498,6 +505,7 @@ export const savedMeals = pgTable(
     name: text('name').notNull(),
     items: jsonb('items').$type<SavedMealItem[]>().notNull(),
     createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
   (t) => [index('saved_meals_user_idx').on(t.userId)],
 )
@@ -586,6 +594,7 @@ export const userSupplements = pgTable(
     notes: text('notes'),
     active: boolean('active').notNull().default(true),
     createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex('user_supplements_uq').on(t.userId, t.supplementId)],
 )
@@ -631,6 +640,7 @@ export const supplementIntakes = pgTable(
     snapshot: jsonb('snapshot').$type<SupplementSnapshot>().notNull(),
     notes: text('notes'),
     createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
   (t) => [index('intakes_user_date_idx').on(t.userId, t.date)],
 )
@@ -649,6 +659,7 @@ export const bodyWeights = pgTable(
     source: text('source', { enum: ['manual', 'opengym'] }).notNull().default('manual'),
     importId: uuid('import_id').references(() => userImports.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex('body_weights_user_date_uq').on(t.userId, t.date)],
 )
@@ -675,6 +686,7 @@ export const bodyMeasurements = pgTable(
     kind: text('kind', { enum: ['waist', 'hips', 'chest', 'neck', 'arm', 'thigh', 'bodyFat'] }).notNull(),
     value: real('value').notNull(),
     createdAt: createdAt(),
+    updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex('body_measurements_user_date_kind_uq').on(t.userId, t.date, t.kind)],
 )
@@ -771,4 +783,53 @@ export const idempotencyKeys = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.key] })],
+)
+
+// ---------------------------------------------------------------------- sync --
+
+/** The record types a device keeps in step with the server (drizzle/0022_sync_change_tracking.sql). */
+export const SYNC_TABLES = [
+  'users',
+  'nutrition_targets',
+  'check_ins',
+  'foods',
+  'favourite_foods',
+  'user_servings',
+  'recent_searches',
+  'recipes',
+  'user_imports',
+  'diary_entries',
+  'saved_meals',
+  'supplements',
+  'user_supplements',
+  'supplement_intakes',
+  'body_weights',
+  'day_notes',
+  'body_measurements',
+] as const
+export type SyncTable = (typeof SYNC_TABLES)[number]
+
+/**
+ * Which of a person's records changed, and in which transaction: one row per record, written by
+ * database triggers on every insert, update and delete, so no write path can forget it.
+ *  - rowKey is the record's id; favourite_foods use the food id and day_notes the date (the user is
+ *    implied). A recipe's or a supplement's ingredients count as a change of the recipe or supplement.
+ *  - changeXid is the writing transaction (pg_current_xact_id). A device asks for everything from the
+ *    xmin of the snapshot it last read (pg_snapshot_xmin), so a transaction that was still running
+ *    then is never skipped; reading a change twice is harmless.
+ *  - deleted rows stand in for removed records, so a removal reaches the other devices too.
+ * Catalogue foods and supplements (no owner) are not tracked.
+ */
+export const syncLog = pgTable(
+  'sync_log',
+  {
+    /** no foreign key: the rows go with the account through a trigger on users (see the migration) */
+    userId: uuid('user_id').notNull(),
+    tableName: text('table_name').$type<SyncTable>().notNull(),
+    rowKey: text('row_key').notNull(),
+    changeXid: bigint('change_xid', { mode: 'bigint' }).notNull(),
+    deleted: boolean('deleted').notNull().default(false),
+    changedAt: ts('changed_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.tableName, t.rowKey] }), index('sync_log_user_xid_idx').on(t.userId, t.changeXid)],
 )

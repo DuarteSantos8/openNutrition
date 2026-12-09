@@ -87,4 +87,5 @@ export const ROUTES: [string, () => Promise<unknown>][] = [
   ["/api/v1/supplements/dsld/[labelId]", () => import("../src/app/api/v1/supplements/dsld/[labelId]/route")],
   ["/api/v1/supplements/dsld", () => import("../src/app/api/v1/supplements/dsld/route")],
   ["/api/v1/supplements", () => import("../src/app/api/v1/supplements/route")],
+  ["/api/v1/sync", () => import("../src/app/api/v1/sync/route")],
 ]
