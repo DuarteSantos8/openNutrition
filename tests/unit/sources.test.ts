@@ -179,11 +179,14 @@ describe('Generic CSV normalisation', () => {
     expect(f1.license).toBe('CC0-1.0')
 
     const reordered = normalizeCsvRow(
-      ['21', 'Parantha, plain', 'Recipe', '277.4', '8.5', '8.1', '46.4', '6.9', '', '1 serve=100g; 1 paratha=50g', ''],
+      ['21', 'Parantha, plain', 'Recipe', '277.4', '8.5', '8.1', '46.4', '6.9', '', '1 serve=100g; 1 paratha=55g; 1 paratha=60g', ''],
       map,
       1,
     )!
-    expect(reordered.servings.find((s) => s.label === '1 paratha')?.id).toBe(f1.servings[0].id)
+    const parathas = reordered.servings.filter((s) => s.label === '1 paratha')
+    expect(parathas).toHaveLength(2)
+    expect(parathas[0].id).toBe(f1.servings[0].id)
+    expect(parathas[1].id).not.toBe(parathas[0].id)
     expect(reordered.servings.find((s) => s.label === '1 serve')?.id).toBe(f1.servings[1].id)
 
     const f2 = normalizeCsvRow(rows[2], map, 2)!

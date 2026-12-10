@@ -38,6 +38,9 @@ for (let i = 1; i < rows.length; i++) {
     language: flags.language ?? null,
   })
   if (food) {
+    if (!prefix && food.sourceId.includes(':')) {
+      throw new Error(`Unprefixed CSV source_id "${food.sourceId}" at row ${i} cannot contain ":"; pass --prefix`)
+    }
     if (seenIds.has(food.sourceId)) {
       throw new Error(`Duplicate CSV source_id "${food.sourceId}" at row ${i}`)
     }

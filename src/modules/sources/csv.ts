@@ -151,6 +151,7 @@ function parseServings(raw: string | undefined, defaultUnit: 'g' | 'ml'): Servin
   if (!raw?.trim()) return []
   const out: Serving[] = []
   const seen = new Set<string>()
+  const seenLabels = new Set<string>()
   for (const part of raw.split(';')) {
     const item = part.trim()
     if (!item) continue
@@ -163,10 +164,13 @@ function parseServings(raw: string | undefined, defaultUnit: 'g' | 'ml'): Servin
     const quantity = Math.round(Number(m[1]) * 100) / 100
     if (!(quantity > 0)) continue
     const unit = (m[2]?.toLowerCase() as 'g' | 'ml' | undefined) ?? defaultUnit
-    const dedupe = `${label.toLowerCase()}:${quantity}:${unit}`
+    const labelKey = label.toLowerCase()
+    const dedupe = `${labelKey}:${quantity}:${unit}`
     if (seen.has(dedupe)) continue
     seen.add(dedupe)
-    out.push({ id: servingId(dedupe), label: label.slice(0, 80), quantity, unit })
+    const id = servingId(seenLabels.has(labelKey) ? dedupe : labelKey)
+    seenLabels.add(labelKey)
+    out.push({ id, label: label.slice(0, 80), quantity, unit })
   }
   return out
 }

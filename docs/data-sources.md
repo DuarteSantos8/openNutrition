@@ -54,7 +54,7 @@ energy within 10 %) are listed for a moderator, who can link them (`duplicate_of
   Always pass a distinct `--prefix=<id>` for each CSV table: unprefixed imports share one ID space under `source = 'csv'` and can overwrite rows across tables.
   Flags:
   - `--prefix=<id>` — prefixes every `source_id` as `<prefix>:<id>` so multiple CSV tables can coexist under `source = 'csv'` without colliding (cannot contain `:`).
-  - `--attribution="<label>"` — attribution text stored on each record (and shown as the source label in lists).
+  - `--attribution="<label>"` — attribution text stored on each record (and shown as the source label in lists, with any trailing version suffix such as `(v1.0)` stripped).
   - `--license="<spdx>"` — licence identifier stored on each record (defaults to `csv-import`).
   - `--language=<code>` — default ISO language code when no `language` column is present (defaults to `en`).
 - **CSV format**: UTF-8 RFC 4180 CSV with a header row (case-insensitive; spaces and hyphens match underscores):
