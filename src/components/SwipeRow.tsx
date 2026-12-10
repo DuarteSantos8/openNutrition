@@ -17,6 +17,7 @@ export function SwipeRow({
   deleteLabel,
   copyLabel,
   closeKey,
+  disabled,
   className,
   deleteIcon = 'trash',
   copyIcon = 'copy',
@@ -29,6 +30,8 @@ export function SwipeRow({
   deleteLabel?: string
   copyLabel?: string
   closeKey?: unknown
+  /** no swiping at all for now (the row keeps its place and its panes) */
+  disabled?: boolean
   className?: string
   deleteIcon?: string
   copyIcon?: string
@@ -37,7 +40,7 @@ export function SwipeRow({
 }) {
   const canCopy = typeof onCopy === 'function'
   const canDelete = typeof onDelete === 'function'
-  const { outerRef, frontRef, delRef, cpRef, openSide, pressDelete, pressCopy, handlers } = useSwipeRow({ canCopy, canDelete, onCommit: (kind) => (kind === 'delete' ? onDelete?.() : onCopy?.()), closeKey })
+  const { outerRef, frontRef, delRef, cpRef, openSide, pressDelete, pressCopy, handlers } = useSwipeRow({ canCopy, canDelete, onCommit: (kind) => (kind === 'delete' ? onDelete?.() : onCopy?.()), closeKey, canSwipe: disabled ? () => false : undefined })
   const shut = (side: 'delete' | 'copy') => openSide !== side
   return (
     <div ref={outerRef} className={'swrow' + (className ? ' ' + className : '')} onPointerDown={handlers.onPointerDown} onPointerMove={handlers.onPointerMove} onPointerUp={handlers.onPointerUp} onPointerCancel={handlers.onPointerCancel}>

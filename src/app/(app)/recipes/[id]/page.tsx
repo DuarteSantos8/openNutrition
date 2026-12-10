@@ -14,6 +14,7 @@ import { sheetFoodFromFood } from '@/components/FoodSheet'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { computeRecipe, type NutritionBasis } from '@/lib/nutrients/calc'
 import { CORE_CODES } from '@/lib/nutrients/registry'
+import { ingredientFromEntry } from '@/lib/recipe-draft'
 import type { Day, Food } from '@/lib/client/types'
 import { Switch } from '@/components/ui'
 
@@ -57,7 +58,10 @@ export default function RecipePage() {
   if (from && day.error) return <ErrorBox error={day.error} onRetry={day.reload} t={t} />
   if (from && !day.data) return <Skeleton h={300} />
   const meal = from ? day.data?.meals.find((m) => m.id === from.meal) : undefined
-  return <Editor key={id + (meal ? meal.id : '')} recipe={r.data?.recipe ?? null} meal={meal && from ? { date: from.date, id: meal.id, name: meal.name, entries: meal.entries.filter((e) => !e.pending) } : null} />
+  // foods held and picked in the meal (?entries=a,b); without them, the whole meal
+  const picked = sp.get('entries')
+  const ticked = picked ? new Set(picked.split(',')) : null
+  return <Editor key={id + (meal ? meal.id : '')} recipe={r.data?.recipe ?? null} meal={meal && from ? { date: from.date, id: meal.id, name: meal.name, entries: meal.entries.filter((e) => !e.pending && (!ticked || ticked.has(e.id))) } : null} />
 }
 
 type FromMeal = { date: string; id: string; name: string; entries: Day['meals'][number]['entries'] }
@@ -67,7 +71,9 @@ function Editor({ recipe, meal }: { recipe: RecipeDto | null; meal?: FromMeal | 
   const router = useRouter()
   const imperial = user.unitSystem === 'imperial'
   // from a meal: its foods (a quick entry or a recipe has no food behind it and stays out), one portion
-  const fromFoods = meal?.entries.filter((e) => e.foodId) ?? []
+  // always in grams (millilitres by volume), whatever it was logged in; a recipe takes 60 ingredients at most
+  const usable = (meal?.entries ?? []).flatMap((e) => { const i = ingredientFromEntry(e); return i ? [{ e, i }] : [] })
+  const fromFoods = usable.slice(0, 60)
   const [replace, setReplace] = useState(true)
   const [name, setName] = useState(recipe?.name ?? meal?.name ?? '')
   const [servings, setServings] = useState<number | null>(recipe?.servings ?? (meal ? 1 : 2))
@@ -77,7 +83,7 @@ function Editor({ recipe, meal }: { recipe: RecipeDto | null; meal?: FromMeal | 
       recipe?.ingredients
         .filter((i) => i.foodId)
         .map((i) => ({ key: i.id, foodId: i.foodId!, name: i.name, brand: i.brand, basis: { ...i.snapshot }, amount: i.amount, unit: i.unit })) ??
-      fromFoods.map((e) => ({ key: e.id, foodId: e.foodId!, name: e.name, brand: e.brand, basis: { ...e.snapshot, flags: e.snapshot.flags }, amount: e.amount, unit: e.unit, entryId: e.id })),
+      fromFoods.map(({ e, i }) => ({ key: e.id, foodId: i.foodId, name: i.name, brand: i.brand, basis: i.basis, amount: i.amount, unit: i.unit, entryId: e.id })),
   )
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -180,7 +186,8 @@ function Editor({ recipe, meal }: { recipe: RecipeDto | null; meal?: FromMeal | 
               <Switch checked={replace} onChange={setReplace} label={t('recipe.fromMealSwap', { meal: meal.name })} />
             </div>
           </div>
-          {meal.entries.length > fromFoods.length && <div className="sect-f">{t('recipe.fromMealLeft')}</div>}
+          {meal.entries.length > usable.length && <div className="sect-f">{t('recipe.fromMealLeft')}</div>}
+          {usable.length > fromFoods.length && <div className="sect-f">{t('recipe.fromMealMax')}</div>}
         </section>
       )}
 

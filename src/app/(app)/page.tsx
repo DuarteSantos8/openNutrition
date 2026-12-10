@@ -33,6 +33,9 @@ import type { Day, Entry, Food, StackItem, Targets, Totals } from '@/lib/client/
 import type { MessageKey } from '@/i18n'
 import type { NutrientCode } from '@/lib/nutrients/registry'
 import { syncDayToHealth } from '@/lib/client/appleHealth'
+import { ingredientFromEntry } from '@/lib/recipe-draft'
+import { useHold } from '@/lib/client/useHold'
+import { haptic } from '@/lib/client/haptics'
 import { proteinFeedings, sessionKcal, usualStartMinutes } from '@/lib/training'
 import { todayHidden, todayVisible, type TodayCard } from '@/lib/todayLayout'
 import { isLogged, newPlanId, plannedOn, weekdayOf, type MealPlanItem } from '@/lib/mealPlan'
@@ -101,6 +104,24 @@ export default function TodayPage() {
   const [scope, setScope] = useState<'combined' | 'food'>('combined')
   const [editing, setEditing] = useState<Entry | null>(null)
   const [mealMenu, setMealMenu] = useState<string | null>(null)
+  // press and hold a food: pick several of one meal and make a recipe of them. Tied to the day it was started on
+  const [selection, setSelection] = useState<{ date: string; meal: string; ids: string[] } | null>(null)
+  const hold = useHold()
+  const router = useRouter()
+  // another day ends it, for good
+  if (selection && selection.date !== date) setSelection(null)
+  const selecting = selection?.date === date ? selection : null
+  useEffect(() => {
+    if (!selecting) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSelection(null)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selecting])
+  const toggle = (id: string) => {
+    if (!selecting) return
+    const ids = selecting.ids.includes(id) ? selecting.ids.filter((x) => x !== id) : [...selecting.ids, id]
+    setSelection(ids.length ? { ...selecting, ids } : null)
+  }
 
   const setDate = (d: string) => window.history.replaceState(null, '', d === today ? '/' : `/?date=${d}`)
   const relative = date === today || date === addDays(today, -1) || date === addDays(today, 1)
@@ -285,6 +306,7 @@ export default function TodayPage() {
           )}
         </div>
         {day.data && day.data.meals.some((m) => m.entries.length > 0) && <Tip id="swipe-entry" icon="arrowsCycle">{t('tip.swipeEntry')}</Tip>}
+        {day.data && day.data.meals.some((m) => m.entries.length > 1) && <Tip id="hold-entry" icon="book">{t('meal.holdTip')}</Tip>}
         {day.data && day.data.totals.food.count === 0 && !day.data.meals.some((m) => openPlan(m.id).length) && (
           <Empty icon="bowl" title={t('dash.emptyDay')} action={date === today ? <Link href="/settings/import" className="btn plain sm">{t('welcome.import')}</Link> : undefined}>
             {t('dash.emptyDayHint')}
@@ -300,8 +322,9 @@ export default function TodayPage() {
           // an empty meal with nothing to offer is one quiet row; neighbouring ones group into one list
           const plan = openPlan(m.id)
           const bare = !m.entries.length && !plan.length && !prev.data?.meals.find((x) => x.id === m.id)?.entries.length && !comp.data?.meals[m.id]?.length
+          const away = !!selecting && selecting.meal !== m.id
           return (
-          <section key={m.id} className={'card !p-0 overflow-hidden' + (m.entries.length ? '' : ' meal-empty') + (bare ? ' meal-bare' : '')} aria-label={m.name}>
+          <section key={m.id} className={'card !p-0' + (selecting?.meal === m.id ? '' : ' overflow-hidden') + (m.entries.length ? '' : ' meal-empty') + (bare ? ' meal-bare' : '') + (away ? ' meal-away' : '')} aria-label={m.name} inert={away}>
             <div className={'flex items-center gap-3 px-4 ' + (m.entries.length ? 'pt-3 pb-2' : 'py-2.5')}>
               <span className="meal-i" style={{ '--tint': MEAL_TINT[mealIcon(m.id, m.name)] } as React.CSSProperties} aria-hidden="true"><Icon name={mealIcon(m.id, m.name)} /></span>
               <div className="flex-1 min-w-0">
@@ -349,22 +372,43 @@ export default function TodayPage() {
                 </button>
               )
             })()}
-            {m.entries.map((e) => (
-              <SwipeRow key={e.id} onDelete={() => removeEntry(e)} onCopy={() => duplicateEntry(e)} deleteLabel={t('common.delete')} copyLabel={t('common.duplicate')}>
-              <button className={'lrow tap' + (e.pending ? ' opacity-70' : '')} onClick={() => (e.pending ? toast(t('sync.pending')) : setEditing(e))}>
-                <span className="lrow-m">
+            {m.entries.map((e) => {
+              const picking = selecting?.meal === m.id
+              const usable = !!ingredientFromEntry(e)
+              const on = picking && selecting.ids.includes(e.id)
+              return (
+              <SwipeRow key={e.id} disabled={!!selecting} closeKey={!!selecting} onDelete={() => removeEntry(e)} onCopy={() => duplicateEntry(e)} deleteLabel={t('common.delete')} copyLabel={t('common.duplicate')}>
+              <button
+                className={'lrow tap holdable' + (e.pending ? ' opacity-70' : '') + (on ? ' picked' : '')}
+                aria-pressed={picking && usable ? on : undefined}
+                aria-disabled={picking && !usable ? true : undefined}
+                {...hold.bind(selecting || !usable ? null : () => { haptic(); setSelection({ date, meal: m.id, ids: [e.id] }) })}
+                onClick={() => {
+                  if (hold.wasHold()) return
+                  if (selecting) return picking && usable ? toggle(e.id) : undefined
+                  if (e.pending) toast(t('sync.pending'))
+                  else setEditing(e)
+                }}
+              >
+                {picking && <span className={'pick-box' + (on ? ' on' : '')} aria-hidden="true">{on && <Icon name="check" />}</span>}
+                <span className={'lrow-m' + (picking && !usable ? ' opacity-50' : '')}>
                   <span className="lrow-t clamp2">{e.pending && <span className="pending-dot me-1" title={t('sync.pending')}><Icon name="clock2" label={t('sync.pending')} /></span>}{e.name}</span>
                   <span className="lrow-s truncate">
-                    {formatAmount(e, fmt, t)}
-                    {e.brand ? ` · ${e.brand}` : ''}
-                    {e.estimated && <span className="est"> · {t('food.estimated')}</span>}
+                    {picking && !usable ? t('meal.notIngredient') : (
+                      <>
+                        {formatAmount(e, fmt, t)}
+                        {e.brand ? ` · ${e.brand}` : ''}
+                        {e.estimated && <span className="est"> · {t('food.estimated')}</span>}
+                      </>
+                    )}
                   </span>
                 </span>
                 <span className="lrow-v num">{e.nutrients.energy !== undefined ? fmt.energyNum(e.nutrients.energy) : <span className="miss">?</span>}</span>
               </button>
               </SwipeRow>
-            ))}
-            {comp.data?.meals[m.id]?.map((c) => (
+              )
+            })}
+            {selecting?.meal !== m.id && comp.data?.meals[m.id]?.map((c) => (
               <button key={c.foodId} className="lrow tap meal-again" onClick={() => void addCompanion(m.id, c)}>
                 <span className="meal-again-i" aria-hidden="true"><Icon name="plus" /></span>
                 <span className="lrow-m">
@@ -374,6 +418,20 @@ export default function TodayPage() {
                 {c.energy !== null && <span className="lrow-v num muted">{fmt.energy(c.energy)}</span>}
               </button>
             ))}
+            {selecting?.meal === m.id && (
+              <div className="meal-pick flex gap-2 px-4 py-3">
+                <button className="btn !w-auto px-4" onClick={() => setSelection(null)}>{t('common.cancel')}</button>
+                <button
+                  className="btn primary flex-1"
+                  onClick={() => {
+                    setSelection(null)
+                    router.push(recipeFromMeal(date, selecting.meal, selecting.ids))
+                  }}
+                >
+                  <Icon name="book" /> {t('meal.makeRecipeGo', { n: selecting.ids.length })}
+                </button>
+              </div>
+            )}
           </section>
           )
         })}
@@ -513,6 +571,9 @@ export default function TodayPage() {
     </>
   )
 }
+
+/** The recipe editor, started from entries of a meal. */
+const recipeFromMeal = (date: string, meal: string, ids: string[]) => `/recipes/new?from=${date}&meal=${encodeURIComponent(meal)}&entries=${ids.map(encodeURIComponent).join(',')}`
 
 function formatAmount(e: Entry, fmt: ReturnType<typeof useApp>['fmt'], t: ReturnType<typeof useApp>['t']): string {
   if (e.snapshot.source === 'custom') return t('source.custom')
