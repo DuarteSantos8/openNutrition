@@ -3,7 +3,7 @@
 // and stored hashed. See docs/integration-opengym.md for the contract.
 
 import { randomInt } from 'node:crypto'
-import { and, asc, desc, eq, gt, gte, isNull, lt, lte, ne, or } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, gte, isNull, lt, lte, ne, not, or } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
 import { apiTokens, bodyWeights, checkIns, dayNotes, diaryEntries, pairCodes } from '@/db/schema'
@@ -13,6 +13,7 @@ import { history, listMeasurements } from '../analytics/service'
 import { training } from './opengym'
 import { liftTrends, proteinFeedings } from '@/lib/training'
 import { DRINKS_SLOT } from '../diary/service'
+import { DEVICE_SCOPE, isDeviceCode } from '../account/deviceCode'
 
 export const SCOPES = {
   'summary:read': 'Daily nutrition totals, protein meals per day, body weight and your fasting timer (start and goal only; no individual foods, no photos)',
@@ -66,7 +67,7 @@ const normalizeCode = (raw: string) => raw.replace(/[\s-]/g, '').toUpperCase()
 export async function createPairCode(db: Db, userId: string, now = new Date()) {
   // codes that can no longer be used are only noise: drop them (used ones keep their token link
   // until they expire, then they go too)
-  await db.delete(pairCodes).where(or(lt(pairCodes.expiresAt, now), and(eq(pairCodes.userId, userId), isNull(pairCodes.usedAt))))
+  await db.delete(pairCodes).where(and(not(isDeviceCode), or(lt(pairCodes.expiresAt, now), and(eq(pairCodes.userId, userId), isNull(pairCodes.usedAt)))))
   for (let attempt = 0; ; attempt++) {
     const code = Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('')
     const expiresAt = new Date(now.getTime() + PAIR_CODE_TTL_MS)
@@ -95,7 +96,8 @@ export async function redeemPairCode(db: Db, input: z.infer<typeof redeemSchema>
   if (!/^[A-Z0-9]{6,12}$/.test(code)) throw bad()
   const hash = sha256(code)
   const [found] = await db.select().from(pairCodes).where(eq(pairCodes.codeHash, hash)).limit(1)
-  if (!found || found.usedAt || found.expiresAt <= now) throw bad()
+  // a sign-in code for a device is never an app token
+  if (!found || found.usedAt || found.expiresAt <= now || found.scopes.includes(DEVICE_SCOPE)) throw bad()
   const asked = input.scopes ?? found.scopes
   if (!asked.length || asked.some((s) => !found.scopes.includes(s))) throw new HttpError(400, 'invalid_scope', 'This code does not allow these scopes')
   const [claimed] = await db
@@ -115,7 +117,7 @@ export async function pairCodeStatus(db: Db, userId: string, now = new Date()) {
   const [row] = await db
     .select({ usedAt: pairCodes.usedAt, expiresAt: pairCodes.expiresAt })
     .from(pairCodes)
-    .where(eq(pairCodes.userId, userId))
+    .where(and(eq(pairCodes.userId, userId), not(isDeviceCode)))
     .orderBy(desc(pairCodes.createdAt))
     .limit(1)
   if (!row) return { state: 'none' as const }

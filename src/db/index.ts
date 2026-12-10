@@ -21,6 +21,8 @@ interface DbHandle {
 
 const MIGRATIONS = path.join(process.cwd(), 'drizzle')
 
+import { safeDatabaseUrl } from './url'
+
 export async function createDb(url: string, opts: { migrate?: boolean } = {}): Promise<DbHandle> {
   if (url.startsWith('pglite:')) {
     const { PGlite } = await import('@electric-sql/pglite')
@@ -39,7 +41,7 @@ export async function createDb(url: string, opts: { migrate?: boolean } = {}): P
   }
 
   const postgres = (await import('postgres')).default
-  const client = postgres(url, { max: Number(process.env.DATABASE_POOL_MAX ?? 10), onnotice: () => {} })
+  const client = postgres(safeDatabaseUrl(url), { max: Number(process.env.DATABASE_POOL_MAX ?? 10), onnotice: () => {} })
   const db = drizzlePostgres(client, { schema })
   if (opts.migrate) {
     const { migrate } = await import('drizzle-orm/postgres-js/migrator')

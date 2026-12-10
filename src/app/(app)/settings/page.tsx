@@ -86,7 +86,7 @@ function SettingsRoot({ cur, ai, og, login, signOut }: { cur: Targets | null | u
       <Section>
         <SettingsLink id="targets" value={cur?.energy !== undefined ? fmt.energy(cur.energy) : t('settings.notSet')} />
         <SettingsLink id="rings" value={<RingDots />} />
-        <SettingsLink id="drinks" value={cur?.water ? `${fmt.num(cur.water / 1000, 1)} l` : t('settings.notSet')} />
+        <SettingsLink id="drinks" value={cur?.water ? fmt.litres(cur.water) : t('settings.notSet')} />
         <SettingsLink id="meals" value={String(user.settings.mealSlots.length)} />
         <Row icon="pill" tint="var(--green)" title={t('tab.supplements')} chevron href="/supplements" />
       </Section>

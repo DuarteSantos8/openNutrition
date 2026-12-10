@@ -127,6 +127,13 @@
       "when": 1794831490146,
       "tag": "0017_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796556074062,
+      "tag": "0018_search_text_fold_d",
+      "breakpoints": true
     }
   ]
 }

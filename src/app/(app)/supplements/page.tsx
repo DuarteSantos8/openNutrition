@@ -354,6 +354,9 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
       <details className="fold" open={!logMode}>
         <summary>{t('supp.label')}</summary>
         <div className="card !bg-surface mt-2"><SupplementLabel s={s} /></div>
+        {s.ownerId && s.source === 'user' && (
+          <Link className="btn plain mt-2" href={`/supplements/new?edit=${s.id}`}><Icon name="pencil" /> {t('supp.editOwn')}</Link>
+        )}
       </details>
 
       <details className="fold" open={!logMode && !!item}>

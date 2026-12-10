@@ -1,4 +1,12 @@
+import { readFileSync } from 'node:fs'
+import { sql } from 'drizzle-orm'
 import { createDb, setDbForTests, type Db } from '@/db'
+
+/** Run one migration file again, as an upgrade would: for tests of migrations that repair existing rows. */
+export async function runMigration(db: Db, file: string) {
+  const text = readFileSync(new URL(`../drizzle/${file}`, import.meta.url), 'utf8')
+  for (const stmt of text.split('--> statement-breakpoint')) if (stmt.trim()) await db.execute(sql.raw(stmt))
+}
 
 /** Fresh in-memory PGlite with all migrations applied, installed as the process db. */
 export async function freshDb(): Promise<{ db: Db; close: () => Promise<void> }> {
