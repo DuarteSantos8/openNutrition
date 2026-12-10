@@ -172,10 +172,16 @@ export function remoteWorkouts(data: Remote, today = new Date().toISOString().sl
   return out.sort((a, b) => a.d.localeCompare(b.d))
 }
 
-/** What openGym plans for the next two weeks: a day override, else the weekly plan. */
+/**
+ * What openGym plans for the next two weeks: a day override, else the weekly plan. openGym keeps no
+ * marker for a rest day in its week (choosing rest deletes the weekday), so once the two weeks hold
+ * any workout, a day with nothing planned is a rest day. Without that, the plan would list only the
+ * workout days and the training-day targets would count every day of the week as training.
+ */
 export function remotePlan(data: Remote, today = new Date().toISOString().slice(0, 10)): Record<string, string> {
   const names = new Map((data.state?.routines ?? []).filter((r) => typeof r?.id === 'string').map((r) => [r.id as string, typeof r.name === 'string' ? r.name.slice(0, 60) : 'Workout']))
   const plan: Record<string, string> = {}
+  const empty: string[] = []
   for (let i = 0; i < 14; i++) {
     const date = new Date(Date.parse(today + 'T12:00:00Z') + i * 86_400_000)
     const iso = date.toISOString().slice(0, 10)
@@ -186,7 +192,10 @@ export function remotePlan(data: Remote, today = new Date().toISOString().slice(
     const known = day.filter((id) => names.has(id)).map((id) => names.get(id)!)
     if (known.length) plan[iso] = known.join(' + ').slice(0, 80)
     else if (day.includes('rest')) plan[iso] = 'rest'
+    else empty.push(iso)
   }
+  // no workout at all in two weeks: there is no plan to read, so the days stay unknown
+  if (Object.values(plan).some((p) => p !== 'rest')) for (const iso of empty) plan[iso] = 'rest'
   return plan
 }
 
