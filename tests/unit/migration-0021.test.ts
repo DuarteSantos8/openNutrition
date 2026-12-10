@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 // removes the extra U+A000-U+F8FF characters the old range treated as Han.
 const sql = readFileSync(new URL('../../drizzle/0021_search_text_han_ext.sql', import.meta.url), 'utf8')
 const statements = sql.split('--> statement-breakpoint').map((s) => s.trim()).filter(Boolean)
+const FOOD_IDS = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7']
 
 let db: PGlite
 beforeAll(async () => {
@@ -23,6 +24,8 @@ beforeAll(async () => {
   await db.query('INSERT INTO "foods" ("id","name","brand","names","search_text") VALUES ($1,$2,$3,$4::jsonb,$5)', ['f4', '番茄', null, '{}', 'tomato'])
   await db.query('INSERT INTO "foods" ("id","name","brand","names","search_text") VALUES ($1,$2,$3,$4::jsonb,$5)', ['f5', '鸡𠮷', null, '{}', '鸡'])
   await db.query('INSERT INTO "foods" ("id","name","brand","names","search_text") VALUES ($1,$2,$3,$4::jsonb,$5)', ['f6', '泡菜', null, '{}', '泡菜 김치'])
+  // A realistic old 0019 key for a Yi name: NFD leaves Yi alone, so the old U+A000-U+F8FF range kept it.
+  await db.query('INSERT INTO "foods" ("id","name","brand","names","search_text") VALUES ($1,$2,$3,$4::jsonb,$5)', ['f7', 'ꀀ', 'Yam', '{}', 'ꀀ'])
   await db.query('INSERT INTO "supplements" ("id","name","brand","search_text") VALUES ($1,$2,$3,$4)', ['s1', '鱼油', null, ''])
   await db.query('INSERT INTO "supplements" ("id","name","brand","search_text") VALUES ($1,$2,$3,$4)', ['s2', '김치', 'Kimchi', '김치'])
   for (const [id, locale] of [['u1', 'zh'], ['u2', 'en'], ['u3', 'zh-CN'], ['u4', 'zh-Hant'], ['u5', 'zh-Hans']]) {
@@ -52,13 +55,14 @@ describe('migration 0021', () => {
     await migrate()
     expect(await key('foods', 'f1')).toBe('鸡胸肉')
     expect(await key('foods', 'f2')).toBe('𠮷野家')
-    // Hangul was kept by the old U+8C48 range; it is not Han and must be dropped.
+    // An existing key may still carry Hangul even though NFD normally decomposes it; 0021 sanitizes it.
     expect(await key('foods', 'f3')).toBe('kimchi')
     // A legacy Latin alias stays searchable.
     expect(await key('foods', 'f4')).toBe('番茄 tomato')
     // The old partial key stays as an alias next to the new astral key.
     expect(await key('foods', 'f5')).toBe('鸡𠮷 鸡')
     expect(await key('foods', 'f6')).toBe('泡菜')
+    expect(await key('foods', 'f7')).toBe('yam')
     expect(await key('supplements', 's1')).toBe('鱼油')
     expect(await key('supplements', 's2')).toBe('kimchi')
   })
@@ -72,9 +76,9 @@ describe('migration 0021', () => {
   })
 
   it('is idempotent', async () => {
-    const before = await Promise.all(['f1', 'f2', 'f3', 'f4', 'f5', 'f6'].map((id) => key('foods', id)))
+    const before = await Promise.all(FOOD_IDS.map((id) => key('foods', id)))
     await migrate()
-    const after = await Promise.all(['f1', 'f2', 'f3', 'f4', 'f5', 'f6'].map((id) => key('foods', id)))
+    const after = await Promise.all(FOOD_IDS.map((id) => key('foods', id)))
     expect(after).toEqual(before)
     expect(await locale('u1')).toBe('zh-Hans')
   })
