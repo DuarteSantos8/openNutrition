@@ -9,13 +9,22 @@ import { foods } from '../../src/db/schema'
 import { args, openDb } from './lib'
 
 const { flags } = args()
+const rawArgs = process.argv.slice(2)
+if (rawArgs.includes('--source') || rawArgs.includes('--prefix')) {
+  console.error('error: --source and --prefix require an explicit value (--source=<source>, --prefix=<prefix>)')
+  process.exit(1)
+}
 const source = flags.source?.trim()
-const prefix = flags.prefix?.trim()
+const prefix = flags.prefix
 const all = flags.all === 'true'
 const dryRun = flags['dry-run'] === 'true'
 
-if (!source || (!prefix && !all)) {
+if (!source || (prefix === undefined && !all) || prefix === '') {
   console.error('usage: npm run import:delete -- --source=<source> (--prefix=<prefix> | --all) [--dry-run]')
+  process.exit(1)
+}
+if (prefix !== undefined && prefix.includes(':')) {
+  console.error('error: --prefix cannot contain ":"')
   process.exit(1)
 }
 
@@ -24,10 +33,10 @@ function escapeLike(s: string): string {
 }
 
 const conditions: SQL[] = [eq(foods.source, source as never)]
-if (prefix) conditions.push(like(foods.sourceId, `${escapeLike(prefix)}:%`))
+if (prefix !== undefined) conditions.push(like(foods.sourceId, `${escapeLike(prefix)}:%`))
 const where = and(...conditions)
 
-const { db, close } = await openDb()
+const { db, close } = await openDb({ migrate: !dryRun })
 try {
   if (dryRun) {
     const [{ count }] = await db

@@ -39,7 +39,7 @@ export function foodSourceLabel(
   t: (k: MessageKey) => string,
 ): string {
   if (f.source === 'csv' && f.attribution) {
-    const label = f.attribution.replace(/\s*\(v[^)]+\)$/, '').trim()
+    const label = f.attribution.replace(/\s*\(v\d[^)]*\)$/, '').trim()
     if (label && label !== 'Imported CSV food table') return label
   }
   return t(`source.${f.source}` as MessageKey) ?? f.source

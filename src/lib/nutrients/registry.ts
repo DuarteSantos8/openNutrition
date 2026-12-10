@@ -91,7 +91,7 @@ export type NutrientFlags = Partial<Record<NutrientCode, NutrientFlag>>
 export const CORE_CODES = defs.filter((d) => 'core' in d && d.core).map((d) => d.code) as NutrientCode[]
 
 export function isNutrientCode(code: string): code is NutrientCode {
-  return code in NUTRIENT_BY_CODE
+  return Object.hasOwn(NUTRIENT_BY_CODE, code)
 }
 
 /** Drop non-finite and negative values and unknown codes. Keeps measured zeros. */

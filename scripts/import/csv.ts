@@ -10,8 +10,14 @@ import { args, FoodBatcher, finishRun, openDb, startRun } from './lib'
 
 const { positional, flags } = args()
 const file = positional[0]
-if (!file) {
+const rawArgs = process.argv.slice(2)
+if (!file || rawArgs.includes('--prefix')) {
   console.error('usage: npm run import:csv -- <foods.csv> [--prefix=name] [--attribution="Label"] [--license="SPDX"] [--language=en]')
+  process.exit(1)
+}
+const prefix = flags.prefix
+if (prefix !== undefined && (prefix === '' || prefix.includes(':'))) {
+  console.error('error: --prefix must be non-empty and cannot contain ":"')
   process.exit(1)
 }
 
@@ -22,20 +28,29 @@ if (rows.length < 2) {
 }
 
 const map = mapCsvHeader(rows[0])
+const seenIds = new Set<string>()
+const normalized = []
+for (let i = 1; i < rows.length; i++) {
+  const food = normalizeCsvRow(rows[i], map, i, {
+    prefix: prefix ?? null,
+    attribution: flags.attribution ?? null,
+    license: flags.license ?? null,
+    language: flags.language ?? null,
+  })
+  if (food) {
+    if (seenIds.has(food.sourceId)) {
+      throw new Error(`Duplicate CSV source_id "${food.sourceId}" at row ${i}`)
+    }
+    seenIds.add(food.sourceId)
+  }
+  normalized.push(food)
+}
+
 const { db, close } = await openDb()
 const runId = await startRun(db, 'csv', path.basename(file), null)
 const batch = new FoodBatcher(db, runId)
 try {
-  for (let i = 1; i < rows.length; i++) {
-    await batch.add(
-      normalizeCsvRow(rows[i], map, i, {
-        prefix: flags.prefix ?? null,
-        attribution: flags.attribution ?? null,
-        license: flags.license ?? null,
-        language: flags.language ?? null,
-      }),
-    )
-  }
+  for (const food of normalized) await batch.add(food)
   await batch.flush()
   await finishRun(db, runId, batch.stats)
   console.log(`\nCSV import done: ${JSON.stringify(batch.stats)}`)

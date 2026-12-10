@@ -21,11 +21,11 @@ export function args(): { positional: string[]; flags: Record<string, string> } 
   return { positional, flags }
 }
 
-export async function openDb(): Promise<{ db: Db; close: () => Promise<void> }> {
+export async function openDb(opts: { migrate?: boolean } = {}): Promise<{ db: Db; close: () => Promise<void> }> {
   if (!process.env.DATABASE_URL && existsSync('.env')) process.loadEnvFile?.('.env')
   const url = process.env.DATABASE_URL
   if (!url) throw new Error('DATABASE_URL is not set')
-  return createDb(url, { migrate: true })
+  return createDb(url, { migrate: opts.migrate ?? true })
 }
 
 export async function startRun(db: Db, source: string, fileName: string | null, sourceVersion: string | null) {

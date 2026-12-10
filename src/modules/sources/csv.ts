@@ -83,6 +83,7 @@ export function parseCsv(text: string): string[][] {
       cell += c
     }
   }
+  if (inQuotes) throw new Error('Unterminated quoted field in CSV')
   if (cell !== '' || row.length > 0) {
     row.push(cell)
     if (row.some((x) => x.trim() !== '')) rows.push(row)
@@ -105,7 +106,7 @@ export function mapCsvHeader(header: string[]): CsvColumnMap {
   const seen = new Set<NutrientCode>()
   for (let i = 0; i < norm.length; i++) {
     const h = norm[i]
-    const code = isNutrientCode(h) ? h : NUTRIENT_ALIASES[h]
+    const code = isNutrientCode(h) ? h : Object.hasOwn(NUTRIENT_ALIASES, h) ? NUTRIENT_ALIASES[h] : undefined
     if (code && !seen.has(code)) {
       seen.add(code)
       nutrients.push({ index: i, code })
@@ -135,6 +136,16 @@ function parseNum(raw: string | undefined): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null
 }
 
+/** FNV-1a 32-bit hash for deterministic serving IDs independent of column/list order. */
+function servingId(key: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return `s_${(h >>> 0).toString(36)}`
+}
+
 /** Parse semicolon-separated servings such as "1 cup=240g; 1 piece=50g; katori=150". */
 function parseServings(raw: string | undefined, defaultUnit: 'g' | 'ml'): Serving[] {
   if (!raw?.trim()) return []
@@ -155,7 +166,7 @@ function parseServings(raw: string | undefined, defaultUnit: 'g' | 'ml'): Servin
     const dedupe = `${label.toLowerCase()}:${quantity}:${unit}`
     if (seen.has(dedupe)) continue
     seen.add(dedupe)
-    out.push({ id: `s${out.length + 1}`, label: label.slice(0, 80), quantity, unit })
+    out.push({ id: servingId(dedupe), label: label.slice(0, 80), quantity, unit })
   }
   return out
 }

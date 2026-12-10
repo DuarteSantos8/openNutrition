@@ -171,17 +171,31 @@ describe('Generic CSV normalisation', () => {
     expect(f1.nutrients).toEqual({ energy: 277.4, protein: 8.5, fat: 8.1, carbohydrate: 46.4, fibre: 6.9 })
     expect(f1.synonyms).toEqual(['Pan Fried Flatbread', 'Aloo Paratha'])
     expect(f1.servings).toEqual([
-      { id: 's1', label: '1 paratha', quantity: 50, unit: 'g' },
-      { id: 's2', label: '1 serve', quantity: 100, unit: 'g' },
+      { id: f1.servings[0].id, label: '1 paratha', quantity: 50, unit: 'g' },
+      { id: f1.servings[1].id, label: '1 serve', quantity: 100, unit: 'g' },
     ])
-    expect(f1.defaultServingId).toBe('s1')
+    expect(f1.defaultServingId).toBe(f1.servings[0].id)
     expect(f1.attribution).toBe('Regional DB')
     expect(f1.license).toBe('CC0-1.0')
+
+    const reordered = normalizeCsvRow(
+      ['21', 'Parantha, plain', 'Recipe', '277.4', '8.5', '8.1', '46.4', '6.9', '', '1 serve=100g; 1 paratha=50g', ''],
+      map,
+      1,
+    )!
+    expect(reordered.servings.find((s) => s.label === '1 paratha')?.id).toBe(f1.servings[0].id)
+    expect(reordered.servings.find((s) => s.label === '1 serve')?.id).toBe(f1.servings[1].id)
 
     const f2 = normalizeCsvRow(rows[2], map, 2)!
     expect(f2.nutrients.fibre).toBeUndefined()
     expect(f2.density).toBe(1.03)
-    expect(f2.servings).toEqual([{ id: 's1', label: '1 cup', quantity: 244, unit: 'ml' }])
+    expect(f2.servings).toEqual([{ id: f2.servings[0].id, label: '1 cup', quantity: 244, unit: 'ml' }])
+  })
+
+  it('rejects unterminated quoted fields and ignores prototype header names', () => {
+    expect(() => parseCsv('name\n"unterminated')).toThrow(/unterminated/i)
+    const map = mapCsvHeader(['name', 'toString', 'constructor', 'energy'])
+    expect(map.nutrients.map((n) => n.code)).toEqual(['energy'])
   })
 
   it('flags rows with no nutrition data and skips nameless rows', () => {

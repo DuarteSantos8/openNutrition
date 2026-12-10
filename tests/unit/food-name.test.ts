@@ -15,6 +15,7 @@ describe('food source label', () => {
   const t = (k: string) => (k === 'source.csv' ? 'CSV import' : k === 'source.usda' ? 'USDA' : k)
   it('shows custom CSV attribution without version suffix, falling back to i18n source name', () => {
     expect(foodSourceLabel({ source: 'csv', attribution: 'Regional DB (v123)' }, t)).toBe('Regional DB')
+    expect(foodSourceLabel({ source: 'csv', attribution: 'Regional DB (vegetarian)' }, t)).toBe('Regional DB (vegetarian)')
     expect(foodSourceLabel({ source: 'csv', attribution: 'Imported CSV food table' }, t)).toBe('CSV import')
     expect(foodSourceLabel({ source: 'csv', attribution: null }, t)).toBe('CSV import')
     expect(foodSourceLabel({ source: 'usda', attribution: 'USDA' }, t)).toBe('USDA')
