@@ -204,6 +204,9 @@ describe('Generic CSV normalisation', () => {
     const bare = normalizeCsvRow(['Plain Water', '', ''], map, 2)!
     expect(bare.sourceId).toBe('2')
     expect(bare.qualityFlags).toContain('no_nutrition_data')
+  })
+})
+
 describe('Open Food Facts bulk export with nutrition.input_sets (#34)', () => {
   const base = { code: '5391500000000', product_name: 'Soup', nutriments: {}, quantity: '400 g' }
   it('reads the label set, per 100 g, with mg and µg turned into grams', () => {
