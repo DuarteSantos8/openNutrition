@@ -38,6 +38,7 @@ export interface User {
     logReminder?: { enabled: boolean; time: string }
     fasting?: { enabled: boolean; goalHours: number; startedAt: string | null; past: { start: string; end: string }[] }
     dayTargets?: { enabled: boolean; source: 'weekdays' | 'opengym' | 'custom'; weekdays: number[]; extraKcal: number; perDay?: number[] }
+    dayTypes?: Record<string, 'training' | 'rest'>
     checkIn?: { kgPerWeek?: number; pctPerWeek?: number; paused?: boolean; taper?: boolean }
     dayStartHour?: number
     macroPerKg?: { protein?: number; fat?: number } | null

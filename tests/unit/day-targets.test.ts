@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adjustForDay, balanceWeek, isTrainingDay, trainingPerWeek, weekBalance, type DayTargetsConf } from '@/lib/dayTargets'
+import { adjustForDay, balanceWeek, DAY_TYPES_KEPT, isTrainingDay, markDay, trainingPerWeek, weekBalance, withDayType, type DayTargetsConf } from '@/lib/dayTargets'
 
 const conf: DayTargetsConf = { enabled: true, source: 'weekdays', weekdays: [1, 3, 5], extraKcal: 200 }
 const base = { energy: 2500, protein: 170, carbohydrate: 280, fat: 80 }
@@ -55,5 +55,25 @@ describe('training-day targets: limits', () => {
     expect(weekBalance(balanceWeek([-200, 0, 0, 0, 0, 0, 0]))).toBe(0)
     expect(weekBalance(balanceWeek([100, 100, 100, 100, 100, 100, 100]))).toBe(0)
     expect(balanceWeek([0, -50, 0, 50, 0, 0, 0])).toEqual([0, -50, 0, 50, 0, 0, 0])
+  })
+})
+
+describe('days marked by hand', () => {
+  it('a marked day wins over the schedule, but only where the schedule knows training from rest', () => {
+    expect(withDayType(false, 'training')).toBe(true)
+    expect(withDayType(true, 'rest')).toBe(false)
+    expect(withDayType(true, undefined)).toBe(true)
+    expect(withDayType(null, 'training')).toBeNull() // off, or my own week
+  })
+  it('marking a day as the schedule says clears it, and only the newest days are kept', () => {
+    expect(markDay(undefined, '2026-10-15', true, false)).toEqual({ '2026-10-15': 'training' })
+    expect(markDay({ '2026-10-15': 'training' }, '2026-10-15', false, false)).toEqual({})
+    expect(markDay({ '2026-10-15': 'training' }, '2026-10-15', null, false)).toEqual({})
+    expect(markDay({ '2026-10-14': 'rest' }, '2026-10-15', true, false)).toEqual({ '2026-10-14': 'rest', '2026-10-15': 'training' })
+    const many = Object.fromEntries(Array.from({ length: DAY_TYPES_KEPT }, (_, i) => [new Date(Date.UTC(2025, 0, 1) + i * 864e5).toISOString().slice(0, 10), 'rest' as const]))
+    const out = markDay(many, '2026-12-31', true, false)
+    expect(Object.keys(out)).toHaveLength(DAY_TYPES_KEPT)
+    expect(out['2025-01-01']).toBeUndefined()
+    expect(out['2026-12-31']).toBe('training')
   })
 })
