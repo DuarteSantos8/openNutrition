@@ -54,6 +54,8 @@ export interface UserSettings {
   supplementReminders?: boolean
   /** more food on training days, less on rest days, same weekly total */
   dayTargets?: import('@/lib/dayTargets').DayTargetsConf
+  /** single days marked by hand as a training or rest day, over what the schedule says (ISO date keys) */
+  dayTypes?: import('@/lib/dayTargets').DayTypes
   /** intermittent fasting: the goal, the running fast and the last few */
   fasting?: { enabled: boolean; goalHours: number; startedAt: string | null; past: { start: string; end: string }[] }
   /** an evening push at `time` when nothing was logged that day */

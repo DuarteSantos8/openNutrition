@@ -64,7 +64,7 @@ export default function TodayPage() {
   const asked = params.get('date') ?? today
   const date = asked > addDays(today, PLAN_DAYS) ? today : asked
   const day = useApi<Day>(`/api/v1/diary/${date}`)
-  const targets = useApi<{ current: Targets | null; day?: { training: boolean | null; delta: number } }>(`/api/v1/me/targets?date=${date}`)
+  const targets = useApi<{ current: Targets | null; day?: DayInfo }>(`/api/v1/me/targets?date=${date}`)
   const stack = useApi<{ items: StackItem[] }>(`/api/v1/stack?date=${date}`)
   // the latest weigh-in up to this day: protein per meal (0.4 g/kg) and a session's rough cost
   const weights = useApi<{ items: { date: string; weightKg: number }[] }>(`/api/v1/body-weights?from=${addDays(date, -90)}&to=${date}`)
@@ -438,12 +438,7 @@ export default function TodayPage() {
         {planned && <Link href="/shopping" className="train-chip done"><Icon name="bag" /> {t('plan.shopping')}</Link>}
         {!hiddenToday.has('training') && <TrainingChip date={date} weightKg={lastKg} />}
         {date === today && <WeekPill today={today} />}
-        {targets.data?.day && targets.data.day.delta !== 0 && (
-          <span className={'train-chip' + ((targets.data.day.training ?? targets.data.day.delta > 0) ? ' done' : ' rest')}>
-            <Icon name={targets.data.day.training === null ? (targets.data.day.delta > 0 ? 'flame' : 'moon') : targets.data.day.training ? 'dumbbell' : 'moon'} />
-            {targets.data.day.training === null ? t(targets.data.day.delta > 0 ? 'dayT.pillHigh' : 'dayT.pillLow', { kcal: fmt.num(Math.abs(targets.data.day.delta)) }) : targets.data.day.training ? t('dayT.pillTrain', { kcal: fmt.num(targets.data.day.delta) }) : t('dayT.pillRest', { kcal: fmt.num(-targets.data.day.delta) })}
-          </span>
-        )}
+        {targets.data?.day && (targets.data.day.delta !== 0 || targets.data.day.marked) && <DayTypeChip date={date} day={targets.data.day} />}
       </div>
       <PlanDaySheet key={date} open={planOpen} onClose={() => setPlanOpen(false)} date={date} />
       {todayVisible(user.settings.today).map((id) => (
@@ -1048,6 +1043,41 @@ function WeekPill({ today }: { today: string }) {
 }
 
 /** What openGym says about this day: the workout done, the one planned, or a rest day. */
+type DayInfo = { training: boolean | null; delta: number; scheduled?: boolean | null; marked?: boolean }
+
+/**
+ * The day's training or rest target. When the schedule knows training from rest (fixed days or
+ * openGym), a tap switches this one day: trained on a rest day, or rested on a training day.
+ * Tapping again puts it back on the schedule.
+ */
+function DayTypeChip({ date, day }: { date: string; day: DayInfo }) {
+  const { t, fmt } = useApp()
+  const [busy, setBusy] = useState(false)
+  const text = day.training === null ? t(day.delta > 0 ? 'dayT.pillHigh' : 'dayT.pillLow', { kcal: fmt.num(Math.abs(day.delta)) }) : day.training ? t('dayT.pillTrain', { kcal: fmt.num(day.delta) }) : t('dayT.pillRest', { kcal: fmt.num(-day.delta) })
+  const cls = 'train-chip' + ((day.training ?? day.delta > 0) ? ' done' : ' rest')
+  const icon = day.training === null ? (day.delta > 0 ? 'flame' : 'moon') : day.training ? 'dumbbell' : 'moon'
+  if (day.training === null) return <span className={cls}><Icon name={icon} />{text}</span>
+  async function flip() {
+    setBusy(true)
+    try {
+      const r = await api<{ training: boolean; marked: boolean }>('/api/v1/me/targets/day', { method: 'PUT', body: { date, training: !day.training } })
+      invalidate('/api/v1/me/targets', '/api/v1/analytics')
+      toast(r.marked ? t(r.training ? 'dayT.markedTrain' : 'dayT.markedRest') : t('dayT.backToPlan'))
+    } catch (e) {
+      toast(errorText(e, t), true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <button className={cls} onClick={flip} disabled={busy} aria-label={`${text} ${t(day.training ? 'dayT.switchToRest' : 'dayT.switchToTrain')}`}>
+      <Icon name={icon} />
+      {text}
+      {day.marked && <Icon name="pencil" />}
+    </button>
+  )
+}
+
 function TrainingChip({ date, weightKg }: { date: string; weightKg: number | null }) {
   const { t, fmt } = useApp()
   const r = useApi<Training>(`/api/v1/integration/opengym/training?from=${addDays(date, -28)}&to=${date}`)

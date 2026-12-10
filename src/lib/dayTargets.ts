@@ -70,6 +70,35 @@ export function isTrainingDay(conf: DayTargetsConf, date: string, og?: { done: S
   return p !== undefined ? p !== 'rest' : false
 }
 
+/** Days marked by hand: an ISO date and what that day was, whatever the schedule says. */
+export type DayTypes = Record<string, 'training' | 'rest'>
+
+/** How many marked days are kept: about a year, enough for the stats, small enough for the settings. */
+export const DAY_TYPES_KEPT = 400
+
+/**
+ * The day as it was: a day marked by hand wins over the schedule. Only when the schedule knows
+ * training from rest (weekdays or openGym); "My own week" and "off" stay as they are.
+ */
+export function withDayType(scheduled: boolean | null, set: 'training' | 'rest' | undefined): boolean | null {
+  if (scheduled === null || !set) return scheduled
+  return set === 'training'
+}
+
+/**
+ * Mark a day (true = training, false = rest) or clear it (null). Marking a day as what the schedule
+ * already says clears it, so a day follows the schedule again when it is set back. Keeps the newest
+ * DAY_TYPES_KEPT days.
+ */
+export function markDay(days: DayTypes | undefined, date: string, training: boolean | null, scheduled: boolean): DayTypes {
+  const out: DayTypes = { ...(days ?? {}) }
+  if (training === null || training === scheduled) delete out[date]
+  else out[date] = training ? 'training' : 'rest'
+  const keys = Object.keys(out).sort()
+  for (const k of keys.slice(0, Math.max(0, keys.length - DAY_TYPES_KEPT))) delete out[k]
+  return out
+}
+
 /** How many training days a week the balancing assumes. */
 export function trainingPerWeek(conf: DayTargetsConf, og?: { plan: Record<string, string> } | null, fallback = 3): number {
   if (conf.source === 'weekdays' || !og) return new Set(conf.weekdays).size
