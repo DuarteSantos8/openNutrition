@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 // removes the extra U+A000-U+F8FF characters the old range treated as Han.
 const sql = readFileSync(new URL('../../drizzle/0021_search_text_han_ext.sql', import.meta.url), 'utf8')
 const statements = sql.split('--> statement-breakpoint').map((s) => s.trim()).filter(Boolean)
+const FOOD_IDS = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7']
 
 let db: PGlite
 beforeAll(async () => {
@@ -75,9 +76,9 @@ describe('migration 0021', () => {
   })
 
   it('is idempotent', async () => {
-    const before = await Promise.all(['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7'].map((id) => key('foods', id)))
+    const before = await Promise.all(FOOD_IDS.map((id) => key('foods', id)))
     await migrate()
-    const after = await Promise.all(['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7'].map((id) => key('foods', id)))
+    const after = await Promise.all(FOOD_IDS.map((id) => key('foods', id)))
     expect(after).toEqual(before)
     expect(await locale('u1')).toBe('zh-Hans')
   })

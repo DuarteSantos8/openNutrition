@@ -3,7 +3,8 @@ import { SEARCH_SCRIPTS, scriptRegExp, scriptSqlClass } from '@/modules/foods/sc
 import { searchKey } from '@/modules/foods/text'
 
 describe('search scripts', () => {
-  // scriptRegExp is global for String.replace; make a fresh one per test so lastIndex cannot leak.
+  // scriptRegExp is non-global by default so `.test` can be reused; callers that pass 'gu' for
+  // String.replace must make a fresh instance so lastIndex cannot leak between calls.
   const dropped = (text: string, scripts: ('han' | 'kana' | 'hangul')[] = ['han']) => scriptRegExp(scripts).test(text)
 
   it('keeps Han, including the astral extensions', () => {
