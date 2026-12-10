@@ -6,6 +6,7 @@ import { DELETE as unlink, GET as linkStatus, POST as link } from '@/app/api/v1/
 import { POST as runSync } from '@/app/api/v1/integration/opengym/sync/route'
 import { GET as weights, POST as addWeight } from '@/app/api/v1/body-weights/route'
 import { candidates, remoteGoal, remotePlan, remoteWeights, remoteWorkouts } from '@/modules/integration/opengym'
+import { adjustForDay, isTrainingDay, trainingPerWeek } from '@/lib/dayTargets'
 import { GET as trainingRoute } from '@/app/api/v1/integration/opengym/training/route'
 import { GET as me, PATCH as patchMe } from '@/app/api/v1/me/route'
 
@@ -90,7 +91,7 @@ describe('openGym body weight link', () => {
     expect(plan['2026-10-10']).toBe('Pull')
     expect(plan['2026-10-11']).toBe('Legs')
     expect(plan['2026-10-12']).toBe('rest')
-    expect(plan['2026-10-13']).toBeUndefined()
+    expect(plan['2026-10-13']).toBe('rest') // nothing planned: openGym keeps no marker for rest
   })
   it('reads a week whose days hold a list of routines, as openGym stores them now', () => {
     const state = {
@@ -100,10 +101,34 @@ describe('openGym body weight link', () => {
     }
     const plan = remotePlan({ state }, '2026-10-10') // a Saturday
     expect(plan['2026-10-10']).toBe('Push + Core')
-    expect(plan['2026-10-11']).toBeUndefined() // a routine that no longer exists
-    expect(plan['2026-10-12']).toBeUndefined()
+    expect(plan['2026-10-11']).toBe('rest') // a routine that no longer exists
+    expect(plan['2026-10-12']).toBe('rest')
     expect(plan['2026-10-13']).toBe('Core')
     expect(plan['2026-10-14']).toBe('rest')
+  })
+  it('counts the days openGym leaves empty as rest days, so a 5-day week stays a 5-day week (#90)', () => {
+    // choosing rest for a weekday in openGym deletes it from the week: Thursday and Sunday are missing
+    const state = {
+      routines: [{ id: 'a', name: 'Back' }, { id: 'b', name: 'Legs' }, { id: 'c', name: 'Chest' }],
+      week: { '1': ['a'], '2': ['b'], '3': ['c'], '5': ['a'], '6': ['b'] },
+    }
+    const plan = remotePlan({ state }, '2026-12-10') // a Thursday
+    expect(Object.keys(plan)).toHaveLength(14)
+    expect(plan['2026-12-10']).toBe('rest')
+    expect(plan['2026-12-13']).toBe('rest')
+    expect(Object.values(plan).filter((p) => p !== 'rest')).toHaveLength(10)
+    const conf = { enabled: true, source: 'opengym' as const, weekdays: [], extraKcal: 200 }
+    const og = { done: new Set(['2026-12-10']), plan }
+    expect(trainingPerWeek(conf, og)).toBe(5)
+    const base = { energy: 2000, carbohydrate: 250 }
+    // a workout logged on a planned rest day counts as training, and the extra is applied
+    expect(isTrainingDay(conf, '2026-12-10', og)).toBe(true)
+    expect(adjustForDay(base, conf, true, 5).targets).toEqual({ energy: 2200, carbohydrate: 300 })
+    expect(adjustForDay(base, conf, false, 5).targets).toEqual({ energy: 1500, carbohydrate: 125 })
+  })
+  it('leaves the days unknown when openGym plans no workout in the next two weeks', () => {
+    expect(remotePlan({ state: { routines: [{ id: 'a', name: 'Back' }] } }, '2026-12-10')).toEqual({})
+    expect(remotePlan({ state: { routines: [], dayPlan: { '2026-12-11': 'rest' } } }, '2026-12-10')).toEqual({ '2026-12-11': 'rest' })
   })
   it('reads the weight goal in kg', () => {
     expect(remoteGoal({ state: { unit: 'lb', targetW: 172 } })).toBe(78)
