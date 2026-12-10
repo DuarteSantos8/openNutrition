@@ -56,8 +56,11 @@ it. The header/pills scroll away normally, and the search remains sticky at
 
 ## Verification
 
-With the local web build on Settings, `--sat: 34px` and root font size `150%` (the app's
-maximum is 140%; 150% was extra margin):
+The manual check below used the local web build on Settings with `--sat: 34px` and root font
+size `150%` (the app's maximum is 140%; 150% was extra margin). `e2e/header-stacking.spec.ts`
+uses `--sat: 24px` and the app's actual `140%`, and reads the fill gap from
+`--search-fill-gap`, so the two run the same contract at different geometries. The spec also
+checks the light and dark themes.
 
 - h1 `设置` rect: `top 101.0`, `bottom 148.7`
 - search rect: `top 166.7`; its fill starts at `166.7 - 4 - 34 = 128.7`, which would cover
