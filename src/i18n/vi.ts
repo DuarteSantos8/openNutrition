@@ -692,6 +692,7 @@ const vi: Record<MessageKey, string> = {
 
   'recipe.title': 'Công thức',
   'recipe.new': 'Công thức mới',
+  'recipe.copyName': "{name} (bản sao)",
   'recipe.name': 'Tên công thức',
   'recipe.servings': 'Số phần ăn',
   'recipe.cookedWeight': 'Khối lượng sau khi nấu (g)',

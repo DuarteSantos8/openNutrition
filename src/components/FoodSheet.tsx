@@ -433,6 +433,9 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
           {busy ? t('common.loading') : entry ? t('food.update') : t('food.log')}
           {!busy && energy !== undefined && <span className="opacity-70 font-medium">· {fmt.energy(energy)}</span>}
         </button>
+        {food.recipeId && !entry && (
+          <Link className="btn plain mt-2" href={`/recipes/new?copy=${food.recipeId}`} onClick={onClose}><Icon name="copy" /> {t('common.duplicate')}</Link>
+        )}
       </div>
     </>
   )

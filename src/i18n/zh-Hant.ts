@@ -699,6 +699,7 @@ const zhHant: Record<MessageKey, string> = {
   'settings.current': '這台裝置',
   'recipe.title': '食譜',
   'recipe.new': '新增食譜',
+  'recipe.copyName': "{name}（副本）",
   'recipe.name': '食譜名稱',
   'recipe.servings': '份數',
   'recipe.cookedWeight': '熟重（g）',

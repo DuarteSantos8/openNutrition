@@ -714,6 +714,7 @@ const zh: Record<MessageKey, string> = {
 
   'recipe.title': '食谱',
   'recipe.new': '新建食谱',
+  'recipe.copyName': "{name}（副本）",
   'recipe.name': '食谱名称',
   'recipe.servings': '份数',
   'recipe.cookedWeight': '成品重量（g）',

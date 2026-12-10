@@ -711,6 +711,7 @@ const it: Record<MessageKey, string> = {
 
   'recipe.title': 'Ricetta',
   'recipe.new': 'Nuova ricetta',
+  'recipe.copyName': "{name} (copia)",
   'recipe.name': 'Nome della ricetta',
   'recipe.servings': 'Porzioni',
   'recipe.cookedWeight': 'Peso cotto (g)',

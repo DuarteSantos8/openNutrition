@@ -710,6 +710,7 @@ const en = {
 
   'recipe.title': 'Recipe',
   'recipe.new': 'New recipe',
+  'recipe.copyName': "{name} (copy)",
   'recipe.name': 'Recipe name',
   'recipe.servings': 'Portions',
   'recipe.cookedWeight': 'Cooked weight (g)',
