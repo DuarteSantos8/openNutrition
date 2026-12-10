@@ -4,8 +4,8 @@
 -- a new "when", so every database runs it once.
 --
 -- It also takes the range from BMP-only to every CJK block through U+323AF (extensions B-H, I and
--- the compatibility supplement), and removes U+A000-U+F8FF from any old key that still carries it
--- (Yi, Vai, private use; NFD usually decomposes Hangul syllables before the keep class runs).
+-- the compatibility supplement), and rewrites the old keys that kept U+A000-U+F8FF (Yi, Hangul,
+-- private use) because the old range accidentally treated those as Han.
 --
 -- The ranges mirror src/modules/foods/scripts.ts. Kana and Hangul are declared there for the future
 -- Japanese and Korean packs; this migration does not enable them.
