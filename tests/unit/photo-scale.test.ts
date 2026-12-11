@@ -48,6 +48,11 @@ describe('fitting the AI estimate to a weighed total', () => {
     expect(overTotal(parts, 400)).toBe(false)
   })
 
+  it('keeps to the total when an item gets less than a gram', () => {
+    const parts: Part[] = [{ amount: 200, estimatedGrams: 200, match: grams }, { amount: 1, estimatedGrams: 1, match: grams }, { amount: 1, estimatedGrams: 1, match: grams }]
+    expect(amounts(scaled(parts, 100))).toEqual([99, 1, 0])
+  })
+
   it('puts back the exact AI estimate without a total', () => {
     const parts: Part[] = [{ amount: 3, estimatedGrams: 2.5, match: grams }, { amount: 60, estimatedGrams: 50, match: grams }]
     expect(amounts(scaled(parts, null))).toEqual([2.5, 50])
