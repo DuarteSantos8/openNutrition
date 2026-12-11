@@ -15,6 +15,7 @@ import { localISO, relDay } from '@/lib/client/format'
 import { nutrientsFor } from '@/lib/nutrients/calc'
 import type { Food } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
+import { overTotal, scaled } from './scale'
 
 interface Match {
   id: string
@@ -64,6 +65,10 @@ interface Item {
   matches: Match[]
   match: Match | null
   amount: number | null
+  /** the AI's own estimate, kept for scaling to a weighed total */
+  estimatedGrams?: number | null
+  /** an amount the user entered, kept when scaling */
+  entered?: boolean
 }
 
 /** Shrink big phone photos before upload; the server validates and re-encodes anyway. */
@@ -99,6 +104,7 @@ export default function PhotoPage() {
   const [items, setItems] = useState<Item[]>([])
   const [picker, setPicker] = useState<{ key: string | null; query: string } | null>(null)
   const [saving, setSaving] = useState(false)
+  const [totalGrams, setTotalGrams] = useState<number | null>(null)
 
   // a slow (local) model answers later: the page polls, and ?a= brings you back to it
   const [pending, setPending] = useState<Analysis | null>(null)
@@ -113,10 +119,11 @@ export default function PhotoPage() {
     }
     if (a.status !== 'done' || !a.result) return
     setAnalysis(a)
+    setTotalGrams(null)
     setItems(
       a.result.candidates.map((c, i) => {
         const match = c.matches[0] ?? null
-        return { key: String(i), label: c.label || c.name, confidence: c.confidence, portion: c.portionDescription, matches: c.matches, match, amount: match?.basisUnit === 'serving' ? 1 : (c.estimatedGrams ?? 100) }
+        return { key: String(i), label: c.label || c.name, confidence: c.confidence, portion: c.portionDescription, matches: c.matches, match, amount: match?.basisUnit === 'serving' ? 1 : (c.estimatedGrams ?? 100), estimatedGrams: c.estimatedGrams }
       }),
     )
   }
@@ -207,8 +214,28 @@ export default function PhotoPage() {
   const ready = items.filter((i) => i.match && i.amount)
   const total = ready.reduce((a, i) => a + (kcal(i) ?? 0), 0)
 
+  function setTotalAndScale(v: number | null) {
+    setTotalGrams(v)
+    setItems((s) => scaled(s, v))
+  }
+  /** For edits after which the meal should still add up to the weighed total. */
+  function setItemsScaled(f: (s: Item[]) => Item[]) {
+    setItems((s) => scaled(f(s), totalGrams))
+  }
+  /** A typed amount is kept when scaling; an emptied one waits until the field is left. */
+  function setAmount(key: string, v: number | null) {
+    if (v === null) setItems((s) => s.map((x) => (x.key === key ? { ...x, amount: null } : x)))
+    else setItemsScaled((s) => s.map((x) => (x.key === key ? { ...x, amount: v, entered: true } : x)))
+  }
+  /** A field left empty goes back to the scaled estimate. */
+  function unenterEmpty(key: string) {
+    setItemsScaled((s) => s.map((x) => (x.key === key && x.amount === null ? { ...x, entered: false } : x)))
+  }
+  const over = overTotal(items, totalGrams)
+
   async function save() {
     if (!analysis) return
+    if (over && !window.confirm(t('photo.overTotalConfirm'))) return
     setSaving(true)
     try {
       await api(`/api/v1/ai/analyses/${analysis.id}/confirm`, { body: { date, mealSlot: meal, items: ready.map((i) => ({ foodId: i.match!.id, amount: i.amount!, unit: unitFor(i.match!) })) } })
@@ -333,6 +360,17 @@ export default function PhotoPage() {
           )}
           <div className="banner" role="note"><Icon name="info" /><span>{t('photo.estimateWarning')}</span></div>
           {!analysis.result?.isFood && <div className="card"><p className="mb-3">{t('photo.notFood')}</p><Link className="btn tinted" href={manualHref}>{t('photo.fallback')}</Link></div>}
+          {items.some((i) => i.estimatedGrams) && (
+            <div className="card">
+              <label className="lbl" htmlFor="p-total">{t('photo.totalWeight')}</label>
+              <div className="flex items-center gap-2">
+                <NumberInput id="p-total" className="field on2 !py-2" value={totalGrams} onChange={setTotalAndScale} />
+                <span className="small muted">g</span>
+              </div>
+              <p className="small muted mt-1">{t('photo.totalWeightHint')}</p>
+              {over && <p className="small miss mt-1" role="status">{t('photo.overTotal')}</p>}
+            </div>
+          )}
 
           {items.map((it) => (
             <section key={it.key} className="card" aria-label={it.label}>
@@ -342,25 +380,26 @@ export default function PhotoPage() {
                   {it.portion && <div className="small muted">{it.portion}</div>}
                 </div>
                 {it.confidence && <span className={'tag ' + (it.confidence === 'low' ? 'warn' : it.confidence === 'high' ? 'acc' : 'info')}>{t(`photo.confidence.${it.confidence}` as MessageKey)}</span>}
-                <button className="iconbtn" onClick={() => setItems((s) => s.filter((x) => x.key !== it.key))} aria-label={t('photo.remove')}><Icon name="xmark" /></button>
+                <button className="iconbtn" onClick={() => setItemsScaled((s) => s.filter((x) => x.key !== it.key))} aria-label={t('photo.remove')}><Icon name="xmark" /></button>
               </div>
               <div className="lbl">{t('photo.pickMatch')}</div>
               {it.matches.length === 0 && !it.match && <p className="small miss mb-2">{t('photo.noMatch')}</p>}
               <div className="grid gap-1.5 mb-2" role="radiogroup">
                 {(it.match && !it.matches.some((m) => m.id === it.match!.id) ? [it.match, ...it.matches] : it.matches).slice(0, 4).map((m) => (
-                  <button key={m.id} role="radio" aria-checked={it.match?.id === m.id} className={'chip text-start !rounded-[10px] ' + (it.match?.id === m.id ? 'on' : '!bg-surface-2')} onClick={() => setItems((s) => s.map((x) => (x.key === it.key ? { ...x, match: m, amount: m.basisUnit === 'serving' ? 1 : x.amount } : x)))}>
+                  <button key={m.id} role="radio" aria-checked={it.match?.id === m.id} className={'chip text-start !rounded-[10px] ' + (it.match?.id === m.id ? 'on' : '!bg-surface-2')} onClick={() => setItemsScaled((s) => s.map((x) => (x.key === it.key ? { ...x, match: m, amount: m.basisUnit === 'serving' ? 1 : x.amount } : x)))}>
                     {m.name} <span className="opacity-70">· {t(`source.${m.source}` as MessageKey)}</span>
                   </button>
                 ))}
                 <button className="btn plain xs !justify-start !px-1" onClick={() => setPicker({ key: it.key, query: it.label })}><Icon name="magnifier" /> {t('photo.searchOther')}</button>
               </div>
               {it.match && (
-                <div className="flex items-center gap-2">
-                  <NumberInput className="field on2 !py-2" value={it.amount} onChange={(v) => setItems((s) => s.map((x) => (x.key === it.key ? { ...x, amount: v } : x)))} ariaLabel={t('photo.grams')} />
+                <div className="flex items-center gap-2" onBlur={() => unenterEmpty(it.key)}>
+                  <NumberInput className="field on2 !py-2" value={it.amount} onChange={(v) => setAmount(it.key, v)} ariaLabel={t('photo.grams')} />
                   <span className="small muted whitespace-nowrap">{it.match.basisUnit === 'serving' ? t('common.servings') : it.match.basisUnit === 'ml' ? 'ml' : t('photo.grams')}</span>
                   <span className="num ms-auto whitespace-nowrap">{kcal(it) !== null ? fmt.energy(kcal(it)!) : '?'}</span>
                 </div>
               )}
+              {it.entered && over && <p className="small miss mt-1">{t('photo.overTotal')}</p>}
             </section>
           ))}
           <button className="btn plain mb-3" onClick={() => setPicker({ key: null, query: '' })}><Icon name="plusCircle" /> {t('photo.addItem')}</button>
@@ -396,7 +435,7 @@ export default function PhotoPage() {
         onClose={() => setPicker(null)}
         onPick={(f) => {
           const m: Match = { id: f.id, name: f.name, brand: f.brand, source: f.source, basisUnit: f.basisUnit, nutrients: f.nutrients, servings: f.servings, defaultServingId: f.defaultServingId }
-          setItems((s) =>
+          setItemsScaled((s) =>
             picker?.key
               ? s.map((x) => (x.key === picker.key ? { ...x, match: m, amount: m.basisUnit === 'serving' ? 1 : x.amount } : x))
               : [...s, { key: uuid(), label: f.name, matches: [], match: m, amount: m.basisUnit === 'serving' ? 1 : 100 }],

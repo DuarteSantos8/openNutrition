@@ -15,6 +15,9 @@ offers manual entry.
    or adds foods, and saves. Entries are flagged as estimated. Nutrients come from the catalogue.
 5. Photos are deleted right after analysis unless the user chooses a retention period (1, 7 or 30 days).
 
+If the user weighed the whole meal, the estimated grams are scaled to add up to that weight; amounts the
+user entered stay as they are.
+
 ## Set up Ollama
 
 ```bash

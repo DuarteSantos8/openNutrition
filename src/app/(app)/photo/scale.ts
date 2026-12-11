@@ -1,0 +1,38 @@
+// Fits the AI's gram estimates to a weighed total for the whole meal.
+
+export interface Part {
+  amount: number | null
+  /** the AI's estimate in grams */
+  estimatedGrams?: number | null
+  /** an amount the user entered */
+  entered?: boolean
+  match: { basisUnit: string } | null
+}
+
+const scalable = (p: Part) => !p.entered && !!p.estimatedGrams && p.match?.basisUnit !== 'serving'
+
+/** Grams that stay as they are: amounts the user entered or added, and servings at the AI's estimate. */
+function keptGrams(parts: Part[]) {
+  return parts.reduce((a, p) => {
+    if (scalable(p)) return a
+    if (p.match?.basisUnit === 'serving') return a + (p.estimatedGrams ?? 0) * (p.amount ?? 0)
+    return a + (p.amount ?? 0)
+  }, 0)
+}
+
+/** True when the amounts that stay as they are already weigh more than the total. */
+export function overTotal(parts: Part[], total: number | null) {
+  return !!total && keptGrams(parts) > total
+}
+
+/**
+ * Scales the AI's grams of the other items so the meal adds up to `total`, or sets them back to
+ * the AI's grams without a total.
+ */
+export function scaled<T extends Part>(parts: T[], total: number | null): T[] {
+  const estimated = parts.reduce((a, p) => a + (scalable(p) ? p.estimatedGrams! : 0), 0)
+  const left = total ? total - keptGrams(parts) : estimated
+  if (!estimated || left <= 0) return parts
+  const factor = left / estimated
+  return parts.map((p) => (scalable(p) ? { ...p, amount: Math.max(1, Math.round(p.estimatedGrams! * factor)) } : p))
+}
