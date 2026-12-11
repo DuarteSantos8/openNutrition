@@ -846,6 +846,8 @@ const en = {
   'settings.targetsHistory': 'Earlier targets',
   'settings.since': 'From {date}',
   'settings.targetsPast': 'Starting in the past updates the rings and charts from that day on.',
+  'settings.targetsReplacesOne': 'The targets you saved on 1 later day are replaced.',
+  'settings.targetsReplaces': 'The targets you saved on {n} later days are replaced.',
   'welcome.progress': 'Setup progress',
   'welcome.skip': 'Skip',
   'welcome.hello': 'Hi {name}!',

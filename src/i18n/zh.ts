@@ -851,6 +851,8 @@ const zh: Record<MessageKey, string> = {
   'settings.targetsHistory': '以往的目标',
   'settings.since': '自 {date}',
   'settings.targetsPast': '从过去的日期开始，会更新那之后每一天的圆环和图表。',
+  'settings.targetsReplacesOne': '会替换之后 1 天设置的目标。',
+  'settings.targetsReplaces': '会替换之后 {n} 天设置的目标。',
   'welcome.progress': '设置进度',
   'welcome.skip': '跳过',
   'welcome.hello': '你好，{name}！',

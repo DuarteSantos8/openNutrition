@@ -847,6 +847,8 @@ const de: Record<MessageKey, string> = {
   'settings.targetsHistory': 'Frühere Ziele',
   'settings.since': 'Ab {date}',
   'settings.targetsPast': 'Ein Start in der Vergangenheit passt Ringe und Diagramme ab diesem Tag an.',
+  'settings.targetsReplacesOne': 'Es ersetzt die späteren Ziele von 1 Tag.',
+  'settings.targetsReplaces': 'Es ersetzt die späteren Ziele von {n} Tagen.',
   'welcome.progress': 'Fortschritt der Einrichtung',
   'welcome.skip': 'Überspringen',
   'welcome.hello': 'Hoi {name}!',

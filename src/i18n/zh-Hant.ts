@@ -825,6 +825,8 @@ const zhHant: Record<MessageKey, string> = {
   'settings.targetsHistory': '過去的目標',
   'settings.since': '從 {date} 起',
   'settings.targetsPast': '從過去的日期開始，會從那天起更新圓環與圖表。',
+  'settings.targetsReplacesOne': '會取代之後 1 天設定的目標。',
+  'settings.targetsReplaces': '會取代之後 {n} 天設定的目標。',
   'welcome.progress': '設定進度',
   'welcome.skip': '略過',
   'welcome.hello': '嗨，{name}！',

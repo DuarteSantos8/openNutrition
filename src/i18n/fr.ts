@@ -847,6 +847,8 @@ const fr: Record<MessageKey, string> = {
   'settings.targetsHistory': 'Objectifs précédents',
   'settings.since': 'Dès le {date}',
   'settings.targetsPast': 'Commencer dans le passé met à jour les anneaux et graphiques à partir de ce jour.',
+  'settings.targetsReplacesOne': 'Cela remplace les objectifs fixés plus tard sur 1 jour.',
+  'settings.targetsReplaces': 'Cela remplace les objectifs fixés plus tard sur {n} jours.',
   'welcome.progress': 'Progression',
   'welcome.skip': 'Passer',
   'welcome.hello': 'Salut {name} !',

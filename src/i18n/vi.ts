@@ -820,6 +820,8 @@ const vi: Record<MessageKey, string> = {
   'settings.targetsHistory': 'Mục tiêu trước đây',
   'settings.since': 'Từ {date}',
   'settings.targetsPast': 'Chọn ngày bắt đầu trong quá khứ sẽ cập nhật các vòng và biểu đồ từ ngày đó trở đi.',
+  'settings.targetsReplacesOne': 'Thay cho mục tiêu sau đó bạn đã đặt vào 1 ngày.',
+  'settings.targetsReplaces': 'Thay cho mục tiêu sau đó bạn đã đặt vào {n} ngày.',
   'welcome.progress': 'Tiến độ thiết lập',
   'welcome.skip': 'Bỏ qua',
   'welcome.hello': 'Chào {name}!',
