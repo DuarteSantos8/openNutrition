@@ -46,8 +46,43 @@ export async function createDb(url: string, opts: { migrate?: boolean } = {}): P
   if (opts.migrate) {
     const { migrate } = await import('drizzle-orm/postgres-js/migrator')
     await migrate(db, { migrationsFolder: MIGRATIONS })
+  } else {
+    await warnIfBehind(client)
   }
   return { db, close: () => client.end() }
+}
+
+/** How many migrations (by their folder time, as Drizzle orders them) come after the last one applied. */
+export function countPending(folderMillis: number[], lastApplied: number | null): number {
+  return folderMillis.filter((m) => lastApplied === null || m > lastApplied).length
+}
+
+/**
+ * With AUTO_MIGRATE off nothing migrates, and a server whose database is behind fails only where the
+ * new columns are used (0.3.2: every diary query, "column saved_meal_id does not exist", Discord
+ * Dec 9). So say it once, loudly, with the fix, instead of leaving it to a query error.
+ */
+export async function warnIfBehind(client: { unsafe: (q: string) => Promise<unknown[]> }) {
+  try {
+    const { readMigrationFiles } = await import('drizzle-orm/migrator')
+    const files = readMigrationFiles({ migrationsFolder: MIGRATIONS }).map((m) => m.folderMillis)
+    let last: number | null = null
+    try {
+      const rows = (await client.unsafe('select created_at from drizzle.__drizzle_migrations order by created_at desc limit 1')) as { created_at: string | number }[]
+      last = rows.length ? Number(rows[0].created_at) : null
+    } catch {
+      last = null // no migrations table yet: an empty database
+    }
+    const n = countPending(files, last)
+    if (n > 0)
+      console.error(
+        `\n*** openNutrition: the database is ${n} migration${n === 1 ? '' : 's'} behind this version, and AUTO_MIGRATE is off. ***\n` +
+          '*** Parts of the app will fail until it is migrated. Either set AUTO_MIGRATE=true (or remove AUTO_MIGRATE=false from .env) and restart, ***\n' +
+          '*** or run: docker compose --profile tools run --rm tools npm run db:migrate   (npm run db:migrate outside Docker) ***\n',
+      )
+  } catch {
+    // never stop the server over the check itself
+  }
 }
 
 const g = globalThis as unknown as { __onDb?: Promise<DbHandle> }
