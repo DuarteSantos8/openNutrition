@@ -719,6 +719,7 @@ const vi: Record<MessageKey, string> = {
   'label.readingHint': 'Máy chủ tại nhà có thể mất một hai phút cho việc này. Pha ly cà phê đi.',
   'label.check': 'Đã điền từ ảnh. Đối chiếu từng con số với nhãn trước khi lưu.',
   'label.checkServing': 'Nhãn ghi theo khẩu phần, nên đã được quy đổi ra mỗi 100. Kiểm tra từng con số trước khi lưu.',
+  'label.needWeight': "Nhãn ghi giá trị theo khẩu phần nhưng không có khối lượng. Nhập khẩu phần theo g hoặc ml, rồi kiểm tra từng con số.",
   'contribute.hint': 'Chép các giá trị từ nhãn dinh dưỡng, theo mỗi 100 g hoặc 100 ml. Để trống ô nào nhãn không ghi.',
   'contribute.review': 'Sản phẩm của bạn dùng được ngay. Người khác sẽ thấy sau khi quản trị viên duyệt.',
   'contribute.basis': 'Giá trị theo',

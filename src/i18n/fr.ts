@@ -742,6 +742,7 @@ const fr: Record<MessageKey, string> = {
   'label.readingHint': 'Un serveur maison peut prendre une minute ou deux. Le temps d’un café.',
   'label.check': "Rempli depuis la photo. Compare chaque chiffre avec l'étiquette avant d'enregistrer.",
   'label.checkServing': "L'étiquette était par portion, on a converti pour 100. Vérifie chaque chiffre avant d'enregistrer.",
+  'label.needWeight': "L'étiquette donne des valeurs par portion, sans poids. Indique la taille de la portion en g ou ml, puis vérifie chaque chiffre.",
   'contribute.hint': "Recopie les valeurs de l'étiquette, pour 100 g ou 100 ml. Laisse un champ vide si l'étiquette ne l'indique pas.",
   'contribute.review': "Ton produit est utilisable tout de suite. Les autres le voient après vérification par un admin.",
   'contribute.basis': 'Valeurs pour',

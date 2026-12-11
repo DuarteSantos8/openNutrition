@@ -742,6 +742,7 @@ const de: Record<MessageKey, string> = {
   'label.readingHint': 'Ein Heimserver braucht dafür ein, zwei Minuten. Zeit für einen Kaffee.',
   'label.check': 'Aus dem Foto übernommen. Vor dem Speichern jede Zahl mit dem Etikett vergleichen.',
   'label.checkServing': 'Das Etikett war pro Portion, wir haben auf 100 umgerechnet. Vor dem Speichern jede Zahl prüfen.',
+  'label.needWeight': "Das Etikett nennt Werte pro Portion, aber kein Gewicht dafür. Gib die Portionsgrösse in g oder ml ein und prüfe dann jede Zahl.",
   'contribute.hint': 'Übernimm die Werte von der Nährwerttabelle, pro 100 g oder 100 ml. Lass ein Feld leer, wenn das Etikett es nicht angibt.',
   'contribute.review': 'Du kannst dein Produkt sofort nutzen. Andere sehen es, sobald ein Admin es geprüft hat.',
   'contribute.basis': 'Werte pro',

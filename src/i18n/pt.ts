@@ -742,6 +742,7 @@ const pt: Record<MessageKey, string> = {
   'label.readingHint': 'Um servidor caseiro pode levar um ou dois minutos. Dá para um café.',
   'label.check': 'Preenchido a partir da foto. Compara cada número com o rótulo antes de guardar.',
   'label.checkServing': 'O rótulo era por porção, por isso convertemos para 100. Confirma cada número antes de guardar.',
+  'label.needWeight': "O rótulo dá valores por porção, mas sem o peso. Escreve o tamanho da porção em g ou ml e confirma cada número.",
   'contribute.hint': 'Copia os valores do rótulo nutricional, por 100 g ou 100 ml. Deixa um campo vazio quando o rótulo não o indica.',
   'contribute.review': 'O teu produto pode ser usado já. Os outros veem-no depois de um administrador o rever.',
   'contribute.basis': 'Valores por',

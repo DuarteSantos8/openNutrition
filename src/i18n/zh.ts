@@ -745,6 +745,7 @@ const zh: Record<MessageKey, string> = {
   'label.readingHint': '家用服务器处理这个可能需要一到两分钟。先喝杯咖啡吧。',
   'label.check': '已根据照片填写。保存前请对照标签核对每一个数字。',
   'label.checkServing': '标签是按每份标注的，我们已换算成每 100。保存前请核对每一个数字。',
+  'label.needWeight': "标签按每份标注，但没有写每份的重量。请填写每份的克数或毫升数，然后核对每一个数字。",
   'contribute.hint': '从营养标签上抄写数值，按每 100 g 或 100 ml。标签上没有标注的字段留空。',
   'contribute.review': '你的产品可以立即使用。其他人会在管理员审核后看到。',
   'contribute.basis': '数值基准',

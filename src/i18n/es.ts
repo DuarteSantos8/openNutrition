@@ -742,6 +742,7 @@ const es: Record<MessageKey, string> = {
   'label.readingHint': 'Un servidor casero puede tardar uno o dos minutos. Ve a por un café.',
   'label.check': 'Rellenado desde la foto. Compara cada número con la etiqueta antes de guardar.',
   'label.checkServing': 'La etiqueta era por ración, así que lo pasamos a 100. Revisa cada número antes de guardar.',
+  'label.needWeight': "La etiqueta da valores por ración, pero sin su peso. Escribe el tamaño de la ración en g o ml y revisa cada número.",
   'contribute.hint': 'Copia los valores de la etiqueta nutricional, por 100 g o 100 ml. Deja un campo vacío si la etiqueta no lo indica.',
   'contribute.review': 'Tu producto se puede usar ya. Los demás lo verán cuando lo revise un administrador.',
   'contribute.basis': 'Valores por',

@@ -741,6 +741,7 @@ const en = {
   'label.readingHint': 'A home server can take a minute or two for this. Grab a coffee.',
   'label.check': 'Filled in from the photo. Check every number against the label before saving.',
   'label.checkServing': 'The label was per serving, so we worked it out per 100. Check every number before saving.',
+  'label.needWeight': "The label gives values per serving but no weight for it. Type the serving size in g or ml, then check every number.",
   'contribute.hint': 'Copy the values from the nutrition label, per 100 g or 100 ml. Leave a field empty when the label does not state it.',
   'contribute.review': 'Your product is usable right away. Others see it after an admin reviews it.',
   'contribute.basis': 'Values per',

@@ -742,6 +742,7 @@ const it: Record<MessageKey, string> = {
   'label.readingHint': 'Un server di casa può metterci un minuto o due. Il tempo di un caffè.',
   'label.check': "Compilato dalla foto. Confronta ogni numero con l'etichetta prima di salvare.",
   'label.checkServing': "L'etichetta era per porzione, abbiamo convertito per 100. Controlla ogni numero prima di salvare.",
+  'label.needWeight': "L'etichetta riporta valori per porzione ma senza peso. Inserisci la porzione in g o ml, poi controlla ogni numero.",
   'contribute.hint': "Copia i valori dall'etichetta nutrizionale, per 100 g o 100 ml. Lascia vuoto un campo se l'etichetta non lo indica.",
   'contribute.review': "Il tuo prodotto si può usare subito. Gli altri lo vedono dopo la revisione di un amministratore.",
   'contribute.basis': 'Valori per',

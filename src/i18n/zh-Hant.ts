@@ -727,6 +727,7 @@ const zhHant: Record<MessageKey, string> = {
   'label.readingHint': '自架伺服器可能需要一兩分鐘，去泡杯咖啡吧。',
   'label.check': '已依照片填入。儲存前請對照標籤檢查每個數值。',
   'label.checkServing': '標籤是以每份標示，所以我們換算成每 100。儲存前請檢查每個數值。',
+  'label.needWeight': "標籤以每份標示，但沒有寫每份的重量。請填入每份的克數或毫升數，再檢查每個數值。",
   'contribute.hint': '請從營養標示抄寫數值，以每 100 g 或 100 ml 為基準。標籤沒有標示的欄位請留空。',
   'contribute.review': '你的產品可以馬上使用。管理員審核後，其他人才看得到。',
   'contribute.basis': '數值基準',
