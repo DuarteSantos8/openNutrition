@@ -921,6 +921,8 @@ const en = {
   'welcome.supps.product': 'Product',
   'welcome.supps.generic': 'Just the name for now',
   'welcome.supp.creatine': 'Creatine',
+  'welcome.supp.fishoil': 'Fish oil',
+  'welcome.supp.b6': 'Vitamin B6',
   'welcome.supp.whey': 'Whey protein',
   'welcome.supp.casein': 'Casein',
   'welcome.supp.vitd': 'Vitamin D',

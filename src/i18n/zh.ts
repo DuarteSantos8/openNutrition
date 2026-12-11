@@ -926,6 +926,8 @@ const zh: Record<MessageKey, string> = {
   'welcome.supps.product': '产品',
   'welcome.supps.generic': '暂时只填名称',
   'welcome.supp.creatine': '肌酸',
+  'welcome.supp.fishoil': '鱼油',
+  'welcome.supp.b6': '维生素 B6',
   'welcome.supp.whey': '乳清蛋白',
   'welcome.supp.casein': '酪蛋白',
   'welcome.supp.vitd': '维生素 D',

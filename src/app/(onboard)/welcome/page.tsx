@@ -23,18 +23,22 @@ const FULL: Step[] = ['intro', 'goal', 'pace', 'body', 'activity', 'result', 'me
 const TARGETS_ONLY: Step[] = ['goal', 'pace', 'body', 'activity', 'result']
 
 const MEAL_OPTIONS = ['breakfast', 'lunch', 'pre_workout', 'post_workout', 'dinner', 'snacks'] as const
+// most useful first, from a lifter's review (Discord, Dec 2026): fish oil is not just "omega-3", it brings
+// EPA and DHA straight from fish, and B6 was missing
 const SUPPS = [
   { id: 'creatine', q: 'creatine', category: 'creatine', icon: 'bolt' },
-  { id: 'whey', q: 'whey', category: 'protein', icon: 'drop' },
-  { id: 'casein', q: 'casein', category: 'protein', icon: 'moon' },
+  { id: 'fishoil', q: 'fish oil', category: 'omega3', icon: 'drop' },
   { id: 'vitd', q: 'vitamin d', category: 'vitamin', icon: 'star' },
   { id: 'magnesium', q: 'magnesium', category: 'mineral', icon: 'leaf' },
-  { id: 'omega3', q: 'omega-3', category: 'omega3', icon: 'drop' },
   { id: 'zinc', q: 'zinc', category: 'mineral', icon: 'shield' },
-  { id: 'vitc', q: 'vitamin c', category: 'vitamin', icon: 'sparkles' },
+  { id: 'casein', q: 'casein', category: 'protein', icon: 'moon' },
+  { id: 'omega3', q: 'omega-3', category: 'omega3', icon: 'drop' },
+  { id: 'b6', q: 'vitamin b6', category: 'vitamin', icon: 'sparkles' },
   { id: 'multi', q: 'multivitamin', category: 'multivitamin', icon: 'pill' },
+  { id: 'vitc', q: 'vitamin c', category: 'vitamin', icon: 'sparkles' },
   { id: 'electrolytes', q: 'electrolyte', category: 'electrolyte', icon: 'drop' },
   { id: 'preworkout', q: 'pre-workout', category: 'preworkout', icon: 'flame' },
+  { id: 'whey', q: 'whey', category: 'protein', icon: 'drop' },
 ] as const
 type SuppId = (typeof SUPPS)[number]['id']
 const TIMES = { morning: '08:00', noon: '12:00', evening: '19:00' } as const

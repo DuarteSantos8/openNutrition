@@ -893,6 +893,8 @@ const vi: Record<MessageKey, string> = {
   'welcome.supps.product': 'Sản phẩm',
   'welcome.supps.generic': 'Tạm chỉ ghi tên',
   'welcome.supp.creatine': 'Creatine',
+  'welcome.supp.fishoil': 'Dầu cá',
+  'welcome.supp.b6': 'Vitamin B6',
   'welcome.supp.whey': 'Whey protein',
   'welcome.supp.casein': 'Casein',
   'welcome.supp.vitd': 'Vitamin D',

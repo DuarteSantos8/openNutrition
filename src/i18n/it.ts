@@ -922,6 +922,8 @@ const it: Record<MessageKey, string> = {
   'welcome.supps.product': 'Prodotto',
   'welcome.supps.generic': 'Per ora solo il nome',
   'welcome.supp.creatine': 'Creatina',
+  'welcome.supp.fishoil': 'Olio di pesce',
+  'welcome.supp.b6': 'Vitamina B6',
   'welcome.supp.whey': 'Proteine whey',
   'welcome.supp.casein': 'Caseina',
   'welcome.supp.vitd': 'Vitamina D',

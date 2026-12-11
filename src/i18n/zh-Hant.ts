@@ -900,6 +900,8 @@ const zhHant: Record<MessageKey, string> = {
   'welcome.supps.product': '產品',
   'welcome.supps.generic': '先只填名稱',
   'welcome.supp.creatine': '肌酸',
+  'welcome.supp.fishoil': '魚油',
+  'welcome.supp.b6': '維生素 B6',
   'welcome.supp.whey': '乳清蛋白',
   'welcome.supp.casein': '酪蛋白',
   'welcome.supp.vitd': '維生素 D',
