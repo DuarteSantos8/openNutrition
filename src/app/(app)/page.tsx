@@ -415,7 +415,8 @@ export default function TodayPage() {
           <h1>{label}</h1>
           <div className="sub">{relative ? fmt.date(date, { weekday: 'long', day: 'numeric', month: 'long' }) : fmt.date(date, { day: 'numeric', month: 'long', year: 'numeric' })}</div>
         </div>
-        <div className="flex gap-2 items-center">
+        {/* never squeezed: at the largest text a long title ("Yesterday") pushed the gear off the screen */}
+        <div className="flex gap-2 items-center shrink-0">
           {date !== today && (
             <button className="btn tinted xs" onClick={() => setDate(today)}>
               {t('common.today')}
