@@ -27,13 +27,23 @@ export function overTotal(parts: Part[], total: number | null) {
 
 /**
  * Scales the AI's grams of the other items so the meal adds up to `total`, or sets them back to
- * the AI's grams without a total. With nothing left of the total they go to 0 g.
+ * the AI's grams without a total. With nothing left of the total they go to 0 g. Each item keeps at
+ * least 1 g, so a total that leaves less than 1 g per item comes out a few grams over.
  */
 export function scaled<T extends Part>(parts: T[], total: number | null): T[] {
   if (!total) return parts.map((p) => (scalable(p) ? { ...p, amount: p.estimatedGrams! } : p))
   const estimated = parts.reduce((a, p) => a + (scalable(p) ? p.estimatedGrams! : 0), 0)
   const left = total - keptGrams(parts)
   if (!estimated || left < 0) return parts
-  const factor = left / estimated
-  return parts.map((p) => (scalable(p) ? { ...p, amount: left ? Math.max(1, Math.round(p.estimatedGrams! * factor)) : 0 } : p))
+  const exact = parts.map((p) => (scalable(p) ? (p.estimatedGrams! * left) / estimated : 0))
+  const grams = exact.map(Math.floor)
+  // the grams lost by rounding down go to the items with the largest remainder
+  const lost = Math.round(left) - grams.reduce((a, b) => a + b, 0)
+  const remainder = (i: number) => exact[i] - grams[i]
+  const byRemainder = parts
+    .map((_, i) => i)
+    .filter((i) => scalable(parts[i]))
+    .sort((a, b) => remainder(b) - remainder(a))
+  for (const i of byRemainder.slice(0, lost)) grams[i]++
+  return parts.map((p, i) => (scalable(p) ? { ...p, amount: left ? Math.max(1, grams[i]) : 0 } : p))
 }

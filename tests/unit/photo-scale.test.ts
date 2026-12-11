@@ -12,8 +12,11 @@ const meal = (): Part[] => [
 const amounts = (parts: { amount: number | null }[]) => parts.map((p) => p.amount)
 
 describe('fitting the AI estimate to a weighed total', () => {
-  it('scales every item to about the total, in whole grams', () => {
-    expect(amounts(scaled(meal(), 500))).toEqual([250, 188, 63])
+  it('scales every item to add up to the total, in whole grams', () => {
+    expect(amounts(scaled(meal(), 500))).toEqual([250, 188, 62])
+    const odd = amounts(scaled(meal(), 457)) as number[]
+    expect(odd.every(Number.isInteger)).toBe(true)
+    expect(odd.reduce((a, b) => a + b, 0)).toBe(457)
   })
 
   it('goes back to the AI estimate without a total', () => {
