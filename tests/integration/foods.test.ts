@@ -169,6 +169,23 @@ describe('import idempotency', () => {
     const r = await call(getFood, 'GET', '/x', { cookie: alice.cookie, params: { id: a.id } })
     expect(r.json.food.nutrients.energy).toBe(354)
   })
+  it('a re-import without energy keeps the numbers a record already has (#89), other fields still update', async () => {
+    const f = base({ source: 'off', sourceId: '8410297012150', name: 'Leche semidesnatada', nutrients: { energy: 46, protein: 3.1, calcium: 120 } })
+    const [a] = await upsertFoods(h.db, [f])
+    await upsertFoods(h.db, [{ ...f, name: 'Leche semidesnatada Asturiana', nutrients: { calcium: 120 }, qualityFlags: ['x'] }])
+    const r = await call(getFood, 'GET', '/x', { cookie: alice.cookie, params: { id: a.id } })
+    expect(r.json.food.nutrients).toMatchObject({ energy: 46, protein: 3.1 })
+    expect(r.json.food.name).toBe('Leche semidesnatada Asturiana')
+    await upsertFoods(h.db, [{ ...f, nutrients: { energy: 47 } }])
+    const r2 = await call(getFood, 'GET', '/x', { cookie: alice.cookie, params: { id: a.id } })
+    expect(r2.json.food.nutrients).toEqual({ energy: 47 }) // with energy, the new record wins whole
+  })
+  it('drops NUL characters instead of stopping the import (#83)', async () => {
+    const f = base({ source: 'off', sourceId: 'nul-1', name: 'Pan\u0000 integral', ingredientsText: 'harina\u0000', names: { es: 'Pan\u0000' }, nutrients: { energy: 250 } })
+    const [a] = await upsertFoods(h.db, [f])
+    const r = await call(getFood, 'GET', '/x', { cookie: alice.cookie, params: { id: a.id } })
+    expect(r.json.food.name).toBe('Pan integral')
+  })
 })
 
 describe('barcode lookup', () => {
