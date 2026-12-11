@@ -12,7 +12,7 @@ const meal = (): Part[] => [
 const amounts = (parts: { amount: number | null }[]) => parts.map((p) => p.amount)
 
 describe('fitting the AI estimate to a weighed total', () => {
-  it('scales every item to add up to the total', () => {
+  it('scales every item to about the total, in whole grams', () => {
     expect(amounts(scaled(meal(), 500))).toEqual([250, 188, 63])
   })
 
@@ -37,6 +37,17 @@ describe('fitting the AI estimate to a weighed total', () => {
     expect(amounts(scaled(parts, 400))).toEqual([450, 150, 50])
     expect(overTotal(parts, 400)).toBe(true)
     expect(overTotal(meal(), 400)).toBe(false)
+  })
+
+  it('sets the other items to 0 g when the entered amounts use up the total', () => {
+    const parts = [{ ...meal()[0], amount: 400, entered: true }, ...meal().slice(1)]
+    expect(amounts(scaled(parts, 400))).toEqual([400, 0, 0])
+    expect(overTotal(parts, 400)).toBe(false)
+  })
+
+  it('puts back the exact AI estimate without a total', () => {
+    const parts: Part[] = [{ amount: 3, estimatedGrams: 2.5, match: grams }, { amount: 60, estimatedGrams: 50, match: grams }]
+    expect(amounts(scaled(parts, null))).toEqual([2.5, 50])
   })
 
   it('does nothing when no item has an AI estimate left to scale', () => {

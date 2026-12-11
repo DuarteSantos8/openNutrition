@@ -360,7 +360,7 @@ export default function PhotoPage() {
           )}
           <div className="banner" role="note"><Icon name="info" /><span>{t('photo.estimateWarning')}</span></div>
           {!analysis.result?.isFood && <div className="card"><p className="mb-3">{t('photo.notFood')}</p><Link className="btn tinted" href={manualHref}>{t('photo.fallback')}</Link></div>}
-          {items.some((i) => i.estimatedGrams) && (
+          {(totalGrams !== null || items.some((i) => i.estimatedGrams)) && (
             <div className="card">
               <label className="lbl" htmlFor="p-total">{t('photo.totalWeight')}</label>
               <div className="flex items-center gap-2">

@@ -27,12 +27,13 @@ export function overTotal(parts: Part[], total: number | null) {
 
 /**
  * Scales the AI's grams of the other items so the meal adds up to `total`, or sets them back to
- * the AI's grams without a total.
+ * the AI's grams without a total. With nothing left of the total they go to 0 g.
  */
 export function scaled<T extends Part>(parts: T[], total: number | null): T[] {
+  if (!total) return parts.map((p) => (scalable(p) ? { ...p, amount: p.estimatedGrams! } : p))
   const estimated = parts.reduce((a, p) => a + (scalable(p) ? p.estimatedGrams! : 0), 0)
-  const left = total ? total - keptGrams(parts) : estimated
-  if (!estimated || left <= 0) return parts
+  const left = total - keptGrams(parts)
+  if (!estimated || left < 0) return parts
   const factor = left / estimated
-  return parts.map((p) => (scalable(p) ? { ...p, amount: Math.max(1, Math.round(p.estimatedGrams! * factor)) } : p))
+  return parts.map((p) => (scalable(p) ? { ...p, amount: left ? Math.max(1, Math.round(p.estimatedGrams! * factor)) : 0 } : p))
 }
