@@ -11,8 +11,10 @@ offers manual entry.
    confidence per food, and things it could not see. Ollama gets the JSON schema as `format` (structured output).
 3. The answer is validated strictly (`src/modules/ai/schema.ts`). Extra fields such as calories make it fail;
    it is never repaired.
-4. Each suggestion is matched against the local catalogue. The user picks matches, corrects grams, removes
-   or adds foods, and saves. Entries are flagged as estimated. Nutrients come from the catalogue.
+4. Each suggestion is matched against the local catalogue: the user's own foods first, then plain, generic
+   entries before mixed dishes and branded products (`src/modules/ai/rank.ts`). The user picks matches,
+   corrects grams, removes or adds foods, and saves. Entries are flagged as estimated. Nutrients come from
+   the catalogue.
 5. Photos are deleted right after analysis unless the user chooses a retention period (1, 7 or 30 days).
 
 ## Set up Ollama
