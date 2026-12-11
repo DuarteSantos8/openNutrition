@@ -15,7 +15,7 @@ import { LOCALES } from '@/i18n'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { addDays, goBack, localISO } from '@/lib/client/format'
 import type { Supplement, User } from '@/lib/client/types'
-import { PACE_KG_PER_WEEK, suggestTargets, type Everyday, type Goal, type Pace, type Sex } from '@/lib/targets'
+import { PACE_PCT_PER_WEEK, paceKgPerWeek, suggestTargets, type Everyday, type Goal, type Pace, type Sex } from '@/lib/targets'
 import type { MessageKey } from '@/i18n'
 
 type Step = 'intro' | 'goal' | 'pace' | 'body' | 'activity' | 'result' | 'meals' | 'supps' | 'done'
@@ -267,7 +267,7 @@ export default function WelcomePage() {
                 icon={{ easy: 'leaf', normal: 'chartLine', fast: 'bolt' }[pc]}
                 tint={{ easy: 'var(--teal)', normal: 'var(--blue)', fast: 'var(--orange)' }[pc]}
                 title={t(`welcome.pace.${pc}` as MessageKey)}
-                sub={t('welcome.pace.perWeek', { v: fmt.weight(PACE_KG_PER_WEEK[goal][pc]) })}
+                sub={weightKg ? t('welcome.pace.perWeekPctKg', { pct: fmt.num(PACE_PCT_PER_WEEK[goal][pc], 2), v: fmt.weight(Math.abs(paceKgPerWeek(goal, pc, weightKg))) }) : t('welcome.pace.perWeekPct', { pct: fmt.num(PACE_PCT_PER_WEEK[goal][pc], 2) })}
                 on={pace === pc}
                 onClick={() => setPace(pc)}
               />
