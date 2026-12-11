@@ -1,6 +1,7 @@
 'use client'
 // Meal photo -> AI suggestions -> the user corrects foods and amounts -> diary.
 // Nothing is saved without the explicit "Save" below. Nutrients come from the catalogue.
+import { NoteStrip } from '@/components/NoteStrip'
 import { uuid } from '@/lib/client/uuid'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -237,6 +238,7 @@ export default function PhotoPage() {
   return (
     <>
       <Header title={t('photo.title')} back={{ label: t('common.back'), to: '/' }} />
+      <NoteStrip pinned />
       {status.loading && <Skeleton h={120} />}
       {status.error && <ErrorBox error={status.error} onRetry={status.reload} t={t} stale={!!status.data} />}
       {s && !s.enabled && (

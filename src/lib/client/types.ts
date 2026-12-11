@@ -143,7 +143,7 @@ export interface Intake {
 
 export interface Day {
   date: string
-  meals: { id: string; name: string; entries: Entry[]; subtotal: Totals }[]
+  meals: { id: string; name: string; note?: string | null; entries: Entry[]; subtotal: Totals }[]
   /** `ml` counts toward the water goal; `mealMl` of it was drunk with a meal, not logged under Drinks */
   drinks: { entries: (Entry & { ml: number })[]; ml: number; mealMl?: number; subtotal: Totals }
   supplementIntakes: Intake[]

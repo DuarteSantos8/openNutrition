@@ -1,0 +1,102 @@
+// Jot down a meal now, log it later: from the meal's ··· menu, shown in the meal, gone when swiped or deleted.
+import { expect, test } from '@playwright/test'
+
+test('jot down a meal, change it, delete it', async ({ page }) => {
+  const r = await page.request.post('/api/v1/auth/register', { data: { email: `jot-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Jot' } })
+  expect(r.status()).toBe(201)
+  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true } } })
+  await page.goto('/')
+  const lunch = page.getByRole('region', { name: 'Lunch' })
+  await lunch.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Jot down the meal' }).click()
+  await page.getByRole('textbox', { name: 'Note' }).fill('Pasta at the canteen, one apple')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(lunch.getByText('Pasta at the canteen, one apple')).toBeVisible()
+  await expect(lunch.getByText('To log')).toBeVisible()
+  await page.reload()
+
+  await lunch.getByRole('button', { name: /^Pasta at the canteen/ }).click()
+  const field = page.getByRole('textbox', { name: 'Note' })
+  await expect(field).toHaveValue('Pasta at the canteen, one apple')
+  await field.fill('Pasta, one apple, coffee')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(lunch.getByText('Pasta, one apple, coffee')).toBeVisible()
+
+  await lunch.getByRole('button', { name: /^Pasta, one apple/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(lunch.getByText('Pasta, one apple, coffee')).toHaveCount(0)
+})
+
+test('the note stays in sight while logging, and can go once the meal is logged', async ({ page }) => {
+  const r = await page.request.post('/api/v1/auth/register', { data: { email: `jotlog-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Jot' } })
+  expect(r.status()).toBe(201)
+  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true } } })
+  await page.request.post('/api/v1/foods', { data: { name: 'Canteen pasta', basisUnit: 'g', nutrients: { energy: 160 } } })
+  await page.goto('/')
+  const lunch = page.getByRole('region', { name: 'Lunch' })
+  const dialog = page.getByRole('dialog')
+  await lunch.getByRole('button', { name: 'More' }).click()
+  await dialog.getByRole('button', { name: 'Jot down the meal' }).click()
+  await page.getByRole('textbox', { name: 'Note' }).fill('Pasta at the canteen')
+  await page.getByRole('button', { name: 'Save' }).click()
+  const strip = page.locator('.note-strip:visible', { hasText: 'Pasta at the canteen' })
+
+  // in and out without logging: nothing is asked
+  await lunch.getByRole('link', { name: 'Add to Lunch' }).click()
+  await expect(strip).toBeVisible()
+  // and stays there while a long page of the flow scrolls
+  const today = await page.evaluate(() => new Date().toLocaleDateString('sv'))
+  await page.goto(`/contribute?date=${today}&meal=lunch`)
+  await expect(strip).toBeVisible()
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200)
+  await expect(strip).toBeInViewport()
+  await page.goto('/')
+  await lunch.getByRole('link', { name: 'Add to Lunch' }).click()
+  await expect(strip).toBeVisible()
+  await page.locator('.app-stack [data-back]').click()
+  await expect(lunch.getByText('To log')).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+
+  // logging: the note is there in the food's sheet too, and on leaving one can keep it
+  const log = async () => {
+    await lunch.getByRole('link', { name: 'Add to Lunch' }).click()
+    await page.getByRole('searchbox').fill('Canteen pasta')
+    await page.getByRole('button', { name: /^Canteen pasta/ }).first().click()
+    await expect(dialog.locator('.note-strip')).toContainText('Pasta at the canteen')
+    await dialog.getByRole('button', { name: /^Log/ }).click()
+    await expect(dialog).toHaveCount(0)
+    await page.locator('.app-stack [data-back]').click()
+    await expect(dialog.getByText('You logged foods for this meal. Delete the note?')).toBeVisible()
+  }
+  await log()
+  await dialog.getByRole('button', { name: 'Keep the note' }).click()
+  await expect(lunch.getByText('To log')).toBeVisible()
+  await log()
+  await dialog.getByRole('button', { name: 'Delete' }).click()
+  await expect(lunch.getByText('To log')).toHaveCount(0)
+})
+
+test('food added from another tab asks too, once that tab is left', async ({ page }) => {
+  const r = await page.request.post('/api/v1/auth/register', { data: { email: `jottab-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Jot' } })
+  expect(r.status()).toBe(201)
+  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true } } })
+  await page.request.post('/api/v1/foods', { data: { name: 'Corner bar toast', basisUnit: 'g', nutrients: { energy: 250 } } })
+  const d = await page.evaluate(() => new Date().toLocaleDateString('en-CA'))
+  for (const meal of ['breakfast', 'lunch', 'dinner', 'snacks']) await page.request.put(`/api/v1/diary/${d}/note/${meal}`, { data: { text: 'A toast at the bar' } })
+  await page.goto('/foods')
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('searchbox').fill('Corner bar toast')
+  await page.getByRole('button', { name: /^Corner bar toast/ }).first().click()
+  await dialog.getByRole('button', { name: /^Log/ }).click()
+  await expect(dialog).toHaveCount(0)
+  // still looking for food: nothing yet
+  await page.waitForTimeout(900)
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('navigation').getByRole('link', { name: 'Today' }).click()
+  await expect(dialog.getByText('You logged foods for this meal. Delete the note?')).toBeVisible()
+  // the "Logged" message does not sit on the question
+  const toast = await page.locator('.toast').boundingBox()
+  const sheet = await dialog.boundingBox()
+  if (toast && sheet) expect(toast.y + toast.height).toBeLessThanOrEqual(sheet.y)
+})

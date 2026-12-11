@@ -17,6 +17,7 @@ import { PlanDaySheet } from '@/components/PlanDaySheet'
 import { dayText } from '@/lib/aiText'
 import { copyText } from '@/lib/client/clipboard'
 import { DayNote } from '@/components/DayNote'
+import { MealNoteRow, MealNoteSheet } from '@/components/MealNote'
 import { WhatsNew } from '@/components/WhatsNew'
 import { UpdateCard } from '@/components/UpdateCard'
 import { mondayOf, weekBalance } from '@/lib/weekBalance'
@@ -101,6 +102,7 @@ export default function TodayPage() {
   const [scope, setScope] = useState<'combined' | 'food'>('combined')
   const [editing, setEditing] = useState<Entry | null>(null)
   const [mealMenu, setMealMenu] = useState<string | null>(null)
+  const [noting, setNoting] = useState<string | null>(null)
 
   const setDate = (d: string) => window.history.replaceState(null, '', d === today ? '/' : `/?date=${d}`)
   const relative = date === today || date === addDays(today, -1) || date === addDays(today, 1)
@@ -299,7 +301,7 @@ export default function TodayPage() {
         {day.data?.meals.map((m) => {
           // an empty meal with nothing to offer is one quiet row; neighbouring ones group into one list
           const plan = openPlan(m.id)
-          const bare = !m.entries.length && !plan.length && !prev.data?.meals.find((x) => x.id === m.id)?.entries.length && !comp.data?.meals[m.id]?.length
+          const bare = !m.entries.length && !m.note && !plan.length && !prev.data?.meals.find((x) => x.id === m.id)?.entries.length && !comp.data?.meals[m.id]?.length
           return (
           <section key={m.id} className={'card !p-0 overflow-hidden' + (m.entries.length ? '' : ' meal-empty') + (bare ? ' meal-bare' : '')} aria-label={m.name}>
             <div className={'flex items-center gap-3 px-4 ' + (m.entries.length ? 'pt-3 pb-2' : 'py-2.5')}>
@@ -323,6 +325,7 @@ export default function TodayPage() {
                 <Icon name="plus" />
               </Link>
             </div>
+            {m.note && <MealNoteRow date={date} meal={m.id} note={m.note} onEdit={() => setNoting(m.id)} />}
             {plan.map(({ p, m: sm }) => (
               <button key={p.id} className="lrow tap meal-again plan-row" disabled={ticking === p.id} onClick={() => void logPlanned(p, sm.name)} aria-label={t('mplan.tick', { name: sm.name })}>
                 <span className="plan-tick" aria-hidden="true"><Icon name="check" /></span>
@@ -508,8 +511,10 @@ export default function TodayPage() {
         day={day.data}
         date={date}
         onClose={() => setMealMenu(null)}
+        onNote={setNoting}
         onCopyYesterday={(id) => copyFrom(addDays(date, -1), id, id)}
       />
+      <MealNoteSheet date={date} meal={day.data?.meals.find((m) => m.id === noting) ?? null} onClose={() => setNoting(null)} />
     </>
   )
 }
@@ -785,7 +790,7 @@ function SupplementsToday({ items, date }: { items?: StackItem[]; date: string }
 /** the week from Monday, as the chips show it (0 = Sunday) */
 const PLAN_WEEK = [1, 2, 3, 4, 5, 6, 0]
 
-function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: string | null; day?: Day; date: string; onClose: () => void; onCopyYesterday: (id: string) => void }) {
+function MealMenu({ mealId, day, date, onClose, onCopyYesterday, onNote }: { mealId: string | null; day?: Day; date: string; onClose: () => void; onCopyYesterday: (id: string) => void; onNote: (id: string) => void }) {
   const { t, fmt, user } = useApp()
   const patchMe = usePatchMe()
   const router = useRouter()
@@ -833,6 +838,9 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
     <Sheet open={!!mealId} onClose={onClose} title={meal.name}>
       <button className="btn mb-2" onClick={() => { onCopyYesterday(meal.id); onClose() }}>
         <Icon name="copy" /> {t('meal.copyFromYesterday')}
+      </button>
+      <button className="btn mb-2" onClick={() => { onClose(); onNote(meal.id) }}>
+        <Icon name="note" /> {t('mealNote.add')}
       </button>
       {meal.entries.some((e) => e.foodId) && (
         <button className="btn mb-2" onClick={() => { onClose(); router.push(`/recipes/new?from=${date}&meal=${meal.id}`) }}>

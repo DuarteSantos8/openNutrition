@@ -1,5 +1,6 @@
 'use client'
 // Shared UI primitives in the openGym idiom.
+import { NoteStrip } from './NoteStrip'
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
@@ -356,6 +357,7 @@ export function Sheet({ open, onClose, title, children, labelledBy, full }: { op
         <div className="sheet-hd">
           <div className="grab" />
           {title && <h3 id={titleId}>{title}</h3>}
+          <NoteStrip />
         </div>
         {children}
       </div>

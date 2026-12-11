@@ -7,6 +7,7 @@ import { OnboardGate } from '@/components/OnboardGate'
 import { PullRefresh } from '@/components/PullRefresh'
 import { DocTitle } from '@/components/DocTitle'
 import { PageStack } from '@/components/PageStack'
+import { MealNoteFlow } from '@/components/MealNoteFlow'
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -15,7 +16,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <OfflineBanner />
         <OnboardGate>
           <PullRefresh />
-          <PageStack>{children}</PageStack>
+          <MealNoteFlow>
+            <PageStack>{children}</PageStack>
+          </MealNoteFlow>
           <TabBar />
         </OnboardGate>
         <Toaster />

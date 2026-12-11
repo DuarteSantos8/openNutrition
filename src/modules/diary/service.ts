@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { listMyServings, withMyServings } from '@/modules/foods/servings'
 import { VOLUME_UNITS } from '@/lib/nutrients/units'
 import type { Db } from '@/db'
-import { dayNotes, diaryEntries, favouriteFoods, foods, savedMeals, supplementIntakes, users, type EntrySourceKind, type FoodSnapshot, type SavedMealItem } from '@/db/schema'
+import { dayNotes, diaryEntries, favouriteFoods, foods, mealNotes, savedMeals, supplementIntakes, users, type EntrySourceKind, type FoodSnapshot, type SavedMealItem } from '@/db/schema'
 import { nutrientsFor, sumNutrients } from '@/lib/nutrients/calc'
 import { cleanNutrients, type NutrientMap } from '@/lib/nutrients/registry'
 import { HttpError, notFound } from '@/server/http'
@@ -285,13 +285,17 @@ export async function getDay(db: Db, user: User, date: string) {
   const intakes = await db.select().from(supplementIntakes).where(and(eq(supplementIntakes.userId, user.id), eq(supplementIntakes.date, date))).orderBy(asc(supplementIntakes.takenAt))
   const [note] = await db.select({ text: dayNotes.text }).from(dayNotes).where(and(eq(dayNotes.userId, user.id), eq(dayNotes.date, date)))
 
+  const jotted = new Map((await db.select().from(mealNotes).where(and(eq(mealNotes.userId, user.id), eq(mealNotes.date, date)))).map((n) => [n.mealSlot, n.text]))
+
   const slots = [...user.settings.mealSlots]
+  // a note on a removed slot must stay reachable too
+  for (const id of jotted.keys()) if (!slots.some((s) => s.id === id)) slots.push({ id, name: id })
   // entries in a slot that was since removed from settings still show up
   for (const e of entries) if (e.mealSlot !== DRINKS_SLOT && !slots.some((s) => s.id === e.mealSlot)) slots.push({ id: e.mealSlot, name: e.mealSlot })
   const drinkList = entries.filter((e) => e.mealSlot === DRINKS_SLOT)
   const meals = slots.map((s) => {
     const list = entries.filter((e) => e.mealSlot === s.id)
-    return { id: s.id, name: s.name, entries: list.map(entryDto), subtotal: sumNutrients(list.map((e) => ({ nutrients: e.nutrients, flags: e.nutrientFlags }))) }
+    return { id: s.id, name: s.name, note: jotted.get(s.id) ?? null, entries: list.map(entryDto), subtotal: sumNutrients(list.map((e) => ({ nutrients: e.nutrients, flags: e.nutrientFlags }))) }
   })
   const counted = intakes.filter((i) => i.countsTowardTotals)
   const food = sumNutrients(entries.map((e) => ({ nutrients: e.nutrients, flags: e.nutrientFlags })))
@@ -479,5 +483,18 @@ export async function setNote(db: Db, userId: string, date: string, text: string
     .insert(dayNotes)
     .values({ userId, date, text })
     .onConflictDoUpdate({ target: [dayNotes.userId, dayNotes.date], set: { text, updatedAt: sql`now()` } })
+  return text
+}
+
+/** One note per meal and day; an empty one removes it. */
+export async function setMealNote(db: Db, userId: string, date: string, mealSlot: string, text: string) {
+  if (!text) {
+    await db.delete(mealNotes).where(and(eq(mealNotes.userId, userId), eq(mealNotes.date, date), eq(mealNotes.mealSlot, mealSlot)))
+    return null
+  }
+  await db
+    .insert(mealNotes)
+    .values({ userId, date, mealSlot, text })
+    .onConflictDoUpdate({ target: [mealNotes.userId, mealNotes.date, mealNotes.mealSlot], set: { text, updatedAt: sql`now()` } })
   return text
 }

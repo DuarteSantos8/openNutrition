@@ -665,6 +665,19 @@ export const dayNotes = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.date] })],
 )
 
+/** What was eaten at one meal, jotted down to be logged properly later. It counts toward no total. */
+export const mealNotes = pgTable(
+  'meal_notes',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    date: date('date', { mode: 'string' }).notNull(),
+    mealSlot: text('meal_slot').notNull(),
+    text: text('text').notNull(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.date, t.mealSlot] })],
+)
+
 /** Tape measurements and body fat: one value per kind and day, centimetres (or percent for body fat). */
 export const bodyMeasurements = pgTable(
   'body_measurements',

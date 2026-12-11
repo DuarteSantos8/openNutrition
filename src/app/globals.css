@@ -699,6 +699,13 @@ button.hm-c { cursor: pointer; }
 .fb-search-i { position: absolute; inset-inline-start: 18px; top: 50%; transform: translateY(-50%); color: var(--label-2); font-size: 1.125rem; pointer-events: none; }
 .fb-clear { position: absolute; inset-inline-end: 12px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 50%; background: var(--surface-3); color: var(--label); display: flex; align-items: center; justify-content: center; font-size: 0.8125rem; cursor: pointer; }
 .fb-search input::-webkit-search-cancel-button { display: none; }
+/* with a meal's note over the search, the two stick together */
+.fb-top { display: contents; }
+.fb-top:has(.note-strip) { display: block; position: sticky; top: calc(var(--sat) + 4px); z-index: 6; background: var(--bg); }
+.fb-top:has(.note-strip)::before { content: ""; position: absolute; inset-inline: -16px; bottom: 100%; height: calc(var(--sat) + 4px); background: var(--bg); }
+.fb-top:has(.note-strip) .note-strip { margin-bottom: 4px; }
+.fb-top:has(.note-strip) .fb-search { position: relative; top: 0; }
+.fb-top:has(.note-strip) .fb-search::before { top: 0; }
 .fb-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 14px; }
 .fb-action { display: flex; flex-direction: column; align-items: center; gap: 7px; background: var(--surface); border-radius: var(--r-card); padding: 12px 6px; font-size: 0.8125rem; text-align: center; cursor: pointer; transition: transform var(--fast) var(--ease); }
 .fb-action:active { transform: scale(var(--press-scale)); }
@@ -823,6 +830,12 @@ button.train-chip::after { content: ''; position: absolute; inset: -9px 0; }
 
 .meal-i { width: 32px; height: 32px; border-radius: 9px; flex: none; display: grid; place-items: center; color: var(--tint); background: color-mix(in srgb, var(--tint) 16%, transparent); font-size: 1.125rem; }
 .meal-again { border-top: 0.5px solid var(--sep); }
+body:has(.note-ask) .toast { bottom: auto; top: calc(var(--sat) + 12px); }
+/* the meal's note while its foods are logged: above the search, in a sheet's head, under a page title */
+.note-strip { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: start; margin-bottom: 10px; padding: 10px 12px; border-radius: var(--r-l, 14px); background: var(--bg-el); border: 0.5px solid var(--sep); font-size: 0.9375rem; font-weight: 400; }
+.note-strip-t { flex: 1; min-width: 0; white-space: pre-line; overflow-wrap: anywhere; max-height: 30dvh; overflow-y: auto; align-self: center; }
+.note-strip.pinned { position: sticky; top: calc(var(--sat) + 4px); z-index: 6; }
+.note-strip.pinned::before { content: ""; position: absolute; inset-inline: -17px; bottom: 100%; height: calc(var(--sat) + 5px); background: var(--bg); }
 .meal-again .lrow-t { color: var(--label); }
 .meal-again-i { width: 28px; height: 28px; border-radius: 8px; flex: none; display: grid; place-items: center; color: var(--acc-ink); background: var(--acc-soft); font-size: 0.9375rem; margin-inline-end: 10px; }
 /* Settings, Meal plan: a line and its meal and days under it */
