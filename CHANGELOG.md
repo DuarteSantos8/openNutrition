@@ -5,8 +5,22 @@ that section. Written for the people using the app: what changed for them, short
 
 ## Unreleased
 
+Mostly fixes from your reports, and better starting targets after a long review from a lifter in Discord. Thank you!
+
+**Changed**
+- Starting targets: the pace is a share of your body weight now (losing 0.25, 0.5 or 0.75 % a week, gaining 0.1, 0.15 or 0.25 %), so it fits a 50 kg and a 120 kg person alike and slows down as your weight changes. The activity factors are lower (they put lean people well over what they burn), fat starts at 0.8 g per kg and protein at 2 g per kg when gaining. The weekly check-in still corrects all of it from what you really eat and weigh. (Discord, thanks drakwen!)
+- Stats opens with what steers a diet: your weight with its trend, then how much you eat on average. Logged days, streak and the heatmap moved down. If you sorted Stats yourself, your order stays. (Discord, thanks drakwen!)
+- The supplement picks in the setup have fish oil and vitamin B6, most useful first. (Discord, thanks drakwen!)
+
 **Fixed**
-- Self-hosted with Docker Compose: the `.env.example` said `AUTO_MIGRATE=false`, which overrides the image, so servers set up from it never migrated on start and 0.3.2 broke the diary ("column saved_meal_id does not exist"). It now says `true`, and a server whose database is behind says so in its log with the fix. **Already set up? Change `AUTO_MIGRATE=false` to `true` in your `.env` (or run `docker compose --profile tools run --rm tools npm run db:migrate`) and restart.** (Discord, thanks andi242!)
+- Self-hosted with Docker Compose: the `.env.example` said `AUTO_MIGRATE=false`, which overrides the image, so servers set up from it never migrated on start and 0.3.2 broke the diary ("column saved_meal_id does not exist"). It now says `true`, and a server whose database is behind says so in its log with the fix. **Already set up? Change `AUTO_MIGRATE=false` to `true` in your `.env` (or run `docker compose --profile tools run --rm tools npm run db:migrate`) and restart.** (Discord, thanks andi242, seals187 and zkssyth!)
+- Targets you set from a past date now cover every day up to today, also the days that had later targets. The editor says how many it replaces. (#94, thanks @OrlandoHVProg)
+- Training-day targets that follow openGym switched off, because openGym leaves free days out of its plan and every listed day looked like training. Free days count as rest now. (#90, found and explained by @viswavishu, thanks!)
+- Open Food Facts import: a product with one value per 100 g and the rest per serving keeps its energy and macros, a re-import without energy no longer wipes the numbers a product had, and a stray NUL character in the dump no longer stops the import. (#89, #83, thanks @OrlandoHVProg)
+- A nutrition label photo with values per serving and no weight for the serving (US labels in cups) fills the form and asks for the serving size, instead of "No nutrition table found". (Discord, thanks redoctober31983!)
+- iPhone: if the app ever ends up zoomed in, it goes back as soon as the keyboard closes or you return to the app. Today's header keeps its buttons on screen at the largest text size. (TestFlight)
+- Android: the Settings title and the meal and date pills on the add page are no longer cut by the status bar fill. (#79, thanks @KuanKan410)
+- Chinese search finds names with rare Han characters too. (#78, thanks @KuanKan410)
 
 ## v0.3.2 (2026-12-08)
 
