@@ -22,7 +22,7 @@ export const candidateSchema = z
 export const analysisSchema = z
   .object({
     isFood: z.boolean(),
-    foods: z.array(candidateSchema).max(12),
+    foods: z.array(candidateSchema).max(20),
     uncertainties: z.array(z.string().trim().max(300)).max(10).default([]),
   })
   .strict()
@@ -39,7 +39,7 @@ export const analysisJsonSchema = {
     isFood: { type: 'boolean' },
     foods: {
       type: 'array',
-      maxItems: 12,
+      maxItems: 20,
       items: {
         type: 'object',
         additionalProperties: false,
@@ -64,7 +64,11 @@ export const PROMPT = `You look at a photo of a meal and list the separate foods
 Rules:
 - Answer with JSON only, matching the given schema.
 - One entry per distinct food or drink. Name generic foods in plain English ("cooked white rice", "grilled chicken breast", "banana").
-- A composed dish (pizza, burger, sandwich, lasagne, mixed salad, soup) is ONE entry. Do not list its crust, sauce, cheese or toppings separately.
+- Split a composed dish (burger, sandwich, wrap, salad, bowl, pasta with sauce) into its main components, each with its own weight: "hamburger bun", "cooked beef patty", "cheddar cheese", "mayonnaise".
+- Include a component you cannot see fully if the dish clearly has it, with confidence "low".
+- Add visible or clearly used oil, butter, dressing and sauce as their own entries, with their own weight.
+- Keep a dish as ONE entry only if its parts cannot be judged separately (soup, curry, lasagne, pizza). Name it specifically: "pepperoni pizza", not "pizza".
+- Never list both a dish and its components.
 - Never list plates, cutlery, packaging or the same food twice.
 - searchTerms: up to 3 other names useful for searching a food database, most specific first, no repeats.
 - estimatedGrams: your rough estimate of the edible weight visible in the photo, or null if you cannot judge it. A photo never shows exact weights; give a single best guess, not a range.
@@ -72,7 +76,7 @@ Rules:
 - confidence: how sure you are about what the food IS (not its weight).
 - notes: null unless something matters for logging it, then one short sentence.
 - Do NOT give calories, macros or any nutrient values.
-- List hidden or ambiguous things (oil, sauces, dressings, sugar in drinks, portion size behind other food) in uncertainties, at most 4 short items.
+- List what you could not judge (hidden ingredients, sugar in drinks, portion size behind other food) in uncertainties, at most 4 short items.
 - If the photo does not show food, set isFood to false and foods to [].`
 
 const LANGUAGES: Record<string, string> = { de: 'German (Swiss spelling: always ss, never the sharp s)', fr: 'French', it: 'Italian', es: 'Spanish', pt: 'European Portuguese', vi: 'Vietnamese', 'zh-Hans': 'Simplified Chinese as written in mainland China', 'zh-Hant': 'Traditional Chinese as written in Taiwan' }
