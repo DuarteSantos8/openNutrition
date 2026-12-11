@@ -298,57 +298,59 @@ describe('duplicate detection', () => {
 })
 
 describe('searching in other languages', () => {
+  const searchNames = async (q: string, locale = 'zh-Hans', pageSize = 10) =>
+    (await searchFoods(h.db, alice.id, { q, page: 1, pageSize, complete: false } as SearchInput, locale)).items.map((f) => f.name)
   it('French, Italian, Spanish and Portuguese words find the English record', async () => {
     const names = async (q: string) => (await call(search, 'GET', `/api/v1/foods?q=${encodeURIComponent(q)}`, { cookie: alice.cookie })).json.items.map((f: { name: string }) => f.name)
     for (const q of ['poulet', 'petto di pollo', 'pechuga de pollo', 'peito de frango']) expect(await names(q), q).toContain('Chicken, breast, skinless, raw')
     for (const q of ['flocons d’avoine', 'fiocchi di avena', 'copos de avena', 'flocos de aveia']) expect(await names(q), q).toContain('Oats, rolled')
   })
   it('Vietnamese words find the English record, but only in a Vietnamese search', async () => {
-    const names = async (q: string, locale?: string) => (await searchFoods(h.db, alice.id, { q, page: 1, pageSize: 10, complete: false } as SearchInput, locale)).items.map((f) => f.name)
-    expect(await names('ức gà', 'vi')).toContain('Chicken, breast, skinless, raw')
-    expect(await names('uc ga', 'vi')).toContain('Chicken, breast, skinless, raw')
+    expect(await searchNames('ức gà', 'vi')).toContain('Chicken, breast, skinless, raw')
+    expect(await searchNames('uc ga', 'vi')).toContain('Chicken, breast, skinless, raw')
     // the Vietnamese words only apply to Vietnamese searches: an English "bun" stays a bun
     expect(englishFor('bun', 'vi')).toContain('rice noodles')
     expect(englishFor('bun', 'en')).toEqual([])
     expect(englishFor('bun')).toEqual([])
   })
   it('"thịt gà" finds chicken without asking for the word meat, and "thịt" alone still searches', async () => {
-    const names = async (q: string) => (await searchFoods(h.db, alice.id, { q, page: 1, pageSize: 10, complete: false } as SearchInput, 'vi')).items.map((f) => f.name)
-    expect(await names('thịt gà')).toContain('Chicken, breast, skinless, raw')
+    expect(await searchNames('thịt gà', 'vi')).toContain('Chicken, breast, skinless, raw')
     expect(vietnameseTokens(['thit'])).toEqual(['thit'])
     expect(vietnameseTokens(['thit', 'ga'])).toEqual(['ga'])
   })
   it('folds đ to d, so "đậu" and "dau" find the same record', async () => {
     await upsertFoods(h.db, [base({ sourceId: 'vi-dau', name: 'Đậu phụ chiên', nutrients: { energy: 270 } })])
-    expect(await (async () => (await searchFoods(h.db, alice.id, { q: 'đậu phụ', page: 1, pageSize: 5, complete: false } as SearchInput, 'vi')).items.map((f) => f.name))()).toContain('Đậu phụ chiên')
-    expect(await (async () => (await searchFoods(h.db, alice.id, { q: 'dau phu', page: 1, pageSize: 5, complete: false } as SearchInput, 'vi')).items.map((f) => f.name))()).toContain('Đậu phụ chiên')
+    expect(await searchNames('đậu phụ', 'vi', 5)).toContain('Đậu phụ chiên')
+    expect(await searchNames('dau phu', 'vi', 5)).toContain('Đậu phụ chiên')
   })
   it('migration 0018 repairs a record stored with the old key, without reimporting it', async () => {
-    const find = async (q: string) => (await searchFoods(h.db, alice.id, { q, page: 1, pageSize: 5, complete: false } as SearchInput, 'vi')).items.map((f) => f.name)
     // stored before the fold: the old key dropped đ ("đậu" -> " au"), and the name is decomposed (NFD)
     await upsertFoods(h.db, [base({ sourceId: 'vi-legacy', name: 'Đậu hũ non Đồng Nai'.normalize('NFD'), nutrients: { energy: 60 } })])
     await h.db.update(foods).set({ searchText: 'au hu non ong nai' }).where(inArray(foods.sourceId, ['vi-legacy']))
     await runMigration(h.db, '0018_search_text_fold_d.sql')
-    expect(await find('dau hu non')).toContain('Đậu hũ non Đồng Nai'.normalize('NFD'))
+    expect(await searchNames('dau hu non', 'vi', 5)).toContain('Đậu hũ non Đồng Nai'.normalize('NFD'))
     const [row] = await h.db.select({ s: foods.searchText }).from(foods).where(inArray(foods.sourceId, ['vi-legacy']))
     expect(row.s.startsWith('dau hu non dong nai ')).toBe(true) // folded first, so the 2,000 cap trims the old key
   })
   it('Chinese words find the Chinese record and the English one', async () => {
-    const names = async (q: string) => (await searchFoods(h.db, alice.id, { q, page: 1, pageSize: 10, complete: false } as SearchInput, 'zh-Hans')).items.map((f) => f.name)
     await upsertFoods(h.db, [base({ sourceId: 'zh-jixiong', name: '鸡胸肉', nutrients: { energy: 133 } })])
-    expect(await names('鸡胸肉')).toContain('鸡胸肉')
-    expect(await names('鸡胸')).toContain('鸡胸肉')
+    expect(await searchNames('鸡胸肉')).toContain('鸡胸肉')
+    expect(await searchNames('鸡胸')).toContain('鸡胸肉')
     // the Chinese words also reach the English catalogue, the way the other languages do
-    expect(await names('鸡肉')).toContain('Chicken, breast, skinless, raw')
+    expect(await searchNames('鸡肉')).toContain('Chicken, breast, skinless, raw')
+  })
+  it('Chinese extension B+ characters are searchable', async () => {
+    await upsertFoods(h.db, [base({ sourceId: 'zh-ext-b', name: '𠮷野家', nutrients: { energy: 200 } })])
+    expect(await searchNames('𠮷野家')).toContain('𠮷野家')
+    expect(await searchNames('𠮷')).toContain('𠮷野家')
   })
   it('migration 0019 repairs a Chinese record stored with the old empty key, without reimporting it', async () => {
-    const names = async (q: string) => (await searchFoods(h.db, alice.id, { q, page: 1, pageSize: 5, complete: false } as SearchInput, 'zh-Hans')).items.map((f) => f.name)
     // stored before the fix: every Han character was punctuation to the key, so the row had no key at all
     await upsertFoods(h.db, [base({ sourceId: 'zh-legacy', name: '糙米饭', nutrients: { energy: 110 } })])
     await h.db.update(foods).set({ searchText: '' }).where(inArray(foods.sourceId, ['zh-legacy']))
-    expect(await names('糙米')).not.toContain('糙米饭')
+    expect(await searchNames('糙米', 'zh-Hans', 5)).not.toContain('糙米饭')
     await runMigration(h.db, '0019_search_text_han.sql')
-    expect(await names('糙米')).toContain('糙米饭')
+    expect(await searchNames('糙米', 'zh-Hans', 5)).toContain('糙米饭')
     const [row] = await h.db.select({ s: foods.searchText }).from(foods).where(inArray(foods.sourceId, ['zh-legacy']))
     expect(row.s.startsWith('糙米饭')).toBe(true) // in front, so the 2,000 cap trims the old key
   })
