@@ -457,6 +457,8 @@ const vi: Record<MessageKey, string> = {
   'supp.removeShort': 'Bỏ',
   'supp.removed': 'Đã bỏ {name} khỏi danh sách',
   'supp.history': 'Lịch sử',
+  'supp.repeat': 'Lặp lại lần uống',
+  'supp.repeatShort': 'Lặp lại',
   'supp.noHistory': 'Chưa ghi lần uống nào trong khoảng thời gian này.',
   'supp.find': 'Tìm sản phẩm',
   'supp.searchPlaceholder': 'Tìm thực phẩm chức năng',

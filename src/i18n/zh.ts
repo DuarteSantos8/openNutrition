@@ -463,6 +463,8 @@ const zh: Record<MessageKey, string> = {
   'supp.removeShort': '删除',
   'supp.removed': '{name} 已从清单中移除',
   'supp.history': '历史',
+  'supp.repeat': '重复摄入',
+  'supp.repeatShort': '重复',
   'supp.noHistory': '这段时间没有摄入记录。',
   'supp.find': '查找产品',
   'supp.searchPlaceholder': '搜索补充剂',

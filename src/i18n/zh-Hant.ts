@@ -452,6 +452,8 @@ const zhHant: Record<MessageKey, string> = {
   'supp.removeShort': '移除',
   'supp.removed': '已將 {name} 從補充品組合移除',
   'supp.history': '歷史紀錄',
+  'supp.repeat': '重複攝取',
+  'supp.repeatShort': '重複',
   'supp.noHistory': '這段期間沒有攝取紀錄。',
   'supp.find': '尋找產品',
   'supp.searchPlaceholder': '搜尋補充品',

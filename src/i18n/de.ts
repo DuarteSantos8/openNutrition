@@ -461,6 +461,8 @@ const de: Record<MessageKey, string> = {
   'supp.removeShort': 'Entfernen',
   'supp.removed': '{name} aus dem Stack entfernt',
   'supp.history': 'Verlauf',
+  'supp.repeat': 'Einnahme wiederholen',
+  'supp.repeatShort': 'Wiederholen',
   'supp.noHistory': 'In diesem Zeitraum keine Einnahmen.',
   'supp.find': 'Produkt finden',
   'supp.searchPlaceholder': 'Supplements suchen',

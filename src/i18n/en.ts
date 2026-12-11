@@ -460,6 +460,8 @@ const en = {
   'supp.removeShort': 'Remove',
   'supp.removed': '{name} removed from the stack',
   'supp.history': 'History',
+  'supp.repeat': 'Repeat intake',
+  'supp.repeatShort': 'Repeat',
   'supp.noHistory': 'No intakes logged in this period.',
   'supp.find': 'Find a product',
   'supp.searchPlaceholder': 'Search supplements',

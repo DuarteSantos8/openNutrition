@@ -151,7 +151,7 @@ export interface ApiState<T> {
   error: ApiError | null
   loading: boolean
   reload: () => Promise<void>
-  setData: (d: T) => void
+  setData: (d: T | ((prev: T | undefined) => T)) => void
 }
 
 const subscribe = (cb: () => void) => {
@@ -173,9 +173,10 @@ export function useApi<T>(path: string | null): ApiState<T> {
   }, [path])
   const reload = useCallback(() => (path ? fetchPath(path) : Promise.resolve()), [path])
   const setData = useCallback(
-    (d: T) => {
+    (d: T | ((prev: T | undefined) => T)) => {
       if (!path) return
-      entries.set(path, { raw: d, data: overlay(path, d), error: null })
+      const next = typeof d === 'function' ? (d as (prev: T | undefined) => T)(entries.get(path)?.raw as T | undefined) : d
+      entries.set(path, { raw: next, data: overlay(path, next), error: null })
       notify()
     },
     [path],

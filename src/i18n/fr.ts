@@ -461,6 +461,8 @@ const fr: Record<MessageKey, string> = {
   'supp.removeShort': 'Retirer',
   'supp.removed': '{name} retiré de ta liste',
   'supp.history': 'Historique',
+  'supp.repeat': 'Répéter la prise',
+  'supp.repeatShort': 'Répéter',
   'supp.noHistory': 'Aucune prise enregistrée sur cette période.',
   'supp.find': 'Trouver un produit',
   'supp.searchPlaceholder': 'Chercher des compléments',
