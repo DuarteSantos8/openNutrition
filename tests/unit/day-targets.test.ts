@@ -26,7 +26,15 @@ describe('training-day targets', () => {
     expect(isTrainingDay(c, '2026-10-20', og)).toBe(true)
     expect(isTrainingDay(c, '2026-10-21', og)).toBe(false)
     expect(isTrainingDay(c, '2026-10-15', og)).toBe(false)
-    expect(trainingPerWeek(c, { plan: { a: 'Legs', b: 'rest', c: 'Push', d: 'rest', e: 'Pull', f: 'rest', g: 'rest' } })).toBe(3)
+    const two = (days: string[]) => Object.fromEntries([...days, ...days].map((p, i) => [`d${i}`, p]))
+    expect(trainingPerWeek(c, { plan: two(['Legs', 'rest', 'Push', 'rest', 'Pull', 'rest', 'rest']) })).toBe(3)
+  })
+  it('counts the free days openGym leaves out of its plan as rest (#90)', () => {
+    const c = { ...conf, source: 'opengym' as const }
+    // 14 days ahead, 10 workouts listed, the 4 free days missing
+    const plan = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`2026-12-${String(10 + i).padStart(2, '0')}`, 'Full body']))
+    expect(trainingPerWeek(c, { plan })).toBe(5)
+    expect(trainingPerWeek(c, { plan: {} }, 4)).toBe(4) // no plan (a rotation): the setup's number
   })
 })
 

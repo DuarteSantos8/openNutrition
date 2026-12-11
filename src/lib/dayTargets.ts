@@ -70,10 +70,16 @@ export function isTrainingDay(conf: DayTargetsConf, date: string, og?: { done: S
   return p !== undefined ? p !== 'rest' : false
 }
 
+/** The days remotePlan (modules/integration/opengym.ts) looks ahead. */
+export const PLAN_DAYS = 14
+
 /** How many training days a week the balancing assumes. */
 export function trainingPerWeek(conf: DayTargetsConf, og?: { plan: Record<string, string> } | null, fallback = 3): number {
   if (conf.source === 'weekdays' || !og) return new Set(conf.weekdays).size
+  // the plan covers PLAN_DAYS days (remotePlan), but openGym leaves a free day out instead of marking
+  // it "rest": 10 workouts listed in 14 days are 5 a week, not 7 (#90, which switched the adjustment off)
   const planned = Object.values(og.plan)
-  if (planned.length >= 7) return Math.round((planned.filter((p) => p !== 'rest').length / planned.length) * 7)
-  return fallback
+  if (planned.length === 0) return fallback
+  const training = planned.filter((p) => p !== 'rest').length
+  return Math.min(7, Math.round((training / Math.max(planned.length, PLAN_DAYS)) * 7))
 }
