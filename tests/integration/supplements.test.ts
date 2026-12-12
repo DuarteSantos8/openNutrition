@@ -66,6 +66,10 @@ describe('Chinese search terms', () => {
   const ids = (r: { json: { items: { id: string }[] } }) => r.json.items.map((x) => x.id)
 
   it('finds protein sources by their Chinese names without collapsing them', async () => {
+    // the D3 product now carries its Chinese name; 维生素c must not reach it through fuzzy similarity
+    const d3 = label('62813')
+    d3.names = { 'zh-Hans': '维生素 D3 2,000 IU' }
+    await upsertSupplements(h.db, [d3])
     // the words are not adjacent, so 植物蛋白 must match them one by one, not as one phrase
     await h.db.update(supplements).set({ name: 'Plant-Based Protein Powder', searchText: 'plant based protein powder acme' }).where(eq(supplements.id, plantId))
 
@@ -89,9 +93,16 @@ describe('Chinese search terms', () => {
   })
 
   it('does not match a vitamin qualifier as a substring', async () => {
+    // a generic "维生素" product is close enough for the fuzzy fallback, but it has no "C"
+    const [genericId] = await upsertSupplements(h.db, [{
+      source: 'user', sourceId: 'vitamin-generic', brand: null, name: '维生素', category: 'vitamin', form: 'tablet',
+      servingQuantity: 1, servingUnit: 'tablet', servingWeightG: null, servingsPerContainer: null, barcode: null, barcodeAliases: [],
+      license: 'user', attribution: 'test', sourceUrl: null, ingredients: [],
+    }])
     const r = await searchZh('维生素c')
     expect(ids(r)).toContain(vitaminCId)
     expect(ids(r)).not.toContain(d3Id)
+    expect(ids(r)).not.toContain(genericId)
   })
 
   it('splits a conjunction in a mixed Chinese and Latin term', async () => {

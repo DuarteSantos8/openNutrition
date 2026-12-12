@@ -80,9 +80,21 @@ export async function exactAlarmsAllowed(): Promise<boolean> {
   }
 }
 
+// Two syncs must not interleave their getPending/cancel/schedule calls: run them one after the
+// other, and skip a run that a newer request has already superseded while it waited.
+let requested = 0
+let chain: Promise<void> = Promise.resolve()
+
 /** Replaces what is scheduled with the plan (or with nothing, `on` false). Never throws. */
-export async function syncNativeReminders(items: Pick<StackItem, 'active' | 'schedule' | 'supplement'>[], title: string, on: boolean, locale = 'en'): Promise<void> {
-  if (!nativeRemindersAvailable()) return
+export function syncNativeReminders(items: Pick<StackItem, 'active' | 'schedule' | 'supplement'>[], title: string, on: boolean, locale = 'en'): Promise<void> {
+  if (!nativeRemindersAvailable()) return Promise.resolve()
+  const run = ++requested
+  const next = chain.then(() => (run === requested ? replaceReminders(items, title, on, locale) : undefined)).catch(() => {})
+  chain = next
+  return next
+}
+
+async function replaceReminders(items: Pick<StackItem, 'active' | 'schedule' | 'supplement'>[], title: string, on: boolean, locale: string): Promise<void> {
   try {
     const pending = await callNative<{ notifications?: { id: number }[] }>('LocalNotifications', 'getPending')
     const ours = (pending.notifications ?? []).filter((n) => isOurReminder(Number(n.id)))

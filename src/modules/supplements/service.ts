@@ -129,10 +129,13 @@ export async function searchSupplements(db: Db, userId: string, input: z.infer<t
     return alts.length ? [w, ...alts] : [w]
   })
   if (key && groups.length) {
+    // A vitamin letter/digit is a qualifier: 维生素c must not fuzzy-match 维生素d3 or a generic 维生素.
+    const isQualifier = (term: string) => /^[a-z]\d*$/i.test(term) || /^[㐀-鿿]+[a-z]\d*$/i.test(term)
+    const exactTerm = (term: string) => (/^[a-z]\d*$/i.test(term) ? word(term) : like(term))
     // every group must match; fuzzy only inside a group, so it cannot bypass a failed term
     const groupSql = (g: string[]) => {
-      const exact = sql.join([like(g[0]), ...g.slice(1).map((a) => sql`(${wordsIn(a)})`)], sql` or `)
-      return sql`(${exact} or word_similarity(${g[0]}, ${supplements.searchText}) >= 0.45)`
+      const exact = sql.join([exactTerm(g[0]), ...g.slice(1).map((a) => sql`(${wordsIn(a)})`)], sql` or `)
+      return isQualifier(g[0]) ? sql`(${exact})` : sql`(${exact} or word_similarity(${g[0]}, ${supplements.searchText}) >= 0.45)`
     }
     where.push(sql.join(groups.map(groupSql), sql` and `))
   } else if (key) {

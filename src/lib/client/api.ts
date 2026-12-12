@@ -5,6 +5,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { apiFetch } from './transport'
 import type { NutrientMap } from '@/lib/nutrients/registry'
 import { enqueue, entryPreview, outboxReady, overlay, PENDING, pendingOps, queueable, subscribeOutbox, type Preview } from './outbox'
+import { noteStackMutation } from './stackSource'
 
 export class ApiError extends Error {
   constructor(
@@ -44,6 +45,7 @@ function previewFor(method: string, path: string, body: unknown, hint: Opts['hin
 
 export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
   const method = opts.method ?? (opts.form || opts.body !== undefined ? 'POST' : 'GET')
+  noteStackMutation(method, path)
   if (!opts.form && outboxReady() && queueable(method, path)) return (await queued(method, path, opts)) as T
   return send<T>(path, opts)
 }

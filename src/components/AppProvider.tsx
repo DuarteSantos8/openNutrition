@@ -2,7 +2,7 @@
 // Session, preferences, translations and formatting for every signed-in screen.
 import { IS_LOCAL } from '@/lib/client/local'
 import { LocalBoot } from './LocalBoot'
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { translator, type T } from '@/i18n'
 import { api, ApiError, invalidate } from '@/lib/client/api'
@@ -10,6 +10,7 @@ import { onOutbox, setOutboxUser } from '@/lib/client/outbox'
 import { toast } from './ui'
 import { localISO, makeFormat, setDayStart, type Fmt } from '@/lib/client/format'
 import { nativeRemindersAvailable, syncNativeReminders } from '@/lib/client/nativeReminders'
+import { getStackRevision, subscribeStackRevision } from '@/lib/client/stackSource'
 import type { StackItem, User } from '@/lib/client/types'
 import { browserLocale } from '@/i18n/locales'
 import { applyAccent } from '@/lib/accent'
@@ -81,20 +82,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [userId, locale])
 
   // Native dose reminders store the supplement names; rebuild them when the language changes,
-  // even when the Supplements page is not mounted.
+  // even when the Supplements page is not mounted. A stack write bumps the version: the fetch
+  // below then refetches, and an answer to an older request is never applied.
+  const stackRevision = useSyncExternalStore(subscribeStackRevision, getStackRevision, () => 0)
   const supplementReminders = user?.settings.supplementReminders ?? false
   useEffect(() => {
     if (!userId || !supplementReminders || !nativeRemindersAvailable()) return
     let live = true
+    const revision = getStackRevision()
     void api<{ items: StackItem[] }>(`/api/v1/stack?date=${localISO()}`)
       .then((r) => {
-        if (live) void syncNativeReminders(r.items, translator(locale)('tab.supplements'), true, locale)
+        if (live && revision === getStackRevision()) void syncNativeReminders(r.items, translator(locale)('tab.supplements'), true, locale)
       })
       .catch(() => {})
     return () => {
       live = false
     }
-  }, [userId, locale, supplementReminders])
+  }, [userId, locale, supplementReminders, stackRevision])
 
   useEffect(() => {
     if (!user) return
