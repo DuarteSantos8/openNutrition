@@ -122,20 +122,44 @@ export async function searchSupplements(db: Db, userId: string, input: z.infer<t
   const escapeRegex = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const word = (w: string) => sql`${supplements.searchText} ~ ${'\\m' + escapeRegex(w) + '\\M'}`
   const wordsIn = (w: string) => sql.join(w.split(' ').filter(Boolean).map(word), sql` and `)
-  // a conjunction joins terms even when one contains Latin characters ("维生素d和镁")
-  const words = key.split(' ').flatMap((w) => (/[和与及、]/.test(w) ? w.split(/[和与及、]/).filter(Boolean) : [w]))
+  // a conjunction joins terms even when one contains Latin characters ("维生素d和镁"); 以及 is
+  // one conjunction, not "以" plus "及"
+  const words = key.split(' ').flatMap((w) => {
+    const joined = w.replace(/以及/g, '和')
+    return /[和与及、]/.test(joined) ? joined.split(/[和与及、]/).filter(Boolean) : [joined]
+  })
   const groups = words.map((w) => {
     const alts = supplementEnglishFor(w, locale)
     return alts.length ? [w, ...alts] : [w]
   })
   if (key && groups.length) {
     // A vitamin letter/digit is a qualifier: 维生素c must not fuzzy-match 维生素d3 or a generic 维生素.
-    const isQualifier = (term: string) => /^[a-z]\d*$/i.test(term) || /^[㐀-鿿]+[a-z]\d*$/i.test(term)
-    const exactTerm = (term: string) => (/^[a-z]\d*$/i.test(term) ? word(term) : like(term))
-    // every group must match; fuzzy only inside a group, so it cannot bypass a failed term
+    // The search key has a space where the label had punctuation ("维生素 D3", "d-泛酸钙"), while a
+    // typed query may not ("维生素d3"), so match the Han prefix and the letter with optional space.
+    const qualifier = (term: string): { han: string; letter: string; digits: string } | null => {
+      const latin = /^([a-z])(\d*)$/i.exec(term)
+      if (latin) return { han: '', letter: latin[1].toLowerCase(), digits: latin[2] }
+      const mixed = /^(\p{Script=Han}+)([a-z])(\d*)$/iu.exec(term)
+      return mixed ? { han: mixed[1], letter: mixed[2].toLowerCase(), digits: mixed[3] } : null
+    }
+    const qualifierSql = (q: { han: string; letter: string; digits: string }) => {
+      // "d" finds "d3"; "d3" does not find "d30"; a letter must stand alone ("c" not in "cholecalciferol")
+      const suffix = q.digits ? `${q.digits}(?![0-9])` : '[0-9]*'
+      const start = q.han ? `${q.han}\\s*` : '(^|[^a-z0-9])'
+      return sql`${supplements.searchText} ~ ${`${start}${q.letter}${suffix}([^a-z0-9]|$)`}`
+    }
+    const altSql = (a: string) => {
+      const parts = a.split(' ').filter(Boolean)
+      const q = qualifier(parts.at(-1) ?? '')
+      if (!q || q.han) return sql`(${wordsIn(a)})`
+      const prefix = parts.slice(0, -1).map(word)
+      return sql`(${sql.join([...prefix, qualifierSql(q)], sql` and `)})`
+    }
+    // every group must match; fuzzy only inside a non-qualifier group, so it cannot bypass a failed term
     const groupSql = (g: string[]) => {
-      const exact = sql.join([exactTerm(g[0]), ...g.slice(1).map((a) => sql`(${wordsIn(a)})`)], sql` or `)
-      return isQualifier(g[0]) ? sql`(${exact})` : sql`(${exact} or word_similarity(${g[0]}, ${supplements.searchText}) >= 0.45)`
+      const q = qualifier(g[0])
+      const exact = sql.join([q ? qualifierSql(q) : like(g[0]), ...g.slice(1).map(altSql)], sql` or `)
+      return q ? sql`(${exact})` : sql`(${exact} or word_similarity(${g[0]}, ${supplements.searchText}) >= 0.45)`
     }
     where.push(sql.join(groups.map(groupSql), sql` and `))
   } else if (key) {

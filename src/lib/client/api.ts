@@ -45,7 +45,6 @@ function previewFor(method: string, path: string, body: unknown, hint: Opts['hin
 
 export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
   const method = opts.method ?? (opts.form || opts.body !== undefined ? 'POST' : 'GET')
-  noteStackMutation(method, path)
   if (!opts.form && outboxReady() && queueable(method, path)) return (await queued(method, path, opts)) as T
   return send<T>(path, opts)
 }
@@ -75,9 +74,10 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
     body = JSON.stringify(opts.body)
     headers['content-type'] = 'application/json'
   }
+  const method = opts.method ?? (body ? 'POST' : 'GET')
   let res: Response
   try {
-    res = await apiFetch(path, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, credentials: 'same-origin', signal: opts.timeout ? AbortSignal.any([AbortSignal.timeout(opts.timeout), ...(opts.signal ? [opts.signal] : [])]) : opts.signal })
+    res = await apiFetch(path, { method, headers, body, credentials: 'same-origin', signal: opts.timeout ? AbortSignal.any([AbortSignal.timeout(opts.timeout), ...(opts.signal ? [opts.signal] : [])]) : opts.signal })
   } catch (e) {
     // the caller cancelled; anything else (no network, our own timeout) counts as offline
     if (opts.signal?.aborted) throw e
@@ -95,6 +95,8 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
     if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('on:unauthenticated'))
     throw new ApiError(res.status, err?.code ?? (data as { status?: string } | null)?.status ?? 'http_' + res.status, err?.message ?? res.statusText, err?.details ?? data)
   }
+  // only a committed write can make an earlier stack answer stale
+  noteStackMutation(method, path)
   return data as T
 }
 

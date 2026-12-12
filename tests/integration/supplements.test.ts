@@ -105,10 +105,54 @@ describe('Chinese search terms', () => {
     expect(ids(r)).not.toContain(genericId)
   })
 
+  it('matches a Han prefix and a Latin qualifier with or without a space', async () => {
+    const product = async (sourceId: string, name: string) => {
+      const [id] = await upsertSupplements(h.db, [{
+        source: 'user', sourceId, brand: null, name, category: 'vitamin', form: 'tablet',
+        servingQuantity: 1, servingUnit: 'tablet', servingWeightG: null, servingsPerContainer: null, barcode: null, barcodeAliases: [],
+        license: 'user', attribution: 'test', sourceUrl: null, ingredients: [],
+      }])
+      return id
+    }
+    const d3zh = await product('zh-d3-only', '维生素 D3')
+    const d3en = await product('zh-d3-en', 'Vitamin D3')
+    const c = await product('zh-c-only', '维生素 C')
+    const b1 = await product('zh-b1-only', '维生素 B1')
+    const b12 = await product('zh-b12-only', '维生素 B12')
+    const pantothenate = await product('zh-d-pantothenate', 'd泛酸钙')
+
+    expect(ids(await searchZh('维生素d3'))).toContain(d3zh)
+    expect(ids(await searchZh('维生素d'))).toContain(d3zh)
+    expect(ids(await searchZh('维生素d'))).not.toContain(c)
+    expect(ids(await searchZh('vitamin d'))).toContain(d3en)
+    expect(ids(await searchZh('维生素 c'))).toContain(c)
+    expect(ids(await searchZh('维生素c'))).toContain(c)
+    expect(ids(await searchZh('维生素c'))).not.toContain(d3zh)
+    expect(ids(await searchZh('维生素b12'))).toContain(b12)
+    expect(ids(await searchZh('维生素b12'))).not.toContain(b1)
+    expect(ids(await searchZh('d-泛酸钙'))).toContain(pantothenate)
+  })
+
   it('splits a conjunction in a mixed Chinese and Latin term', async () => {
     const r = await searchZh('维生素d和镁')
     expect(ids(r)).not.toContain(d3Id)
     expect(ids(r)).not.toContain(mgCatalogId)
+  })
+
+  it('treats 以及 as one conjunction', async () => {
+    const product = async (sourceId: string, name: string) => {
+      const [id] = await upsertSupplements(h.db, [{
+        source: 'user', sourceId, brand: null, name, category: 'vitamin', form: 'tablet',
+        servingQuantity: 1, servingUnit: 'tablet', servingWeightG: null, servingsPerContainer: null, barcode: null, barcodeAliases: [],
+        license: 'user', attribution: 'test', sourceUrl: null, ingredients: [],
+      }])
+      return id
+    }
+    const both = await product('zh-c-and-d', '维生素 C 维生素 D')
+    const dOnly = await product('zh-d-and-only', '维生素 D3')
+    const r = await searchZh('维生素c以及维生素d')
+    expect(ids(r)).toContain(both)
+    expect(ids(r)).not.toContain(dOnly)
   })
 })
 
