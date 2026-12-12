@@ -1,5 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { call, freshDb, signUp } from '../helpers'
+import { normalizeDsldLabel } from '@/modules/sources/dsld'
+import { upsertSupplements } from '@/modules/supplements/service'
+import { POST as logIntake } from '@/app/api/v1/intakes/route'
+import { GET as nutrientsRoute } from '@/app/api/v1/analytics/nutrients/route'
 import { GET as historyRoute } from '@/app/api/v1/analytics/history/route'
 import { GET as ringsRoute } from '@/app/api/v1/analytics/rings/route'
 import { GET as weights, POST as addWeight } from '@/app/api/v1/body-weights/route'
@@ -73,6 +78,36 @@ describe('history', () => {
     expect(isoWeek('2026-10-05')).toBe('2026-W41')
     expect(isoWeek('2026-01-01')).toBe('2026-W01')
     expect(isoWeek('2027-01-01')).toBe('2026-W53')
+  })
+})
+
+describe('supplement names across a translation change', () => {
+  it('keeps one ingredient series and one source when a product gains a translation', async () => {
+    const carol = await signUp('carol-zh')
+    const { PATCH: patchMe } = await import('@/app/api/v1/me/route')
+    await call(patchMe, 'PATCH', '/x', { cookie: carol.cookie, body: { locale: 'zh-Hans' } })
+    const label = (id: string) => normalizeDsldLabel(JSON.parse(readFileSync(new URL(`../../seed/dsld/${id}.json`, import.meta.url), 'utf8')))!
+    const whey = label('258811')
+    const [sid] = await upsertSupplements(h.db, [whey])
+    // the first intake is logged before the reviewed translation exists
+    await call(logIntake, 'POST', '/x', { cookie: carol.cookie, body: { supplementId: sid, servings: 1, date: '2026-10-11' } })
+    const translated = label('258811')
+    translated.names = { 'zh-Hans': '巧克力乳清' }
+    translated.ingredients.find((i) => i.name === 'Protein' && !i.form)!.names = { 'zh-Hans': '乳清蛋白' }
+    await upsertSupplements(h.db, [translated])
+    await call(logIntake, 'POST', '/x', { cookie: carol.cookie, body: { supplementId: sid, servings: 1, date: '2026-10-12' } })
+
+    const h1 = await call(historyRoute, 'GET', '/api/v1/analytics/history?from=2026-10-11&to=2026-10-12', { cookie: carol.cookie })
+    // one series keyed by the stable source name, labelled from the translation
+    const proteinSeries = h1.json.supplements.filter((s: { name: string }) => s.name === '乳清蛋白')
+    expect(proteinSeries).toHaveLength(1)
+    expect(Object.keys(proteinSeries[0].byDate).sort()).toEqual(['2026-10-11', '2026-10-12'])
+
+    const n = await call(nutrientsRoute, 'GET', '/api/v1/analytics/nutrients?from=2026-10-11&to=2026-10-12', { cookie: carol.cookie })
+    const calcium = n.json.items.find((i: { code: string }) => i.code === 'calcium')
+    const productSources = calcium.sources.filter((s: { name: string }) => s.name === '巧克力乳清' || s.name === '100% Whey Isolate Protein Chocolate Peppermint')
+    expect(productSources).toHaveLength(1)
+    expect(productSources[0].name).toBe('巧克力乳清')
   })
 })
 

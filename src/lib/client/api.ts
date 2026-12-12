@@ -5,6 +5,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { apiFetch } from './transport'
 import type { NutrientMap } from '@/lib/nutrients/registry'
 import { enqueue, entryPreview, outboxReady, overlay, PENDING, pendingOps, queueable, subscribeOutbox, type Preview } from './outbox'
+import { noteStackMutation } from './stackSource'
 
 export class ApiError extends Error {
   constructor(
@@ -73,9 +74,10 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
     body = JSON.stringify(opts.body)
     headers['content-type'] = 'application/json'
   }
+  const method = opts.method ?? (body ? 'POST' : 'GET')
   let res: Response
   try {
-    res = await apiFetch(path, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, credentials: 'same-origin', signal: opts.timeout ? AbortSignal.any([AbortSignal.timeout(opts.timeout), ...(opts.signal ? [opts.signal] : [])]) : opts.signal })
+    res = await apiFetch(path, { method, headers, body, credentials: 'same-origin', signal: opts.timeout ? AbortSignal.any([AbortSignal.timeout(opts.timeout), ...(opts.signal ? [opts.signal] : [])]) : opts.signal })
   } catch (e) {
     // the caller cancelled; anything else (no network, our own timeout) counts as offline
     if (opts.signal?.aborted) throw e
@@ -93,6 +95,8 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
     if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('on:unauthenticated'))
     throw new ApiError(res.status, err?.code ?? (data as { status?: string } | null)?.status ?? 'http_' + res.status, err?.message ?? res.statusText, err?.details ?? data)
   }
+  // only a committed write can make an earlier stack answer stale
+  noteStackMutation(method, path)
   return data as T
 }
 

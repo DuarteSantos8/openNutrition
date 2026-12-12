@@ -1,0 +1,74 @@
+// Display names for supplement ingredients: a name stored on the row (C), else the common
+// dictionary (B), else the English source. B does not translate product names.
+import { describe, expect, it } from 'vitest'
+import { ingredientName, supplementName } from '@/lib/supplements/names'
+
+describe('supplement ingredient names', () => {
+  it('keeps the protein source apart in Simplified Chinese', () => {
+    expect(ingredientName({ name: 'Whey Protein Isolate' }, 'zh-Hans')).toBe('分离乳清蛋白')
+    expect(ingredientName({ name: 'Micellar Casein' }, 'zh-Hans')).toBe('胶束酪蛋白')
+    expect(ingredientName({ name: 'Soy Protein Isolate' }, 'zh-Hans')).toBe('大豆蛋白粉')
+    expect(ingredientName({ name: 'Yeast Protein' }, 'zh-Hans')).toBe('酵母蛋白粉')
+    expect(ingredientName({ name: 'Pea Protein' }, 'zh-Hans')).toBe('豌豆蛋白粉')
+    expect(ingredientName({ name: 'Whey Protein Isolate' }, 'zh-Hant')).toBe('分離乳清蛋白')
+    expect(ingredientName({ name: 'Micellar Casein' }, 'zh-Hant')).toBe('膠束酪蛋白')
+  })
+
+  it('reads common nutrients and the Traditional script', () => {
+    expect(ingredientName({ name: 'Vitamin D' }, 'zh-Hans')).toBe('维生素 D')
+    expect(ingredientName({ name: 'Fish Oil' }, 'zh-Hans')).toBe('鱼油')
+    expect(ingredientName({ name: 'Fish Oil' }, 'zh-Hant')).toBe('魚油')
+    expect(ingredientName({ name: 'Calcium' }, 'zh-Hant')).toBe('鈣')
+  })
+
+  it('falls back to the source name when the dictionary does not know it', () => {
+    expect(ingredientName({ name: 'Mystery herb' }, 'zh-Hans')).toBe('Mystery herb')
+    expect(ingredientName({ name: 'Whey Protein Isolate' }, 'en')).toBe('Whey Protein Isolate')
+  })
+
+  it('prefers a translation stored on the row (the C path)', () => {
+    expect(ingredientName({ name: 'Whey Protein Isolate', names: { 'zh-Hans': '分离乳清蛋白' } }, 'zh-Hans')).toBe('分离乳清蛋白')
+  })
+
+  it('translates the nutrition-fact rows DSLD stores', () => {
+    expect(ingredientName({ name: 'Calories' }, 'zh-Hans')).toBe('能量')
+    expect(ingredientName({ name: 'Total Fat' }, 'zh-Hans')).toBe('总脂肪')
+    expect(ingredientName({ name: 'Cholesterol' }, 'zh-Hans')).toBe('胆固醇')
+    expect(ingredientName({ name: 'Total Carbohydrates' }, 'zh-Hans')).toBe('总碳水化合物')
+    expect(ingredientName({ name: 'Total Sugars' }, 'zh-Hans')).toBe('总糖')
+    expect(ingredientName({ name: 'Dietary Fiber' }, 'zh-Hans')).toBe('膳食纤维')
+    expect(ingredientName({ name: 'Total Fat' }, 'zh-Hant')).toBe('總脂肪')
+  })
+
+  it('translates the B-vitamin names the labels actually use', () => {
+    expect(ingredientName({ name: 'Thiamine' }, 'zh-Hans')).toBe('维生素 B1')
+    expect(ingredientName({ name: 'Riboflavin' }, 'zh-Hans')).toBe('维生素 B2')
+    expect(ingredientName({ name: 'Niacin' }, 'zh-Hans')).toBe('烟酸')
+    expect(ingredientName({ name: 'Folic Acid' }, 'zh-Hans')).toBe('叶酸')
+    expect(ingredientName({ name: 'Biotin' }, 'zh-Hans')).toBe('生物素')
+    expect(ingredientName({ name: 'Pantothenic Acid' }, 'zh-Hans')).toBe('泛酸')
+  })
+
+  it('translates common parenthetical qualifiers', () => {
+    expect(ingredientName({ name: 'Magnesium citrate (trimagnesium dicitrate, anhydrous)' }, 'zh-Hans')).toBe('柠檬酸镁（二柠檬酸三镁，无水）')
+    expect(ingredientName({ name: 'Magnesium (as magnesium citrate)' }, 'zh-Hans')).toBe('镁（以柠檬酸镁形式）')
+    expect(ingredientName({ name: 'Zinc gluconate (anhydrous)' }, 'zh-Hans')).toBe('葡萄糖酸锌（无水）')
+    expect(ingredientName({ name: 'Magnesium citrate (trimagnesium dicitrate, anhydrous)' }, 'zh-Hant')).toBe('檸檬酸鎂（二檸檬酸三鎂，無水）')
+    expect(ingredientName({ name: 'Magnesium oxide' }, 'zh-Hans')).toBe('氧化镁')
+  })
+})
+
+describe('supplement product names', () => {
+  it('does not invent product translations in B', () => {
+    expect(supplementName({ name: 'Optimal Creatine' }, 'zh-Hans')).toBe('Optimal Creatine')
+  })
+
+  it('uses a stored name when there is one (the C path), including zh-TW for zh-Hant', () => {
+    expect(supplementName({ name: 'Optimal Creatine', names: { 'zh-Hans': 'Optimal 肌酸' } }, 'zh-Hans')).toBe('Optimal 肌酸')
+    expect(supplementName({ name: 'Optimal Creatine', names: { 'zh-TW': 'Optimal 肌酸' } }, 'zh-Hant')).toBe('Optimal 肌酸')
+  })
+
+  it('still renders an English snapshot name', () => {
+    expect(supplementName({ name: '100% Whey Isolate Protein Chocolate Peppermint' }, 'zh-Hans')).toBe('100% Whey Isolate Protein Chocolate Peppermint')
+  })
+})

@@ -9,6 +9,7 @@ import Icon from '@/components/Icon'
 import { SupplementLabel } from '@/components/SupplementParts'
 import { Empty, ErrorBox, Header, Sheet, Skeleton, Stepper, Switch, toast, errorText, Tip } from '@/components/ui'
 import { nativeRemindersAvailable, syncNativeReminders } from '@/lib/client/nativeReminders'
+import { supplementName } from '@/lib/supplements/names'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { addDays, localISO } from '@/lib/client/format'
 import type { Intake, StackItem, Supplement } from '@/lib/client/types'
@@ -30,8 +31,8 @@ export default function SupplementsPage() {
   // from the stack every time it loads, so a changed schedule is what the phone has
   const remindersOn = !!user.settings.supplementReminders
   useEffect(() => {
-    if (stack.data && nativeRemindersAvailable()) void syncNativeReminders(stack.data.items, t('tab.supplements'), remindersOn)
-  }, [stack.data, remindersOn, t])
+    if (stack.data && nativeRemindersAvailable()) void syncNativeReminders(stack.data.items, t('tab.supplements'), remindersOn, user.locale)
+  }, [stack.data, remindersOn, t, user.locale])
 
   useEffect(() => {
     if (!productParam) return
@@ -57,7 +58,7 @@ export default function SupplementsPage() {
   async function removeFromStack(i: StackItem) {
     try {
       await api(`/api/v1/stack/${i.id}`, { method: 'DELETE' })
-      toast(t('supp.removed', { name: i.supplement.name }), false, {
+      toast(t('supp.removed', { name: supplementName(i.supplement, user.locale) }), false, {
         label: t('common.undo'),
         run: () =>
           void api('/api/v1/stack', { body: { supplementId: i.supplementId, schedule: i.schedule, countsTowardTotals: i.countsTowardTotals, favourite: i.favourite } })
@@ -109,7 +110,7 @@ export default function SupplementsPage() {
               .map(({ i, d }) => (
                 <div key={i.id + d.time} className="lrow">
                   <span className="lrow-m">
-                    <span className="lrow-t clamp2">{i.supplement.name}</span>
+                    <span className="lrow-t clamp2">{supplementName(i.supplement, user.locale)}</span>
                     <span className="lrow-s">{d.time} · {d.servings} × {i.supplement.servingQuantity} {unitWord(i.supplement.servingUnit, t)}</span>
                   </span>
                   {d.taken ? <span className="tag acc"><Icon name="check" /> {t('supp.taken')}</span> : <button className="btn tinted xs" onClick={() => take(i, d.time, d.servings)}>{t('supp.take')}</button>}
@@ -134,7 +135,7 @@ export default function SupplementsPage() {
             <button className="lrow tap" onClick={() => openItem(i)}>
               <span className="lrow-i" style={{ '--tint': CAT_TINT[i.supplement.category] ?? 'var(--green)' } as React.CSSProperties}><Icon name="pill" /></span>
               <span className="lrow-m">
-                <span className="lrow-t flex items-center gap-1.5 min-w-0">{i.favourite && <Icon name="starFill" className="text-acc-ink flex-none text-[0.875rem]" label={t('supp.favourite')} />}<span className="truncate">{i.supplement.name}</span></span>
+                <span className="lrow-t flex items-center gap-1.5 min-w-0">{i.favourite && <Icon name="starFill" className="text-acc-ink flex-none text-[0.875rem]" label={t('supp.favourite')} />}<span className="truncate">{supplementName(i.supplement, user.locale)}</span></span>
                 <span className="lrow-s truncate">
                   {[i.supplement.brand, t(`supp.cat.${i.supplement.category}` as MessageKey), i.schedule?.times.join(', ')].filter(Boolean).join(' · ')}
                   {!i.active && ' · off'}
@@ -157,7 +158,7 @@ export default function SupplementsPage() {
             <SwipeRow key={h.id} onDelete={() => removeIntake(h)} deleteLabel={t('common.delete')}>
             <div className="lrow">
               <span className="lrow-m">
-                <span className="lrow-t clamp2">{h.snapshot.name}</span>
+                <span className="lrow-t clamp2">{supplementName(h.snapshot, user.locale)}</span>
                 <span className="lrow-s">{fmt.date(h.date)} {fmt.time(h.takenAt)} · {h.servings} × {h.snapshot.servingQuantity} {unitWord(h.snapshot.servingUnit, t)}{!h.countsTowardTotals ? ` · ${t('supp.notCounted')}` : ''}</span>
               </span>
               <button className="iconbtn" aria-label={t('common.delete')} onClick={() => removeIntake(h)}><Icon name="trash" /></button>
@@ -176,7 +177,7 @@ export default function SupplementsPage() {
               <div key={i.id} className="lrow-quick">
                 <button className="lrow tap" onClick={() => { setPicking(false); openItem(i, 'log') }}>
                   <span className="lrow-i" style={{ '--tint': CAT_TINT[i.supplement.category] ?? 'var(--green)' } as React.CSSProperties}><Icon name="pill" /></span>
-                  <span className="lrow-m"><span className="lrow-t clamp2">{i.supplement.name}</span><span className="lrow-s truncate">{(i.schedule?.servings ?? 1)} × {i.supplement.servingQuantity} {unitWord(i.supplement.servingUnit, t)}</span></span>
+                  <span className="lrow-m"><span className="lrow-t clamp2">{supplementName(i.supplement, user.locale)}</span><span className="lrow-s truncate">{(i.schedule?.servings ?? 1)} × {i.supplement.servingQuantity} {unitWord(i.supplement.servingUnit, t)}</span></span>
                 </button>
                 {/* one tap: the usual servings, counted as the next open dose; the row opens the details */}
                 <span className="grid place-items-center pe-3">
@@ -209,7 +210,7 @@ function ReminderRow() {
 }
 
 function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => void; onOpen: (s: Supplement) => void }) {
-  const { t } = useApp()
+  const { t, user } = useApp()
   const [q, setQ] = useState('')
   const [dq, setDq] = useState('')
   const [dsld, setDsld] = useState<{ id: string; brand: string; name: string; offMarket: boolean }[] | null>(null)
@@ -247,7 +248,7 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
         <section className="sect-b mb-3">
           {r.data.items.map((s) => (
             <button key={s.id} className="lrow tap" onClick={() => onOpen(s)}>
-              <span className="lrow-m"><span className="lrow-t clamp2">{s.name}</span><span className="lrow-s truncate">{[s.brand, t(`supp.cat.${s.category}` as MessageKey), t(`source.${s.source}` as MessageKey)].filter(Boolean).join(' · ')}</span></span>
+              <span className="lrow-m"><span className="lrow-t clamp2">{supplementName(s, user.locale)}</span><span className="lrow-s truncate">{[s.brand, t(`supp.cat.${s.category}` as MessageKey), t(`source.${s.source}` as MessageKey)].filter(Boolean).join(' · ')}</span></span>
               <span className="lrow-c"><Icon name="chevronRight" /></span>
             </button>
           ))}
@@ -262,7 +263,7 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
           {dsld.length === 0 && <div className="lrow muted">{t('add.noResults')}</div>}
           {dsld.map((d) => (
             <div key={d.id} className="lrow">
-              <span className="lrow-m"><span className="lrow-t clamp2">{d.name}</span><span className="lrow-s truncate">{d.brand}{d.offMarket ? ` · ${t('supp.offMarket')}` : ''}</span></span>
+              <span className="lrow-m"><span className="lrow-t clamp2">{supplementName({ name: d.name }, user.locale)}</span><span className="lrow-s truncate">{d.brand}{d.offMarket ? ` · ${t('supp.offMarket')}` : ''}</span></span>
               <button className="btn tinted xs" onClick={() => importLabel(d.id)}>{t('supp.import')}</button>
             </div>
           ))}
@@ -286,7 +287,7 @@ const CAT_TINT: Record<string, string> = {
 }
 
 function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: Supplement; item: StackItem | null; mode: 'log' | 'manage' } | null; date: string; onClose: () => void; onChanged: () => void }) {
-  const { t } = useApp()
+  const { t, user } = useApp()
   const item = data?.item ?? null
   const [servings, setServings] = useState<number | null>(item?.schedule?.servings ?? 1)
   const [times, setTimes] = useState<string[]>(item?.schedule?.times ?? [])
@@ -337,7 +338,7 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
   // logging is the main thing; the schedule and the label fold away (open when managing the stack)
   const logMode = data.mode === 'log'
   return (
-    <Sheet open onClose={onClose} title={s.name}>
+    <Sheet open onClose={onClose} title={supplementName(s, user.locale)}>
       <div className="small muted mb-3">{[s.brand, t(`supp.cat.${s.category}` as MessageKey), t(`supp.form.${s.form}` as MessageKey)].filter(Boolean).join(' · ')}</div>
 
       <div className="card !bg-surface">

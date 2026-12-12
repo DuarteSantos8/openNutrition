@@ -26,6 +26,7 @@ import { SwipeRow } from '@/components/SwipeRow'
 import { Bar, Empty, ErrorBox, Segmented, Sheet, Skeleton, toast, errorText, Tip } from '@/components/ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { addDays, localISO, PLAN_DAYS } from '@/lib/client/format'
+import { supplementName } from '@/lib/supplements/names'
 import { useSwipeNav } from '@/lib/client/useSwipeNav'
 import { MEAL_TINT, mealIcon, nutrientIcon } from '@/lib/client/icons'
 import { ringColor, ringSpecs, userRings, type RingMetric, type RingValues } from '@/lib/client/rings'
@@ -716,7 +717,7 @@ function WeekStrip({ date, today, onPick }: { date: string; today: string; onPic
 }
 
 function SupplementsToday({ items, date }: { items?: StackItem[]; date: string }) {
-  const { t } = useApp()
+  const { t, user } = useApp()
   if (!items) return null
   const due = items.filter((i) => i.today.doses.length > 0)
   if (!due.length) return null
@@ -762,7 +763,7 @@ function SupplementsToday({ items, date }: { items?: StackItem[]; date: string }
                 <SwipeRow key={i.id + d.time} className={d.taken ? 'swrow-off' : undefined} onCopy={d.taken ? undefined : () => take(i, d.time, d.servings)} copyIcon="check" copyLabel={t('supp.take')}>
                 <div className="lrow">
                   <span className="lrow-m">
-                    <span className="lrow-t clamp2">{i.supplement.name}</span>
+                    <span className="lrow-t clamp2">{supplementName(i.supplement, user.locale)}</span>
                     <span className="lrow-s">{d.time} · {d.servings} × {i.supplement.servingQuantity} {unitWord(i.supplement.servingUnit, t)}</span>
                   </span>
                   {d.taken ? (

@@ -27,6 +27,21 @@ try {
     const n = normalizeDsldLabel(JSON.parse(await readFile(path.join(dir, f), 'utf8')))
     if (n) labels.push(n)
   }
+  // the reviewed translations are bundled too: a fresh install shows Chinese names from the first run
+  const translations = JSON.parse(await readFile(path.join(SEED, 'supplement-names-zh.json'), 'utf8')) as {
+    supplements?: Record<string, Partial<Record<string, string>>>
+    ingredients?: Record<string, Partial<Record<string, string>>>
+  }
+  for (const n of labels) {
+    const names = translations.supplements?.[n.sourceId]
+    if (names) n.names = names
+    for (const i of n.ingredients) {
+      const ingredientNames = translations.ingredients?.[i.name]
+      if (ingredientNames) i.names = ingredientNames
+      const formNames = i.form ? translations.ingredients?.[i.form] : undefined
+      if (formNames) i.formNames = formNames
+    }
+  }
   const runId = await startRun(db, 'dsld', 'seed/dsld', null)
   const ids = await upsertSupplements(db, labels)
   await finishRun(db, runId, { read: labels.length, written: ids.length })

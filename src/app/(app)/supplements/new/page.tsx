@@ -9,6 +9,7 @@ import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
 import { Header, NumberInput, toast, errorText } from '@/components/ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
+import { ingredientName } from '@/lib/supplements/names'
 import { NUTRIENTS } from '@/lib/nutrients/registry'
 import { elementalFromCompoundPreview } from '@/components/compoundPreview'
 import type { MessageKey } from '@/i18n'
@@ -38,7 +39,7 @@ const UNITS = ['g', 'mg', 'µg', 'IU', 'kcal']
 const blank = (): IngRow => ({ key: uuid(), name: '', amount: null, unit: 'mg', amountBasis: 'nutrient', nutrientCode: '', compoundId: '' })
 
 export default function NewSupplementPage() {
-  const { t, fmt } = useApp()
+  const { t, fmt, user } = useApp()
   const router = useRouter()
   const compounds = useApi<{ items: Compound[] }>('/api/v1/supplements/compounds')
   // ?edit=<id>: the same form, filled with one of your own supplements (#16)
@@ -215,7 +216,7 @@ export default function NewSupplementPage() {
               <>
                 <select className="field on2" value={i.compoundId} onChange={(e) => set(i.key, { compoundId: e.target.value })} aria-label={t('supp.chemicalForm')}>
                   <option value="">{t('supp.formUnknown')}</option>
-                  {compounds.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.formula}</option>)}
+                  {compounds.data?.items.map((c) => <option key={c.id} value={c.id}>{ingredientName({ name: c.name }, user.locale)} · {c.formula}</option>)}
                 </select>
                 {preview !== null && compound && (
                   <p className="small est mt-2">≈ {fmt.num(preview.value)} {preview.unit} {t(`nutrient.${compound.nutrient}` as MessageKey)} {t('supp.elemental')} · {t('supp.calculatedFrom', { formula: compound.formula })}</p>

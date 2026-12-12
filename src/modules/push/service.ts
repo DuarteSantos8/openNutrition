@@ -15,6 +15,7 @@ import { targetHistory, targetsOn } from '../account/service'
 import { DRINKS_SLOT, waterMl } from '../diary/service'
 import { listStack } from '../supplements/service'
 import { intlLocale } from '@/i18n/locales'
+import { supplementName } from '@/lib/supplements/names'
 
 let keys: { publicKey: string; privateKey: string } | null = null
 
@@ -240,7 +241,7 @@ export async function supplementTick(db: Db, now = new Date()): Promise<number> 
     const tz = u.settings.timezone && isTimeZone(u.settings.timezone) ? u.settings.timezone : 'Europe/Zurich'
     const local = localNow(now, tz, u.settings.dayStartHour)
     const stack = await listStack(db, u, local.date)
-    const groups = dueDoses(stack.map((i) => ({ supplementId: i.supplementId, name: i.supplement.name, doses: i.today.doses })), local.minutes)
+    const groups = dueDoses(stack.map((i) => ({ supplementId: i.supplementId, name: supplementName(i.supplement, u.locale), doses: i.today.doses })), local.minutes)
     for (const [time, list] of groups) {
       // claimed in the database, so a restart inside the window (or a second instance) never
       // sends the same reminder twice; the idempotency table already cleans up after a week

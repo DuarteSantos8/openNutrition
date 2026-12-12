@@ -121,6 +121,15 @@ describe('dose reminders on the phone', () => {
     expect(plan.every((p) => isOurReminder(p.id) && p.title === 'Supplements')).toBe(true)
   })
 
+  it('names the supplement in the person\'s language when a translation is stored', () => {
+    const plan = planSupplementReminders(
+      [{ active: true, schedule: { times: ['08:00'], days: [], servings: 1 }, supplement: { name: 'Creatine', names: { 'zh-Hans': '肌酸' } } } as never],
+      '补充剂',
+      'zh-Hans',
+    )
+    expect(plan[0].body).toBe('肌酸')
+  })
+
   it('skips broken times and keeps to the 64 iOS allows', () => {
     expect(planSupplementReminders([item('X', ['25:00', 'noon', '7:05'])], 'S').map((p) => p.schedule.on)).toEqual([{ hour: 7, minute: 5 }])
     const times = Array.from({ length: 20 }, (_, i) => `${String(i).padStart(2, '0')}:00`)
@@ -135,6 +144,27 @@ describe('dose reminders on the phone', () => {
     app.calls.length = 0
     await syncNativeReminders([item('Creatine', ['08:00'])], 'Supplements', false)
     expect(app.calls.map((c) => c.method)).toEqual(['getPending', 'cancel'])
+  })
+
+  it('the last sync wins when two overlap', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => {
+      release = r
+    })
+    let first = true
+    const app = fakeApp(['LocalNotifications'], (c) => {
+      if (c.method === 'getPending' && first) {
+        first = false
+        return gate.then(() => ({ notifications: [] }))
+      }
+      return c.method === 'getPending' ? { notifications: [] } : {}
+    })
+    const old = syncNativeReminders([item('Old', ['08:00'])], 'Supplements', true)
+    const fresh = syncNativeReminders([item('New', ['09:00'])], 'Supplements', true)
+    release()
+    await Promise.all([old, fresh])
+    const scheduled = app.calls.filter((c) => c.method === 'schedule').at(-1)?.options as { notifications: { body: string }[] }
+    expect(scheduled.notifications.map((n) => n.body)).toEqual(['New'])
   })
 })
 

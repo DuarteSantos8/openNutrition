@@ -22,13 +22,17 @@ const label = (id: string) => normalizeDsldLabel(JSON.parse(readFileSync(new URL
 let h: Awaited<ReturnType<typeof freshDb>>
 let alice: Awaited<ReturnType<typeof signUp>>
 let bob: Awaited<ReturnType<typeof signUp>>
-let wheyId: string, d3Id: string, mgCatalogId: string
+let chinese: Awaited<ReturnType<typeof signUp>>
+let wheyId: string, d3Id: string, mgCatalogId: string, caseinId: string, fishOilId: string, plantId: string, creatineId: string, vitaminCId: string
 
 beforeAll(async () => {
   h = await freshDb()
   alice = await signUp('alice')
   bob = await signUp('bob')
-  ;[wheyId, d3Id, mgCatalogId] = await upsertSupplements(h.db, [label('258811'), label('62813'), label('204235')])
+  chinese = await signUp('chinese')
+  const { PATCH: patchMe } = await import('@/app/api/v1/me/route')
+  await call(patchMe, 'PATCH', '/x', { cookie: chinese.cookie, body: { locale: 'zh-Hans' } })
+  ;[wheyId, d3Id, mgCatalogId, caseinId, fishOilId, plantId, creatineId, vitaminCId] = await upsertSupplements(h.db, [label('258811'), label('62813'), label('204235'), label('79900'), label('178317'), label('258877'), label('245197'), label('73206')])
 })
 afterAll(() => h.close())
 
@@ -54,6 +58,158 @@ describe('catalogue', () => {
   it('catalogue records are read-only', async () => {
     const r = await call(putSupp, 'PUT', '/x', { cookie: alice.cookie, params: { id: wheyId }, body: { name: 'x', category: 'other', form: 'other', servingQuantity: 1, servingUnit: 'g', ingredients: [] } })
     expect(r.status).toBe(403)
+  })
+})
+
+describe('Chinese search terms', () => {
+  const searchZh = (q: string) => call(search, 'GET', `/api/v1/supplements?q=${encodeURIComponent(q)}`, { cookie: chinese.cookie })
+  const ids = (r: { json: { items: { id: string }[] } }) => r.json.items.map((x) => x.id)
+
+  it('finds protein sources by their Chinese names without collapsing them', async () => {
+    // the D3 product now carries its Chinese name; 维生素c must not reach it through fuzzy similarity
+    const d3 = label('62813')
+    d3.names = { 'zh-Hans': '维生素 D3 2,000 IU' }
+    await upsertSupplements(h.db, [d3])
+    // the words are not adjacent, so 植物蛋白 must match them one by one, not as one phrase
+    await h.db.update(supplements).set({ name: 'Plant-Based Protein Powder', searchText: 'plant based protein powder acme' }).where(eq(supplements.id, plantId))
+
+    const whey = await searchZh('乳清蛋白粉')
+    expect(ids(whey)).toContain(wheyId)
+    // 乳清蛋白粉 is whey only: it must not collapse into a generic protein query that also lists casein or plant
+    expect(ids(whey)).not.toContain(caseinId)
+    expect(ids(whey)).not.toContain(plantId)
+    expect(ids(await searchZh('植物蛋白粉'))).toContain(plantId)
+
+    expect(ids(await searchZh('酪蛋白粉'))).toContain(caseinId)
+    expect(ids(await searchZh('鱼油'))).toContain(fishOilId)
+
+    // a bare 蛋白粉 stays generic: it finds products whose name says Protein
+    expect(ids(await searchZh('蛋白粉'))).toContain(wheyId)
+
+    // 和 joins two terms: one product must match both, not either
+    const both = await searchZh('乳清蛋白粉和肌酸')
+    expect(ids(both)).not.toContain(wheyId)
+    expect(ids(both)).not.toContain(creatineId)
+  })
+
+  it('does not match a vitamin qualifier as a substring', async () => {
+    // a generic "维生素" product is close enough for the fuzzy fallback, but it has no "C"
+    const [genericId] = await upsertSupplements(h.db, [{
+      source: 'user', sourceId: 'vitamin-generic', brand: null, name: '维生素', category: 'vitamin', form: 'tablet',
+      servingQuantity: 1, servingUnit: 'tablet', servingWeightG: null, servingsPerContainer: null, barcode: null, barcodeAliases: [],
+      license: 'user', attribution: 'test', sourceUrl: null, ingredients: [],
+    }])
+    const r = await searchZh('维生素c')
+    expect(ids(r)).toContain(vitaminCId)
+    expect(ids(r)).not.toContain(d3Id)
+    expect(ids(r)).not.toContain(genericId)
+  })
+
+  it('matches a Han prefix and a Latin qualifier with or without a space', async () => {
+    const product = async (sourceId: string, name: string) => {
+      const [id] = await upsertSupplements(h.db, [{
+        source: 'user', sourceId, brand: null, name, category: 'vitamin', form: 'tablet',
+        servingQuantity: 1, servingUnit: 'tablet', servingWeightG: null, servingsPerContainer: null, barcode: null, barcodeAliases: [],
+        license: 'user', attribution: 'test', sourceUrl: null, ingredients: [],
+      }])
+      return id
+    }
+    const d3zh = await product('zh-d3-only', '维生素 D3')
+    const d3en = await product('zh-d3-en', 'Vitamin D3')
+    const c = await product('zh-c-only', '维生素 C')
+    const b1 = await product('zh-b1-only', '维生素 B1')
+    const b12 = await product('zh-b12-only', '维生素 B12')
+    const pantothenate = await product('zh-d-pantothenate', 'd泛酸钙')
+
+    expect(ids(await searchZh('维生素d3'))).toContain(d3zh)
+    expect(ids(await searchZh('维生素d'))).toContain(d3zh)
+    expect(ids(await searchZh('维生素d'))).not.toContain(c)
+    expect(ids(await searchZh('vitamin d'))).toContain(d3en)
+    expect(ids(await searchZh('维生素 c'))).toContain(c)
+    expect(ids(await searchZh('维生素c'))).toContain(c)
+    expect(ids(await searchZh('维生素c'))).not.toContain(d3zh)
+    expect(ids(await searchZh('维生素b12'))).toContain(b12)
+    expect(ids(await searchZh('维生素b12'))).not.toContain(b1)
+    expect(ids(await searchZh('d-泛酸钙'))).toContain(pantothenate)
+  })
+
+  it('splits a conjunction in a mixed Chinese and Latin term', async () => {
+    const r = await searchZh('维生素d和镁')
+    expect(ids(r)).not.toContain(d3Id)
+    expect(ids(r)).not.toContain(mgCatalogId)
+  })
+
+  it('treats 以及 as one conjunction', async () => {
+    const product = async (sourceId: string, name: string) => {
+      const [id] = await upsertSupplements(h.db, [{
+        source: 'user', sourceId, brand: null, name, category: 'vitamin', form: 'tablet',
+        servingQuantity: 1, servingUnit: 'tablet', servingWeightG: null, servingsPerContainer: null, barcode: null, barcodeAliases: [],
+        license: 'user', attribution: 'test', sourceUrl: null, ingredients: [],
+      }])
+      return id
+    }
+    const both = await product('zh-c-and-d', '维生素 C 维生素 D')
+    const dOnly = await product('zh-d-and-only', '维生素 D3')
+    const r = await searchZh('维生素c以及维生素d')
+    expect(ids(r)).toContain(both)
+    expect(ids(r)).not.toContain(dOnly)
+  })
+})
+
+describe('reviewed translations (C)', () => {
+  it('stores names, searches them, and freezes them in the intake snapshot', async () => {
+    const whey = label('258811')
+    whey.names = { 'zh-Hans': '巧克力乳清', 'zh-Hant': '巧克力乳清' }
+    const proteinRow = whey.ingredients.find((i) => i.name === 'Protein' && !i.form)!
+    proteinRow.names = { 'zh-Hans': '乳清蛋白' }
+    const wheyForm = whey.ingredients.find((i) => i.form === 'Whey Protein Isolate')!
+    wheyForm.formNames = { 'zh-Hans': '分离乳清蛋白' }
+    await upsertSupplements(h.db, [whey])
+
+    const got = await call(getSupp, 'GET', '/x', { cookie: alice.cookie, params: { id: wheyId } })
+    expect(got.json.supplement.names).toEqual({ 'zh-Hans': '巧克力乳清', 'zh-Hant': '巧克力乳清' })
+    expect(got.json.supplement.ingredients.find((i: { name: string; form: string | null }) => i.name === 'Protein' && !i.form).names).toEqual({ 'zh-Hans': '乳清蛋白' })
+    expect(got.json.supplement.ingredients.find((i: { form: string | null }) => i.form === 'Whey Protein Isolate').formNames).toEqual({ 'zh-Hans': '分离乳清蛋白' })
+
+    // 巧克力乳清 is not in the A term table, so only the stored name can find it
+    const r = await call(search, 'GET', `/api/v1/supplements?q=${encodeURIComponent('巧克力乳清')}`, { cookie: chinese.cookie })
+    expect(r.json.items.map((x: { id: string }) => x.id)).toContain(wheyId)
+
+    const intake = await call(logIntake, 'POST', '/x', { cookie: alice.cookie, body: { supplementId: wheyId, servings: 1, date: '2026-10-08' } })
+    expect(intake.status).toBe(201)
+    expect(intake.json.intake.snapshot.names).toEqual({ 'zh-Hans': '巧克力乳清', 'zh-Hant': '巧克力乳清' })
+    expect(intake.json.intake.snapshot.ingredients.find((i: { form: string | null }) => i.form === 'Whey Protein Isolate').formNames).toEqual({ 'zh-Hans': '分离乳清蛋白' })
+
+    // a query with a failed term group does not fall back to whole-query similarity
+    const both = await call(search, 'GET', `/api/v1/supplements?q=${encodeURIComponent('分离乳清蛋白和肌酸')}`, { cookie: chinese.cookie })
+    expect(both.json.items.map((x: { id: string }) => x.id)).not.toContain(wheyId)
+
+    // the explicit translation import corrects the stored name; history is already frozen
+    await h.db.update(supplements).set({ names: { 'zh-Hans': '新名字', 'zh-Hant': '巧克力乳清' } }).where(eq(supplements.id, wheyId))
+    const corrected = await call(getSupp, 'GET', '/x', { cookie: alice.cookie, params: { id: wheyId } })
+    expect(corrected.json.supplement.names).toEqual({ 'zh-Hans': '新名字', 'zh-Hant': '巧克力乳清' })
+    const history = await call(intakes, 'GET', '/api/v1/intakes?from=2026-10-08&to=2026-10-08', { cookie: alice.cookie })
+    expect(history.json.items[0].snapshot.names).toEqual({ 'zh-Hans': '巧克力乳清', 'zh-Hant': '巧克力乳清' })
+
+    // a later re-seed with the bundled names keeps the operator correction (seed fills missing locales)
+    await upsertSupplements(h.db, [whey])
+    const kept = await call(getSupp, 'GET', '/x', { cookie: alice.cookie, params: { id: wheyId } })
+    expect(kept.json.supplement.names).toEqual({ 'zh-Hans': '新名字', 'zh-Hant': '巧克力乳清' })
+    expect(kept.json.supplement.ingredients.find((i: { name: string; form: string | null }) => i.name === 'Protein' && !i.form).names).toEqual({ 'zh-Hans': '乳清蛋白' })
+    expect(kept.json.supplement.ingredients.find((i: { form: string | null }) => i.form === 'Whey Protein Isolate').formNames).toEqual({ 'zh-Hans': '分离乳清蛋白' })
+  })
+
+  it('finds a product by a translated ingredient name', async () => {
+    const creatine = label('245197')
+    creatine.ingredients.find((i) => i.form === 'Creatine Monohydrate')!.formNames = { 'zh-Hans': '一水肌酸' }
+    await upsertSupplements(h.db, [creatine])
+    const r = await call(search, 'GET', `/api/v1/supplements?q=${encodeURIComponent('一水肌酸')}`, { cookie: chinese.cookie })
+    expect(r.json.items.map((x: { id: string }) => x.id)).toContain(creatineId)
+  })
+
+  it('does not answer 500 for a query that is only a conjunction', async () => {
+    const r = await call(search, 'GET', `/api/v1/supplements?q=${encodeURIComponent('和')}`, { cookie: chinese.cookie })
+    expect(r.status).toBe(200)
   })
 })
 
@@ -184,7 +340,7 @@ describe('dose reminders', () => {
 
 describe('search keys of supplements stored before the đ fold', () => {
   it('migration 0018 repairs them, so "dau ca" finds "Dầu cá"', async () => {
-    await h.db.update(supplements).set({ name: 'Dầu cá Omega 3', searchText: 'au ca omega 3' }).where(eq(supplements.id, wheyId))
+    await h.db.update(supplements).set({ name: 'Đầu cá Omega 3', searchText: 'au ca omega 3' }).where(eq(supplements.id, wheyId))
     await runMigration(h.db, '0018_search_text_fold_d.sql')
     const r = await call(search, 'GET', '/api/v1/supplements?q=dau%20ca', { cookie: alice.cookie })
     expect(r.json.items.map((x: { id: string }) => x.id)).toContain(wheyId)
