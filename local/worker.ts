@@ -4,6 +4,7 @@ import './shims/globals'
 import { ROUTES } from './routes.gen'
 import { backup, bootTimes, getDb, onBootStep, restore } from './shims/db'
 import type { FromWorker, LocalRequest, LocalResponse, ToWorker } from './protocol'
+import { syncRoute } from './sync'
 
 type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response> | Response
 type RouteModule = Partial<Record<'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS', Handler>>
@@ -31,8 +32,10 @@ const json = (status: number, code: string, message: string) => new Response(JSO
 
 const running = new Map<number, AbortController>()
 
-/** Two answers only the phone has: the whole database as a file, and taking one back. */
+/** Answers only the phone has: the whole database as a file and taking one back, and syncing with a server (local/sync.ts). */
 async function phoneOnly(r: LocalRequest, url: URL): Promise<Response | null> {
+  const sync = await syncRoute(r, url)
+  if (sync) return sync
   if (url.pathname === '/api/local/boot' && r.method === 'GET') return new Response(JSON.stringify({ times: bootTimes }), { headers: { 'content-type': 'application/json' } })
   if (url.pathname === '/api/local/backup' && r.method === 'GET') {
     const file = await backup()

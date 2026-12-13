@@ -76,6 +76,8 @@ export async function localFetch(input: RequestInfo | URL, init?: RequestInit): 
   const body = ['GET', 'HEAD'].includes(req.method) ? null : await req.arrayBuffer()
   const id = nextId++
   const msg: LocalRequest = { id, method: req.method, url: url.pathname + url.search, headers: [...req.headers.entries()], body: body && body.byteLength ? body : null }
+  // a change here: 'sync with my server' (lib/client/deviceSync.ts) sends it soon
+  if (!['GET', 'HEAD'].includes(req.method) && url.pathname.startsWith('/api/v1/')) window.dispatchEvent(new Event('on:local-write'))
   const w = start()
   return new Promise<Response>((resolve, reject) => {
     waiting.set(id, { resolve, reject })

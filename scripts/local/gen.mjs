@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const API = path.join(ROOT, 'src/app/api')
 
-// Routes that only make sense with accounts or a server: on the phone they answer 404.
-const SKIP = [/^\/api\/v1\/auth\/(login|logout|register|passkey)/, /^\/api\/v1\/admin\/invites/, /^\/api\/v1\/me\/passkeys/, /^\/api\/v1\/me\/password/]
+// Routes that only make sense with accounts or a server (a phone pairs with a server, not with itself): on the phone they answer 404.
+const SKIP = [/^\/api\/v1\/auth\/(login|logout|register|passkey)/, /^\/api\/v1\/sync\/pair/, /^\/api\/v1\/admin\/invites/, /^\/api\/v1\/me\/passkeys/, /^\/api\/v1\/me\/password/]
 
 async function walk(dir) {
   const out = []
