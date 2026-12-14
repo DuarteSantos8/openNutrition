@@ -15,6 +15,7 @@ import type { User } from '@/server/session'
 import { addEntry, entryDto } from '../diary/service'
 import { foodDto, searchFoods, type Food } from '../foods/service'
 import { processMealPhoto } from './image'
+import { GOOD_MATCH, matchScore, NO_MATCH, queriesFor } from './rank'
 import { AI_ERROR_STATUS, AiProviderError, providerFor } from './providers'
 import { loadAiConfig } from './settings'
 import { parseAnalysis, type AiCandidate } from './schema'
@@ -102,8 +103,8 @@ const plainWords = (s: string) =>
  * must share a real word with what the model saw; the fuzzy search alone would otherwise offer
  * tomato purée for "pizza" when the catalogue has no pizza. A colour or a cooking word is not
  * enough ("white" would offer white grapefruit juice for white rice). A staple on a plate is
- * cooked, so its dry entry and its flour are left out unless the model says it is dry; for
- * other foods the entry in the same state (cooked or raw) as the guess comes first.
+ * cooked, so its dry entry and its flour are left out unless the model says it is dry. The rest
+ * is ranked by `matchScore`: plain, generic entries before mixed dishes and branded products.
  */
 export async function matchCandidate(db: Db, userId: string, c: Pick<AiCandidate, 'name' | 'searchTerms'> & { label?: string | null }): Promise<Food[]> {
   const guess = [c.name, ...c.searchTerms]
@@ -114,7 +115,6 @@ export async function matchCandidate(db: Db, userId: string, c: Pick<AiCandidate
   // or "oatmeal" among them must not make cooked rice dry or rolled oats porridge
   const named = plainWords(c.name)
   const saysDry = DRY.test(named.join(' '))
-  const saysCooked = !saysDry && COOKED.test(named.join(' '))
   const staple = !saysDry && named.some((w) => STAPLES.has(w))
   const related = (f: Food) => {
     const words = plainWords(f.name + ' ' + (f.brand ?? ''))
@@ -133,22 +133,27 @@ export async function matchCandidate(db: Db, userId: string, c: Pick<AiCandidate
     for (const f of hits) own.set(f.id, f)
     if (own.size) break
   }
-  const seen = new Map<string, Food>()
-  for (const q of guess.slice(0, 4)) {
-    const r = await searchFoods(db, userId, { q, page: 1, pageSize: 6, sort: 'relevance', complete: false, mine: false, source: undefined, hasBarcode: undefined })
-    for (const f of r.items) if (!seen.has(f.id) && related(f)) seen.set(f.id, f)
-    if (seen.size >= 5) break
+  // catalogue entries, best first; the whole catalogue only when the generic tables have no good match
+  const seen = new Map<string, { food: Food; score: number }>()
+  const add = (items: Food[]) => {
+    for (const [i, food] of items.entries()) {
+      if (own.has(food.id) || !related(food)) continue
+      // scored on the English name; search order breaks ties
+      const tieBreak = i * 0.01
+      const score = matchScore(c, { name: food.names?.en ?? food.name, source: food.source, kcal: food.nutrients.energy ?? null }) - tieBreak
+      const old = seen.get(food.id)
+      if (score > NO_MATCH && (!old || old.score < score)) seen.set(food.id, { food, score })
+    }
   }
-  // 0: same state as the guess, 1: unknown, 2: the opposite state. The sort keeps search order within a rank.
-  const rank = (f: Food) => {
-    const name = plainWords(f.name).join(' ')
-    const cooked = COOKED.test(name)
-    const raw = DRY.test(name)
-    if (saysCooked) return cooked ? 0 : raw ? 2 : 1
-    if (saysDry) return raw ? 0 : cooked ? 2 : 1
-    return 1
+  const search = async (q: string, source?: string[]) => {
+    const r = await searchFoods(db, userId, { q, page: 1, pageSize: 15, sort: 'relevance', complete: false, mine: false, source, hasBarcode: undefined })
+    return r.items
   }
-  return [...own.values(), ...[...seen.values()].filter((f) => !own.has(f.id)).sort((a, b) => rank(a) - rank(b))].slice(0, 5)
+  for (const q of queriesFor(c)) add(await search(q, ['usda', 'swiss', 'tfda', 'user']))
+  const best = Math.max(NO_MATCH, ...[...seen.values()].map((x) => x.score))
+  if (best < GOOD_MATCH) for (const q of guess.slice(0, 4)) add(await search(q))
+  const ranked = [...seen.values()].sort((a, b) => b.score - a.score).map((x) => x.food)
+  return [...own.values(), ...ranked].slice(0, 5)
 }
 
 export async function purgeExpiredPhotos(db: Db) {
