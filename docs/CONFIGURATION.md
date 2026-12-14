@@ -2,6 +2,9 @@
 
 Everything a server reads from `.env`. The file `.env.example` has a comment on every line; this is the reference.
 
+On NixOS, most of these are options of the `services.opennutrition` module instead — see
+[openNutrition on NixOS](NIX.md#6-module-options-reference) for the option → variable mapping.
+
 
 Everything is in [`.env.example`](.env.example) with a comment per line. The ones you will touch:
 
