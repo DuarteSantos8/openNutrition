@@ -130,6 +130,9 @@ export function targetsIn(fields: Record<string, number | null | undefined>): Pa
 
 export const idInput = (what: string) => z.string().max(100).transform((s) => s.toLowerCase()).describe(`The ${what}'s id, from an earlier answer`)
 
+/** Several ids (at least one), each lower-cased like idInput. */
+export const idsInput = (what: string, max: number) => z.array(z.string().max(100).transform((s) => s.toLowerCase())).min(1).max(max).describe(`The ${what}s' ids, from earlier answers`)
+
 export const rangeInput = {
   from: z.string().describe('First day: YYYY-MM-DD, "today" or "yesterday"'),
   to: z.string().optional().describe('Last day (default today)'),

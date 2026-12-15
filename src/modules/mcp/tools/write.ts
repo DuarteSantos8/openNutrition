@@ -36,7 +36,7 @@ import { logSafe } from '../log'
 import { ToolError } from '../result'
 import { defineTool, type ToolAnnotations } from '../tool'
 import { dayView, INVALID_BARCODE } from './read'
-import { entryOut, foodOut, idInput } from './shape'
+import { entryOut, foodOut, idInput, idsInput } from './shape'
 
 const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 /** changes that land in the same state when repeated (rename, set a note, set a weight) */
@@ -335,7 +335,7 @@ export const copyTool = defineTool({
   scope: 'nutrition:write',
   annotations: WRITE,
   input: z.object({
-    entry_ids: z.array(z.string().max(100)).min(1).max(40).optional(),
+    entry_ids: idsInput('entry', 40).optional(),
     from_date: dateInput.optional(),
     from_meal: mealInput.optional(),
     to_date: dateInput,
@@ -380,7 +380,7 @@ export const saveMealTool = defineTool({
   description: 'Save logged entries as a meal to log again later ("save this breakfast"). Get the entry ids from get_day.',
   scope: 'nutrition:write',
   annotations: WRITE,
-  input: z.object({ name: z.string().trim().min(1).max(80), entry_ids: z.array(z.string().max(100)).min(1).max(40), request_id: requestId }),
+  input: z.object({ name: z.string().trim().min(1).max(80), entry_ids: idsInput('entry', 40), request_id: requestId }),
   run: async (ctx, input) =>
     once(ctx, 'save_meal', input, async (c) => {
       if (!input.entry_ids.every((id) => z.uuid().safeParse(id).success)) throw notFound('entry')
@@ -394,7 +394,7 @@ export const updateSavedMealTool = defineTool({
   description: 'Rename a saved meal, or fill it again from logged entries (entry_ids replace its items).',
   scope: 'nutrition:write',
   annotations: SET,
-  input: z.object({ id: idInput('saved meal'), name: z.string().trim().min(1).max(80).optional(), entry_ids: z.array(z.string().max(100)).min(1).max(40).optional() }),
+  input: z.object({ id: idInput('saved meal'), name: z.string().trim().min(1).max(80).optional(), entry_ids: idsInput('entry', 40).optional() }),
   run: async (ctx, input) => {
     if (input.entry_ids && !input.entry_ids.every((id) => z.uuid().safeParse(id).success)) throw notFound('entry')
     if (!input.name && !input.entry_ids) throw new ToolError('invalid_input', 'Give name or entry_ids')

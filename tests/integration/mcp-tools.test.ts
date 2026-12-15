@@ -778,6 +778,16 @@ describe('logging and editing tools', () => {
       expect(await stored()).toMatchObject({ basisUnit: 'ml', nutrients: { energy: 50 }, servings: [], packageQuantity: null })
     })
 
+    it('entry ids in capitals work for copying and saving a meal', async () => {
+      const made = await callTool(writer, 'log_quick_entry', { date: '2027-02-11', meal: 'lunch', name: 'Capital soup', energy_kcal: 150 })
+      const id = made.data.entry?.id ?? (await entriesOn('2027-02-11'))[0].id
+      const copy = await callTool(writer, 'copy_diary_entries', { entry_ids: [id.toUpperCase()], to_date: '2027-02-12', to_meal: 'lunch' })
+      expect(copy.isError).toBe(false)
+      expect(await entriesOn('2027-02-12')).toHaveLength(1)
+      const meal = await callTool(writer, 'save_meal', { name: 'Capital soup', entry_ids: [id.toUpperCase()] })
+      expect(meal.isError).toBe(false)
+    })
+
     it('search_food_online needs at least two characters, and a refusal costs no rate limit', async () => {
       try {
         vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ products: [] }))))
