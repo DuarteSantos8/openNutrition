@@ -5,7 +5,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { eq, sql } from 'drizzle-orm'
 import { freshDb, signUp } from '../helpers'
 import { apiTokens, oauthClients, oauthRequests, users } from '@/db/schema'
-import { count, like } from 'drizzle-orm'
+import { count, inArray, like } from 'drizzle-orm'
+import { loggedDb } from '../db-log'
 import { resetConfig } from '@/server/config'
 import { approve, consentView, deny, startAuthorize } from '@/modules/mcp/oauth/authorize'
 import { registerClient, resolveClient } from '@/modules/mcp/oauth/clients'
@@ -132,6 +133,14 @@ describe('dynamic client registration', () => {
     expect(r.body.client_name).not.toMatch(/[\u0000-\u001f‮]/)
     expect(r.body.client_name.length).toBeLessThanOrEqual(60)
   })
+  it('answers with the application_type it stored', async () => {
+    const native = await registerClient(h.db, { application_type: 'native', redirect_uris: ['https://a.example.com/cb'] })
+    expect(native.body.application_type).toBe('native')
+    const [row] = await h.db.select().from(oauthClients).where(eq(oauthClients.id, native.body.client_id))
+    expect(row.metadata).toMatchObject({ application_type: 'native' })
+    const plain = await registerClient(h.db, { redirect_uris: ['https://a.example.com/cb'] })
+    expect(plain.body).not.toHaveProperty('application_type')
+  })
 })
 
 describe('client metadata documents (CIMD)', () => {
@@ -159,6 +168,24 @@ describe('client metadata documents (CIMD)', () => {
     expect(await resolveClient(h.db, 'https://127.0.0.1/c.json')).toBeNull()
     expect(await resolveClient(h.db, 'http://bad.example.com/c.json')).toBeNull()
     expect(await resolveClient(h.db, 'https://never-published.example.com/c.json')).toBeNull()
+  })
+  it('a document that no longer holds up ends the cached client; an unreachable one keeps it', async () => {
+    const turned = 'https://turned.example.com/client.json'
+    const down = 'https://down.example.com/client.json'
+    for (const id of [turned, down]) {
+      docs.set(id, JSON.stringify({ client_id: id, redirect_uris: [new URL(id).origin + '/cb'] }))
+      expect(await resolveClient(h.db, id), id).toMatchObject({ id })
+    }
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 2 * 3600_000) // past the hour the documents are kept: both are fetched again
+    docs.set(turned, JSON.stringify({ client_id: 'https://elsewhere.example.com/client.json', redirect_uris: ['https://elsewhere.example.com/cb'] }))
+    expect(await resolveClient(h.db, turned)).toBeNull()
+    expect(await resolveClient(h.db, turned)).toBeNull()
+    docs.delete(turned)
+    vi.setSystemTime(Date.now() + 6 * 60_000) // past the five minutes of not asking again; now unreachable
+    expect(await resolveClient(h.db, turned)).toBeNull()
+    docs.delete(down)
+    expect(await resolveClient(h.db, down)).toMatchObject({ id: down })
   })
 })
 
@@ -469,6 +496,58 @@ describe('client cap', () => {
     expect(await total()).toBe(MAX)
     expect(await exists(young)).toBe(true)
     expect((await Promise.all(filler.map(exists))).filter(Boolean)).toHaveLength(filler.length - 1)
+  })
+  it('keeps a client whose sign-in is still open; one with only an expired sign-in may go', async () => {
+    const open = await newClient()
+    const { code, verifier } = await signIn(open)
+    const lapsed = await newClient()
+    const late = await signIn(lapsed)
+    await h.db.update(oauthRequests).set({ expiresAt: new Date(Date.now() - 60_000) }).where(eq(oauthRequests.id, late.requestId))
+    // both unused for years: only the open sign-in keeps the first one
+    await h.db.update(oauthClients).set({ createdAt: new Date(2000, 0, 1), lastUsedAt: new Date(2000, 0, 1) }).where(inArray(oauthClients.id, [open, lapsed]))
+    await registerClient(h.db, { redirect_uris: ['https://new.example.com/cb'] })
+    expect(await exists(lapsed)).toBe(false)
+    await expect(exchange(open, code, verifier)).resolves.toMatchObject({ token_type: 'Bearer' })
+  })
+
+  /** Clients registered just now (inside the 15-minute guard): nothing can remove them. Delete them in finally. */
+  async function fillYoung(n: number) {
+    const k = n - (await total())
+    await h.db.insert(oauthClients).values(Array.from({ length: k }, (_, i) => ({ id: `onc_full${String(i).padStart(4, '0')}`, kind: 'dcr' as const, name: 'x', redirectUris: ['https://f.example.com/cb'] })))
+    expect(await total()).toBe(n)
+  }
+  const dropYoung = () => h.db.delete(oauthClients).where(like(oauthClients.id, 'onc_full%'))
+
+  it('refuses a new client when no client can be dropped', async () => {
+    const doc = 'https://full.example.com/client.json'
+    docs.set(doc, JSON.stringify({ client_id: doc, redirect_uris: ['https://full.example.com/cb'] }))
+    try {
+      await fillYoung(MAX)
+      await expect(registerClient(h.db, { redirect_uris: ['https://new.example.com/cb'] })).rejects.toMatchObject({ error: 'temporarily_unavailable', status: 503 })
+      expect(await resolveClient(h.db, doc)).toBeNull()
+      expect(await total()).toBe(MAX)
+    } finally {
+      await dropYoung()
+    }
+    // a full server is not a bad document: it is admitted as soon as there is room
+    expect(await resolveClient(h.db, doc)).toMatchObject({ id: doc })
+  })
+  it('two registrations for the last slot: one wins', async () => {
+    const { db: logged, seen } = loggedDb(h.db)
+    try {
+      await fillYoung(MAX - 1)
+      const results = await Promise.allSettled([registerClient(logged, { redirect_uris: ['https://one.example.com/cb'] }), registerClient(h.db, { redirect_uris: ['https://two.example.com/cb'] })])
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+      expect(results.find((r) => r.status === 'rejected')).toMatchObject({ reason: { error: 'temporarily_unavailable' } })
+      expect(await total()).toBe(MAX)
+      // on PostgreSQL the two could both count 499 at once: admission holds a lock before it counts
+      const lock = seen.findIndex((q) => /pg_advisory_xact_lock\(hashtext\('oauth_clients'\)\)/.test(q))
+      const counted = seen.findIndex((q) => /select count\(\*\) from "oauth_clients"/.test(q))
+      expect(lock).toBeGreaterThanOrEqual(0)
+      expect(lock).toBeLessThan(counted)
+    } finally {
+      await dropYoung()
+    }
   })
 })
 

@@ -14,9 +14,9 @@ import { POST as connectApprove } from '@/app/api/v1/connect/[id]/approve/route'
 import { POST as connectDeny } from '@/app/api/v1/connect/[id]/deny/route'
 import { resetConfig } from '@/server/config'
 import { resetRateLimits } from '@/server/ratelimit'
-import { eq, sql } from 'drizzle-orm'
+import { count, eq, like, sql } from 'drizzle-orm'
 import { GET as summary } from '@/app/api/v1/integration/summary/route'
-import { apiTokens } from '@/db/schema'
+import { apiTokens, oauthClients } from '@/db/schema'
 import { createToken } from '@/modules/integration/service'
 import { issuer, mcpEnabled, resourceUrl, mcpConfigWarning } from '@/modules/mcp/config'
 import { MCP_SCOPES, parseScopes } from '@/modules/mcp/scopes'
@@ -183,6 +183,20 @@ describe('OAuth routes', () => {
       const big = JSON.stringify({ redirect_uris: ['https://a.example.com/cb'], client_name: 'x'.repeat(20_000) })
       const r = await register(new Request(APP + '/api/oauth/register', { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(big.length) }, body: big }))
       expect(r.status).toBe(413)
+    })
+
+    it('registration when the server is full answers 503 temporarily_unavailable', async () => {
+      const [{ n }] = await h.db.select({ n: count() }).from(oauthClients)
+      // clients registered just now: none of them can make room
+      await h.db.insert(oauthClients).values(Array.from({ length: 500 - n }, (_, i) => ({ id: `onc_full${i}`, kind: 'dcr' as const, name: 'x', redirectUris: ['https://f.example.com/cb'] })))
+      try {
+        const r = await call(register, 'POST', '/api/oauth/register', { body: { redirect_uris: ['https://a.example.com/cb'] } })
+        expect(r.status).toBe(503)
+        expect(r.json).toMatchObject({ error: 'temporarily_unavailable' })
+        expect(r.headers.get('access-control-allow-origin')).toBe('*')
+      } finally {
+        await h.db.delete(oauthClients).where(like(oauthClients.id, 'onc_full%'))
+      }
     })
 
     it('limits registrations per address', async () => {
