@@ -19,6 +19,8 @@ import { mergeNames, supplementSearchText } from '@/lib/supplements/translation'
 export type Supplement = typeof supplements.$inferSelect
 export type SupplementIngredient = typeof supplementIngredients.$inferSelect
 
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+
 const uuidOk = (id: string) => z.uuid().safeParse(id).success
 
 function visibleTo(userId: string): SQL {
@@ -27,67 +29,69 @@ function visibleTo(userId: string): SQL {
 
 // ------------------------------------------------------------------ catalogue --
 
+async function upsertOne(tx: Tx, s: NormalizedSupplement, ownerId: string | null): Promise<string> {
+  // a re-import without translations keeps the reviewed names already stored (C)
+  const [existing] = await tx
+    .select({ names: supplements.names })
+    .from(supplements)
+    .where(and(eq(supplements.source, s.source), eq(supplements.sourceId, s.sourceId)))
+    .limit(1)
+  const names = mergeNames(s.names ?? {}, existing?.names ?? {})
+  const values = {
+    ownerId,
+    source: s.source,
+    sourceId: s.sourceId,
+    brand: s.brand,
+    name: s.name,
+    category: s.category,
+    form: s.form,
+    servingQuantity: s.servingQuantity,
+    servingUnit: s.servingUnit,
+    servingWeightG: s.servingWeightG,
+    servingsPerContainer: s.servingsPerContainer,
+    barcode: s.barcode,
+    license: s.license,
+    attribution: s.attribution,
+    sourceUrl: s.sourceUrl,
+    names,
+    searchText: searchKey(s.name, s.brand),
+    updatedAt: new Date(),
+  }
+  const [row] = await tx
+    .insert(supplements)
+    .values(values)
+    .onConflictDoUpdate({ target: [supplements.source, supplements.sourceId], set: values })
+    .returning({ id: supplements.id })
+  // the ingredient rows are replaced, but a translation survives when the English name or form is unchanged
+  const before = await tx
+    .select({ name: supplementIngredients.name, form: supplementIngredients.form, names: supplementIngredients.names, formNames: supplementIngredients.formNames })
+    .from(supplementIngredients)
+    .where(eq(supplementIngredients.supplementId, row.id))
+  // a row is identified by name + form: a label can have two "Protein" rows with different forms
+  const rowKey = (i: { name: string; form?: string | null }) => `${i.name}\u0000${i.form ?? ''}`
+  const keptNames = new Map(before.map((i) => [rowKey(i), i.names]))
+  const keptFormNames = new Map(before.map((i) => [rowKey(i), i.formNames]))
+  await tx.delete(supplementIngredients).where(eq(supplementIngredients.supplementId, row.id))
+  const ings = s.ingredients.map((i, position) => {
+    const key = rowKey(i)
+    return {
+      ...i,
+      names: mergeNames(i.names ?? {}, keptNames.get(key) ?? {}),
+      formNames: mergeNames(i.formNames ?? {}, keptFormNames.get(key) ?? {}),
+      supplementId: row.id,
+      position,
+    }
+  })
+  if (ings.length) await tx.insert(supplementIngredients).values(ings)
+  // rebuild the key from the rows as they now are, including the translations preserved above
+  await tx.update(supplements).set({ searchText: supplementSearchText(s.name, s.brand, names, ings) }).where(eq(supplements.id, row.id))
+  return row.id
+}
+
 /** Upsert catalogue supplements by (source, source_id) and replace their ingredient rows. Rerunnable. */
 export async function upsertSupplements(db: Db, list: NormalizedSupplement[], ownerId: string | null = null): Promise<string[]> {
   const ids: string[] = []
-  for (const s of list) {
-    // a re-import without translations keeps the reviewed names already stored (C)
-    const [existing] = await db
-      .select({ names: supplements.names })
-      .from(supplements)
-      .where(and(eq(supplements.source, s.source), eq(supplements.sourceId, s.sourceId)))
-      .limit(1)
-    const names = mergeNames(s.names ?? {}, existing?.names ?? {})
-    const values = {
-      ownerId,
-      source: s.source,
-      sourceId: s.sourceId,
-      brand: s.brand,
-      name: s.name,
-      category: s.category,
-      form: s.form,
-      servingQuantity: s.servingQuantity,
-      servingUnit: s.servingUnit,
-      servingWeightG: s.servingWeightG,
-      servingsPerContainer: s.servingsPerContainer,
-      barcode: s.barcode,
-      license: s.license,
-      attribution: s.attribution,
-      sourceUrl: s.sourceUrl,
-      names,
-      searchText: supplementSearchText(s.name, s.brand, names, s.ingredients),
-      updatedAt: new Date(),
-    }
-    const [row] = await db
-      .insert(supplements)
-      .values(values)
-      .onConflictDoUpdate({ target: [supplements.source, supplements.sourceId], set: values })
-      .returning({ id: supplements.id })
-    // the ingredient rows are replaced, but a translation survives when the English name or form is unchanged
-    const before = await db
-      .select({ name: supplementIngredients.name, form: supplementIngredients.form, names: supplementIngredients.names, formNames: supplementIngredients.formNames })
-      .from(supplementIngredients)
-      .where(eq(supplementIngredients.supplementId, row.id))
-    // a row is identified by name + form: a label can have two "Protein" rows with different forms
-    const rowKey = (i: { name: string; form?: string | null }) => `${i.name}\u0000${i.form ?? ''}`
-    const keptNames = new Map(before.map((i) => [rowKey(i), i.names]))
-    const keptFormNames = new Map(before.map((i) => [rowKey(i), i.formNames]))
-    await db.delete(supplementIngredients).where(eq(supplementIngredients.supplementId, row.id))
-    const ings = s.ingredients.map((i, position) => {
-      const key = rowKey(i)
-      return {
-        ...i,
-        names: mergeNames(i.names ?? {}, keptNames.get(key) ?? {}),
-        formNames: mergeNames(i.formNames ?? {}, keptFormNames.get(key) ?? {}),
-        supplementId: row.id,
-        position,
-      }
-    })
-    if (ings.length) await db.insert(supplementIngredients).values(ings)
-    // rebuild the key from the rows as they now are, including the translations preserved above
-    await db.update(supplements).set({ searchText: supplementSearchText(s.name, s.brand, names, ings) }).where(eq(supplements.id, row.id))
-    ids.push(row.id)
-  }
+  for (const s of list) ids.push(await db.transaction((tx) => upsertOne(tx, s, ownerId)))
   return ids
 }
 

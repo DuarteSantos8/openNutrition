@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { supplements } from '@/db/schema'
+import { supplementIngredients, supplements } from '@/db/schema'
 import { call, freshDb, runMigration, signUp } from '../helpers'
 import { GET as search, POST as create } from '@/app/api/v1/supplements/route'
 import { DELETE as delSupp, GET as getSupp, PUT as putSupp } from '@/app/api/v1/supplements/[id]/route'
@@ -58,6 +58,17 @@ describe('catalogue', () => {
   it('catalogue records are read-only', async () => {
     const r = await call(putSupp, 'PUT', '/x', { cookie: alice.cookie, params: { id: wheyId }, body: { name: 'x', category: 'other', form: 'other', servingQuantity: 1, servingUnit: 'g', ingredients: [] } })
     expect(r.status).toBe(403)
+  })
+  it('rolls back a failed ingredient replace instead of losing the old rows', async () => {
+    const before = await h.db.select().from(supplementIngredients).where(eq(supplementIngredients.supplementId, wheyId))
+    const broken = label('258811')
+    broken.name = 'Broken'
+    broken.ingredients = [{ name: null }] as never
+    await expect(upsertSupplements(h.db, [broken])).rejects.toThrow()
+    const after = await h.db.select().from(supplementIngredients).where(eq(supplementIngredients.supplementId, wheyId))
+    expect(after).toHaveLength(before.length)
+    const [s] = await h.db.select().from(supplements).where(eq(supplements.id, wheyId))
+    expect(s.name).not.toBe('Broken')
   })
 })
 
