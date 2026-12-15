@@ -42,10 +42,11 @@ energy within 10 %) are listed for a moderator, who can link them (`duplicate_of
 
 ## Swiss Food Composition Database
 
-- Download `Schweizer_Nahrwertdatenbank.xlsx` from https://naehrwertdaten.ch/en/downloads/ and run
+- Download the **German** workbook from https://naehrwertdaten.ch/en/downloads/ as `Schweizer_Nahrwertdatenbank.xlsx` and run
   `npm run import:swiss -- ./imports/Schweizer_Nahrwertdatenbank.xlsx`. Both sheets (generic foods and branded
   products) are imported. "k.A." stays unknown, "Sp." and "<x" become trace (0 with the `trace` flag), values
   marked "Schätzung" get the `estimated` flag, density is kept.
+- Use `import:swiss-names` with the French, Italian or English workbooks to add translated names after the German import.
 - Terms: free of charge, commercial use allowed, subject to acknowledgement of the source. The acknowledgement
   (including the database version) is stored on every record. The workbook itself is not redistributed here.
 

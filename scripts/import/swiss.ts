@@ -8,7 +8,7 @@
 // ("Markenprodukte").
 import path from 'node:path'
 import readXlsxFile from 'read-excel-file/node'
-import { mapSwissHeader, normalizeSwissRow } from '../../src/modules/sources/swiss'
+import { mapSwissHeader, normalizeSwissRow, requireSwissGermanSheets } from '../../src/modules/sources/swiss'
 import { args, FoodBatcher, finishRun, openDb, startRun } from './lib'
 
 const { positional } = args()
@@ -18,6 +18,7 @@ if (!file) {
   process.exit(1)
 }
 const sheets = await readXlsxFile(file)
+requireSwissGermanSheets(sheets.map(({ sheet }) => sheet))
 const { db, close } = await openDb()
 let version: string | null = null
 const runId = await startRun(db, 'swiss', path.basename(file), null)

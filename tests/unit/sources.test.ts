@@ -3,7 +3,7 @@ import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { normalizeOffProduct } from '@/modules/sources/off'
 import { normalizeFdcFood } from '@/modules/sources/usda'
-import { mapSwissHeader, normalizeSwissRow } from '@/modules/sources/swiss'
+import { mapSwissHeader, normalizeSwissRow, requireSwissGermanSheets } from '@/modules/sources/swiss'
 import { normalizeDsldLabel } from '@/modules/sources/dsld'
 
 const fixture = (f: string) => JSON.parse(readFileSync(new URL(`../fixtures/${f}`, import.meta.url), 'utf8'))
@@ -99,6 +99,11 @@ describe('USDA FoodData Central normalisation', () => {
 })
 
 describe('Swiss Food Composition Database normalisation', () => {
+  it('rejects a workbook without German food sheets before importing', () => {
+    expect(() => requireSwissGermanSheets(['Generic Foods', 'Branded foods'])).toThrow(/German workbook/)
+    expect(() => requireSwissGermanSheets([])).toThrow(/German workbook/)
+    expect(() => requireSwissGermanSheets(['Generische Lebensmittel', 'Markenprodukte'])).not.toThrow()
+  })
   const header = [
     'ID', 'ID V 4.0', 'ID SwissFIR', 'Name', 'Synonyme', 'Kategorie', 'Dichte', 'Bezugseinheit',
     'Energie, Kilojoule (kJ)', 'Herleitung des Wertes', 'Quelle',

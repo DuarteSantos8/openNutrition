@@ -11,6 +11,13 @@ import { energyLooksInconsistent } from '@/lib/nutrients/calc'
 import { LICENSES } from './licenses'
 import type { NormalizedFood } from './types'
 
+/** The nutrient importer reads the German workbook; other editions are for name translations. */
+export function requireSwissGermanSheets(sheetNames: string[]): void {
+  if (!sheetNames.some((name) => /Generisch|Marken/i.test(name))) {
+    throw new Error('No German Swiss food sheets found. Download the German workbook for import:swiss; use import:swiss-names for translated names.')
+  }
+}
+
 /** Header prefix -> [code, factor to canonical unit]. Headers carry their unit in parentheses. */
 const SWISS_COLUMNS: [RegExp, NutrientCode, number][] = [
   [/^Energie, Kilokalorien/, 'energy', 1],
