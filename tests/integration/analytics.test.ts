@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { call, freshDb, signUp } from '../helpers'
+import { supplementIngredients, supplements } from '@/db/schema'
 import { normalizeDsldLabel } from '@/modules/sources/dsld'
 import { upsertSupplements } from '@/modules/supplements/service'
 import { POST as logIntake } from '@/app/api/v1/intakes/route'
@@ -108,6 +110,13 @@ describe('supplement names across a translation change', () => {
     const productSources = calcium.sources.filter((s: { name: string }) => s.name === '巧克力乳清' || s.name === '100% Whey Isolate Protein Chocolate Peppermint')
     expect(productSources).toHaveLength(1)
     expect(productSources[0].name).toBe('巧克力乳清')
+
+    await h.db.update(supplements).set({ names: { 'zh-Hans': '' } }).where(eq(supplements.id, sid))
+    await h.db.update(supplementIngredients).set({ names: { 'zh-Hans': '' } }).where(eq(supplementIngredients.supplementId, sid))
+    await call(logIntake, 'POST', '/x', { cookie: carol.cookie, body: { supplementId: sid, servings: 1, date: '2026-10-13' } })
+    const h2 = await call(historyRoute, 'GET', '/api/v1/analytics/history?from=2026-10-13&to=2026-10-13', { cookie: carol.cookie })
+    expect(h2.json.supplements.every((s: { name: string }) => s.name.trim() !== '')).toBe(true)
+    expect(h2.json.supplements.some((s: { name: string }) => s.name === '蛋白质')).toBe(true)
   })
 })
 

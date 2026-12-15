@@ -138,7 +138,7 @@ export async function history(db: Db, user: User, from: string, to: string) {
       if (ing.amount === null || !ing.unit || ing.amountBasis === 'nutrient' && ['energy', 'carbohydrate', 'fat', 'sugars', 'cholesterol'].includes(ing.nutrientCode ?? '')) continue
       const key = `${ing.name}|${ing.unit}`
       const localized = localName(ing.names, user.locale)
-      const s = suppSeries.get(key) ?? { unit: ing.unit, label: localized ?? ingredientName(ing, user.locale), byDate: {} }
+      const s = suppSeries.get(key) ?? { unit: ing.unit, label: localized || ingredientName(ing, user.locale), byDate: {} }
       if (localized) s.label = localized
       s.byDate[i.date] = (s.byDate[i.date] ?? 0) + ing.amount * i.servings
       suppSeries.set(key, s)
@@ -355,7 +355,7 @@ export async function nutrientReport(db: Db, user: User, from: string, to: strin
       if (v > 0) {
         const localized = localName(i.name.names, user.locale)
         // one product stays one source across a translation change
-        addSource(`supp:${i.supplementId ?? i.name.name}`, localized ?? supplementName(i.name, user.locale), v, !!localized)
+        addSource(`supp:${i.supplementId ?? i.name.name}`, localized || supplementName(i.name, user.locale), v, !!localized)
       }
     }
     const coverage = totalEnergy > 0 ? known / totalEnergy : 0

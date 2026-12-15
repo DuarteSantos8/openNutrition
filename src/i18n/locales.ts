@@ -34,7 +34,9 @@ export function localeFor(tag: string): Locale | null {
  * stored under the region tag zh-TW (the Taiwan Food Nutrient Database writes its names that way).
  */
 export function localName(names: Partial<Record<string, string>> | null | undefined, locale: string): string | undefined {
-  return names?.[locale] ?? (locale === 'zh-Hant' ? names?.['zh-TW'] : undefined)
+  const primary = names?.[locale]
+  const value = typeof primary === 'string' && primary.trim() ? primary : locale === 'zh-Hant' ? names?.['zh-TW'] : undefined
+  return typeof value === 'string' && value.trim() ? value : undefined
 }
 
 /** The first of the browser's (or Accept-Language's) languages we speak, else English. */
