@@ -30,7 +30,19 @@ export function fillKnownZeros(f: NormalizedFood): Pick<NormalizedFood, 'nutrien
   return { nutrients: { ...n, carbohydrate: 0 }, nutrientFlags: { ...f.nutrientFlags, carbohydrate: 'derived' } }
 }
 
-function toRow(raw: NormalizedFood, importRunId: number | null) {
+/**
+ * PostgreSQL takes no NUL character, in text or in jsonb: two products in the Open Food Facts dump
+ * carry one in a text field, and the whole import stopped there (#83). They mean nothing, so they go.
+ */
+export function stripNul<T>(v: T): T {
+  if (typeof v === 'string') return (v.includes('\u0000') ? v.replaceAll('\u0000', '') : v) as T
+  if (Array.isArray(v)) return v.map(stripNul) as T
+  if (v && typeof v === 'object' && !(v instanceof Date)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [stripNul(k), stripNul(x)])) as T
+  return v
+}
+
+function toRow(input: NormalizedFood, importRunId: number | null) {
+  const raw = stripNul(input)
   const f = { ...raw, ...fillKnownZeros(raw) }
   return {
     source: f.source,
@@ -79,6 +91,10 @@ export async function upsertFoods(db: Db, list: NormalizedFood[], importRunId: n
   for (const f of list) byKey.set(`${f.source}:${f.sourceId}`, f)
   const rows = [...byKey.values()].map((f) => toRow(f, importRunId))
   const excluded = (col: string) => sql.raw(`excluded."${col}"`)
+  // a record that comes back without energy never replaces one that has it, with everything that
+  // belongs to those numbers (#89: a bulk import wiped a milk's macros a barcode lookup had stored)
+  const lostEnergy = sql`(${foods.nutrients} ? 'energy' and not (excluded.nutrients ? 'energy'))`
+  const nutrition = (col: string, current: unknown) => sql`case when ${lostEnergy} then ${current} else ${excluded(col)} end`
   const out = await db
     .insert(foods)
     .values(rows)
@@ -89,9 +105,9 @@ export async function upsertFoods(db: Db, list: NormalizedFood[], importRunId: n
         brand: excluded('brand'),
         category: excluded('category'),
         barcode: excluded('barcode'),
-        basisUnit: excluded('basis_unit'),
-        nutrients: excluded('nutrients'),
-        nutrientFlags: excluded('nutrient_flags'),
+        basisUnit: nutrition('basis_unit', foods.basisUnit),
+        nutrients: nutrition('nutrients', foods.nutrients),
+        nutrientFlags: nutrition('nutrient_flags', foods.nutrientFlags),
         density: excluded('density'),
         servings: excluded('servings'),
         defaultServingId: excluded('default_serving_id'),
@@ -107,8 +123,8 @@ export async function upsertFoods(db: Db, list: NormalizedFood[], importRunId: n
         attribution: excluded('attribution'),
         sourceUrl: excluded('source_url'),
         language: excluded('language'),
-        completeness: excluded('completeness'),
-        qualityFlags: excluded('quality_flags'),
+        completeness: nutrition('completeness', foods.completeness),
+        qualityFlags: nutrition('quality_flags', foods.qualityFlags),
         // words added later (French/Italian/English names of Swiss foods) survive a re-import of the
         // Swiss record (other sources always take the new text);
         // same record; a renamed record starts over and the names import adds them back
