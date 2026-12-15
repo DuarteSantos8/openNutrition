@@ -2,7 +2,7 @@
 // Settings, Your data, Connected apps: AI assistants through MCP (docs/MCP.md). The address to
 // paste into Claude or ChatGPT, short steps, every connection with what it may do, last use and
 // end, Revoke, and a token for local tools. Hidden while MCP is off on the server (404).
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
 import { Section, Segmented, Sheet, Switch, toast, errorText } from '@/components/ui'
@@ -28,6 +28,8 @@ export function AssistantsSection() {
   const [scopes, setScopes] = useState<Scope[]>(['nutrition:read'])
   const [made, setMade] = useState<string | null>(null)
   const [days, setDays] = useState('90')
+  const [busy, setBusy] = useState(false)
+  const pending = useRef(false) // a token request is in flight: no second one, the sheet stays
   if (!r.data) return null
   const copy = (s: string) => navigator.clipboard?.writeText(s).then(() => toast(t('common.copy')))
   const scopeNames = (list: Scope[]) => SCOPES.filter((s) => list.includes(s.scope)).map((s) => t(s.title)).join(', ')
@@ -69,7 +71,7 @@ export function AssistantsSection() {
           <span className="lrow-t">{t('assistants.newToken')}</span>
         </button>
       </Section>
-      <Sheet open={open} onClose={() => setOpen(false)} title={t('assistants.newToken')}>
+      <Sheet open={open} onClose={() => { if (!pending.current) setOpen(false) }} title={t('assistants.newToken')}>
         {made ? (
           <>
             <div className="banner"><Icon name="warning" /><span>{t('settings.tokenOnce')}</span></div>
@@ -101,15 +103,21 @@ export function AssistantsSection() {
             <div className="mb-3">
               <Segmented value={days} onChange={setDays} options={[30, 90, 365, 0].map((d) => ({ value: String(d), label: d === 0 ? t('connect.forever') : t('connect.days', { n: d }) }))} />
             </div>
-            <button className="btn primary" disabled={!name.trim()} onClick={async () => {
+            <button className="btn primary" disabled={busy || !name.trim()} onClick={async () => {
+              if (pending.current) return
+              pending.current = true
+              setBusy(true)
               try {
                 const res = await api<{ token: string }>('/api/v1/me/assistants', { body: { name: name.trim(), scopes, days: Number(days) } })
                 setMade(res.token)
                 invalidate('/api/v1/me/assistants')
               } catch (e) {
                 toast(errorText(e, t), true)
+              } finally {
+                pending.current = false
+                setBusy(false)
               }
-            }}>{t('assistants.newToken')}</button>
+            }}>{busy ? t('common.loading') : t('assistants.newToken')}</button>
           </>
         )}
       </Sheet>

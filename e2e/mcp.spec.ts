@@ -90,6 +90,67 @@ test.describe('consent screen and Settings', () => {
     await expect(page.getByRole('button', { name: 'Allow' })).toHaveCount(0)
   })
 
+  test('a failed Allow can be tried again', async ({ page }) => {
+    await account(page, 'retry')
+    const { url } = await startSignIn(page)
+    await page.goto(url)
+    await page.route('**/approve', (r) => r.abort(), { times: 1 })
+    await page.getByRole('button', { name: 'Allow' }).click()
+    await expect(page.getByRole('button', { name: 'Allow' })).toBeEnabled()
+    await expect(page.getByText(/This sign-in has expired or was already answered/)).toHaveCount(0)
+    const back = page.waitForRequest((r) => r.url().startsWith(CALLBACK))
+    await page.getByRole('button', { name: 'Allow' }).click()
+    expect(new URL((await back).url()).searchParams.get('code')).toBeTruthy()
+  })
+
+  test('an Allow whose answer got lost shows the sign-in as answered', async ({ page }) => {
+    await account(page, 'lost')
+    const { url } = await startSignIn(page)
+    await page.goto(url)
+    await page.route('**/approve', async (r) => {
+      await r.fetch()
+      await r.abort()
+    }, { times: 1 })
+    await page.getByRole('button', { name: 'Allow' }).click()
+    await expect(page.getByText(/This sign-in has expired or was already answered/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Allow' })).toHaveCount(0)
+  })
+
+  test('the token sheet stays on a pending request', async ({ page }) => {
+    await account(page, 'pending')
+    await page.goto('/settings/data')
+    let release!: () => void
+    const gate = new Promise<void>((res) => { release = res })
+    await page.route('**/api/v1/me/assistants', async (r) => {
+      if (r.request().method() !== 'POST') return r.continue()
+      await gate
+      await r.continue()
+    })
+    await page.getByRole('button', { name: 'Token for a local tool' }).click()
+    const dialog = page.getByRole('dialog')
+    const submit = dialog.getByRole('button', { name: /Token for a local tool|Loading/ })
+    await submit.click()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeVisible()
+    await expect(submit).toBeDisabled()
+    release()
+    await expect(page.getByText(/claude mcp add --transport http opennutrition/)).toBeVisible()
+  })
+
+  test('a double tap makes one token', async ({ page }) => {
+    await account(page, 'double')
+    await page.goto('/settings/data')
+    await page.route('**/api/v1/me/assistants', async (r) => {
+      if (r.request().method() === 'POST') await new Promise((res) => setTimeout(res, 500))
+      await r.continue()
+    })
+    await page.getByRole('button', { name: 'Token for a local tool' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Token for a local tool' }).dblclick()
+    await expect(page.getByText(/claude mcp add --transport http opennutrition/)).toBeVisible()
+    const list = await (await page.request.get('/api/v1/me/assistants')).json()
+    expect(list.items.filter((i: { kind: string }) => i.kind === 'token')).toHaveLength(1)
+  })
+
   test('Settings lists the connected assistant with what it may do, and Revoke ends it', async ({ page }) => {
     await account(page, 'settings')
     const { url, clientId, verifier } = await startSignIn(page)

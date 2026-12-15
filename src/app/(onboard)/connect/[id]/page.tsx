@@ -6,8 +6,8 @@
 import { useParams } from 'next/navigation'
 import { useState } from 'react'
 import { useApp } from '@/components/AppProvider'
-import { Empty, ErrorBox, Header, Section, Segmented, Skeleton, Switch } from '@/components/ui'
-import { api, useApi } from '@/lib/client/api'
+import { Empty, ErrorBox, Header, Section, Segmented, Skeleton, Switch, errorText, toast } from '@/components/ui'
+import { ApiError, api, useApi } from '@/lib/client/api'
 import type { MessageKey } from '@/i18n/en'
 
 type Scope = 'nutrition:read' | 'nutrition:write' | 'nutrition:delete' | 'targets:write' | 'catalogue:write'
@@ -46,8 +46,12 @@ export default function ConnectPage() {
         ? await api<{ redirect: string }>(`/api/v1/connect/${encodeURIComponent(id)}/approve`, { body: { scopes: [...chosen], days: Number(days), timezone } })
         : await api<{ redirect: string }>(`/api/v1/connect/${encodeURIComponent(id)}/deny`, { body: {} })
       window.location.assign(res.redirect)
-    } catch {
-      setFailed(true)
+    } catch (e) {
+      // 404 is the one terminal answer (unknown, expired or answered). Anything else, a dropped
+      // connection included, may be retried; the reload shows an answer that did get through.
+      if (e instanceof ApiError && e.status === 404) return setFailed(true)
+      toast(errorText(e, t), true)
+      r.reload()
       setBusy(false)
     }
   }
