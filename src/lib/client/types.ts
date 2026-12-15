@@ -33,7 +33,6 @@ export interface User {
     proteinNudge?: { enabled: boolean; time: string }
     weighInReminder?: { enabled: boolean; time: string }
     timezone?: string
-    timezoneManual?: boolean
     waterReminders?: { enabled: boolean; from: string; to: string; everyMin: number }
     supplementReminders?: boolean
     weeklySummary?: boolean

@@ -8,7 +8,7 @@ import { getDb } from '@/db'
 import { users } from '@/db/schema'
 import { mergeTargets, patchTargetsFrom, setTargets, targetsFor } from '@/modules/account/service'
 import { eq } from 'drizzle-orm'
-import { loggedDb } from '../db-log'
+import { loggedDb } from '../mcp-helpers'
 
 let h: Awaited<ReturnType<typeof freshDb>>
 let alice: Awaited<ReturnType<typeof signUp>>

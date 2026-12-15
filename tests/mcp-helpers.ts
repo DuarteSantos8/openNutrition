@@ -2,8 +2,13 @@
 // the token table), and the official SDK client talking to the route handler in-process.
 import { createHash, randomBytes } from 'node:crypto'
 import { eq } from 'drizzle-orm'
+import { drizzle as drizzlePglite } from 'drizzle-orm/pglite'
+import { drizzle as drizzlePostgres } from 'drizzle-orm/postgres-js'
+import { PGlite } from '@electric-sql/pglite'
+import type { Sql } from 'postgres'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import type { Db } from '@/db'
+import * as schema from '@/db/schema'
 import { users } from '@/db/schema'
 import { approve, startAuthorize, type GrantDays } from '@/modules/mcp/oauth/authorize'
 import { registerClient } from '@/modules/mcp/oauth/clients'
@@ -53,4 +58,19 @@ export async function callTool(client: Client, name: string, args: Record<string
   const r = await client.callTool({ name, arguments: args })
   const text = (r.content as { type: string; text?: string }[] | undefined)?.find((c) => c.type === 'text')?.text ?? ''
   return { isError: !!r.isError, data: r.structuredContent as Record<string, any>, text } // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+
+/**
+ * The test database seen through a second drizzle instance that records every query it sends: for
+ * tests that check a lock is taken before a read, where PGlite (one transaction at a time) cannot
+ * show the race itself. Works on PGlite and on a postgres.js client alike.
+ */
+export function loggedDb(db: Db): { db: Db; seen: string[] } {
+  const seen: string[] = []
+  const logger = { logQuery: (q: string) => void seen.push(q) }
+  const client = (db as unknown as { $client: unknown }).$client
+  const logged = client instanceof PGlite
+    ? drizzlePglite(client, { schema, logger })
+    : drizzlePostgres(client as Sql, { schema, logger })
+  return { db: logged as unknown as Db, seen }
 }

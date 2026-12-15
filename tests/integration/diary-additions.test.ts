@@ -14,7 +14,7 @@ import { diaryEntries, savedMeals, users } from '@/db/schema'
 import { addEntries, copyEntryIds, deleteSavedMeal, updateSavedMeal } from '@/modules/diary/service'
 import { upsertFoods } from '@/modules/foods/service'
 import type { NormalizedFood } from '@/modules/sources/types'
-import { loggedDb } from '../db-log'
+import { loggedDb } from '../mcp-helpers'
 
 let h: Awaited<ReturnType<typeof freshDb>>
 let alice: Awaited<ReturnType<typeof signUp>>

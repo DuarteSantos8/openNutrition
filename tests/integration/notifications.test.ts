@@ -27,8 +27,8 @@ let h: Awaited<ReturnType<typeof freshDb>>
 let ana: Awaited<ReturnType<typeof signUp>>
 let ben: Awaited<ReturnType<typeof signUp>>
 const endpoint = (name: string) => `https://fcm.googleapis.com/fcm/send/${name}`
-const subscribe = (who: { cookie: string }, name: string, timezone = 'Europe/Zurich') =>
-  call(subscribeRoute, 'POST', '/x', { cookie: who.cookie, body: { subscription: { endpoint: endpoint(name), keys: { p256dh: 'p', auth: 'a' } }, timezone } })
+const subscribe = (who: { cookie: string }, name: string) =>
+  call(subscribeRoute, 'POST', '/x', { cookie: who.cookie, body: { subscription: { endpoint: endpoint(name), keys: { p256dh: 'p', auth: 'a' } }, timezone: 'Europe/Zurich' } })
 const patch = (who: { cookie: string }, settings: unknown) => call(patchMe, 'PATCH', '/x', { cookie: who.cookie, body: { settings } })
 const me = async (who: { cookie: string }) => (await call(getMe, 'GET', '/x', { cookie: who.cookie })).json.user.settings
 
@@ -78,24 +78,6 @@ describe('settings validation', () => {
     for (const bad of [{ enabled: true, from: '24:00', to: '07:00' }, { enabled: true, from: '22:00', to: '7:00' }, { enabled: true, from: '22:60', to: '07:00' }, { enabled: 'yes', from: '22:00', to: '07:00' }, { enabled: true, from: '22:00' }, { from: '22:00', to: '07:00' }])
       expect((await patch(ana, { quietHours: bad })).status, JSON.stringify(bad)).toBe(400)
     expect((await patch(ana, { quietHours: { enabled: false, from: '22:30', to: '06:45' } })).status).toBe(200)
-  })
-})
-
-describe('the time zone and push subscriptions', () => {
-  it('subscribing a device keeps a chosen time zone', async () => {
-    const cy = await signUp('tz-chosen')
-    expect((await patch(cy, { timezone: 'Asia/Tokyo' })).status).toBe(200)
-    expect((await subscribe(cy, 'cy-phone', 'Europe/Zurich')).status).toBe(201)
-    expect((await me(cy)).timezone).toBe('Asia/Tokyo')
-  })
-
-  it('subscribing still follows the device when no zone was chosen', async () => {
-    const dee = await signUp('tz-device')
-    await subscribe(dee, 'dee-phone', 'Europe/Zurich')
-    expect((await me(dee)).timezone).toBe('Europe/Zurich')
-    await subscribe(dee, 'dee-trip', 'Asia/Tokyo')
-    expect((await me(dee)).timezone).toBe('Asia/Tokyo')
-    expect(await me(dee)).not.toHaveProperty('timezoneManual')
   })
 })
 
