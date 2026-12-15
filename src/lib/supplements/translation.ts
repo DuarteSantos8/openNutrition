@@ -12,7 +12,13 @@ export interface IngredientNameParts {
 }
 
 export function mergeNames(existing: NameMap | null | undefined, incoming: NameMap): NameMap {
-  return { ...(existing ?? {}), ...incoming }
+  const out: NameMap = {}
+  for (const source of [existing ?? {}, incoming]) {
+    for (const [locale, value] of Object.entries(source)) {
+      if (typeof value === 'string' && value.trim()) out[locale] = value.trim()
+    }
+  }
+  return out
 }
 
 /** search_text with each distinct translated name appended once (cap 2000, like the Swiss names). */

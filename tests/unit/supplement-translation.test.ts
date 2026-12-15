@@ -7,6 +7,7 @@ describe('supplement translation source', () => {
   it('merges new languages without dropping the ones already there', () => {
     expect(mergeNames({ 'zh-Hans': '旧' }, { 'zh-Hant': '舊' })).toEqual({ 'zh-Hans': '旧', 'zh-Hant': '舊' })
     expect(mergeNames(null, { 'zh-Hans': '肌酸' })).toEqual({ 'zh-Hans': '肌酸' })
+    expect(mergeNames({ 'zh-Hans': '好' }, { 'zh-Hans': '' })).toEqual({ 'zh-Hans': '好' })
   })
 
   it('adds a translated name only when it is not in search_text yet', () => {
