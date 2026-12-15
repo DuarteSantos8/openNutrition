@@ -464,7 +464,10 @@ export const customFoodTool = defineTool({
     // an edit that does not say per keeps the stored basis: a patch never switches g and ml
     const basisUnit: 'g' | 'ml' = input.per ? (input.per === '100ml' ? 'ml' : 'g') : stored!.basisUnit === 'ml' ? 'ml' : 'g'
     const sameBasis = !stored || stored.basisUnit === basisUnit
-    const nutrients: Record<string, number> = { ...(stored?.nutrients as Record<string, number> | undefined) }
+    // a basis change is no patch: stored values per 100 g would be read as per 100 ml, so the label
+    // values are exactly the given ones (energy required, as for a new food)
+    if (stored && !sameBasis && (given.energy === undefined || given.energy === null)) throw new ToolError('invalid_input', 'Changing the basis (per 100g or 100ml) replaces the label values: give energy_kcal and the other values again')
+    const nutrients: Record<string, number> = sameBasis ? { ...(stored?.nutrients as Record<string, number> | undefined) } : {}
     for (const [code, v] of Object.entries(given)) {
       if (v === null) delete nutrients[code]
       else nutrients[code] = v
@@ -500,7 +503,7 @@ export const searchFoodOnlineTool = defineTool({
   scope: 'nutrition:write',
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   input: z
-    .object({ query: z.string().trim().min(1).max(120).optional(), barcode: z.string().trim().min(1).max(32).optional() })
+    .object({ query: z.string().trim().min(2).max(120).optional(), barcode: z.string().trim().min(1).max(32).optional() })
     .refine((v) => (v.query === undefined) !== (v.barcode === undefined), { message: 'Send either query or barcode, not both and not neither' }),
   run: async (ctx, input) => {
     if (input.barcode !== undefined) {

@@ -199,7 +199,7 @@ Days are `YYYY-MM-DD`, or `today` / `yesterday` in the person's time zone (Setti
 | `delete_diary_entries` | delete | Entries by id, with `confirm: true`; answers with what was deleted |
 | `delete_saved_meal` | delete | A saved meal, with `confirm: true` |
 | `update_targets` | targets | Change only the named targets, from a day on |
-| `save_custom_food` | catalogue | Add or change a product in the shared catalogue (waits for the admin's review); a change keeps what it leaves out |
+| `save_custom_food` | catalogue | Add or change a product in the shared catalogue (waits for the admin's review); a change keeps what it leaves out. Switching between per 100 g and per 100 ml replaces the label values: give them again; servings and the package size are cleared unless you give them |
 
 `log_foods`, `log_quick_entry`, `log_saved_meal`, `update_diary_entry`, `copy_diary_entries`, `save_meal`,
 `save_custom_food`, `delete_diary_entries` and `delete_saved_meal` take an optional `request_id`: the same id again

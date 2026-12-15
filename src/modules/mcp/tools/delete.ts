@@ -24,7 +24,7 @@ export const deleteEntriesTool = defineTool({
     'Delete logged entries by id (from get_day), for example a meal logged twice by mistake. Ask the person first. All ids must be theirs or nothing is deleted. Answers with the deleted entries and the new totals of those days.',
   scope: 'nutrition:delete',
   annotations: DELETE,
-  input: z.object({ ids: z.array(z.string().max(100)).min(1).max(20), confirm, request_id: requestId }),
+  input: z.object({ ids: z.array(z.string().max(100).transform((s) => s.toLowerCase())).min(1).max(20), confirm, request_id: requestId }),
   run: async (ctx, input) =>
     once(ctx, 'delete_diary_entries', input, async (c) => {
       const ids = [...new Set(input.ids)]

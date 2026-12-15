@@ -128,7 +128,7 @@ export function targetsIn(fields: Record<string, number | null | undefined>): Pa
   return out
 }
 
-export const idInput = (what: string) => z.string().max(100).describe(`The ${what}'s id, from an earlier answer`)
+export const idInput = (what: string) => z.string().max(100).transform((s) => s.toLowerCase()).describe(`The ${what}'s id, from an earlier answer`)
 
 export const rangeInput = {
   from: z.string().describe('First day: YYYY-MM-DD, "today" or "yesterday"'),

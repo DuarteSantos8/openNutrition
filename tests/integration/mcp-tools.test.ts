@@ -764,6 +764,35 @@ describe('logging and editing tools', () => {
       expect((await callTool(cataloguer, 'save_custom_food', { per: '100g', energy_kcal: 100 })).text).toMatch(/^invalid_input/)
     })
 
+    it('changing a food\'s basis replaces its label values', async () => {
+      const [user] = await h.db.select().from(users).where(eq(users.id, alice.id))
+      const made = await contributeFood(h.db, user as never, { name: 'Oat drink', basisUnit: 'g', nutrients: { energy: 100, protein: 10 }, servings: [{ label: 'glass', quantity: 200, unit: 'g' }], packageQuantity: 1000 })
+      const stored = async () => (await h.db.select().from(foods).where(eq(foods.id, made.id)))[0]
+      const missing = await callTool(cataloguer, 'save_custom_food', { id: made.id, per: '100ml' })
+      expect(missing.isError).toBe(true)
+      expect(missing.text).toMatch(/^invalid_input/)
+      expect(missing.text).toMatch(/energy_kcal/)
+      expect(await stored()).toMatchObject({ basisUnit: 'g', nutrients: { energy: 100, protein: 10 } })
+      const r = await callTool(cataloguer, 'save_custom_food', { id: made.id, per: '100ml', energy_kcal: 50 })
+      expect(r.isError).toBe(false)
+      expect(await stored()).toMatchObject({ basisUnit: 'ml', nutrients: { energy: 50 }, servings: [], packageQuantity: null })
+    })
+
+    it('search_food_online needs at least two characters, and a refusal costs no rate limit', async () => {
+      try {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ products: [] }))))
+        for (let i = 0; i < 12; i++) {
+          const r = await callTool(writer, 'search_food_online', { query: '茶' })
+          expect(r.isError).toBe(true)
+          expect(r.text).toMatch(/query/) // refused by the input schema, before the tool runs
+        }
+        expect((await callTool(writer, 'search_food_online', { query: 'tea' })).isError).toBe(false)
+      } finally {
+        vi.unstubAllGlobals()
+        resetRateLimits()
+      }
+    })
+
     it('a whole-day copy says which entries it left out (their meal no longer exists)', async () => {
       const from = '2027-01-24'
       await callTool(writer, 'log_quick_entry', { date: from, meal: 'lunch', name: 'Soup', energy_kcal: 200 })
@@ -842,6 +871,16 @@ describe('deleting and targets', () => {
       const r = await writer.callTool({ name: 'delete_diary_entries', arguments: { ids: [id], confirm: true } }).catch((e: Error) => ({ isError: true, e }))
       expect(r.isError).toBe(true)
       expect(await h.db.select().from(diaryEntries).where(eq(diaryEntries.id, id))).toHaveLength(1)
+    })
+
+    it('ids are matched whatever their letter case', async () => {
+      const id = await quick(alice.cookie, 'Upper case', { energy: 100 }, '2027-02-10')
+      const got = await callTool(deleter, 'get_diary_entry', { id: id.toUpperCase() })
+      expect(got.isError).toBe(false)
+      expect(got.data.entry.id).toBe(id)
+      const del = await callTool(deleter, 'delete_diary_entries', { ids: [id.toUpperCase(), id], confirm: true })
+      expect(del.isError).toBe(false)
+      expect(del.data.deleted).toEqual([expect.objectContaining({ id })])
     })
 
     it('is marked destructive and needs confirm: true', async () => {
