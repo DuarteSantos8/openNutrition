@@ -53,5 +53,11 @@ describe('redirect addresses', () => {
       expect(redirectMatches(reg, 'https://localhost:51234/callback')).toBe(false)
       expect(redirectMatches(['http://localhost/callback'], 'http://127.0.0.1:5000/callback')).toBe(false)
     })
+    it('a loopback address on another port still may not carry a fragment or credentials', () => {
+      const loop = ['http://127.0.0.1/callback']
+      expect(redirectMatches(loop, 'http://127.0.0.1:9999/callback#x')).toBe(false)
+      expect(redirectMatches(loop, 'http://u:p@127.0.0.1:9999/callback')).toBe(false)
+      expect(redirectMatches(loop, 'http://127.0.0.1:9999/callback')).toBe(true)
+    })
   })
 })

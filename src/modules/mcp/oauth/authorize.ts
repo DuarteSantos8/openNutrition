@@ -2,13 +2,14 @@
 // Postgres for ten minutes (a restart in between does not lose it); the signed-in person sees who
 // asks and for what, picks permissions and a lifetime, and the client gets a one-time code back.
 import { createHash, randomBytes } from 'node:crypto'
-import { and, eq, isNull, or } from 'drizzle-orm'
+import { and, eq, isNull, or, sql } from 'drizzle-orm'
 import type { Db } from '@/db'
 import { oauthRequests, users } from '@/db/schema'
 import { isTimeZone } from '@/lib/userToday'
 import { HttpError, notFound } from '@/server/http'
 import type { User } from '@/server/session'
 import { issuer, resourceUrl } from '../config'
+import { logSafe } from '../log'
 import { MCP_SCOPES, parseScopes, type McpScope } from '../scopes'
 import { resolveClient } from './clients'
 import { sameResource } from './metadata'
@@ -139,7 +140,17 @@ export async function approve(db: Db, user: User, id: string, input: ApproveInpu
     .returning({ id: oauthRequests.id })
   if (!claimed) throw notFound('sign-in request')
   if (input.timezone && !user.settings.timezone && isTimeZone(input.timezone)) {
-    await db.update(users).set({ settings: { ...user.settings, timezone: input.timezone } }).where(eq(users.id, user.id))
+    // Best effort, after the code is stored: a failure here must not cost the person their consent.
+    // Only the timezone key is written, and only while the stored settings still have none, so a
+    // Settings save that happened since this request loaded the person is kept.
+    try {
+      await db
+        .update(users)
+        .set({ settings: sql`jsonb_set(${users.settings}, '{timezone}', to_jsonb(${input.timezone}::text))` })
+        .where(and(eq(users.id, user.id), sql`${users.settings}->>'timezone' is null`))
+    } catch (e) {
+      console.error('oauth:', logSafe(e))
+    }
   }
   return { redirect: answer(req.redirectUri, { code }, req.state) }
 }

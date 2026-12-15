@@ -8,6 +8,7 @@ import { apiTokens, oauthClients, oauthRequests, users } from '@/db/schema'
 import { count, inArray, like } from 'drizzle-orm'
 import { loggedDb } from '../db-log'
 import { resetConfig } from '@/server/config'
+import { resetRateLimits } from '@/server/ratelimit'
 import { approve, consentView, deny, startAuthorize } from '@/modules/mcp/oauth/authorize'
 import { registerClient, resolveClient } from '@/modules/mcp/oauth/clients'
 import { authorizationServerMetadata, protectedResourceMetadata } from '@/modules/mcp/oauth/metadata'
@@ -58,7 +59,11 @@ afterAll(async () => {
   resetConfig()
   await h.close()
 })
-beforeEach(() => vi.useRealTimers())
+// the fresh people some tests sign up would otherwise hit the per-address registration limit
+beforeEach(() => {
+  vi.useRealTimers()
+  resetRateLimits()
+})
 afterEach(() => {
   vi.useRealTimers()
   onFetch = undefined
@@ -288,6 +293,53 @@ describe('authorize', () => {
     expect(u.searchParams.get('iss')).toBe(APP)
     expect(u.searchParams.get('code')).toMatch(/^onac_/)
     expect((await userOf(bob.id)).settings.timezone).toBe('Europe/Zurich')
+  })
+
+  /** a fresh client's pending sign-in: its id and the PKCE verifier the exchange needs */
+  const pendingSignIn = async () => {
+    const clientId = await newClient()
+    const { verifier, challenge } = pkce()
+    const r = await startAuthorize(h.db, new URLSearchParams({ response_type: 'code', client_id: clientId, code_challenge: challenge, code_challenge_method: 'S256' }))
+    if (r.kind !== 'consent') throw new Error('expected consent, got ' + JSON.stringify(r))
+    return { clientId, verifier, requestId: r.id }
+  }
+
+  it('a failed time zone write still delivers the code', async () => {
+    const carol = await signUp('carol')
+    const { clientId, verifier, requestId } = await pendingSignIn()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await h.db.execute(sql`create or replace function test_refuse_settings() returns trigger language plpgsql as $$ begin raise exception 'settings refused'; end $$`)
+    await h.db.execute(sql`create trigger test_refuse_settings before update on users for each row execute function test_refuse_settings()`)
+    try {
+      const { redirect } = await approve(h.db, await userOf(carol.id), requestId, { scopes: ['nutrition:read'], days: 90, timezone: 'Europe/Zurich' })
+      const code = new URL(redirect).searchParams.get('code')!
+      expect(code).toMatch(/^onac_/)
+      expect(logged).toHaveBeenCalledWith('oauth:', expect.stringContaining('update "users"'))
+      await h.db.execute(sql`drop trigger if exists test_refuse_settings on users`)
+      const t = await exchange(clientId, code, verifier)
+      expect(await verifyAccessToken(h.db, t.access_token)).not.toBeNull()
+      expect((await userOf(carol.id)).settings.timezone).toBeUndefined()
+    } finally {
+      await h.db.execute(sql`drop trigger if exists test_refuse_settings on users`)
+      await h.db.execute(sql`drop function if exists test_refuse_settings()`)
+      logged.mockRestore()
+    }
+  })
+
+  it('initialises only the time zone and keeps settings saved meanwhile', async () => {
+    const dave = await signUp('dave')
+    const stale = await userOf(dave.id)
+    // Settings saved by another request after this sign-in loaded the person
+    await h.db.update(users).set({ settings: { ...stale.settings, photoRetentionDays: 7 } }).where(eq(users.id, dave.id))
+    await approve(h.db, stale, (await pendingSignIn()).requestId, { scopes: ['nutrition:read'], days: 90, timezone: 'Europe/Zurich' })
+    expect((await userOf(dave.id)).settings).toMatchObject({ photoRetentionDays: 7, timezone: 'Europe/Zurich' })
+
+    // a time zone chosen meanwhile is not replaced by the browser's
+    const erin = await signUp('erin')
+    const before = await userOf(erin.id)
+    await h.db.update(users).set({ settings: { ...before.settings, timezone: 'America/New_York' } }).where(eq(users.id, erin.id))
+    await approve(h.db, before, (await pendingSignIn()).requestId, { scopes: ['nutrition:read'], days: 90, timezone: 'Europe/Zurich' })
+    expect((await userOf(erin.id)).settings.timezone).toBe('America/New_York')
   })
 })
 

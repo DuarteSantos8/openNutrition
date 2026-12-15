@@ -185,6 +185,29 @@ describe('OAuth routes', () => {
       expect(r.status).toBe(413)
     })
 
+    it('counts bytes, not characters, and stops reading a body with no Content-Length', async () => {
+      // 10,000 characters, 20,000 bytes: under the limit as a string length, over it in bytes
+      const wide = await call(register, 'POST', '/api/oauth/register', { body: { redirect_uris: ['https://a.example.com/cb'], client_name: 'é'.repeat(10_000) } })
+      expect(wide.status).toBe(400)
+
+      let pulls = 0
+      let cancelled = false
+      const chunk = new Uint8Array(1024).fill(0x61)
+      const stream = new ReadableStream<Uint8Array>({
+        pull(c) {
+          if (++pulls > 1000) c.close()
+          else c.enqueue(chunk)
+        },
+        cancel() {
+          cancelled = true
+        },
+      })
+      const r = await token(new Request(APP + '/api/oauth/token', { method: 'POST', body: stream, duplex: 'half', headers: { 'content-type': 'application/x-www-form-urlencoded' } } as RequestInit))
+      expect(r.status).toBe(400)
+      expect(pulls).toBeLessThanOrEqual(20)
+      expect(cancelled).toBe(true)
+    })
+
     it('registration when the server is full answers 503 temporarily_unavailable', async () => {
       const [{ n }] = await h.db.select({ n: count() }).from(oauthClients)
       // clients registered just now: none of them can make room

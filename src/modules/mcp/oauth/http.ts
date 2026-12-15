@@ -54,14 +54,41 @@ export function oauthRoute(fn: (req: Request) => Promise<Response>, opts: { buck
 
 export const preflight = async () => (mcpEnabled() ? withCors(new Response(null, { status: 204 })) : notThere())
 
+/**
+ * The request body as text, counted in bytes while it arrives: a body without a Content-Length (a
+ * chunked request) is cancelled as soon as it passes MAX_BODY instead of being held in memory.
+ */
+export async function readBody(req: Request): Promise<string> {
+  if (!req.body) return ''
+  const reader = req.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > MAX_BODY) {
+      await reader.cancel()
+      throw new Error('too large')
+    }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(size)
+  let at = 0
+  for (const c of chunks) {
+    bytes.set(c, at)
+    at += c.byteLength
+  }
+  return new TextDecoder().decode(bytes)
+}
+
 /** A token or revocation request: form-urlencoded (the standard) or JSON; client_id may come in Basic. */
 export async function readForm(req: Request): Promise<Record<string, string | undefined>> {
   const type = req.headers.get('content-type') ?? ''
   const out: Record<string, string | undefined> = {}
   let raw: unknown
   try {
-    const text = await req.text()
-    if (text.length > MAX_BODY) throw new Error('too large')
+    const text = await readBody(req)
     raw = type.includes('application/json') ? JSON.parse(text) : Object.fromEntries(new URLSearchParams(text))
   } catch {
     throw new OAuthError('invalid_request', 'The body must be form-urlencoded or JSON')

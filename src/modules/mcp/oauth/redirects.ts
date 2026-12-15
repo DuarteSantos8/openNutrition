@@ -1,6 +1,7 @@
 // Where an authorization answer may be sent. https anywhere, plain http only back to this machine
 // (native apps and CLIs such as Claude Code, RFC 8252). Registered addresses match exactly; a
-// loopback address may come back on any port, because those clients pick a free one each time.
+// loopback address may come back on any port, because those clients pick a free one each time, but
+// it must still be an address that could be registered (no fragment, no credentials).
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 
@@ -26,7 +27,7 @@ export function redirectAllowed(uri: string): boolean {
 export function redirectMatches(registered: readonly string[], given: string): boolean {
   if (registered.includes(given)) return true
   const g = parse(given)
-  if (!g || !isLoopback(g)) return false
+  if (!g || !isLoopback(g) || !redirectAllowed(given)) return false
   return registered.some((r) => {
     const u = parse(r)
     return !!u && isLoopback(u) && u.hostname === g.hostname && u.pathname === g.pathname && u.search === g.search
