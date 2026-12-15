@@ -24,10 +24,19 @@ describe('time zone setting', () => {
     const me = await call(getMe, 'GET', '/x', { cookie: u.cookie })
     expect(me.json.user.settings.timezone).toBe('Europe/Zurich')
   })
-  it('can be cleared again (null), and today then follows UTC', async () => {
+  it('can be cleared again (null), and today then follows the default zone', async () => {
     const r = await call(patchMe, 'PATCH', '/x', { cookie: u.cookie, body: { settings: { timezone: null } } })
     expect(r.status).toBe(200)
     const me = await call(getMe, 'GET', '/x', { cookie: u.cookie })
     expect(me.json.user.settings).not.toHaveProperty('timezone')
+  })
+  it('choosing a time zone marks it as chosen; clearing removes both', async () => {
+    await call(patchMe, 'PATCH', '/x', { cookie: u.cookie, body: { settings: { timezone: 'Asia/Tokyo' } } })
+    let me = await call(getMe, 'GET', '/x', { cookie: u.cookie })
+    expect(me.json.user.settings).toMatchObject({ timezone: 'Asia/Tokyo', timezoneManual: true })
+    await call(patchMe, 'PATCH', '/x', { cookie: u.cookie, body: { settings: { timezone: null } } })
+    me = await call(getMe, 'GET', '/x', { cookie: u.cookie })
+    expect(me.json.user.settings).not.toHaveProperty('timezone')
+    expect(me.json.user.settings).not.toHaveProperty('timezoneManual')
   })
 })

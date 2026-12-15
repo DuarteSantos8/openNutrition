@@ -38,7 +38,7 @@ export async function dayView(ctx: ToolCtx, date: string) {
     view: {
       date,
       timezone: tz.timezone,
-      ...(tz.source === 'utc' ? { timezone_note: 'No time zone is set for this account; "today" follows UTC. It can be set in Settings.' } : {}),
+      ...(tz.source === 'default' ? { timezone_note: `No time zone is set for this account; "today" follows ${tz.timezone}, the app's default. It can be set in Settings.` } : {}),
       logged: count > 0,
       entry_count: count,
       meals: day.meals.filter((m) => m.entries.length).map((m) => ({ id: m.id, name: m.name, entries: m.entries.map((e) => entryOut({ ...e, userId: ctx.user.id })), subtotal: formatNutrients(m.subtotal.totals) })),

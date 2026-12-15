@@ -1,6 +1,9 @@
 // The person's own date and clock, from their time zone setting (an IANA zone such as
 // Europe/Zurich). Intl does the calendar maths, daylight saving time included.
 
+/** The zone for anyone who has not set one: reminders and assistants agree on it. */
+export const DEFAULT_TIME_ZONE = 'Europe/Zurich'
+
 export function isTimeZone(tz: string): boolean {
   try {
     new Intl.DateTimeFormat('en', { timeZone: tz })
@@ -16,22 +19,21 @@ export function isTimeZone(tz: string): boolean {
  */
 export function localNow(now: Date, tz: string, dayStartHour = 0): { date: string; minutes: number } {
   const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-  const read = (at: Date) => {
-    const parts = fmt.formatToParts(at)
-    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '0'
-    return { date: `${get('year')}-${get('month')}-${get('day')}`, minutes: Number(get('hour')) * 60 + Number(get('minute')) }
-  }
-  const clock = read(now)
+  const parts = fmt.formatToParts(now)
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '0'
+  const clock = { date: `${get('year')}-${get('month')}-${get('day')}`, minutes: Number(get('hour')) * 60 + Number(get('minute')) }
   const h = dayStartHour > 0 && dayStartHour <= 6 ? Math.floor(dayStartHour) : 0
-  return h ? { date: read(new Date(now.getTime() - h * 3_600_000)).date, minutes: clock.minutes } : clock
+  // by the local clock, not by subtracting hours: a day with a clock change is 23 or 25 hours long
+  if (!h || clock.minutes >= h * 60) return clock
+  return { date: new Date(Date.parse(`${clock.date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10), minutes: clock.minutes }
 }
 
 /**
  * Today for someone the server cannot ask (an assistant connected through MCP, a reminder): their
- * time zone setting and day start when set, else UTC, and the answer says which it used.
+ * time zone setting and day start when set, else the default zone, and the answer says which it used.
  */
-export function userToday(settings: { timezone?: string; dayStartHour?: number }, now = new Date()): { date: string; timezone: string; source: 'setting' | 'utc' } {
+export function userToday(settings: { timezone?: string; dayStartHour?: number }, now = new Date()): { date: string; timezone: string; source: 'setting' | 'default' } {
   const tz = settings.timezone && isTimeZone(settings.timezone) ? settings.timezone : null
-  if (!tz) return { date: localNow(now, 'UTC', settings.dayStartHour).date, timezone: 'UTC', source: 'utc' }
-  return { date: localNow(now, tz, settings.dayStartHour).date, timezone: tz, source: 'setting' }
+  const zone = tz ?? DEFAULT_TIME_ZONE
+  return { date: localNow(now, zone, settings.dayStartHour).date, timezone: zone, source: tz ? 'setting' : 'default' }
 }

@@ -1,7 +1,7 @@
 // "Today" for a person, from their time zone setting: what assistants (and reminders) use when no
 // client sends its own date.
 import { describe, expect, it } from 'vitest'
-import { isTimeZone, userToday } from '@/lib/userToday'
+import { DEFAULT_TIME_ZONE, isTimeZone, userToday } from '@/lib/userToday'
 
 describe('userToday', () => {
   it('uses the time zone setting, not the server clock', () => {
@@ -29,9 +29,22 @@ describe('userToday', () => {
     expect(userToday({ timezone: 'Europe/Zurich', dayStartHour: 4 }, new Date('2026-12-16T02:00:00Z')).date).toBe('2026-12-15')
   })
 
-  it('without a time zone it says so and uses UTC', () => {
-    expect(userToday({}, new Date('2026-10-10T23:30:00Z'))).toEqual({ date: '2026-10-10', timezone: 'UTC', source: 'utc' })
-    expect(userToday({ timezone: 'Not/AZone' }, new Date('2026-10-10T23:30:00Z')).source).toBe('utc')
+  it('without a time zone it says so and uses the default zone', () => {
+    expect(userToday({}, new Date('2026-10-10T23:30:00Z'))).toEqual({ date: '2026-10-11', timezone: 'Europe/Zurich', source: 'default' })
+    expect(userToday({ timezone: 'Not/AZone' }, new Date('2026-10-10T23:30:00Z')).source).toBe('default')
+  })
+
+  it('without a time zone assistants use the same default as reminders', () => {
+    expect(userToday({}, new Date('2026-12-15T23:30:00Z'))).toEqual({ date: '2026-12-16', timezone: 'Europe/Zurich', source: 'default' })
+    expect(DEFAULT_TIME_ZONE).toBe('Europe/Zurich')
+  })
+
+  it('a day start follows the local clock on DST days', () => {
+    const z = { timezone: 'Europe/Zurich', dayStartHour: 4 }
+    // 02:30 UTC on Mar 29 is 04:30 CEST (clocks went forward at 02:00 CET): the day has started
+    expect(userToday(z, new Date('2026-03-29T02:30:00Z')).date).toBe('2026-03-29')
+    // 02:30 UTC on Oct 25 is 03:30 CET: before 04:00, still the day before
+    expect(userToday(z, new Date('2026-10-25T02:30:00Z')).date).toBe('2026-10-24')
   })
 
   it('knows a real IANA zone from a made-up one', () => {

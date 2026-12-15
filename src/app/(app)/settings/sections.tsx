@@ -693,15 +693,17 @@ function GeneralPage() {
 function TimeZoneRow() {
   const { t, user } = useApp()
   const patch = usePatchMe()
-  const [zones] = useState(() => {
+  const [{ device, rest }] = useState(() => {
     const device = Intl.DateTimeFormat().resolvedOptions().timeZone
     const all = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [device]
-    return [
-      { value: '', label: t('settings.timezoneUnset') },
-      { value: device, label: device.replace(/_/g, ' '), subtitle: t('settings.timezoneDevice') },
-      ...all.filter((z) => z !== device).map((z) => ({ value: z, label: z.replace(/_/g, ' ') })),
-    ]
+    return { device, rest: all.filter((z) => z !== device) }
   })
+  // labels are built here, so they follow a language change
+  const zones = [
+    { value: '', label: t('settings.timezoneUnset') },
+    { value: device, label: device.replace(/_/g, ' '), subtitle: t('settings.timezoneDevice') },
+    ...rest.map((z) => ({ value: z, label: z.replace(/_/g, ' ') })),
+  ]
   return (
     <SelectRow
       icon="globe"

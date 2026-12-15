@@ -48,6 +48,8 @@ export interface UserSettings {
   onboarded?: boolean
   /** IANA time zone of the user's device, for reminders at local times */
   timezone?: string
+  /** the zone was chosen in Settings: push subscribe no longer follows the device */
+  timezoneManual?: boolean
   /** water reminders: a push when you fall behind your water goal between `from` and `to` */
   waterReminders?: { enabled: boolean; from: string; to: string; everyMin: number }
   /** a push when a scheduled supplement dose is due and not taken yet */

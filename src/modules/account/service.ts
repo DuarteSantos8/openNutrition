@@ -177,7 +177,7 @@ export const updateMeSchema = z.object({
       aiPhotoConsent: z.boolean().optional(),
       showMicronutrients: z.array(z.string().max(40)).max(20).optional(),
       onboarded: z.boolean().optional(),
-      /** null clears it (reminders and assistants then use UTC) */
+      /** null clears it (reminders and assistants then use Europe/Zurich, the app's default) */
       timezone: z.string().max(60).refine(isTimeZone, 'Unknown time zone').nullable().optional(),
       waterReminders: z
         .object({
@@ -270,10 +270,11 @@ export async function updateMe(db: Db, user: User, input: z.infer<typeof updateM
   const ids = input.settings?.mealSlots?.map((s) => s.id)
   if (ids && new Set(ids).size !== ids.length) throw new HttpError(400, 'duplicate_slot', 'Meal slot ids must be unique')
   let settings = input.settings ? ({ ...user.settings, ...input.settings } as typeof user.settings) : user.settings
+  // a zone chosen here is kept when a device subscribes for push; clearing it hands the zone back to the device
   if (input.settings?.timezone === null) {
-    const { timezone: _cleared, ...rest } = settings
+    const { timezone: _cleared, timezoneManual: _manual, ...rest } = settings
     settings = rest
-  }
+  } else if (typeof input.settings?.timezone === 'string') settings = { ...settings, timezoneManual: true }
   if (input.locale && input.locale !== user.locale && !input.settings?.mealSlots)
     settings = { ...settings, mealSlots: localizeSlots(settings.mealSlots, user.locale, input.locale) }
   const { settings: _s, ...rest } = input

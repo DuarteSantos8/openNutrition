@@ -143,6 +143,14 @@ test.describe('consent screen and Settings', () => {
     const after = await (await page.request.get('/api/v1/me')).json()
     expect(after.user.settings).not.toHaveProperty('timezone')
   })
+
+  test('the time zone labels follow a language change', async ({ page }) => {
+    await account(page, 'tzlang')
+    await page.goto('/settings/general')
+    await expect(page.getByRole('button', { name: /Time zone.*Not set/ })).toBeVisible()
+    await page.getByRole('button', { name: 'Deutsch' }).click()
+    await expect(page.getByRole('button', { name: /Zeitzone.*Nicht festgelegt/ })).toBeVisible()
+  })
 })
 
 // The whole assistant sign-in against the production server, done by the official MCP SDK client
