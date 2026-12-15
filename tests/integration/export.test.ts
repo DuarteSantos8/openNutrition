@@ -7,6 +7,8 @@ import { csvCell } from '@/modules/account/csv'
 import { POST as measure } from '@/app/api/v1/measurements/route'
 import { PUT as putNote } from '@/app/api/v1/diary/[date]/note/route'
 import { resetRateLimits } from '@/server/ratelimit'
+import { upsertSupplements } from '@/modules/supplements/service'
+import { POST as logIntake } from '@/app/api/v1/intakes/route'
 
 let h: Awaited<ReturnType<typeof freshDb>>
 let alice: Awaited<ReturnType<typeof signUp>>
@@ -57,5 +59,21 @@ describe('CSV export (B12)', () => {
     expect((m.json as string).replace(/^\uFEFF/, '')).toBe('date,kind,value,unit\r\n2026-10-15,waist,81,cm\r\n')
     const n = await call(exportMe, 'GET', '/api/v1/me/export?format=csv&kind=notes', { cookie: alice.cookie })
     expect((n.json as string).replace(/^\uFEFF/, '')).toBe('date,note\r\n2026-10-15,"Dinner out, ""big"" one"\r\n')
+  })
+
+  it('exports a stored intake name in the user language', async () => {
+    const zh = await signUp('csv-zh')
+    const { PATCH: patchMe } = await import('@/app/api/v1/me/route')
+    await call(patchMe, 'PATCH', '/x', { cookie: zh.cookie, body: { locale: 'zh-Hans' } })
+    const [sid] = await upsertSupplements(h.db, [{
+      source: 'user', sourceId: 'csv-zh', brand: null, name: 'Creatine', category: 'other', form: 'other',
+      servingQuantity: 1, servingUnit: 'serving', servingWeightG: null, servingsPerContainer: null,
+      barcode: null, barcodeAliases: [], license: 'user', attribution: 'test', sourceUrl: null,
+      names: { 'zh-Hans': '\u808C\u9178' }, ingredients: [],
+    }])
+    await call(logIntake, 'POST', '/x', { cookie: zh.cookie, body: { supplementId: sid, servings: 1, date: '2026-10-16' } })
+    const r = await call(exportMe, 'GET', '/api/v1/me/export?format=csv&kind=intakes', { cookie: zh.cookie })
+    expect((r.json as string)).toContain('\u808C\u9178')
+    expect((r.json as string)).not.toContain(',Creatine,')
   })
 })
