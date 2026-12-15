@@ -13,6 +13,7 @@ import { TutorialsPage } from './Tutorials'
 import { IS_LOCAL } from '@/lib/client/local'
 import { saveFromApi } from '@/lib/client/saveFile'
 import { PhoneBackup } from './PhoneBackup'
+import { AssistantsSection } from './Assistants'
 import { LookPage, NotificationsPage, TodaySettingsPage, StatsSettingsPage } from './personal'
 import { usePatchMe } from './usePatchMe'
 import { PlanPage } from './plan'
@@ -1039,6 +1040,7 @@ function DataPage() {
         <Row icon="shield" tint="var(--teal)" title={t('settings.privacy')} chevron href="/privacy" />
       </Section>
       <CoachShare />
+      {!IS_LOCAL && <AssistantsSection />}
       <Section title={t('settings.tokens')} footer={t('settings.tokensHint')}>
         <LinkOpenGym />
         {tokens.data?.items.map((k) => (
