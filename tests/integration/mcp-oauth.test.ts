@@ -8,7 +8,7 @@ import { apiTokens, oauthClients, oauthRequests, users } from '@/db/schema'
 import { count, inArray, like } from 'drizzle-orm'
 import { loggedDb } from '../db-log'
 import { resetConfig } from '@/server/config'
-import { resetRateLimits } from '@/server/ratelimit'
+import { hit, LIMITS, resetRateLimits } from '@/server/ratelimit'
 import { approve, consentView, deny, startAuthorize } from '@/modules/mcp/oauth/authorize'
 import { registerClient, resolveClient } from '@/modules/mcp/oauth/clients'
 import { authorizationServerMetadata, protectedResourceMetadata } from '@/modules/mcp/oauth/metadata'
@@ -425,6 +425,20 @@ describe('token endpoint', () => {
     expect(req.tokenId).toBeNull()
   })
 
+  it('a client whose document stopped holding up after the approval gets no tokens', async () => {
+    const cid = 'https://turncoat.example.com/oauth/client.json'
+    const cb = 'https://turncoat.example.com/cb'
+    docs.set(cid, JSON.stringify({ client_id: cid, client_name: 'Turncoat', redirect_uris: [cb] }))
+    const { code, verifier, requestId } = await signIn(cid, { redirect: cb })
+    // the document now names another client; the stored one is past its hour, so the exchange reads it again
+    docs.set(cid, JSON.stringify({ client_id: 'https://elsewhere.example.com/client.json', redirect_uris: [cb] }))
+    await h.db.update(oauthClients).set({ fetchedAt: new Date(Date.now() - 2 * 3600_000) }).where(eq(oauthClients.id, cid))
+    await expect(exchange(cid, code, verifier, { redirect_uri: cb })).rejects.toMatchObject({ error: 'invalid_client' })
+    const [req] = await h.db.select().from(oauthRequests).where(eq(oauthRequests.id, requestId))
+    expect(req.usedAt).toBeNull()
+    expect(await h.db.select().from(apiTokens).where(eq(apiTokens.clientId, cid))).toHaveLength(0)
+  })
+
   it('a failing last-used update still delivers the tokens', async () => {
     const id = await newClient()
     const { code, verifier } = await signIn(id)
@@ -570,22 +584,42 @@ describe('client cap', () => {
   }
   const dropYoung = () => h.db.delete(oauthClients).where(like(oauthClients.id, 'onc_full%'))
 
-  it('refuses a new client when no client can be dropped', async () => {
+  it('refuses a new client when no client can be dropped, and logs each refusal', async () => {
     const doc = 'https://full.example.com/client.json'
     docs.set(doc, JSON.stringify({ client_id: doc, redirect_uris: ['https://full.example.com/cb'] }))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       await fillYoung(MAX)
-      await expect(registerClient(h.db, { redirect_uris: ['https://new.example.com/cb'] })).rejects.toMatchObject({ error: 'temporarily_unavailable', status: 503 })
+      await expect(registerClient(h.db, { client_name: 'Name\nInjected', redirect_uris: ['https://new.example.com/cb'] })).rejects.toMatchObject({ error: 'temporarily_unavailable', status: 503 })
       expect(await resolveClient(h.db, doc)).toBeNull()
       expect(await total()).toBe(MAX)
+      expect(warn.mock.calls).toEqual([[expect.stringMatching(/^oauth: client registry full/)], [expect.stringMatching(/^oauth: client registry full.*full\.example\.com/)]])
+      expect(warn.mock.calls.flat().join(' ')).not.toMatch(/Injected|new\.example\.com/)
     } finally {
       await dropYoung()
+      warn.mockRestore()
     }
     // a full server is not a bad document: it is admitted as soon as there is room
     expect(await resolveClient(h.db, doc)).toMatchObject({ id: doc })
   })
+  it('two first lookups of one new client document at the last slot: both get it, one row', async () => {
+    const doc = 'https://twice.example.com/client.json'
+    docs.set(doc, JSON.stringify({ client_id: doc, redirect_uris: ['https://twice.example.com/cb'] }))
+    try {
+      await fillYoung(MAX - 1)
+      // both look before either admits it: the second finds the row once it holds the lock
+      const [a, b] = await Promise.all([resolveClient(h.db, doc), resolveClient(h.db, doc)])
+      expect(a).toMatchObject({ id: doc })
+      expect(b).toMatchObject({ id: doc })
+      expect(await total()).toBe(MAX)
+    } finally {
+      await dropYoung()
+      await h.db.delete(oauthClients).where(eq(oauthClients.id, doc))
+    }
+  })
   it('two registrations for the last slot: one wins', async () => {
     const { db: logged, seen } = loggedDb(h.db)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       await fillYoung(MAX - 1)
       const results = await Promise.allSettled([registerClient(logged, { redirect_uris: ['https://one.example.com/cb'] }), registerClient(h.db, { redirect_uris: ['https://two.example.com/cb'] })])
@@ -597,8 +631,53 @@ describe('client cap', () => {
       const counted = seen.findIndex((q) => /select count\(\*\) from "oauth_clients"/.test(q))
       expect(lock).toBeGreaterThanOrEqual(0)
       expect(lock).toBeLessThan(counted)
+      expect(warn).toHaveBeenCalledTimes(1)
     } finally {
       await dropYoung()
+      warn.mockRestore()
+    }
+  })
+})
+
+describe('admission rate', () => {
+  const doc = (host: string, path = 'client.json') => {
+    const id = `https://${host}/${path}`
+    docs.set(id, JSON.stringify({ client_id: id, redirect_uris: [`https://${host}/cb`] }))
+    return id
+  }
+  const known = async (id: string) => (await h.db.select({ id: oauthClients.id }).from(oauthClients).where(eq(oauthClients.id, id))).length === 1
+
+  it('a new client document counts against the registration limit of the address that brings it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      // twenty registrations from this address this hour
+      for (let i = 0; i < 20; i++) hit('oauthRegister', '203.0.113.9', LIMITS.oauthRegister)
+      const late = doc('late.example.com')
+      expect(await resolveClient(h.db, late, '203.0.113.9')).toBeNull()
+      expect(await known(late)).toBe(false)
+      const p = new URLSearchParams({ response_type: 'code', client_id: late, code_challenge: pkce().challenge, code_challenge_method: 'S256' })
+      expect(await startAuthorize(h.db, p, '203.0.113.9')).toMatchObject({ kind: 'page' })
+      expect(warn).toHaveBeenCalledTimes(2)
+      expect(warn.mock.calls[0][0]).toMatch(/^oauth: .*late\.example\.com/)
+      // not a bad document: another address brings it in
+      expect(await resolveClient(h.db, late, '203.0.113.10')).toMatchObject({ id: late })
+      // a client already known is never counted
+      expect(await resolveClient(h.db, late, '203.0.113.9')).toMatchObject({ id: late })
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('without an address, new client documents count per host', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      for (let i = 0; i < 20; i++) expect(await resolveClient(h.db, doc('many.example.com', `c${i}.json`)), String(i)).not.toBeNull()
+      expect(await resolveClient(h.db, doc('many.example.com', 'c20.json'))).toBeNull()
+      expect(await resolveClient(h.db, doc('other-host.example.com'))).not.toBeNull()
+      expect(warn).toHaveBeenCalledTimes(1)
+    } finally {
+      warn.mockRestore()
+      await h.db.delete(oauthClients).where(like(oauthClients.id, 'https://many.example.com/%'))
     }
   })
 })

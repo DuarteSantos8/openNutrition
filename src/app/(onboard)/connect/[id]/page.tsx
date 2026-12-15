@@ -51,7 +51,8 @@ export default function ConnectPage() {
       // connection included, may be retried; the reload shows an answer that did get through.
       if (e instanceof ApiError && e.status === 404) return setFailed(true)
       toast(errorText(e, t), true)
-      r.reload()
+      // the buttons come back once the reload has shown whether the answer got through
+      await r.reload()
       setBusy(false)
     }
   }

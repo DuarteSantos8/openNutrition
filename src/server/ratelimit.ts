@@ -28,7 +28,9 @@ export const LIMITS = {
   // MCP (docs/MCP.md), per address: client registrations, authorization requests, revocations, and
   // failed token requests (a valid code or refresh token is never held up by someone else's
   // flood); refused bearer tokens on /mcp. Per assistant connection: tool calls and writes.
-  oauthRegister: { max: 30, windowMs: 60_000 },
+  // oauthRegister also counts new client metadata documents: one address cannot fill the 500
+  // client slots inside the 15 minutes a new client is protected from pruning.
+  oauthRegister: { max: 20, windowMs: 60 * 60_000 },
   oauthAuthorize: { max: 60, windowMs: 60_000 },
   oauthRevoke: { max: 30, windowMs: 60_000 },
   oauthTokenFail: { max: 30, windowMs: 60_000 },

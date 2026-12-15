@@ -1,7 +1,7 @@
 // MCP over HTTP: the OAuth routes, the token groundwork, the /mcp endpoint and the Settings API, one block each.
 import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } from 'vitest'
 import { call, freshDb, signUp, runMigration } from '../helpers'
 import { POST as register, OPTIONS as registerOptions } from '@/app/api/oauth/register/route'
 import { GET as authorize } from '@/app/api/oauth/authorize/route'
@@ -214,21 +214,34 @@ describe('OAuth routes', () => {
       const [{ n }] = await h.db.select({ n: count() }).from(oauthClients)
       // clients registered just now: none of them can make room
       await h.db.insert(oauthClients).values(Array.from({ length: 500 - n }, (_, i) => ({ id: `onc_full${i}`, kind: 'dcr' as const, name: 'x', redirectUris: ['https://f.example.com/cb'] })))
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       try {
         const r = await call(register, 'POST', '/api/oauth/register', { body: { redirect_uris: ['https://a.example.com/cb'] } })
         expect(r.status).toBe(503)
         expect(r.json).toMatchObject({ error: 'temporarily_unavailable' })
         expect(r.headers.get('access-control-allow-origin')).toBe('*')
+        expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^oauth: client registry full/))
       } finally {
         await h.db.delete(oauthClients).where(like(oauthClients.id, 'onc_full%'))
+        warn.mockRestore()
       }
     })
 
-    it('limits registrations per address', async () => {
+    it('limits registrations per address: 20 an hour', async () => {
       const statuses: number[] = []
-      for (let i = 0; i < 31; i++) statuses.push((await call(register, 'POST', '/api/oauth/register', { body: { redirect_uris: ['https://a.example.com/cb'] } })).status)
-      expect(statuses.slice(0, 30).every((s) => s === 201)).toBe(true)
-      expect(statuses[30]).toBe(429)
+      for (let i = 0; i < 21; i++) statuses.push((await call(register, 'POST', '/api/oauth/register', { body: { redirect_uris: ['https://a.example.com/cb'] } })).status)
+      expect(statuses.slice(0, 20).every((s) => s === 201)).toBe(true)
+      expect(statuses[20]).toBe(429)
+      // still refused 59 minutes later; a new hour starts afresh
+      vi.useFakeTimers({ toFake: ['Date'] })
+      try {
+        vi.setSystemTime(Date.now() + 59 * 60_000)
+        expect((await call(register, 'POST', '/api/oauth/register', { body: { redirect_uris: ['https://a.example.com/cb'] } })).status).toBe(429)
+        vi.setSystemTime(Date.now() + 2 * 60_000)
+        expect((await call(register, 'POST', '/api/oauth/register', { body: { redirect_uris: ['https://a.example.com/cb'] } })).status).toBe(201)
+      } finally {
+        vi.useRealTimers()
+      }
     })
   })
 })

@@ -81,7 +81,9 @@ async function exchangeCode(db: Db, f: Form): Promise<TokenResponse> {
   if ((req.redirectGiven || f.redirect_uri !== undefined) && f.redirect_uri !== req.redirectUri) throw bad('redirect_uri differs from the authorization request')
   if (!pkceOk(f.code_verifier, req.codeChallenge)) throw bad('code_verifier does not match')
 
+  // a client whose document stopped holding up since the approval (or that is gone) gets no tokens
   const client = await resolveClient(db, req.clientId)
+  if (!client) throw new OAuthError('invalid_client', 'This client is not known (any more)')
   const access = newSecret('on_')
   const refresh = newSecret('onr_')
   const grantExpiresAt = req.grantDays ? new Date(Date.now() + req.grantDays * 86_400_000) : null
@@ -104,7 +106,7 @@ async function exchangeCode(db: Db, f: Form): Promise<TokenResponse> {
       .insert(apiTokens)
       .values({
         userId,
-        name: client?.name ?? 'AI assistant',
+        name: client.name,
         tokenHash: sha256(access),
         hint: access.slice(-4),
         scopes,

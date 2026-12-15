@@ -36,11 +36,12 @@ export function answer(redirectUri: string, params: Record<string, string>, stat
   return u.toString()
 }
 
-export async function startAuthorize(db: Db, p: URLSearchParams): Promise<AuthorizeResult> {
+/** `address`: the caller's address; a client document seen for the first time counts as its registration. */
+export async function startAuthorize(db: Db, p: URLSearchParams, address?: string): Promise<AuthorizeResult> {
   const page = (message: string): AuthorizeResult => ({ kind: 'page', status: 400, message })
   const clientId = p.get('client_id')
   if (!clientId) return page('The app that sent you here did not say who it is (client_id).')
-  const client = await resolveClient(db, clientId)
+  const client = await resolveClient(db, clientId, address)
   if (!client) return page('openNutrition does not know the app that sent you here.')
   const given = p.get('redirect_uri')
   let redirectUri: string

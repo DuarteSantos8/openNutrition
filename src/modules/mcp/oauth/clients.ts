@@ -10,6 +10,7 @@ import { and, count, eq, isNull, lt, or, sql } from 'drizzle-orm'
 import type { Db } from '@/db'
 import { apiTokens, oauthClients, oauthRequests } from '@/db/schema'
 import { fetchPublicText } from '@/server/publicFetch'
+import { hit, LIMITS } from '@/server/ratelimit'
 import { OAuthError } from './errors'
 import { redirectAllowed } from './redirects'
 
@@ -25,6 +26,12 @@ const CIMD_STALE_MS = 24 * 60 * 60_000
 const failedDocs = new Map<string, number>()
 /** taken by every admission of a new client: two of them cannot both count the last free slot */
 const ADMISSION_LOCK = sql`select pg_advisory_xact_lock(hashtext('oauth_clients'))`
+
+/** A new client that was not let in: said once in the log, naming no more of the client than its host. */
+function refused(reason: string): null {
+  console.warn('oauth: ' + reason)
+  return null
+}
 
 /** what the consent screen shows: no control or direction-changing characters, at most 60 */
 export function cleanName(raw: unknown, fallback: string): string {
@@ -57,7 +64,10 @@ export async function registerClient(db: Db, body: unknown): Promise<{ status: 2
     await tx.insert(oauthClients).values({ id, kind: 'dcr', name, redirectUris, metadata: { application_type: applicationType }, createdAt: now })
     return true
   })
-  if (!admitted) throw new OAuthError('temporarily_unavailable', 'Too many apps are registered; try again later', 503)
+  if (!admitted) {
+    refused('client registry full, a registration was refused')
+    throw new OAuthError('temporarily_unavailable', 'Too many apps are registered; try again later', 503)
+  }
   return {
     status: 201,
     body: {
@@ -141,8 +151,12 @@ async function fetchDocument(id: string): Promise<{ name: string; redirectUris: 
   return { name: cleanName(doc.client_name, new URL(id).hostname), redirectUris, metadata: { client_uri: typeof doc.client_uri === 'string' ? doc.client_uri.slice(0, 200) : null } }
 }
 
-/** The client behind a client_id, or null when there is none (or its document does not hold up). */
-export async function resolveClient(db: Db, clientId: string): Promise<OAuthClient | null> {
+/**
+ * The client behind a client_id, or null when there is none (or its document does not hold up).
+ * `address`: who asks (the authorization request's address). Admitting a new metadata-document
+ * client counts as a registration from it; without one it counts against the document's host.
+ */
+export async function resolveClient(db: Db, clientId: string, address?: string): Promise<OAuthClient | null> {
   if (typeof clientId !== 'string' || !clientId || clientId.length > 500) return null
   const [row] = await db.select().from(oauthClients).where(eq(oauthClients.id, clientId)).limit(1)
   if (row?.kind === 'dcr') return row
@@ -168,10 +182,17 @@ export async function resolveClient(db: Db, clientId: string): Promise<OAuthClie
   const save = async (tx: Db) => (await tx.insert(oauthClients).values({ id: clientId, kind: 'cimd', ...fields }).onConflictDoUpdate({ target: oauthClients.id, set: fields }).returning())[0]
   if (row) return save(db)
   // a new client: admitted under the cap like a registration, or not at all while the server is full
+  // or its address (else its host) has brought in its share of new clients this hour
+  const host = new URL(clientId).hostname
   return db.transaction(async (txRaw) => {
     const tx = txRaw as unknown as Db
     await tx.execute(ADMISSION_LOCK)
-    return (await pruneClients(tx)) ? save(tx) : null
+    // a lookup of the same client that held the lock first has admitted it already
+    const [admitted] = await tx.select().from(oauthClients).where(eq(oauthClients.id, clientId)).limit(1)
+    if (admitted) return admitted
+    if (hit('oauthRegister', address ?? `cimd:${host}`, LIMITS.oauthRegister) > 0) return refused(`too many new clients from one address, a client document from ${host} was not accepted`)
+    if (!(await pruneClients(tx))) return refused(`client registry full, a client document from ${host} was not accepted`)
+    return save(tx)
   })
 }
 
