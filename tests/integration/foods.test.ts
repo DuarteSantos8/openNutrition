@@ -48,6 +48,16 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('catalogue search', () => {
+  it('keeps typo matches at the original similarity threshold', async () => {
+    await upsertFoods(h.db, [
+      base({ sourceId: 'trigram-1', name: 'Protein powder' }),
+      base({ sourceId: 'trigram-2', name: 'Potato chips' }),
+    ])
+    const r = await call(search, 'GET', '/api/v1/foods?q=protien', { cookie: alice.cookie })
+    expect(r.status).toBe(200)
+    expect(r.json.items.map((f: { name: string }) => f.name)).toContain('Protein powder')
+    expect(r.json.items.map((f: { name: string }) => f.name)).not.toContain('Potato chips')
+  })
   it('finds by name, tolerates typos and filters by source', async () => {
     const r = await call(search, 'GET', '/api/v1/foods?q=oats&remember=1', { cookie: alice.cookie })
     expect(r.status).toBe(200)
