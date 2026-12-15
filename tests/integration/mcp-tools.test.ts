@@ -664,6 +664,67 @@ describe('deleting and targets', () => {
       expect(await h.db.select().from(diaryEntries).where(eq(diaryEntries.id, theirs))).toHaveLength(1)
     })
 
+    it('all or nothing also when one entry is removed by another request in between', async () => {
+      const date = '2027-01-10'
+      const a = await quick(alice.cookie, 'Race A', { energy: 100 }, date)
+      const b = await quick(alice.cookie, 'Race B', { energy: 100 }, date)
+      // the delete of "Race B" finds nothing to remove, as if another request had removed it first
+      await h.db.execute(sql`create function race_skip() returns trigger language plpgsql as $$ begin if old.name = 'Race B' then return null; end if; return old; end $$`)
+      await h.db.execute(sql`create trigger race_skip before delete on diary_entries for each row execute function race_skip()`)
+      try {
+        const r = await callTool(deleter, 'delete_diary_entries', { ids: [a, b], confirm: true })
+        expect(r.text).toMatch(/^not_found/)
+      } finally {
+        await h.db.execute(sql`drop trigger race_skip on diary_entries`)
+        await h.db.execute(sql`drop function race_skip()`)
+      }
+      expect(await h.db.select().from(diaryEntries).where(eq(diaryEntries.id, a))).toHaveLength(1)
+    })
+
+    it('a failed plan clean-up keeps the saved meal, so the delete can be retried', async () => {
+      const e = await quick(alice.cookie, 'Plan oats', { energy: 300 }, '2027-01-11', 'breakfast')
+      const s = await callTool(deleter, 'save_meal', { name: 'Plan oats', entry_ids: [e] })
+      const mealId = s.data.meal.id as string
+      expect((await call(patchMe, 'PATCH', '/x', { cookie: alice.cookie, body: { settings: { mealPlan: [{ id: 'p1', mealId, slot: 'breakfast', days: [1] }] } } })).status).toBe(200)
+      const planOf = async () => (await h.db.select({ s: users.settings }).from(users).where(eq(users.id, alice.id)))[0].s.mealPlan ?? []
+      expect(await planOf()).toHaveLength(1)
+      await h.db.execute(sql`create function plan_fail() returns trigger language plpgsql as $$ begin raise exception 'plan down'; end $$`)
+      await h.db.execute(sql`create trigger plan_fail before update on users for each row execute function plan_fail()`)
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const r = await callTool(deleter, 'delete_saved_meal', { id: mealId, confirm: true })
+        expect(r.isError).toBe(true)
+      } finally {
+        logged.mockRestore()
+        await h.db.execute(sql`drop trigger plan_fail on users`)
+        await h.db.execute(sql`drop function plan_fail()`)
+      }
+      expect((await callTool(deleter, 'list_saved_meals', {})).data.items.map((m: { id: string }) => m.id)).toContain(mealId)
+      const retry = await callTool(deleter, 'delete_saved_meal', { id: mealId, confirm: true })
+      expect(retry.isError, retry.text).toBe(false)
+      expect(await planOf()).toEqual([])
+    })
+
+    it('the same request_id answers a repeated delete with what was deleted', async () => {
+      const id = await quick(alice.cookie, 'Once only', { energy: 100 }, '2027-01-12')
+      const first = await callTool(deleter, 'delete_diary_entries', { ids: [id], confirm: true, request_id: 'del-entry-1' })
+      expect(first.isError, first.text).toBe(false)
+      const again = await callTool(deleter, 'delete_diary_entries', { ids: [id], confirm: true, request_id: 'del-entry-1' })
+      expect(again.isError, again.text).toBe(false)
+      expect(again.data).toMatchObject({ replayed: true })
+      expect(again.data.deleted[0].id).toBe(id)
+
+      const e = await quick(alice.cookie, 'Meal source', { energy: 100 }, '2027-01-12')
+      const s = await callTool(deleter, 'save_meal', { name: 'Once meal', entry_ids: [e] })
+      const args = { id: s.data.meal.id, confirm: true, request_id: 'del-meal-1' }
+      const m1 = await callTool(deleter, 'delete_saved_meal', args)
+      expect(m1.isError, m1.text).toBe(false)
+      const m2 = await callTool(deleter, 'delete_saved_meal', args)
+      expect(m2.isError, m2.text).toBe(false)
+      expect(m2.data).toMatchObject({ replayed: true })
+      expect(m2.data.deleted.id).toBe(s.data.meal.id)
+    })
+
     it('delete_saved_meal removes a saved meal, not the entries it was made from', async () => {
       const e = await quick(alice.cookie, 'Oats', { energy: 300 }, '2026-12-13', 'breakfast')
       const s = await callTool(deleter, 'save_meal', { name: 'Oats', entry_ids: [e] })
@@ -721,6 +782,11 @@ describe('deleting and targets', () => {
       const yes = await callTool(planner, 'update_targets', { fibre_g: 30, effective_from: '2026-12-02', confirm: true })
       expect(yes.data.changed_versions).toEqual(['2026-12-02', '2026-12-09'])
       await planner.close()
+    })
+
+    it('update_targets is not marked idempotent', async () => {
+      const t = (await planner.listTools()).tools.find((x) => x.name === 'update_targets')!
+      expect(t.annotations?.idempotentHint).toBe(false)
     })
 
     it('refuses an empty change and impossible values', async () => {

@@ -497,15 +497,19 @@ export async function listSavedMeals(db: Db, userId: string) {
   }))
 }
 
+/** The meal and its place in the meal plan go together: if the plan cannot be updated the meal stays. */
 export async function deleteSavedMeal(db: Db, userId: string, id: string) {
   if (!z.uuid().safeParse(id).success) throw notFound('saved meal')
-  const r = await db.delete(savedMeals).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, userId))).returning({ id: savedMeals.id })
-  if (!r.length) throw notFound('saved meal')
-  // a deleted meal leaves the meal plan too
-  const [u] = await db.select({ settings: users.settings }).from(users).where(eq(users.id, userId)).limit(1)
-  const plan = u?.settings.mealPlan
-  if (plan?.some((p) => p.mealId === id))
-    await db.update(users).set({ settings: { ...u.settings, mealPlan: plan.filter((p) => p.mealId !== id) } }).where(eq(users.id, userId))
+  await db.transaction(async (txRaw) => {
+    const tx = txRaw as unknown as Db
+    const r = await tx.delete(savedMeals).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, userId))).returning({ id: savedMeals.id })
+    if (!r.length) throw notFound('saved meal')
+    // a deleted meal leaves the meal plan too (the user row is locked: a settings change in between is not overwritten)
+    const [u] = await tx.select({ settings: users.settings }).from(users).where(eq(users.id, userId)).limit(1).for('update')
+    const plan = u?.settings.mealPlan
+    if (plan?.some((p) => p.mealId === id))
+      await tx.update(users).set({ settings: { ...u.settings, mealPlan: plan.filter((p) => p.mealId !== id) } }).where(eq(users.id, userId))
+  })
 }
 
 export const updateSavedMealSchema = z

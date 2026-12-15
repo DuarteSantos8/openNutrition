@@ -77,3 +77,23 @@ describe('a write whose answer failed', () => {
     await c.close()
   })
 })
+
+describe('a delete whose answer failed', () => {
+  it('a delete whose day summary failed still names the day', async () => {
+    const u = await signUp('retry-del')
+    const c = await mcpClient(mcpPost, (await mcpToken(h.db, u.id, ['nutrition:read', 'nutrition:write', 'nutrition:delete'])).access_token)
+    const log = await callTool(c, 'log_quick_entry', { date: '2027-01-13', meal: 'lunch', name: 'Soup', energy_kcal: 200 })
+    expect(log.isError, log.text).toBe(false)
+    const id = log.data.entries[0].id as string
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    fail.on = true
+    const r = await callTool(c, 'delete_diary_entries', { ids: [id], confirm: true }).finally(() => {
+      fail.on = false
+      logged.mockRestore()
+    })
+    expect(r.isError, r.text).toBe(false)
+    expect(r.data.days).toEqual([{ date: '2027-01-13', day_note: expect.stringMatching(/get_day/) }])
+    expect(await h.db.select().from(diaryEntries).where(eq(diaryEntries.id, id))).toHaveLength(0)
+    await c.close()
+  })
+})

@@ -12,7 +12,7 @@ import { dateInput, resolveDate } from '../dates'
 import { ToolError } from '../result'
 import { defineTool, type ToolAnnotations } from '../tool'
 import { entryOut, idInput, targetsIn, targetsOut, TARGET_FIELD_NAMES } from './shape'
-import { dayAfterSafe } from './write'
+import { dayAfterSafe, once, requestId } from './write'
 
 const DELETE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
 const confirm = z.literal(true).describe('Must be true: ask the person before deleting')
@@ -24,17 +24,27 @@ export const deleteEntriesTool = defineTool({
     'Delete logged entries by id (from get_day), for example a meal logged twice by mistake. Ask the person first. All ids must be theirs or nothing is deleted. Answers with the deleted entries and the new totals of those days.',
   scope: 'nutrition:delete',
   annotations: DELETE,
-  input: z.object({ ids: z.array(z.string().max(100)).min(1).max(20), confirm }),
-  run: async (ctx, input) => {
-    const ids = [...new Set(input.ids)]
-    if (!ids.every((id) => z.uuid().safeParse(id).success)) throw notFound('entry')
-    const rows = await ctx.db.select().from(diaryEntries).where(and(eq(diaryEntries.userId, ctx.user.id), inArray(diaryEntries.id, ids)))
-    if (rows.length !== ids.length) throw notFound('entry')
-    await ctx.db.delete(diaryEntries).where(and(eq(diaryEntries.userId, ctx.user.id), inArray(diaryEntries.id, ids)))
-    const dates = [...new Set(rows.map((r) => r.date))].sort()
-    const days = await Promise.all(dates.map((d) => dayAfterSafe(ctx, d)))
-    return { deleted: rows.map((e) => entryOut(e, true)), days: days.flatMap((d) => ('day' in d ? [d.day] : [])) }
-  },
+  input: z.object({ ids: z.array(z.string().max(100)).min(1).max(20), confirm, request_id: requestId }),
+  run: async (ctx, input) =>
+    once(ctx, 'delete_diary_entries', input, async (c) => {
+      const ids = [...new Set(input.ids)]
+      if (!ids.every((id) => z.uuid().safeParse(id).success)) throw notFound('entry')
+      // one statement decides what is deleted: an entry another request removed meanwhile stops the lot
+      const gone = await c.db.transaction(async (tx) => {
+        const rows = await tx.delete(diaryEntries).where(and(eq(diaryEntries.userId, c.user.id), inArray(diaryEntries.id, ids))).returning()
+        if (rows.length !== ids.length) throw notFound('entry')
+        return rows
+      })
+      const rows = ids.map((id) => gone.find((r) => r.id === id)!)
+      const dates = [...new Set(rows.map((r) => r.date))].sort()
+      // one day after the other: the summaries share the transaction of a request_id
+      const days: Record<string, unknown>[] = []
+      for (const date of dates) {
+        const d = await dayAfterSafe(c, date)
+        days.push(d.day ?? { date, day_note: 'Deleted. The day totals could not be read just now; call get_day for them.' })
+      }
+      return { deleted: rows.map((e) => entryOut(e, true)), days }
+    }),
 })
 
 export const deleteSavedMealTool = defineTool({
@@ -43,13 +53,14 @@ export const deleteSavedMealTool = defineTool({
   description: 'Delete one of the person\'s saved meals (the diary entries logged from it stay). Ask the person first.',
   scope: 'nutrition:delete',
   annotations: DELETE,
-  input: z.object({ id: idInput('saved meal'), confirm }),
-  run: async (ctx, input) => {
-    const m = (await listSavedMeals(ctx.db, ctx.user.id)).find((x) => x.id === input.id)
-    if (!m) throw notFound('saved meal')
-    await deleteSavedMeal(ctx.db, ctx.user.id, m.id)
-    return { deleted: { id: m.id, name: m.name, item_count: m.items.length } }
-  },
+  input: z.object({ id: idInput('saved meal'), confirm, request_id: requestId }),
+  run: async (ctx, input) =>
+    once(ctx, 'delete_saved_meal', input, async (c) => {
+      const m = (await listSavedMeals(c.db, c.user.id)).find((x) => x.id === input.id)
+      if (!m) throw notFound('saved meal')
+      await deleteSavedMeal(c.db, c.user.id, m.id)
+      return { deleted: { id: m.id, name: m.name, item_count: m.items.length } }
+    }),
 })
 
 export const updateTargetsTool = defineTool({
@@ -59,7 +70,8 @@ export const updateTargetsTool = defineTool({
     'Change the daily nutrition targets: only the targets named change, null removes one. They apply from effective_from (default today) on, also to later target changes. Training-day adjustments keep working on top. Confirm the new numbers with the person first.',
   scope: 'targets:write',
   // dated back, it rewrites target history (past adherence changes): destructive in that sense
-  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  // not idempotent: without effective_from the same call means "from today", and today moves at midnight
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   input: z.object({
     ...Object.fromEntries(TARGET_FIELD_NAMES.map((f) => [f, z.number().min(0).nullable().optional()])),
     effective_from: dateInput.optional(),
