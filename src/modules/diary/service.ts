@@ -188,6 +188,16 @@ export async function addEntry(db: Db, user: User, input: AddEntryInput): Promis
   return row
 }
 
+/** Several entries in one go: all of them are saved, or none (one bad food id stops the lot). */
+export async function addEntries(db: Db, user: User, inputs: AddEntryInput[]): Promise<DiaryEntry[]> {
+  return db.transaction(async (txRaw) => {
+    const tx = txRaw as unknown as Db
+    const out: DiaryEntry[] = []
+    for (const input of inputs) out.push(await addEntry(tx, user, input))
+    return out
+  })
+}
+
 async function ownEntry(db: Db, userId: string, id: string): Promise<DiaryEntry> {
   if (!z.uuid().safeParse(id).success) throw notFound('entry')
   const [e] = await db.select().from(diaryEntries).where(and(eq(diaryEntries.id, id), eq(diaryEntries.userId, userId))).limit(1)
@@ -202,20 +212,43 @@ export const updateEntrySchema = z.object({
   date: isoDate.optional(),
   note: z.string().max(500).nullish(),
   estimated: z.boolean().optional(),
+  /**
+   * A quick entry's own name and values (for one portion, as when it was logged). Values not
+   * mentioned stay; null makes a value unknown again; 0 is a measured zero.
+   */
+  quick: z
+    .object({
+      name: z.string().trim().min(1).max(200).optional(),
+      nutrients: z.record(z.string(), z.number().min(0).max(100000).nullable()).optional(),
+    })
+    .optional(),
 })
+
+/** A quick entry's snapshot with a new name and values; null removes a value. */
+function quickSnapshot(snap: FoodSnapshot, q: { name?: string; nutrients?: Record<string, number | null> }): FoodSnapshot {
+  const merged: Record<string, number> = { ...snap.nutrients } as Record<string, number>
+  for (const [k, v] of Object.entries(q.nutrients ?? {})) {
+    if (v === null) delete merged[k]
+    else merged[k] = v
+  }
+  return { ...snap, name: q.name ?? snap.name, nutrients: cleanNutrients(merged), flags: {} }
+}
 
 export async function updateEntry(db: Db, user: User, id: string, input: z.infer<typeof updateEntrySchema>): Promise<DiaryEntry> {
   const e = await ownEntry(db, user.id, id)
   if (input.mealSlot) assertSlot(user, input.mealSlot)
+  if (input.quick && e.snapshot.source !== 'custom') throw new HttpError(400, 'not_quick_entry', 'Only a quick entry has its own values to change')
+  const snapshot = input.quick ? quickSnapshot(e.snapshot, input.quick) : e.snapshot
   const amount = input.amount ?? e.amount
   const u = input.unit ?? e.unit
-  const computed = input.amount !== undefined || input.unit !== undefined ? computeEntry(e.snapshot, amount, u) : {}
+  const computed = input.amount !== undefined || input.unit !== undefined || input.quick ? computeEntry(snapshot, amount, u) : {}
   const [row] = await db
     .update(diaryEntries)
     .set({
       amount,
       unit: u,
       ...computed,
+      ...(input.quick ? { snapshot, name: snapshot.name } : {}),
       mealSlot: input.mealSlot ?? e.mealSlot,
       date: input.date ?? e.date,
       note: input.note === undefined ? e.note : input.note,
@@ -260,14 +293,39 @@ export async function copyEntries(db: Db, user: User, input: z.infer<typeof copy
   if (input.fromMeal) where.push(eq(diaryEntries.mealSlot, input.fromMeal))
   const src = await db.select().from(diaryEntries).where(and(...where)).orderBy(asc(diaryEntries.mealSlot), asc(diaryEntries.position))
   if (input.toMeal) assertSlot(user, input.toMeal)
-  const out: DiaryEntry[] = []
-  for (const e of src) {
-    const slot = input.toMeal ?? e.mealSlot
-    if (slot !== DRINKS_SLOT && !user.settings.mealSlots.some((s) => s.id === slot)) continue
-    const [row] = await db.insert(diaryEntries).values(cloneValues(e, input.toDate, slot, await nextPosition(db, user.id, input.toDate, slot), 'copy')).returning()
-    out.push(row)
-  }
-  return out
+  return insertCopies(db, user, src, input.toDate, input.toMeal)
+}
+
+/** Copies of entries, all saved or none; entries whose meal no longer exists are left out. */
+async function insertCopies(db: Db, user: User, src: DiaryEntry[], toDate: string, toMeal?: string): Promise<DiaryEntry[]> {
+  return db.transaction(async (txRaw) => {
+    const tx = txRaw as unknown as Db
+    const out: DiaryEntry[] = []
+    for (const e of src) {
+      const slot = toMeal ?? e.mealSlot
+      if (slot !== DRINKS_SLOT && !user.settings.mealSlots.some((s) => s.id === slot)) continue
+      const [row] = await tx.insert(diaryEntries).values(cloneValues(e, toDate, slot, await nextPosition(tx, user.id, toDate, slot), 'copy')).returning()
+      out.push(row)
+    }
+    return out
+  })
+}
+
+export const copyIdsSchema = z.object({
+  ids: z.array(z.uuid()).min(1).max(40),
+  toDate: isoDate,
+  /** omit to keep each entry's own meal */
+  toMeal: z.string().max(32).optional(),
+})
+
+/** Copy chosen entries (your own) to a day and meal, in their order. */
+export async function copyEntryIds(db: Db, user: User, input: z.infer<typeof copyIdsSchema>): Promise<DiaryEntry[]> {
+  const rows = await db.select().from(diaryEntries).where(and(eq(diaryEntries.userId, user.id), inArray(diaryEntries.id, input.ids)))
+  if (rows.length !== new Set(input.ids).size) throw notFound('entry')
+  if (input.toMeal) assertSlot(user, input.toMeal)
+  const order = new Map(input.ids.map((id, i) => [id, i]))
+  rows.sort((a, b) => order.get(a.id)! - order.get(b.id)!)
+  return insertCopies(db, user, rows, input.toDate, input.toMeal)
 }
 
 export function entryDto(e: DiaryEntry) {
@@ -417,10 +475,14 @@ export const savedMealSchema = z.object({
   entryIds: z.array(z.uuid()).min(1).max(40),
 })
 
+async function itemsFromEntries(db: Db, userId: string, entryIds: string[]): Promise<SavedMealItem[]> {
+  const entries = await db.select().from(diaryEntries).where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.id, entryIds)))
+  if (entries.length !== new Set(entryIds).size) throw notFound('entry')
+  return entries.map((e) => ({ foodId: e.foodId, recipeId: e.recipeId, name: e.name, amount: e.amount, unit: e.unit, snapshot: e.snapshot }))
+}
+
 export async function createSavedMeal(db: Db, userId: string, input: z.infer<typeof savedMealSchema>) {
-  const entries = await db.select().from(diaryEntries).where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.id, input.entryIds)))
-  if (entries.length !== new Set(input.entryIds).size) throw notFound('entry')
-  const items: SavedMealItem[] = entries.map((e) => ({ foodId: e.foodId, recipeId: e.recipeId, name: e.name, amount: e.amount, unit: e.unit, snapshot: e.snapshot }))
+  const items = await itemsFromEntries(db, userId, input.entryIds)
   const [row] = await db.insert(savedMeals).values({ userId, name: input.name, items }).returning()
   // the entries it was made from are that meal: planned on their own day, it shows as eaten
   await db.update(diaryEntries).set({ savedMealId: row.id }).where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.id, input.entryIds)))
@@ -446,25 +508,54 @@ export async function deleteSavedMeal(db: Db, userId: string, id: string) {
     await db.update(users).set({ settings: { ...u.settings, mealPlan: plan.filter((p) => p.mealId !== id) } }).where(eq(users.id, userId))
 }
 
-export async function logSavedMeal(db: Db, user: User, id: string, date: string, slot: string) {
+export const updateSavedMealSchema = z
+  .object({
+    name: z.string().trim().min(1).max(80).optional(),
+    /** replace the items with these diary entries */
+    entryIds: z.array(z.uuid()).min(1).max(40).optional(),
+  })
+  .refine((v) => v.name !== undefined || v.entryIds !== undefined, 'Nothing to change')
+
+/** Rename a saved meal, or fill it again from diary entries. */
+export async function updateSavedMeal(db: Db, userId: string, id: string, input: z.infer<typeof updateSavedMealSchema>) {
+  if (!z.uuid().safeParse(id).success) throw notFound('saved meal')
+  const [m] = await db.select().from(savedMeals).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, userId))).limit(1)
+  if (!m) throw notFound('saved meal')
+  const items = input.entryIds ? await itemsFromEntries(db, userId, input.entryIds) : m.items
+  const [row] = await db
+    .update(savedMeals)
+    .set({ name: input.name ?? m.name, items })
+    .where(and(eq(savedMeals.id, id), eq(savedMeals.userId, userId)))
+    .returning()
+  if (input.entryIds) await db.update(diaryEntries).set({ savedMealId: id }).where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.id, input.entryIds)))
+  return row
+}
+
+/** Log a saved meal; `portion` scales every item (1.5 = one and a half times). All items or none. */
+export async function logSavedMeal(db: Db, user: User, id: string, date: string, slot: string, opts: { portion?: number } = {}) {
   assertSlot(user, slot)
   if (!z.uuid().safeParse(id).success) throw notFound('saved meal')
   const [m] = await db.select().from(savedMeals).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, user.id))).limit(1)
   if (!m) throw notFound('saved meal')
-  const out: DiaryEntry[] = []
-  for (const i of m.items) {
-    const computed = computeEntry(i.snapshot, i.amount, i.unit)
-    const [row] = await db
-      .insert(diaryEntries)
-      .values({
-        userId: user.id, date, mealSlot: slot, position: await nextPosition(db, user.id, date, slot),
-        foodId: i.foodId, recipeId: i.recipeId, savedMealId: m.id, sourceKind: 'saved_meal', name: i.name, brand: i.snapshot.brand,
-        amount: i.amount, unit: i.unit, ...computed, snapshot: i.snapshot,
-      })
-      .returning()
-    out.push(row)
-  }
-  return out
+  const portion = opts.portion ?? 1
+  return db.transaction(async (txRaw) => {
+    const tx = txRaw as unknown as Db
+    const out: DiaryEntry[] = []
+    for (const i of m.items) {
+      const amount = i.amount * portion
+      const computed = computeEntry(i.snapshot, amount, i.unit)
+      const [row] = await tx
+        .insert(diaryEntries)
+        .values({
+          userId: user.id, date, mealSlot: slot, position: await nextPosition(tx, user.id, date, slot),
+          foodId: i.foodId, recipeId: i.recipeId, savedMealId: m.id, sourceKind: 'saved_meal', name: i.name, brand: i.snapshot.brand,
+          amount, unit: i.unit, ...computed, snapshot: i.snapshot,
+        })
+        .returning()
+      out.push(row)
+    }
+    return out
+  })
 }
 
 export const noteSchema = z.object({ text: z.string().trim().max(1000) })

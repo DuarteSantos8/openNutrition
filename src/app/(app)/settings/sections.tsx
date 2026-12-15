@@ -681,7 +681,36 @@ function GeneralPage() {
           onChange={(h) => patch({ settings: { dayStartHour: h } }).then(() => invalidate('/api/v1/'))}
         />
       </Section>
+      <Section footer={t('settings.timezoneHint')}>
+        <TimeZoneRow />
+      </Section>
     </>
+  )
+}
+
+/** The account's time zone, searchable; this device's zone first. Kept apart from notifications. */
+function TimeZoneRow() {
+  const { t, user } = useApp()
+  const patch = usePatchMe()
+  const [zones] = useState(() => {
+    const device = Intl.DateTimeFormat().resolvedOptions().timeZone
+    const all = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [device]
+    return [
+      { value: '', label: t('settings.timezoneUnset') },
+      { value: device, label: device.replace(/_/g, ' '), subtitle: t('settings.timezoneDevice') },
+      ...all.filter((z) => z !== device).map((z) => ({ value: z, label: z.replace(/_/g, ' ') })),
+    ]
+  })
+  return (
+    <SelectRow
+      icon="globe"
+      tint="var(--blue)"
+      title={t('settings.timezone')}
+      value={user.settings.timezone ?? ''}
+      options={zones}
+      searchPlaceholder={t('settings.timezoneSearch')}
+      onChange={(tz) => patch({ settings: { timezone: tz || null } }).then(() => invalidate('/api/v1/'))}
+    />
   )
 }
 

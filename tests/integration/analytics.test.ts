@@ -10,7 +10,10 @@ import { GET as listTokens, POST as createToken } from '@/app/api/v1/me/tokens/r
 import { DELETE as revoke } from '@/app/api/v1/me/tokens/[id]/route'
 import { GET as summary } from '@/app/api/v1/integration/summary/route'
 import { GET as me } from '@/app/api/v1/me/route'
-import { isoWeek } from '@/modules/analytics/service'
+import { history as historyOf, isoWeek, rangeAverages } from '@/modules/analytics/service'
+import { getDb } from '@/db'
+import { users } from '@/db/schema'
+import { eq } from 'drizzle-orm'
 
 let h: Awaited<ReturnType<typeof freshDb>>
 let alice: Awaited<ReturnType<typeof signUp>>
@@ -62,6 +65,18 @@ describe('history', () => {
     expect(week.incompleteDays).toBe(1)
     expect(week.average.energy).toBeCloseTo((2500 + 1800 + 2200) / 3)
     expect(r.json.months[0].period).toBe('2026-10')
+  })
+  it('rangeAverages: any window, empty days left out, incomplete ones counted and kept', async () => {
+    const db = await getDb()
+    const [user] = await db.select().from(users).where(eq(users.id, alice.id))
+    const h = await historyOf(db, user, '2026-10-04', '2026-10-08')
+    const r = rangeAverages(h.days)
+    expect(r.days).toBe(5)
+    expect(r.loggedDays).toBe(3)
+    expect(r.incompleteDays).toBe(1)
+    expect(r.average.energy).toBeCloseTo((2500 + 1800 + 2200) / 3, 5)
+    expect(r.average.protein).toBeCloseTo((180 + 140 + 140) / 3, 5)
+    expect(rangeAverages(h.days.filter((d) => !d.logged))).toEqual({ days: 2, loggedDays: 0, incompleteDays: 0, average: {} })
   })
   it('isolates users and validates ranges', async () => {
     const r = await call(historyRoute, 'GET', '/api/v1/analytics/history?from=2026-10-05&to=2026-10-05', { cookie: bob.cookie })

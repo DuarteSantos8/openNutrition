@@ -8,7 +8,7 @@
 import { and, eq, lt } from 'drizzle-orm'
 import type { Db } from '@/db'
 import { idempotencyKeys } from '@/db/schema'
-import { HttpError, json } from './http'
+import { HttpError } from './http'
 
 const KEEP_MS = 7 * 86_400_000
 /** a reservation older than this belongs to a request that died with the server */
@@ -26,36 +26,51 @@ export async function once(req: Request, db: Db, userId: string, run: () => Prom
   // there (a weigh-in reported as a logged food), and it can never meet the push reminders' own
   // claims (push:…) in the same table.
   const key = `${req.method} ${new URL(req.url).pathname} ${raw}`
-  const where = and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, key))
-  // answers stored before keys were scoped (a retry queued across the upgrade): still replayed
+  // answers stored before keys were scoped (a retry queued across the upgrade): still replayed; the
+  // push reminders' and assistants' (MCP) own keys never count as such
   const [legacy] = await db.select().from(idempotencyKeys).where(and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, raw))).limit(1)
-  if (legacy && legacy.status > 0 && legacy.response !== null && !raw.startsWith('push:')) return replay(legacy.status, legacy.response)
+  if (legacy && legacy.status > 0 && legacy.response !== null && !raw.startsWith('push:') && !raw.startsWith('mcp:')) return replay(legacy.status, legacy.response)
 
+  let first: Response | undefined
+  const r = await runOnce(db, userId, key, async () => {
+    first = await run()
+    return { status: first.status, body: first.ok ? await first.clone().json().catch(() => null) : null }
+  })
+  return r.replayed || !first ? replay(r.status, r.body) : first
+}
+
+/**
+ * The same rules without HTTP: `key` is the caller's full key (already scoped to its operation),
+ * `run` answers with a status and a JSON body. Only 2xx answers are kept and replayed
+ * (`replayed: true`); a failed or refused attempt frees the key. A second call while the first
+ * still runs throws 409 `in_progress`.
+ */
+export async function runOnce<T>(db: Db, userId: string, key: string, run: () => Promise<{ status: number; body: T }>): Promise<{ status: number; body: T; replayed: boolean }> {
+  const where = and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, key))
   const [reserved] = await db.insert(idempotencyKeys).values({ userId, key, status: 0, response: null }).onConflictDoNothing().returning()
   if (!reserved) {
     const [hit] = await db.select().from(idempotencyKeys).where(where).limit(1)
-    if (hit && hit.status > 0) return replay(hit.status, hit.response)
-    if (hit && Date.now() - hit.createdAt.getTime() < STALE_MS) return json({ error: { code: 'in_progress', message: 'This change is being saved right now' } }, { status: 409 })
+    if (hit && hit.status > 0) return { status: hit.status, body: hit.response as T, replayed: true }
+    if (hit && Date.now() - hit.createdAt.getTime() < STALE_MS) throw new HttpError(409, 'in_progress', 'This change is being saved right now')
     // a reservation left behind by a crash: take it over
     await db.update(idempotencyKeys).set({ createdAt: new Date() }).where(where)
   }
 
-  let res: Response
+  let res: { status: number; body: T }
   try {
     res = await run()
   } catch (e) {
     await db.delete(idempotencyKeys).where(where)
     throw e
   }
-  if (res.ok) {
-    const data = await res.clone().json().catch(() => null)
-    await db.update(idempotencyKeys).set({ status: res.status, response: data }).where(where)
+  if (res.status >= 200 && res.status < 300) {
+    await db.update(idempotencyKeys).set({ status: res.status, response: res.body ?? null }).where(where)
     if (Math.random() < 0.02) await db.delete(idempotencyKeys).where(lt(idempotencyKeys.createdAt, new Date(Date.now() - KEEP_MS))).catch(() => {})
   } else {
     // only successes are remembered: a refused attempt may be retried and succeed
     await db.delete(idempotencyKeys).where(where)
   }
-  return res
+  return { ...res, replayed: false }
 }
 
 function replay(status: number, body: unknown) {

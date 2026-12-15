@@ -4,6 +4,10 @@ import { GET as getTargets, PUT as putTargets } from '@/app/api/v1/me/targets/ro
 import { GET as history } from '@/app/api/v1/analytics/history/route'
 import { GET as getMe, PATCH as patchMe } from '@/app/api/v1/me/route'
 import { PUT as swap } from '@/app/api/v1/me/targets/swap/route'
+import { getDb } from '@/db'
+import { users } from '@/db/schema'
+import { mergeTargets, targetsFor } from '@/modules/account/service'
+import { eq } from 'drizzle-orm'
 
 let h: Awaited<ReturnType<typeof freshDb>>
 let alice: Awaited<ReturnType<typeof signUp>>
@@ -23,6 +27,18 @@ describe('training-day targets through the API', () => {
     expect(mon.json.day).toEqual({ training: true, delta: 200, swapped: false })
     const sun = await call(getTargets, 'GET', '/x?date=2026-10-18', { cookie: alice.cookie })
     expect(sun.json.day).toEqual({ training: false, delta: -150, swapped: false })
+  })
+  it('targetsFor gives exactly what GET /me/targets answers for that date', async () => {
+    const db = await getDb()
+    const [user] = await db.select().from(users).where(eq(users.id, alice.id))
+    for (const date of ['2026-10-19', '2026-10-18', '2026-09-01']) {
+      const viaRoute = await call(getTargets, 'GET', `/x?date=${date}`, { cookie: alice.cookie })
+      expect(JSON.parse(JSON.stringify(await targetsFor(db, user, date)))).toEqual(viaRoute.json)
+    }
+  })
+  it('mergeTargets keeps the targets that are not mentioned and drops the ones set to null', () => {
+    expect(mergeTargets({ energy: 2500, protein: 170, fat: 80 }, { protein: 180, fat: null })).toEqual({ energy: 2500, protein: 180 })
+    expect(mergeTargets(null, { energy: 2000 })).toEqual({ energy: 2000 })
   })
   it('history judges each day by its own target', async () => {
     const r = await call(history, 'GET', '/x?from=2026-10-12&to=2026-10-18', { cookie: alice.cookie })

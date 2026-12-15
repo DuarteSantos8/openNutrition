@@ -76,14 +76,14 @@ function checkUrl(raw: string | URL): URL {
   return url
 }
 
-function getOnce(url: URL, maxBytes: number, signal: AbortSignal): Promise<{ status: number; location: string | null; body: string }> {
+function getOnce(url: URL, maxBytes: number, signal: AbortSignal, accept: string, userAgent: string): Promise<{ status: number; location: string | null; body: string; cut: boolean }> {
   return new Promise((resolve, reject) => {
     const mod = url.protocol === 'https:' ? https : http
-    const req = mod.get(url, { lookup: safeLookup, signal, headers: { 'user-agent': 'openNutrition recipe import (self-hosted)', accept: 'text/html,application/xhtml+xml' } }, (res) => {
+    const req = mod.get(url, { lookup: safeLookup, signal, headers: { 'user-agent': userAgent, accept } }, (res) => {
       const status = res.statusCode ?? 0
       if (status >= 300 && status < 400) {
         res.resume()
-        return resolve({ status, location: res.headers.location ?? null, body: '' })
+        return resolve({ status, location: res.headers.location ?? null, body: '', cut: false })
       }
       const chunks: Buffer[] = []
       let size = 0
@@ -91,25 +91,39 @@ function getOnce(url: URL, maxBytes: number, signal: AbortSignal): Promise<{ sta
         size += c.length
         if (size > maxBytes) {
           res.destroy()
-          return resolve({ status, location: null, body: Buffer.concat(chunks).toString('utf8') })
+          return resolve({ status, location: null, body: Buffer.concat(chunks).toString('utf8'), cut: true })
         }
         chunks.push(c)
       })
-      res.on('end', () => resolve({ status, location: null, body: Buffer.concat(chunks).toString('utf8') }))
+      res.on('end', () => resolve({ status, location: null, body: Buffer.concat(chunks).toString('utf8'), cut: false }))
       res.on('error', reject)
     })
     req.on('error', reject)
   })
 }
 
+export interface PublicFetchOptions {
+  maxBytes?: number
+  timeoutMs?: number
+  /** redirects followed by hand (each one checked again); 0 refuses any redirect */
+  maxRedirects?: number
+  /** a body over maxBytes is an error instead of being cut short */
+  strictSize?: boolean
+  accept?: string
+  userAgent?: string
+}
+
 /** GET a public page as text, at most `maxBytes`, following up to 3 redirects. */
-export async function fetchPublicText(raw: string, { maxBytes = 2_000_000, timeoutMs = 10_000 } = {}): Promise<{ url: string; text: string }> {
+export async function fetchPublicText(
+  raw: string,
+  { maxBytes = 2_000_000, timeoutMs = 10_000, maxRedirects = 3, strictSize = false, accept = 'text/html,application/xhtml+xml', userAgent = 'openNutrition recipe import (self-hosted)' }: PublicFetchOptions = {},
+): Promise<{ url: string; text: string }> {
   let url = checkUrl(raw)
   const signal = AbortSignal.timeout(timeoutMs)
-  for (let hop = 0; hop < 4; hop++) {
+  for (let hop = 0; hop <= maxRedirects; hop++) {
     let r
     try {
-      r = await getOnce(url, maxBytes, signal)
+      r = await getOnce(url, maxBytes, signal, accept, userAgent)
     } catch (e) {
       const code = (e as { code?: string }).code
       if (code === 'EPRIVATE') throw new HttpError(400, 'bad_url', 'Links into private networks are not fetched')
@@ -121,6 +135,7 @@ export async function fetchPublicText(raw: string, { maxBytes = 2_000_000, timeo
       continue
     }
     if (r.status < 200 || r.status >= 300) throw new HttpError(502, 'fetch_failed', `The page answered ${r.status}`)
+    if (r.cut && strictSize) throw new HttpError(502, 'too_large', 'The page is too large')
     return { url: url.toString(), text: r.body }
   }
   throw new HttpError(502, 'fetch_failed', 'Too many redirects')

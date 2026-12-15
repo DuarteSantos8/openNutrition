@@ -13,6 +13,8 @@ import { ALLERGENS } from '@/lib/allergens'
 import type { NutrientCode } from '@/lib/nutrients/registry'
 import type { Db } from '@/db'
 import { checkInvite, claimInvite } from './invites'
+import { dayTargetsResolver } from './dayTargets'
+import { isTimeZone } from '@/lib/userToday'
 import {
   aiAnalyses,
   apiTokens,
@@ -175,7 +177,8 @@ export const updateMeSchema = z.object({
       aiPhotoConsent: z.boolean().optional(),
       showMicronutrients: z.array(z.string().max(40)).max(20).optional(),
       onboarded: z.boolean().optional(),
-      timezone: z.string().max(60).optional(),
+      /** null clears it (reminders and assistants then use UTC) */
+      timezone: z.string().max(60).refine(isTimeZone, 'Unknown time zone').nullable().optional(),
       waterReminders: z
         .object({
           enabled: z.boolean(),
@@ -266,7 +269,11 @@ export const updateMeSchema = z.object({
 export async function updateMe(db: Db, user: User, input: z.infer<typeof updateMeSchema>): Promise<User> {
   const ids = input.settings?.mealSlots?.map((s) => s.id)
   if (ids && new Set(ids).size !== ids.length) throw new HttpError(400, 'duplicate_slot', 'Meal slot ids must be unique')
-  let settings = input.settings ? { ...user.settings, ...input.settings } : user.settings
+  let settings = input.settings ? ({ ...user.settings, ...input.settings } as typeof user.settings) : user.settings
+  if (input.settings?.timezone === null) {
+    const { timezone: _cleared, ...rest } = settings
+    settings = rest
+  }
   if (input.locale && input.locale !== user.locale && !input.settings?.mealSlots)
     settings = { ...settings, mealSlots: localizeSlots(settings.mealSlots, user.locale, input.locale) }
   const { settings: _s, ...rest } = input
@@ -308,6 +315,52 @@ export const targetsSchema = z.object({
    */
   replaceUntil: z.iso.date().optional(),
 })
+
+/** A partial change to targets: keys not mentioned stay, a key set to null is removed. */
+export function mergeTargets(current: MacroTargets | null, patch: Partial<Record<keyof MacroTargets, number | null>>): MacroTargets {
+  const out: MacroTargets = { ...(current ?? {}) }
+  for (const [k, v] of Object.entries(patch) as [keyof MacroTargets, number | null | undefined][]) {
+    if (v === null) delete out[k]
+    else if (v !== undefined) out[k] = v
+  }
+  return out
+}
+
+/**
+ * Change some targets from a date on: the targets in effect that day get the change, and so does
+ * every later version, so a change dated back never undoes a later change to other targets.
+ */
+export async function patchTargetsFrom(db: Db, userId: string, from: string, patch: Partial<Record<keyof MacroTargets, number | null>>): Promise<{ targets: MacroTargets; changed: string[] }> {
+  const limits = targetsSchema.shape.targets
+  limits.parse(Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null)))
+  return db.transaction(async (txRaw) => {
+    const tx = txRaw as unknown as Db
+    const history = await targetHistory(tx, userId)
+    const atFrom = mergeTargets(targetsOn(history, from), patch)
+    await tx
+      .insert(nutritionTargets)
+      .values({ userId, effectiveFrom: from, targets: atFrom })
+      .onConflictDoUpdate({ target: [nutritionTargets.userId, nutritionTargets.effectiveFrom], set: { targets: atFrom } })
+    const later = history.filter((x) => x.effectiveFrom > from)
+    for (const h of later)
+      await tx
+        .update(nutritionTargets)
+        .set({ targets: mergeTargets(h.targets, patch) })
+        .where(and(eq(nutritionTargets.userId, userId), eq(nutritionTargets.effectiveFrom, h.effectiveFrom)))
+    return { targets: atFrom, changed: [from, ...later.map((h) => h.effectiveFrom)] }
+  })
+}
+
+/**
+ * The targets for one date as the app shows them: `current` is that day's (training or rest day
+ * included), `base` the one the person set, `history` every change.
+ */
+export async function targetsFor(db: Db, user: User, date: string) {
+  const history = await targetHistory(db, user.id)
+  const base = targetsOn(history, date)
+  const day = (await dayTargetsResolver(db, user))(base, date)
+  return { current: day.targets, base, day: { training: day.training, delta: day.delta, swapped: day.swapped }, history }
+}
 
 export async function setTargets(db: Db, userId: string, input: z.infer<typeof targetsSchema>) {
   return db.transaction(async (tx) => {
