@@ -1,7 +1,8 @@
 // runOnce: the idempotency rules of once(), usable without an HTTP request (the MCP tools use it).
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { and, eq, sql } from 'drizzle-orm'
 import { freshDb, signUp } from '../helpers'
+import { loggedDb } from '../mcp-helpers'
 import type { Db } from '@/db'
 import { diaryEntries, idempotencyKeys } from '@/db/schema'
 import { once, runOnce } from '@/server/idempotency'
@@ -16,6 +17,26 @@ beforeAll(async () => {
   other = (await signUp('idem-other')).id
 })
 afterAll(() => h.close())
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+const soup = { foodId: null, source: 'custom', sourceId: null, name: 'Atomic soup', brand: null, basisUnit: 'serving' as const, nutrients: { energy: 100 }, flags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, license: null, attribution: null, capturedFrom: null }
+const logSoup = (tx: Db, date: string) => tx.insert(diaryEntries).values({ userId, date, mealSlot: 'lunch', name: 'Atomic soup', amount: 1, unit: 'serving', sourceKind: 'custom', nutrients: { energy: 100 }, snapshot: soup })
+const soupsOn = async (date: string) => h.db.select().from(diaryEntries).where(and(eq(diaryEntries.userId, userId), eq(diaryEntries.date, date)))
+
+/** `db` whose transaction() first calls `before` (or marks in `seen` where a transaction opens) */
+function onTransaction(db: Db, before: () => unknown): Db {
+  return new Proxy(db, {
+    get(target, prop, receiver) {
+      if (prop !== 'transaction') return Reflect.get(target, prop, receiver)
+      return async (...a: Parameters<typeof target.transaction>) => {
+        await before()
+        return target.transaction(...a)
+      }
+    },
+  }) as Db
+}
 
 const keyRow = async (user: string, key: string) => (await h.db.select().from(idempotencyKeys).where(and(eq(idempotencyKeys.userId, user), eq(idempotencyKeys.key, key))).limit(1))[0]
 
@@ -146,14 +167,13 @@ describe('runOnce', () => {
   it('atomic: a failure to store the answer rolls the write back', async () => {
     const key = 'mcp:test:atomic-store'
     const date = '2026-10-01'
-    const soup = { foodId: null, source: 'custom', sourceId: null, name: 'Atomic soup', brand: null, basisUnit: 'serving' as const, nutrients: { energy: 100 }, flags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, license: null, attribution: null, capturedFrom: null }
     const err: unknown = await withStoreFailing(() =>
       runOnce(
         h.db,
         userId,
         key,
         async (tx) => {
-          await tx.insert(diaryEntries).values({ userId, date, mealSlot: 'lunch', name: 'Atomic soup', amount: 1, unit: 'serving', sourceKind: 'custom', nutrients: { energy: 100 }, snapshot: soup })
+          await logSoup(tx, date)
           return { status: 200, body: {} }
         },
         { atomic: true },
@@ -161,7 +181,7 @@ describe('runOnce', () => {
     )
     // the write itself went through; storing its answer is what failed
     expect(`${err} ${(err as { cause?: unknown })?.cause}`).toMatch(/store refused/)
-    expect(await h.db.select().from(diaryEntries).where(and(eq(diaryEntries.userId, userId), eq(diaryEntries.date, date)))).toHaveLength(0)
+    expect(await soupsOn(date)).toHaveLength(0)
     expect(await keyRow(userId, key)).toBeUndefined()
   })
 
@@ -206,5 +226,90 @@ describe('runOnce', () => {
     expect(await second).toMatchObject({ status: 409, code: 'in_progress' })
     expect(r).toEqual({ status: 200, body: 1, replayed: false })
     expect(runs).toBe(1)
+  })
+
+  it('atomic: a retry cannot take over a reservation whose change is still running', async () => {
+    const key = 'mcp:test:atomic-running'
+    const { db: logged, seen } = loggedDb(h.db)
+    const db = onTransaction(logged, () => seen.push('-- begin'))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    let runs = 0
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let started!: () => void
+    const running = new Promise<void>((r) => (started = r))
+    const first = runOnce(
+      db,
+      userId,
+      key,
+      async (tx) => {
+        runs++
+        await tx.execute(sql`select 'the change runs'`)
+        started()
+        await gate
+        return { status: 200, body: 'first' }
+      },
+      { atomic: true },
+    )
+    await running
+    // the first change runs past the age at which a reservation counts as left behind
+    vi.setSystemTime(Date.now() + 3 * 60_000)
+    const second = runOnce(h.db, userId, key, async () => ({ status: 200, body: `second ${++runs}` }), { atomic: true })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(runs).toBe(1)
+    release()
+    expect(await first).toEqual({ status: 200, body: 'first', replayed: false })
+    expect(await second).toEqual({ status: 200, body: 'first', replayed: true })
+    expect(runs).toBe(1)
+    // PGlite makes the second call wait for the whole transaction anyway; on PostgreSQL its takeover
+    // waits because the transaction locks the reservation (after the person's row) before the change
+    const begin = seen.indexOf('-- begin')
+    const person = seen.findIndex((q, i) => i > begin && /from "users".*for no key update/i.test(q))
+    const reservation = seen.findIndex((q, i) => i > begin && /from "idempotency_keys".*for update/i.test(q))
+    const change = seen.findIndex((q) => /select 'the change runs'/.test(q))
+    expect(begin).toBeGreaterThanOrEqual(0)
+    expect(person).toBe(begin + 1)
+    expect(reservation).toBe(begin + 2)
+    expect(change).toBeGreaterThan(reservation)
+  })
+
+  it('atomic: a reservation taken over before the transaction began is not run again', async () => {
+    const key = 'mcp:test:atomic-overtaken'
+    let runs = 0
+    let second: unknown
+    // between the reservation and its transaction, the first call stalls past the stale age and a
+    // retry takes the key over and finishes
+    const db = onTransaction(h.db, async () => {
+      if (second) return
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(Date.now() + 3 * 60_000)
+      second = await runOnce(h.db, userId, key, async () => ({ status: 200, body: `run ${++runs}` }), { atomic: true })
+    })
+    const err = await runOnce(db, userId, key, async () => ({ status: 200, body: `run ${++runs}` }), { atomic: true }).catch((e: unknown) => e)
+    expect(second).toEqual({ status: 200, body: 'run 1', replayed: false })
+    expect(err).toMatchObject({ status: 409, code: 'in_progress' })
+    expect(runs).toBe(1)
+    expect(await keyRow(userId, key)).toMatchObject({ status: 200, response: 'run 1' })
+    expect(await runOnce(h.db, userId, key, async () => ({ status: 200, body: `run ${++runs}` }), { atomic: true })).toEqual({ status: 200, body: 'run 1', replayed: true })
+  })
+
+  it('atomic: completion fails when the reservation is no longer ours', async () => {
+    const key = 'mcp:test:atomic-lost'
+    const date = '2026-10-02'
+    const err = await runOnce(
+      h.db,
+      userId,
+      key,
+      async (tx) => {
+        await logSoup(tx, date)
+        // the reservation is gone by the time the change is done (as after a takeover)
+        await tx.delete(idempotencyKeys).where(and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, key)))
+        return { status: 200, body: {} }
+      },
+      { atomic: true },
+    ).catch((e: unknown) => e)
+    expect(err).toMatchObject({ status: 409, code: 'in_progress' })
+    expect(await soupsOn(date)).toHaveLength(0)
+    expect(await keyRow(userId, key)).toBeUndefined()
   })
 })

@@ -92,9 +92,12 @@ async function exchangeCode(db: Db, f: Form): Promise<TokenResponse> {
   const userId = req.userId
   // claim the code, create the grant, link it and keep the cap in one go: a second use of the code,
   // even at the same moment, then finds the grant and ends it. The claim checks the expiry again:
-  // fetching the client document may have taken the code past it.
+  // fetching the client document may have taken the code past it. The person's row is locked
+  // first: two exchanges for one person at once would otherwise both count their grants before
+  // either is made and keep one too many.
   const issued = await db.transaction(async (txRaw) => {
     const tx = txRaw as unknown as Db
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('no key update')
     const now = new Date()
     const [claimed] = await tx
       .update(oauthRequests)

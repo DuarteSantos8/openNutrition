@@ -7,7 +7,7 @@
 // the second gets 409 "in_progress" and the outbox simply tries again a little later.
 import { and, eq, lt } from 'drizzle-orm'
 import type { Db } from '@/db'
-import { idempotencyKeys } from '@/db/schema'
+import { idempotencyKeys, users } from '@/db/schema'
 import { HttpError } from './http'
 
 const KEEP_MS = 7 * 86_400_000
@@ -48,7 +48,11 @@ export async function once(req: Request, db: Db, userId: string, run: () => Prom
  * `atomic`: `run` gets a transaction, and the answer is stored in that same transaction, so the
  * change and its stored answer are saved together or not at all (a retry never repeats a change
  * whose answer was lost). The reservation itself is committed before, so a second call still gets
- * `in_progress` at once instead of waiting. Without it, `run` writes on `db` as it always did.
+ * `in_progress` at once instead of waiting. The transaction holds the reservation (locked, after
+ * the person's row) while `run` runs: a retry that finds it old enough to take over waits for it
+ * and then replays the answer, and a reservation that is no longer there (taken over or freed
+ * before the transaction began, or gone when the change is done) runs nothing and saves nothing
+ * (`in_progress`). Without it, `run` writes on `db` as it always did.
  */
 export async function runOnce<T>(
   db: Db,
@@ -84,8 +88,15 @@ export async function runOnce<T>(
   try {
     res = opts.atomic
       ? await db.transaction(async (tx) => {
+          const pending = and(where, eq(idempotencyKeys.status, 0))
+          await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('no key update')
+          const [held] = await tx.select({ key: idempotencyKeys.key }).from(idempotencyKeys).where(pending).for('update')
+          if (!held) throw inProgress()
           const r = await run(tx as unknown as Db)
-          if (ok(r.status)) await tx.update(idempotencyKeys).set({ status: r.status, response: r.body ?? null }).where(where)
+          if (ok(r.status)) {
+            const [stored] = await tx.update(idempotencyKeys).set({ status: r.status, response: r.body ?? null }).where(pending).returning({ key: idempotencyKeys.key })
+            if (!stored) throw inProgress()
+          }
           return r
         })
       : await run(db)

@@ -2,7 +2,7 @@
 // routes have their own tests). Client metadata documents are fetched through a stub.
 import { createHash, randomBytes } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { freshDb, signUp } from '../helpers'
 import { apiTokens, oauthClients, oauthRequests, users } from '@/db/schema'
 import { count, inArray, like } from 'drizzle-orm'
@@ -871,6 +871,33 @@ describe('limits', () => {
     expect(await verifyAccessToken(h.db, first[20])).not.toBeNull()
     const live = await h.db.select().from(apiTokens).where(eq(apiTokens.userId, u.id))
     expect(live.filter((r) => !r.revokedAt)).toHaveLength(20)
+  })
+  it('two exchanges for one person at the 20-grant cap leave 20', async () => {
+    const u = await signUp('caprace')
+    for (let i = 0; i < 19; i++) {
+      const id = await newClient()
+      const { code, verifier } = await signIn(id, { userId: u.id })
+      await exchange(id, code, verifier)
+    }
+    const one = await newClient()
+    const a = await signIn(one, { userId: u.id })
+    const two = await newClient()
+    const b = await signIn(two, { userId: u.id })
+    const { db: logged, seen } = loggedDb(h.db)
+    const results = await Promise.allSettled([
+      tokenRequest(logged, { grant_type: 'authorization_code', client_id: one, code: a.code, code_verifier: a.verifier, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', resource: RESOURCE }),
+      exchange(two, b.code, b.verifier),
+    ])
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(2)
+    expect(await h.db.select({ id: apiTokens.id }).from(apiTokens).where(and(eq(apiTokens.userId, u.id), isNull(apiTokens.revokedAt)))).toHaveLength(20)
+    // on PostgreSQL the two could both count 20 at once: the person's row is locked first, before
+    // the code is claimed and the grant made
+    const lock = seen.findIndex((q) => /from "users".*for no key update/i.test(q))
+    const claim = seen.findIndex((q) => /update "oauth_requests" set "used_at"/.test(q))
+    const issued = seen.findIndex((q) => /insert into "api_tokens"/.test(q))
+    expect(lock).toBeGreaterThanOrEqual(0)
+    expect(lock).toBeLessThan(claim)
+    expect(claim).toBeLessThan(issued)
   })
   it('a connection that has run out does not count toward the 20', async () => {
     const u = await signUp('ranout')
