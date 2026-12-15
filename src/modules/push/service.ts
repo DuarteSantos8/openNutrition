@@ -63,7 +63,11 @@ export async function subscribe(db: Db, user: User, input: z.infer<typeof subscr
     .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: user.id, p256dh: s.keys.p256dh, auth: s.keys.auth } })
   // the zone follows the device, unless the person chose one in Settings
   if (input.timezone && isTimeZone(input.timezone) && input.timezone !== user.settings.timezone && !user.settings.timezoneManual)
-    await db.update(users).set({ settings: { ...user.settings, timezone: input.timezone } }).where(eq(users.id, user.id))
+    // one key, and the chosen-zone check on the stored row: a Settings save since the session was read stays
+    await db
+      .update(users)
+      .set({ settings: sql`jsonb_set(${users.settings}, '{timezone}', to_jsonb(${input.timezone}::text))` })
+      .where(and(eq(users.id, user.id), sql`coalesce((${users.settings}->>'timezoneManual')::boolean, false) = false`))
 }
 
 export async function unsubscribe(db: Db, userId: string, endpoint: string) {

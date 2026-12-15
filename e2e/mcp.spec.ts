@@ -137,6 +137,38 @@ test.describe('consent screen and Settings', () => {
     await expect(page.getByText(/claude mcp add --transport http opennutrition/)).toBeVisible()
   })
 
+  test('a swipe while a token is being made leaves the sheet in view', async ({ page }) => {
+    await account(page, 'swipe')
+    await page.goto('/settings/data')
+    let release!: () => void
+    const gate = new Promise<void>((res) => { release = res })
+    await page.route('**/api/v1/me/assistants', async (r) => {
+      if (r.request().method() !== 'POST') return r.continue()
+      await gate
+      await r.continue()
+    })
+    await page.getByRole('button', { name: 'Token for a local tool' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: /Token for a local tool|Loading/ }).click()
+    await expect(dialog.getByRole('button', { name: 'Loading…' })).toBeVisible()
+    // a real finger swipe down from the sheet's title (CDP touch events, as the sheet listens to touch)
+    const box = (await dialog.locator('.sheet-hd').boundingBox())!
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    const cdp = await page.context().newCDPSession(page)
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', yy: number) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: yy, id: 1 }] })
+    await touch('touchStart', y)
+    for (const d of [20, 60, 120, 200]) await touch('touchMove', y + d)
+    await touch('touchEnd', y + 200)
+    await page.waitForTimeout(600) // the sheet's own close delay has passed and the close was refused
+    await expect(dialog).toBeVisible()
+    const after = (await dialog.boundingBox())!
+    expect(after.y + 40).toBeLessThan(page.viewportSize()!.height)
+    release()
+    await expect(page.getByText(/claude mcp add --transport http opennutrition/)).toBeInViewport()
+  })
+
   test('a double tap makes one token', async ({ page }) => {
     await account(page, 'double')
     await page.goto('/settings/data')

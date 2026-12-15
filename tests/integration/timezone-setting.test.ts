@@ -1,6 +1,9 @@
 // The time zone is a setting of its own: saved through PATCH /me, checked against real zones.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { call, freshDb, signUp } from '../helpers'
+import { users } from '@/db/schema'
+import { subscribe as subscribeDevice } from '@/modules/push/service'
 import { GET as getMe, PATCH as patchMe } from '@/app/api/v1/me/route'
 import { POST as subscribeRoute } from '@/app/api/v1/push/subscribe/route'
 
@@ -64,5 +67,14 @@ describe('the time zone and push subscriptions', () => {
     await subscribe(dee, 'dee-trip', 'Asia/Tokyo')
     expect((await zone(dee)).timezone).toBe('Asia/Tokyo')
     expect(await zone(dee)).not.toHaveProperty('timezoneManual')
+  })
+
+  it('a device subscribe never overwrites a zone chosen in Settings meanwhile', async () => {
+    const eli = await signUp('tz-race')
+    const stale = (await h.db.select().from(users).where(eq(users.id, eli.id)))[0] // the session snapshot: no zone yet
+    expect(stale.settings.timezoneManual).toBeUndefined()
+    expect((await call(patchMe, 'PATCH', '/x', { cookie: eli.cookie, body: { settings: { timezone: 'Asia/Tokyo' } } })).status).toBe(200)
+    await subscribeDevice(h.db, stale, { subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/eli-phone', keys: { p256dh: 'p', auth: 'a' } }, timezone: 'Europe/Zurich' }, null)
+    expect(await zone(eli)).toMatchObject({ timezone: 'Asia/Tokyo', timezoneManual: true })
   })
 })

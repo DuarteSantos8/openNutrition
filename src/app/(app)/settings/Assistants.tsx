@@ -29,6 +29,7 @@ export function AssistantsSection() {
   const [made, setMade] = useState<string | null>(null)
   const [days, setDays] = useState('90')
   const [busy, setBusy] = useState(false)
+  const [sheetKey, setSheetKey] = useState(0) // bumped when a close is refused: a swipe has already moved the sheet offscreen, a fresh Sheet is back in place
   const pending = useRef(false) // a token request is in flight: no second one, the sheet stays
   if (!r.data) return null
   const copy = (s: string) => navigator.clipboard?.writeText(s).then(() => toast(t('common.copy')))
@@ -71,7 +72,7 @@ export function AssistantsSection() {
           <span className="lrow-t">{t('assistants.newToken')}</span>
         </button>
       </Section>
-      <Sheet open={open} onClose={() => { if (!pending.current) setOpen(false) }} title={t('assistants.newToken')}>
+      <Sheet key={sheetKey} open={open} onClose={() => { if (pending.current) setSheetKey((k) => k + 1); else setOpen(false) }} title={t('assistants.newToken')}>
         {made ? (
           <>
             <div className="banner"><Icon name="warning" /><span>{t('settings.tokenOnce')}</span></div>
