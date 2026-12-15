@@ -736,7 +736,7 @@ const es: Record<MessageKey, string> = {
   'connect.read': "Ver tu diario y tu progreso",
   'connect.readSub': "Comidas, totales, objetivos, historial, comidas guardadas, recetas, alimentos y peso",
   'connect.write': "Registrar y editar comidas",
-  'connect.writeSub': "Alimentos y entradas rápidas, cantidades, copias, comidas guardadas, notas del día y pesajes",
+  'connect.writeSub': "Alimentos y entradas rápidas, cantidades, copias, comidas guardadas, notas del día, pesajes y búsquedas en Open Food Facts",
   'connect.delete': "Borrar entradas",
   'connect.deleteSub': "Entradas del diario y comidas guardadas",
   'connect.targets': "Cambiar tus objetivos",

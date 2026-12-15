@@ -724,7 +724,7 @@ const zhHant: Record<MessageKey, string> = {
   'connect.read': "查看你的日記和進展",
   'connect.readSub': "餐點、總量、目標、歷史、已儲存的餐、食譜、食物和體重",
   'connect.write': "記錄和編輯餐點",
-  'connect.writeSub': "食物和快速記錄、份量、複製、已儲存的餐、當日備註和量體重",
+  'connect.writeSub': "食物和快速記錄、份量、複製、已儲存的餐、當日備註、量體重和在 Open Food Facts 上搜尋",
   'connect.delete': "刪除記錄",
   'connect.deleteSub': "日記記錄和已儲存的餐",
   'connect.targets': "更改你的目標",

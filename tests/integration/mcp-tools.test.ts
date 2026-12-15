@@ -14,7 +14,7 @@ import { PUT as fav } from '@/app/api/v1/favourites/[foodId]/route'
 import { POST as createRecipe } from '@/app/api/v1/recipes/route'
 import { users, diaryEntries, foods, supplementIntakes } from '@/db/schema'
 import { getDay } from '@/modules/diary/service'
-import { contributeFood, upsertFoods } from '@/modules/foods/service'
+import { clearBarcodeCaches, contributeFood, upsertFoods } from '@/modules/foods/service'
 import type { NormalizedFood } from '@/modules/sources/types'
 import { resetConfig } from '@/server/config'
 import { GET as day } from '@/app/api/v1/diary/[date]/route'
@@ -229,6 +229,24 @@ describe('read tools', () => {
       expect((await callTool(client, 'lookup_barcode', { barcode: '123' })).data.status).toBe('invalid')
     })
 
+    it('catalogue search and barcode lookup stay read-only and never call out', async () => {
+      const fetchMock = vi.fn(async () => {
+        throw new Error('no network')
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      try {
+        const found = await callTool(client, 'search_foods', { query: 'rolled oats' })
+        expect(found.data.items[0].id).toBe(oats)
+        const miss = await callTool(client, 'lookup_barcode', { barcode: '4006381333931' })
+        expect(miss.data).toMatchObject({ status: 'not_found', note: expect.stringMatching(/search_food_online/) })
+        expect(fetchMock).not.toHaveBeenCalled()
+        const { tools } = await client.listTools()
+        for (const n of ['search_foods', 'lookup_barcode']) expect(tools.find((t) => t.name === n)!.annotations, n).toMatchObject({ readOnlyHint: true, openWorldHint: false })
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
     it('get_food: everything known and every portion', async () => {
       const r = await callTool(client, 'get_food', { id: oats })
       expect(r.data.food.servings).toEqual([{ unit: 'serving:cup', label: '1 cup', grams_or_ml: 81 }])
@@ -311,6 +329,31 @@ describe('logging and editing tools', () => {
       expect(names).toEqual(expect.arrayContaining(['log_foods', 'log_quick_entry', 'log_saved_meal', 'update_diary_entry', 'copy_diary_entries', 'save_meal', 'update_saved_meal', 'set_day_note', 'log_body_weight']))
       expect(names).not.toContain('save_custom_food')
       for (const t of (await writer.listTools()).tools.filter((x) => x.name.startsWith('log_') || x.name.startsWith('update_'))) expect(t.annotations, t.name).toMatchObject({ readOnlyHint: false, destructiveHint: false })
+    })
+
+    it('search_food_online needs the write permission and says when Open Food Facts was unreachable', async () => {
+      expect((await reader.listTools()).tools.map((t) => t.name)).not.toContain('search_food_online')
+      const tool = (await writer.listTools()).tools.find((t) => t.name === 'search_food_online')
+      expect(tool?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true })
+      try {
+        vi.stubGlobal('fetch', vi.fn(async () => {
+          throw new TypeError('fetch failed')
+        }))
+        const down = await callTool(writer, 'search_food_online', { barcode: '4006381333931' })
+        expect(down.data).toMatchObject({ status: 'not_found', lookup_incomplete: true, note: expect.stringMatching(/could not be reached/) })
+        clearBarcodeCaches()
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ status: 0, status_verbose: 'product not found' }), { status: 404 })))
+        const miss = await callTool(writer, 'search_food_online', { barcode: '5449000000996' })
+        expect(miss.data.status).toBe('not_found')
+        expect(miss.data).not.toHaveProperty('lookup_incomplete')
+        const both = await callTool(writer, 'search_food_online', { query: 'x', barcode: '5449000000996' })
+        expect(both.isError).toBe(true)
+        expect((await callTool(writer, 'search_food_online', {})).isError).toBe(true)
+      } finally {
+        clearBarcodeCaches()
+        vi.unstubAllGlobals()
+        resetRateLimits()
+      }
     })
 
     it('a read-only connection cannot log, even when it calls the tool by name', async () => {

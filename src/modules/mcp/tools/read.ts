@@ -3,18 +3,16 @@
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { diaryEntries, type MacroTargets } from '@/db/schema'
+import { normalizeBarcode } from '@/lib/barcode'
 import { DRI_CODES } from '@/lib/nutrients/dri'
-import { offCountryTag } from '@/lib/offCountry'
 import { targetsFor } from '@/modules/account/service'
 import { history, listMeasurements, listWeights, nutrientReport, nutrientSources, patterns, rangeAverages } from '@/modules/analytics/service'
 import { computeEntry, frequentFoods, getDay, listFavourites, listSavedMeals, recentFoods } from '@/modules/diary/service'
 import { listMyServings } from '@/modules/foods/servings'
-import { getFood, lookupBarcode, searchExternal, searchFoods, searchSchema, type Food } from '@/modules/foods/service'
+import { findLocalBarcode, getFood, searchFoods, searchSchema, type Food } from '@/modules/foods/service'
 import { searchKey } from '@/modules/foods/text'
 import { getOwnRecipe, listRecipes, recipeDto, snapshotFromRecipe } from '@/modules/recipes/service'
-import { config } from '@/server/config'
-import { limit, notFound } from '@/server/http'
-import { LIMITS } from '@/server/ratelimit'
+import { notFound } from '@/server/http'
 import { todayOf, type ToolCtx } from '../context'
 import { dateInput, resolveDate } from '../dates'
 import { formatNutrients } from '../format'
@@ -24,7 +22,6 @@ import { entryOut, foodOut, idInput, nutrientsDiff, rangeInput, remainingOut, re
 const pick = <T extends Record<string, unknown>>(o: T, keys: (keyof T)[]) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]))
 
 const READ: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
-const READ_ONLINE: ToolAnnotations = { ...READ, openWorldHint: true }
 
 /** What get_day answers, also used by the write tools to show the day after a change. */
 const COMPLETENESS_NOTE = 'partial, unknown and missing describe the food entries only; totals and remaining include supplements (totals_food_only is food alone).'
@@ -213,40 +210,32 @@ export const searchFoodsTool = defineTool({
   name: 'search_foods',
   title: 'Search foods',
   description:
-    'Search the food catalogue on this server by name and brand (typos are fine). Returns ids to log with, nutrients per 100 g / 100 ml / serving, and the units each can be logged in. online: true also asks Open Food Facts (slower, rate limited) when the catalogue has nothing fitting. When `ambiguous` is true, ask the person which one they mean.',
+    'Search the food catalogue on this server by name and brand (typos are fine). Returns ids to log with, nutrients per 100 g / 100 ml / serving, and the units each can be logged in. Catalogue only: when nothing fits, search_food_online asks Open Food Facts. When `ambiguous` is true, ask the person which one they mean.',
   scope: 'nutrition:read',
-  annotations: READ_ONLINE,
-  input: z.object({ query: z.string().trim().min(1).max(120), online: z.boolean().optional(), page: z.number().int().min(1).max(20).optional() }),
+  annotations: READ,
+  input: z.object({ query: z.string().trim().min(1).max(120), page: z.number().int().min(1).max(20).optional() }),
   run: async (ctx, input) => {
     const page = input.page ?? 1
     const local = await searchFoods(ctx.db, ctx.user.id, searchSchema.parse({ q: input.query, page, pageSize: 10 }), ctx.user.locale)
-    let items = local.items
-    if (input.online && config().OFF_ENABLED) {
-      limit('external-search', ctx.user.id, LIMITS.externalSearch)
-      const countryTag = ctx.user.settings.offCountry ? (offCountryTag(ctx.user.settings.offCountry) ?? undefined) : undefined
-      const found = await searchExternal(ctx.db, ctx.user.id, 'off', input.query, { countryTag })
-      const seen = new Set(items.map((i) => i.id))
-      items = [...items, ...found.filter((f) => !seen.has(f.id)).slice(0, 10)]
-    }
-    return { query: input.query, page, has_more: local.hasMore, ambiguous: ambiguous(input.query, items), items: items.map((f) => foodOut(f)) }
+    return { query: input.query, page, has_more: local.hasMore, ambiguous: ambiguous(input.query, local.items), items: local.items.map((f) => foodOut(f)) }
   },
 })
+
+export const INVALID_BARCODE = { status: 'invalid', note: 'Not a valid EAN-13, EAN-8, UPC-A or UPC-E code' }
 
 export const barcodeTool = defineTool({
   name: 'lookup_barcode',
   title: 'Look up a barcode',
-  description: 'Find a packaged product by its EAN or UPC barcode: this server\'s catalogue first, then Open Food Facts. Returns the food with its id when found.',
+  description: 'Find a packaged product by its EAN or UPC barcode in this server\'s catalogue. Returns the food with its id when found; when it is not there, search_food_online asks Open Food Facts.',
   scope: 'nutrition:read',
-  annotations: READ_ONLINE,
+  annotations: READ,
   input: z.object({ barcode: z.string().trim().min(1).max(32) }),
   run: async (ctx, { barcode }) => {
-    limit('barcode', ctx.user.id, LIMITS.externalLookup)
-    const r = await lookupBarcode(ctx.db, ctx.user.id, barcode)
-    if (r.status === 'found') return { status: 'found', food: foodOut(r.food, true) }
-    if (r.status === 'found_transient')
-      return { status: 'found_transient', food: { name: r.food.name, brand: r.food.brand, per: r.food.basisUnit === 'serving' ? '1 serving' : `100 ${r.food.basisUnit}`, nutrients: formatNutrients(r.food.nutrients) }, note: 'This provider\'s data cannot be stored; log it as a quick entry with the values for the amount eaten.' }
-    if (r.status === 'not_found') return { status: 'not_found', barcode: r.barcode }
-    return { status: 'invalid', note: 'Not a valid EAN-13, EAN-8, UPC-A or UPC-E code' }
+    const n = normalizeBarcode(barcode)
+    if (!n) return INVALID_BARCODE
+    const food = await findLocalBarcode(ctx.db, ctx.user.id, barcode)
+    if (food) return { status: 'found', food: foodOut(food, true) }
+    return { status: 'not_found', barcode: n.canonical, note: 'Not in this catalogue. search_food_online can look it up on Open Food Facts.' }
   },
 })
 

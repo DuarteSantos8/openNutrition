@@ -739,7 +739,7 @@ const zh: Record<MessageKey, string> = {
   'connect.read': "查看你的日记和进展",
   'connect.readSub': "餐食、总量、目标、历史、已保存的餐、食谱、食物和体重",
   'connect.write': "记录和编辑餐食",
-  'connect.writeSub': "食物和快速记录、份量、复制、已保存的餐、当日备注和称重",
+  'connect.writeSub': "食物和快速记录、份量、复制、已保存的餐、当日备注、称重和在 Open Food Facts 上搜索",
   'connect.delete': "删除记录",
   'connect.deleteSub': "日记记录和已保存的餐",
   'connect.targets': "更改你的目标",

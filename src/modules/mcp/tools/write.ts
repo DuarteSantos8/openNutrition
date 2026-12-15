@@ -23,16 +23,19 @@ import {
   type AddEntryInput,
   type DiaryEntry,
 } from '@/modules/diary/service'
-import { contributeFood, contributionSchema, updateContribution } from '@/modules/foods/service'
-import { HttpError, notFound } from '@/server/http'
+import { offCountryTag } from '@/lib/offCountry'
+import { contributeFood, contributionSchema, lookupBarcode, searchExternal, updateContribution } from '@/modules/foods/service'
+import { config } from '@/server/config'
+import { HttpError, limit, notFound } from '@/server/http'
 import { runOnce } from '@/server/idempotency'
+import { LIMITS } from '@/server/ratelimit'
 import type { ToolCtx } from '../context'
 import { dateInput, resolveDate } from '../dates'
-import { MAIN_CODES, NUTRIENT_FIELDS, fieldName } from '../format'
+import { MAIN_CODES, NUTRIENT_FIELDS, fieldName, formatNutrients } from '../format'
 import { logSafe } from '../log'
 import { ToolError } from '../result'
 import { defineTool, type ToolAnnotations } from '../tool'
-import { dayView } from './read'
+import { dayView, INVALID_BARCODE } from './read'
 import { entryOut, foodOut, idInput } from './shape'
 
 const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
@@ -472,5 +475,39 @@ export const customFoodTool = defineTool({
   }),
 })
 
-export const WRITE_TOOLS = [logFoodsTool, logQuickTool, logSavedMealTool, updateEntryTool, copyTool, saveMealTool, updateSavedMealTool, dayNoteTool, weightTool, customFoodTool]
+/**
+ * The only tool that asks Open Food Facts. What it finds is stored in the shared catalogue, as in the
+ * app, so it needs the write permission; search_foods and lookup_barcode only read the catalogue.
+ */
+export const searchFoodOnlineTool = defineTool({
+  name: 'search_food_online',
+  title: 'Search Open Food Facts',
+  description:
+    'Ask Open Food Facts for a food by name (`query`) or by EAN/UPC `barcode` (exactly one), when search_foods or lookup_barcode found nothing fitting. Products found are saved to this server\'s catalogue and returned with ids to log with. Slower and rate limited. When `lookup_incomplete` is true the service could not be reached: try again later rather than concluding the product does not exist.',
+  scope: 'nutrition:write',
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  input: z
+    .object({ query: z.string().trim().min(1).max(120).optional(), barcode: z.string().trim().min(1).max(32).optional() })
+    .refine((v) => (v.query === undefined) !== (v.barcode === undefined), { message: 'Send either query or barcode, not both and not neither' }),
+  run: async (ctx, input) => {
+    if (input.barcode !== undefined) {
+      limit('barcode', ctx.user.id, LIMITS.externalLookup)
+      const r = await lookupBarcode(ctx.db, ctx.user.id, input.barcode)
+      if (r.status === 'found') return { status: 'found', food: foodOut(r.food, true) }
+      if (r.status === 'found_transient')
+        return { status: 'found_transient', food: { name: r.food.name, brand: r.food.brand, per: r.food.basisUnit === 'serving' ? '1 serving' : `100 ${r.food.basisUnit}`, nutrients: formatNutrients(r.food.nutrients) }, note: 'This provider\'s data cannot be stored; log it as a quick entry with the values for the amount eaten.' }
+      if (r.status === 'not_found')
+        return { status: 'not_found', barcode: r.barcode, ...(r.providerErrors.length ? { lookup_incomplete: true, note: 'Open Food Facts could not be reached just now; try again in a moment.' } : {}) }
+      return INVALID_BARCODE
+    }
+    const query = input.query!
+    if (!config().OFF_ENABLED) throw new ToolError('provider_unavailable', 'Open Food Facts is not enabled on this server')
+    limit('external-search', ctx.user.id, LIMITS.externalSearch)
+    const countryTag = ctx.user.settings.offCountry ? (offCountryTag(ctx.user.settings.offCountry) ?? undefined) : undefined
+    const found = await searchExternal(ctx.db, ctx.user.id, 'off', query, { countryTag })
+    return { query, items: found.slice(0, 10).map((f) => foodOut(f)) }
+  },
+})
+
+export const WRITE_TOOLS = [logFoodsTool, logQuickTool, logSavedMealTool, updateEntryTool, copyTool, saveMealTool, updateSavedMealTool, dayNoteTool, weightTool, searchFoodOnlineTool, customFoodTool]
 

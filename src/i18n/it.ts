@@ -736,7 +736,7 @@ const it: Record<MessageKey, string> = {
   'connect.read': "Vedere diario e progressi",
   'connect.readSub': "Pasti, totali, obiettivi, storico, pasti salvati, ricette, alimenti e peso",
   'connect.write': "Registrare e modificare pasti",
-  'connect.writeSub': "Alimenti e voci rapide, quantità, copie, pasti salvati, note del giorno e pesate",
+  'connect.writeSub': "Alimenti e voci rapide, quantità, copie, pasti salvati, note del giorno, pesate e ricerche su Open Food Facts",
   'connect.delete': "Eliminare voci",
   'connect.deleteSub': "Voci del diario e pasti salvati",
   'connect.targets': "Cambiare gli obiettivi",

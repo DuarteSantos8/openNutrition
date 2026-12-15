@@ -717,7 +717,7 @@ const vi: Record<MessageKey, string> = {
   'connect.read': "Xem nhật ký và tiến độ",
   'connect.readSub': "Bữa ăn, tổng, mục tiêu, lịch sử, bữa đã lưu, công thức, thực phẩm và cân nặng",
   'connect.write': "Ghi và sửa bữa ăn",
-  'connect.writeSub': "Thực phẩm và mục nhanh, lượng, bản sao, bữa đã lưu, ghi chú ngày và lần cân",
+  'connect.writeSub': "Thực phẩm và mục nhanh, lượng, bản sao, bữa đã lưu, ghi chú ngày, lần cân và tìm kiếm trên Open Food Facts",
   'connect.delete': "Xóa mục",
   'connect.deleteSub': "Mục nhật ký và bữa đã lưu",
   'connect.targets': "Thay đổi mục tiêu",

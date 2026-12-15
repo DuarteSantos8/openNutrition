@@ -735,7 +735,7 @@ const en = {
   'connect.read': "See your diary and progress",
   'connect.readSub': "Meals, totals, targets, history, saved meals, recipes, foods and weight",
   'connect.write': "Log and edit meals",
-  'connect.writeSub': "Foods and quick entries, amounts, copies, saved meals, day notes and weigh-ins",
+  'connect.writeSub': "Foods and quick entries, amounts, copies, saved meals, day notes, weigh-ins and searches on Open Food Facts",
   'connect.delete': "Delete entries",
   'connect.deleteSub': "Diary entries and saved meals",
   'connect.targets': "Change your targets",
