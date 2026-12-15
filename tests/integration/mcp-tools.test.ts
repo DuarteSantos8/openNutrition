@@ -1,6 +1,6 @@
 // The MCP tools through the real endpoint and the official SDK client, one block per permission group.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import type { Client } from '@modelcontextprotocol/client'
 import { call, freshDb, signUp } from '../helpers'
 import { callTool, enableMcp, mcpClient, mcpToken } from '../mcp-helpers'
@@ -406,6 +406,46 @@ describe('logging and editing tools', () => {
       expect(b.isError).toBe(false)
       expect(b.data.similar_recent_entries[0]).toMatchObject({ id: a.data.entries[0].id, name: 'Banana' })
       expect(await entriesOn('2026-12-04')).toHaveLength(2)
+    })
+
+    it('a retried log whose answer could not be stored is not saved twice', async () => {
+      const args = { date: '2026-10-02', meal: 'lunch', name: 'Curry', energy_kcal: 750, request_id: 'atomic-1' }
+      await h.db.execute(sql`create or replace function test_refuse_store() returns trigger language plpgsql as $$ begin raise exception 'store refused'; end $$`)
+      await h.db.execute(sql`create trigger test_refuse_store before update on idempotency_keys for each row execute function test_refuse_store()`)
+      try {
+        expect((await callTool(writer, 'log_quick_entry', args)).isError).toBe(true)
+        expect(await entriesOn('2026-10-02')).toHaveLength(0)
+      } finally {
+        await h.db.execute(sql`drop trigger if exists test_refuse_store on idempotency_keys`)
+        await h.db.execute(sql`drop function if exists test_refuse_store()`)
+      }
+      const again = await callTool(writer, 'log_quick_entry', args)
+      expect(again.isError, again.text).toBe(false)
+      expect(again.data.saved).toBe(true)
+      expect(await entriesOn('2026-10-02')).toHaveLength(1)
+    })
+
+    it('every tool with request_id saves its change and answers a retry from the stored answer', async () => {
+      resetRateLimits() // 18 changes: within the hourly write limit whatever ran before
+      const D2 = '2026-10-03'
+      const twice = async (c: Client, tool: string, args: Record<string, unknown>) => {
+        const a = await callTool(c, tool, args)
+        expect(a.isError, `${tool}: ${a.text}`).toBe(false)
+        const b = await callTool(c, tool, args)
+        expect(b.data, tool).toMatchObject({ replayed: true })
+        return a.data
+      }
+      const quick = await twice(writer, 'log_quick_entry', { date: D2, meal: 'lunch', name: 'Dal', energy_kcal: 400, request_id: 'every-quick' })
+      const id = quick.entries[0].id
+      await twice(writer, 'log_foods', { date: D2, meal: 'breakfast', items: [{ food_id: oats, amount: 40, unit: 'g' }], request_id: 'every-foods' })
+      const edited = await twice(writer, 'update_diary_entry', { id, portion_factor: 0.5, request_id: 'every-update' })
+      expect(edited.entry.amount).toBe(0.5)
+      await twice(writer, 'copy_diary_entries', { entry_ids: [id], to_date: D2, to_meal: 'dinner', request_id: 'every-copy' })
+      const meal = await twice(writer, 'save_meal', { name: 'Dal meal', entry_ids: [id], request_id: 'every-save-meal' })
+      await twice(writer, 'log_saved_meal', { id: meal.meal.id, date: D2, meal: 'snacks', request_id: 'every-log-meal' })
+      const food = await twice(cataloguer, 'save_custom_food', { name: 'Every granola', per: '100g', energy_kcal: 450, request_id: 'every-food-new' })
+      await twice(cataloguer, 'save_custom_food', { id: food.food.id, name: 'Every granola', per: '100g', energy_kcal: 460, request_id: 'every-food-edit' })
+      expect((await entriesOn(D2)).map((e) => e.mealSlot).sort()).toEqual(['breakfast', 'dinner', 'lunch', 'snacks'])
     })
 
     it('dry_run shows what would be saved and saves nothing', async () => {

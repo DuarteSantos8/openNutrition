@@ -1,6 +1,9 @@
 // runOnce: the idempotency rules of once(), usable without an HTTP request (the MCP tools use it).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { and, eq, sql } from 'drizzle-orm'
 import { freshDb, signUp } from '../helpers'
+import type { Db } from '@/db'
+import { diaryEntries, idempotencyKeys } from '@/db/schema'
 import { once, runOnce } from '@/server/idempotency'
 
 let h: Awaited<ReturnType<typeof freshDb>>
@@ -13,6 +16,20 @@ beforeAll(async () => {
   other = (await signUp('idem-other')).id
 })
 afterAll(() => h.close())
+
+const keyRow = async (user: string, key: string) => (await h.db.select().from(idempotencyKeys).where(and(eq(idempotencyKeys.userId, user), eq(idempotencyKeys.key, key))).limit(1))[0]
+
+/** A trigger that refuses to store any answer (every update of idempotency_keys fails). */
+async function withStoreFailing<T>(fn: () => Promise<T>): Promise<T> {
+  await h.db.execute(sql`create or replace function test_refuse_store() returns trigger language plpgsql as $$ begin raise exception 'store refused'; end $$`)
+  await h.db.execute(sql`create trigger test_refuse_store before update on idempotency_keys for each row execute function test_refuse_store()`)
+  try {
+    return await fn()
+  } finally {
+    await h.db.execute(sql`drop trigger if exists test_refuse_store on idempotency_keys`)
+    await h.db.execute(sql`drop function if exists test_refuse_store()`)
+  }
+}
 
 describe('runOnce', () => {
   it('runs once and replays the stored answer for the same key', async () => {
@@ -64,5 +81,110 @@ describe('runOnce', () => {
     const req = new Request('http://localhost/api/v1/diary/entries', { method: 'POST', headers: { 'idempotency-key': 'mcp:log_quick_entry:abcdefgh' } })
     const res = await once(req, h.db, userId, async () => new Response(JSON.stringify({ from: 'rest' }), { status: 201 }))
     expect(await res.json()).toEqual({ from: 'rest' })
+  })
+
+  it('a reservation freed between the conflict and the look-up is taken again, not skipped', async () => {
+    const key = 'mcp:test:freed'
+    await h.db.insert(idempotencyKeys).values({ userId, key, status: 0, response: null })
+    // the first attempt finishes (and frees the key) right after this call's insert met it
+    let freed = false
+    const db = new Proxy(h.db, {
+      get(target, prop, receiver) {
+        if (prop !== 'insert') return Reflect.get(target, prop, receiver)
+        return (table: typeof idempotencyKeys) => {
+          const ins = target.insert(table)
+          return new Proxy(ins, {
+            get(t, p, r) {
+              if (p !== 'values') return Reflect.get(t, p, r)
+              return (v: typeof idempotencyKeys.$inferInsert) => {
+                const conflict = t.values(v).onConflictDoNothing()
+                return {
+                  onConflictDoNothing: () => ({
+                    returning: async () => {
+                      const rows = await conflict.returning()
+                      if (!rows.length && !freed) {
+                        freed = true
+                        await h.db.delete(idempotencyKeys).where(and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, key)))
+                      }
+                      return rows
+                    },
+                  }),
+                }
+              }
+            },
+          })
+        }
+      },
+    }) as Db
+    let inside: number | undefined
+    const r = await runOnce(db, userId, key, async () => {
+      inside = (await keyRow(userId, key))?.status
+      return { status: 200, body: 'ok' }
+    })
+    expect(freed).toBe(true)
+    expect(inside).toBe(0)
+    expect(r).toEqual({ status: 200, body: 'ok', replayed: false })
+    expect((await keyRow(userId, key))?.status).toBe(200)
+  })
+
+  it('only one of two retries takes over a stale reservation', async () => {
+    const key = 'mcp:test:stale'
+    await h.db.insert(idempotencyKeys).values({ userId, key, status: 0, response: null, createdAt: new Date(Date.now() - 3 * 60_000) })
+    let runs = 0
+    const run = async () => {
+      runs++
+      await new Promise((r) => setTimeout(r, 10))
+      return { status: 200, body: 'taken over' }
+    }
+    const [a, b] = await Promise.allSettled([runOnce(h.db, userId, key, run), runOnce(h.db, userId, key, run)])
+    expect(runs).toBe(1)
+    const rejected = [a, b].filter((x) => x.status === 'rejected')
+    expect(rejected).toHaveLength(1)
+    expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({ status: 409, code: 'in_progress' })
+  })
+
+  it('atomic: a failure to store the answer rolls the write back', async () => {
+    const key = 'mcp:test:atomic-store'
+    const date = '2026-10-01'
+    const soup = { foodId: null, source: 'custom', sourceId: null, name: 'Atomic soup', brand: null, basisUnit: 'serving' as const, nutrients: { energy: 100 }, flags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, license: null, attribution: null, capturedFrom: null }
+    const err: unknown = await withStoreFailing(() =>
+      runOnce(
+        h.db,
+        userId,
+        key,
+        async (tx) => {
+          await tx.insert(diaryEntries).values({ userId, date, mealSlot: 'lunch', name: 'Atomic soup', amount: 1, unit: 'serving', sourceKind: 'custom', nutrients: { energy: 100 }, snapshot: soup })
+          return { status: 200, body: {} }
+        },
+        { atomic: true },
+      ).catch((e: unknown) => e),
+    )
+    // the write itself went through; storing its answer is what failed
+    expect(`${err} ${(err as { cause?: unknown })?.cause}`).toMatch(/store refused/)
+    expect(await h.db.select().from(diaryEntries).where(and(eq(diaryEntries.userId, userId), eq(diaryEntries.date, date)))).toHaveLength(0)
+    expect(await keyRow(userId, key)).toBeUndefined()
+  })
+
+  it('atomic: a second call while the first runs gets in_progress, not a wait', async () => {
+    // A query outside an open transaction waits for it on PGlite, so the second call is made at
+    // the moment the first opens its transaction: its key is already taken (and committed) then.
+    const key = 'mcp:test:atomic-busy'
+    let second: Promise<unknown> | undefined
+    const db = new Proxy(h.db, {
+      get(target, prop, receiver) {
+        if (prop !== 'transaction') return Reflect.get(target, prop, receiver)
+        return async (...a: Parameters<typeof target.transaction>) => {
+          second ??= runOnce(h.db, userId, key, async () => ({ status: 200, body: 'second' }), { atomic: true }).catch((e: unknown) => e)
+          await second
+          return target.transaction(...a)
+        }
+      },
+    }) as Db
+    let runs = 0
+    const r = await runOnce(db, userId, key, async () => ({ status: 200, body: ++runs }), { atomic: true })
+    expect(second).toBeDefined()
+    expect(await second).toMatchObject({ status: 409, code: 'in_progress' })
+    expect(r).toEqual({ status: 200, body: 1, replayed: false })
+    expect(runs).toBe(1)
   })
 })

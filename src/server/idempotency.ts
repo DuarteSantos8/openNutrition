@@ -44,27 +44,57 @@ export async function once(req: Request, db: Db, userId: string, run: () => Prom
  * `run` answers with a status and a JSON body. Only 2xx answers are kept and replayed
  * (`replayed: true`); a failed or refused attempt frees the key. A second call while the first
  * still runs throws 409 `in_progress`.
+ *
+ * `atomic`: `run` gets a transaction, and the answer is stored in that same transaction, so the
+ * change and its stored answer are saved together or not at all (a retry never repeats a change
+ * whose answer was lost). The reservation itself is committed before, so a second call still gets
+ * `in_progress` at once instead of waiting. Without it, `run` writes on `db` as it always did.
  */
-export async function runOnce<T>(db: Db, userId: string, key: string, run: () => Promise<{ status: number; body: T }>): Promise<{ status: number; body: T; replayed: boolean }> {
+export async function runOnce<T>(
+  db: Db,
+  userId: string,
+  key: string,
+  run: (db: Db) => Promise<{ status: number; body: T }>,
+  opts: { atomic?: boolean } = {},
+): Promise<{ status: number; body: T; replayed: boolean }> {
   const where = and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, key))
-  const [reserved] = await db.insert(idempotencyKeys).values({ userId, key, status: 0, response: null }).onConflictDoNothing().returning()
-  if (!reserved) {
+  const inProgress = () => new HttpError(409, 'in_progress', 'This change is being saved right now')
+  // Own the key before running: a new reservation, or one left behind by a crash, taken over by
+  // exactly one caller. A reservation that vanished in between (its request failed) is tried again.
+  for (let tries = 0; ; tries++) {
+    const [reserved] = await db.insert(idempotencyKeys).values({ userId, key, status: 0, response: null, createdAt: new Date() }).onConflictDoNothing().returning()
+    if (reserved) break
     const [hit] = await db.select().from(idempotencyKeys).where(where).limit(1)
     if (hit && hit.status > 0) return { status: hit.status, body: hit.response as T, replayed: true }
-    if (hit && Date.now() - hit.createdAt.getTime() < STALE_MS) throw new HttpError(409, 'in_progress', 'This change is being saved right now')
-    // a reservation left behind by a crash: take it over
-    await db.update(idempotencyKeys).set({ createdAt: new Date() }).where(where)
+    if (hit && Date.now() - hit.createdAt.getTime() < STALE_MS) throw inProgress()
+    if (hit) {
+      // only the caller whose update still finds it stale owns it
+      const [claimed] = await db
+        .update(idempotencyKeys)
+        .set({ createdAt: new Date() })
+        .where(and(where, eq(idempotencyKeys.status, 0), lt(idempotencyKeys.createdAt, new Date(Date.now() - STALE_MS))))
+        .returning({ key: idempotencyKeys.key })
+      if (claimed) break
+    }
+    if (tries >= 2) throw inProgress()
   }
 
+  const ok = (status: number) => status >= 200 && status < 300
   let res: { status: number; body: T }
   try {
-    res = await run()
+    res = opts.atomic
+      ? await db.transaction(async (tx) => {
+          const r = await run(tx as unknown as Db)
+          if (ok(r.status)) await tx.update(idempotencyKeys).set({ status: r.status, response: r.body ?? null }).where(where)
+          return r
+        })
+      : await run(db)
   } catch (e) {
     await db.delete(idempotencyKeys).where(where)
     throw e
   }
-  if (res.status >= 200 && res.status < 300) {
-    await db.update(idempotencyKeys).set({ status: res.status, response: res.body ?? null }).where(where)
+  if (ok(res.status)) {
+    if (!opts.atomic) await db.update(idempotencyKeys).set({ status: res.status, response: res.body ?? null }).where(where)
     if (Math.random() < 0.02) await db.delete(idempotencyKeys).where(lt(idempotencyKeys.createdAt, new Date(Date.now() - KEEP_MS))).catch(() => {})
   } else {
     // only successes are remembered: a refused attempt may be retried and succeed

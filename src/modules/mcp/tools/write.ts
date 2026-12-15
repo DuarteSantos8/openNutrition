@@ -39,7 +39,7 @@ const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, id
 /** changes that land in the same state when repeated (rename, set a note, set a weight) */
 const SET: ToolAnnotations = { ...WRITE, idempotentHint: true }
 
-const requestId = z
+export const requestId = z
   .string()
   .trim()
   .min(8)
@@ -101,7 +101,6 @@ async function preview(db: Db, fn: (tx: Db) => Promise<DiaryEntry[]>): Promise<D
   return []
 }
 
-/** The same request_id is the same change: run once, answer again with the stored result. */
 /** The same JSON for the same input, whatever the key order (for request_id fingerprints). */
 function stable(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`
@@ -113,13 +112,16 @@ function stable(v: unknown): string {
  * The same request_id is the same change: run once, answer again with the stored result. The
  * request_id is bound to what was asked: the same id with different input is refused, so a
  * reused id can never make a new change look saved when it was not.
+ *
+ * With a request_id, `fn` runs in a transaction (its ctx's db) that also stores the answer: the
+ * change is never saved without the answer a retry gets back. `fn` must use the ctx it is given.
  */
-async function once(ctx: ToolCtx, tool: string, input: Record<string, unknown>, fn: () => Promise<Record<string, unknown>>) {
+export async function once(ctx: ToolCtx, tool: string, input: Record<string, unknown>, fn: (ctx: ToolCtx) => Promise<Record<string, unknown>>) {
   const id = input.request_id as string | undefined
-  if (!id) return fn()
+  if (!id) return fn(ctx)
   const { request_id: _r, dry_run: _d, ...rest } = input
   const fingerprint = createHash('sha256').update(stable(rest)).digest('hex')
-  const r = await runOnce(ctx.db, ctx.user.id, `mcp:${tool}:${id}`, async () => ({ status: 200, body: { ...(await fn()), __fingerprint: fingerprint } }))
+  const r = await runOnce(ctx.db, ctx.user.id, `mcp:${tool}:${id}`, async (tx) => ({ status: 200, body: { ...(await fn({ ...ctx, db: tx })), __fingerprint: fingerprint } }), { atomic: true })
   const { __fingerprint: stored, ...body } = r.body as Record<string, unknown>
   if (r.replayed && stored !== fingerprint) throw new ToolError('request_id_reused', 'This request_id was already used for a different change. Use a new request_id for a new change.')
   return r.replayed ? { ...body, replayed: true } : body
@@ -207,7 +209,7 @@ export const logFoodsTool = defineTool({
       note: input.note,
     }))
     return withMeals(ctx, () =>
-      input.dry_run ? preview(ctx.db, (tx) => addEntries(tx, ctx.user, inputs)).then((r) => logged(ctx, r, true)) : once(ctx, 'log_foods', input, async () => logged(ctx, await addEntries(ctx.db, ctx.user, inputs), false)),
+      input.dry_run ? preview(ctx.db, (tx) => addEntries(tx, ctx.user, inputs)).then((r) => logged(ctx, r, true)) : once(ctx, 'log_foods', input, async (c) => logged(c, await addEntries(c.db, c.user, inputs), false)),
     )
   },
 })
@@ -238,7 +240,7 @@ export const logQuickTool = defineTool({
     return withMeals(ctx, () =>
       input.dry_run
         ? preview(ctx.db, (tx) => addEntries(tx, ctx.user, [entry])).then((r) => logged(ctx, r, true))
-        : once(ctx, 'log_quick_entry', input, async () => logged(ctx, await addEntries(ctx.db, ctx.user, [entry]), false)),
+        : once(ctx, 'log_quick_entry', input, async (c) => logged(c, await addEntries(c.db, c.user, [entry]), false)),
     )
   },
 })
@@ -253,7 +255,7 @@ export const logSavedMealTool = defineTool({
   run: async (ctx, input) => {
     const date = resolveDate(input.date, ctx)
     const go = (db: Db) => logSavedMeal(db, ctx.user, input.id, date, input.meal, { portion: input.portion })
-    return withMeals(ctx, () => (input.dry_run ? preview(ctx.db, go).then((r) => logged(ctx, r, true)) : once(ctx, 'log_saved_meal', input, async () => logged(ctx, await go(ctx.db), false))))
+    return withMeals(ctx, () => (input.dry_run ? preview(ctx.db, go).then((r) => logged(ctx, r, true)) : once(ctx, 'log_saved_meal', input, async (c) => logged(c, await go(c.db), false))))
   },
 })
 
@@ -286,8 +288,8 @@ export const updateEntryTool = defineTool({
     ...nutrientFields(() => z.number().min(0).max(100000).nullable().optional()),
     other: z.record(z.string(), z.number().min(0).max(100000)).optional(),
   }),
-  run: async (ctx, input) => once(ctx, 'update_diary_entry', input, async () => {
-    const before = await ownEntry(ctx, input.id as string)
+  run: async (ctx, input) => once(ctx, 'update_diary_entry', input, async (c) => {
+    const before = await ownEntry(c, input.id as string)
     if (input.amount !== undefined && input.portion_factor !== undefined) throw new ToolError('invalid_input', 'Give amount or portion_factor, not both')
     const amount = (input.amount as number | undefined) ?? (input.portion_factor ? before.amount * (input.portion_factor as number) : undefined)
     const values = toCodes(input, input.other as Record<string, number> | undefined)
@@ -295,18 +297,18 @@ export const updateEntryTool = defineTool({
     // quick values are totals of the entry as it will be; the snapshot keeps one portion
     const per = amount ?? before.amount
     const quick = changesQuick ? { name: input.name as string | undefined, nutrients: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v === null ? null : v / per])) } : undefined
-    const after = await withMeals(ctx, () =>
-      updateEntry(ctx.db, ctx.user, before.id, {
+    const after = await withMeals(c, () =>
+      updateEntry(c.db, c.user, before.id, {
         amount,
         unit: input.unit as string | undefined,
         mealSlot: input.meal as string | undefined,
-        date: input.date !== undefined ? resolveDate(input.date as string, ctx) : undefined,
+        date: input.date !== undefined ? resolveDate(input.date as string, c) : undefined,
         note: input.note as string | null | undefined,
         estimated: input.estimated as boolean | undefined,
         quick,
       }),
     )
-    return { saved: true, before: entryOut(before), entry: entryOut(after), ...(await dayAfterSafe(ctx, after.date)) }
+    return { saved: true, before: entryOut(before), entry: entryOut(after), ...(await dayAfterSafe(c, after.date)) }
   }),
 })
 
@@ -328,12 +330,12 @@ export const copyTool = defineTool({
     if (!!input.entry_ids === !!input.from_date) throw new ToolError('invalid_input', 'Give entry_ids or from_date')
     const to = resolveDate(input.to_date, ctx)
     return withMeals(ctx, () =>
-      once(ctx, 'copy_diary_entries', input, async () => {
+      once(ctx, 'copy_diary_entries', input, async (c) => {
         if (input.entry_ids && !input.entry_ids.every((id) => z.uuid().safeParse(id).success)) throw notFound('entry')
         const rows = input.entry_ids
-          ? await copyEntryIds(ctx.db, ctx.user, { ids: input.entry_ids, toDate: to, toMeal: input.to_meal })
-          : await copyEntries(ctx.db, ctx.user, { fromDate: resolveDate(input.from_date, ctx), toDate: to, fromMeal: input.from_meal, toMeal: input.to_meal })
-        return rows.length ? logged(ctx, rows, false) : { saved: false, entries: [], note: 'Nothing to copy' }
+          ? await copyEntryIds(c.db, c.user, { ids: input.entry_ids, toDate: to, toMeal: input.to_meal })
+          : await copyEntries(c.db, c.user, { fromDate: resolveDate(input.from_date, c), toDate: to, fromMeal: input.from_meal, toMeal: input.to_meal })
+        return rows.length ? logged(c, rows, false) : { saved: false, entries: [], note: 'Nothing to copy' }
       }),
     )
   },
@@ -349,9 +351,9 @@ export const saveMealTool = defineTool({
   annotations: WRITE,
   input: z.object({ name: z.string().trim().min(1).max(80), entry_ids: z.array(z.string().max(100)).min(1).max(40), request_id: requestId }),
   run: async (ctx, input) =>
-    once(ctx, 'save_meal', input, async () => {
+    once(ctx, 'save_meal', input, async (c) => {
       if (!input.entry_ids.every((id) => z.uuid().safeParse(id).success)) throw notFound('entry')
-      return { saved: true, meal: mealOut(await createSavedMeal(ctx.db, ctx.user.id, { name: input.name, entryIds: input.entry_ids })) }
+      return { saved: true, meal: mealOut(await createSavedMeal(c.db, c.user.id, { name: input.name, entryIds: input.entry_ids })) }
     }),
 })
 
@@ -415,7 +417,7 @@ export const customFoodTool = defineTool({
     servings: z.array(z.object({ label: z.string().trim().min(1).max(80), grams_or_ml: z.number().positive().max(100000) })).max(10).optional(),
     request_id: requestId,
   }),
-  run: async (ctx, input) => once(ctx, 'save_custom_food', input, async () => {
+  run: async (ctx, input) => once(ctx, 'save_custom_food', input, async (c) => {
     const basisUnit: 'g' | 'ml' = input.per === '100ml' ? 'ml' : 'g'
     const nutrients = toCodes(input, input.other as Record<string, number> | undefined) as Partial<Record<NutrientCode, number>>
     const body = contributionSchema.parse({
@@ -426,7 +428,7 @@ export const customFoodTool = defineTool({
       nutrients: nutrients as Record<string, number>,
       servings: ((input.servings as { label: string; grams_or_ml: number }[] | undefined) ?? []).map((s) => ({ label: s.label, quantity: s.grams_or_ml, unit: basisUnit })),
     })
-    const row = input.id ? await updateContribution(ctx.db, ctx.user, input.id as string, body) : await contributeFood(ctx.db, ctx.user, body)
+    const row = input.id ? await updateContribution(c.db, c.user, input.id as string, body) : await contributeFood(c.db, c.user, body)
     return { saved: true, food: foodOut(row, true) }
   }),
 })
