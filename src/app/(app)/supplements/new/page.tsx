@@ -4,13 +4,17 @@
 // into elemental amounts only for exactly defined forms (server side, marked "calculated").
 import { uuid } from '@/lib/client/uuid'
 import { useRouter, useSearchParams } from 'next/navigation'
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
-import { Header, NumberInput, toast, errorText } from '@/components/ui'
+import { BarcodeScanner } from '@/components/BarcodeScanner'
+import { Header, NumberInput, Sheet, toast, errorText } from '@/components/ui'
+import { normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { NUTRIENTS } from '@/lib/nutrients/registry'
 import { elementalFromCompoundPreview } from '@/components/compoundPreview'
+import { atwaterKcal } from '@/lib/nutrients/calc'
 import type { MessageKey } from '@/i18n'
 import type { Supplement } from '@/lib/client/types'
 
@@ -42,7 +46,8 @@ export default function NewSupplementPage() {
   const router = useRouter()
   const compounds = useApi<{ items: Compound[] }>('/api/v1/supplements/compounds')
   // ?edit=<id>: the same form, filled with one of your own supplements (#16)
-  const editId = useSearchParams().get('edit')
+  const params = useSearchParams()
+  const editId = params.get('edit')
   const existing = useApi<{ supplement: Supplement }>(editId ? `/api/v1/supplements/${editId}` : null)
   const [filled, setFilled] = useState(false)
   const [brand, setBrand] = useState('')
@@ -52,7 +57,13 @@ export default function NewSupplementPage() {
   const [servingQty, setServingQty] = useState<number | null>(1)
   const [servingUnit, setServingUnit] = useState('capsule')
   const [servingWeight, setServingWeight] = useState<number | null>(null)
-  const [barcode, setBarcode] = useState('')
+  // ?barcode=: scanned on the way here
+  const [barcode, setBarcode] = useState(() => (params.get('barcode') ?? '').replace(/[^\d]/g, ''))
+  const [scanning, setScanning] = useState(false)
+  // one supplement per barcode is what the scan page offers: say so before a second one is typed in
+  const code = barcode ? normalizeBarcode(barcode) : null
+  const known = useApi<{ supplement: Supplement }>(code ? `/api/v1/supplements/barcode/${code.canonical}` : null)
+  const other = code && known.data && known.data.supplement.id !== editId ? known.data.supplement : null
   const [ings, setIngs] = useState<IngRow[]>([blank()])
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -84,6 +95,13 @@ export default function NewSupplementPage() {
     )
   }, [existing.data, compounds.data, filled])
 
+  function scanned(raw: string, format: BarcodeFormat) {
+    const n = normalizeBarcode(raw, format)
+    if (!n) return toast(t('scan.invalid'), true)
+    setBarcode(n.canonical)
+    setScanning(false)
+  }
+
   async function remove() {
     if (!editId || !window.confirm(t('common.confirmDelete'))) return
     setBusy(true)
@@ -101,6 +119,12 @@ export default function NewSupplementPage() {
   }
 
   const set = (key: string, patch: Partial<IngRow>) => setIngs((s) => s.map((x) => (x.key === key ? { ...x, ...patch } : x)))
+
+  // the energy the macros add up to, offered while the label has no energy of its own
+  const grams = (code: string) =>
+    ings.reduce((a, i) => a + (i.amountBasis === 'nutrient' && i.nutrientCode === code && i.amount !== null ? i.amount * ({ g: 1, mg: 0.001, 'µg': 0.000001 }[i.unit] ?? 0) : 0), 0)
+  const macros = { protein: grams('protein'), carbohydrate: grams('carbohydrate'), fat: grams('fat'), fibre: grams('fibre'), alcohol: grams('alcohol') }
+  const kcal = ings.some((i) => i.amountBasis === 'nutrient' && i.nutrientCode === 'energy' && i.amount !== null) ? 0 : Math.round((atwaterKcal(macros) ?? 0) * 10) / 10
 
   async function save() {
     setBusy(true)
@@ -180,10 +204,21 @@ export default function NewSupplementPage() {
           </div>
           <div>
             <label className="lbl" htmlFor="s-bc">{t('supp.barcode')}</label>
-            <input id="s-bc" className="field on2" inputMode="numeric" value={barcode} onChange={(e) => setBarcode(e.target.value.replace(/[^\d]/g, ''))} placeholder={t('common.optional')} />
+            <div className="flex gap-2">
+              <input id="s-bc" className="field on2 flex-1 min-w-0" inputMode="numeric" value={barcode} onChange={(e) => setBarcode(e.target.value.replace(/[^\d]/g, ''))} placeholder={t('common.optional')} />
+              <button type="button" className="iconbtn self-center" onClick={() => setScanning(true)} aria-label={t('scan.title')}><Icon name="barcode" /></button>
+            </div>
+            {other && (
+              <p className="small est mt-2">{t('supp.barcodeKnown')} <Link className="underline" href={`/supplements?product=${other.id}`}>{other.name}</Link></p>
+            )}
           </div>
         </div>
       </div>
+
+      <Sheet open={scanning} onClose={() => setScanning(false)} title={t('scan.title')}>
+        {scanning && <BarcodeScanner onDetected={scanned} paused={false} />}
+        <p className="small muted">{t('scan.permission')}</p>
+      </Sheet>
 
       <div className="sec-t"><span>{t('supp.ingredients')}</span></div>
       {ings.map((i) => {
@@ -226,6 +261,11 @@ export default function NewSupplementPage() {
           </div>
         )
       })}
+      {kcal > 0 && (
+        <button type="button" className="btn tinted sm mb-3" onClick={() => setIngs((s) => [...s.filter((i) => i.name.trim() && i.nutrientCode !== 'energy'), { ...blank(), name: t('nutrient.energy'), amount: kcal, unit: 'kcal', nutrientCode: 'energy' }])}>
+          <Icon name="plusCircle" /> {t('add.fromMacros', { kcal: `${fmt.num(kcal, 1)} kcal` })}
+        </button>
+      )}
       <button className="btn plain mb-3" onClick={() => setIngs((s) => [...s, blank()])}><Icon name="plusCircle" /> {t('supp.addIngredient')}</button>
       <p className="small muted mb-3">{t('supp.noMedical')}</p>
       <button className="btn primary" onClick={save} disabled={busy || !name.trim() || !servingQty || (!!editId && !filled)}>{t('common.save')}</button>

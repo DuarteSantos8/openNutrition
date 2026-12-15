@@ -187,7 +187,7 @@ export async function deleteUserSupplement(db: Db, user: User, id: string) {
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 export const stackSchema = z.object({
   supplementId: z.uuid(),
-  schedule: z.object({ times: z.array(time).max(6), days: z.array(z.number().int().min(0).max(6)).max(7), servings: z.number().positive().max(50) }).nullish(),
+  schedule: z.object({ times: z.array(time).max(6), days: z.array(z.number().int().min(0).max(6)).max(7), servings: z.number().positive().max(50), mealSlot: z.string().max(60).nullish() }).nullish(),
   favourite: z.boolean().default(false),
   countsTowardTotals: z.boolean().default(true),
   notes: z.string().max(500).nullish(),
@@ -276,6 +276,8 @@ export const intakeSchema = z.object({
   date: z.iso.date(),
   takenAt: z.iso.datetime({ offset: true }).optional(),
   scheduledTime: time.nullish(),
+  /** left out: the meal of the plan; null: no meal */
+  mealSlot: z.string().max(60).nullish(),
   countsTowardTotals: z.boolean().optional(),
   notes: z.string().max(500).nullish(),
 })
@@ -331,6 +333,7 @@ export async function logIntake(db: Db, user: User, input: z.infer<typeof intake
       date: input.date,
       takenAt: input.takenAt ? new Date(input.takenAt) : new Date(),
       scheduledTime: input.scheduledTime ?? null,
+      mealSlot: input.mealSlot === undefined ? (stack?.schedule?.mealSlot ?? null) : input.mealSlot,
       servings: input.servings,
       countsTowardTotals: counts,
       nutrients: contribution.nutrients,
