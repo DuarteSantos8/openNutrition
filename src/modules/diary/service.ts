@@ -347,16 +347,19 @@ export async function recentFoods(db: Db, userId: string, limit = 20) {
     return f ? [{ ...foodDto(f), last: { amount: Number(r.amount), unit: r.unit, mealSlot: r.meal_slot } }] : []
   })
 }
-/** How far back "Most often" counts. */
+/** How far back "Most often" counts unless the person chose otherwise (0: all time). */
 export const FREQUENT_DAYS = 90
+export const FREQUENT_PERIODS = [30, 90, 365, 0] as const
 
 /**
  * The foods logged most often in the last 90 days up to `today` (days planned ahead do not count
  * yet), at least twice, with how many times and the amount used last. With a meal, that meal only
  * (#61, idea by @Borgna02).
  */
-export async function frequentFoods(db: Db, userId: string, opts: { today: string; meal?: string; limit?: number }) {
-  const from = new Date(Date.parse(opts.today + 'T12:00:00Z') - FREQUENT_DAYS * 86_400_000).toISOString().slice(0, 10)
+export async function frequentFoods(db: Db, userId: string, opts: { today: string; meal?: string; limit?: number; days?: number }) {
+  const days = opts.days ?? FREQUENT_DAYS
+  // today counts as one of the days
+  const from = days > 0 ? new Date(Date.parse(opts.today + 'T12:00:00Z') - (days - 1) * 86_400_000).toISOString().slice(0, 10) : '0001-01-01'
   const inMeal = opts.meal ? sql`and meal_slot = ${opts.meal}` : sql``
   const res = (await db.execute(sql`
     with counted as (

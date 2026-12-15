@@ -39,6 +39,8 @@ const updatedAt = () => ts('updated_at').notNull().defaultNow()
 
 export interface UserSettings {
   mealSlots: { id: string; name: string }[]
+  /** how many days "Most often" counts (30, 90, 365; 0 for all time); absent: 90 */
+  frequentDays?: number
   /** How long meal photos sent for AI analysis are kept: 0 = deleted right after analysis. */
   photoRetentionDays: number
   /** The user has read which provider receives their meal photos. */
