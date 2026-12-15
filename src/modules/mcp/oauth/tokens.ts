@@ -8,11 +8,11 @@
 // off); presented after that, it is a replay and ends the whole grant.
 // Only SHA-256 hashes are stored; tokens are 256 random bits.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import type { Db } from '@/db'
 import { apiTokens, oauthRefreshTokens, oauthRequests, users } from '@/db/schema'
 import type { User } from '@/server/session'
-import { isMcpScope, parseScopes, type McpScope } from '../scopes'
+import { isMcpScope, type McpScope } from '../scopes'
 import { resolveClient, touchClient } from './clients'
 import { OAuthError } from './errors'
 import { sameResource } from './metadata'
@@ -146,34 +146,40 @@ async function refreshGrant(db: Db, f: Form): Promise<TokenResponse> {
   const grant = found.grant
   if (grant.clientId !== f.client_id) throw bad('This refresh token belongs to another client')
   const now = new Date()
-  // use it up; if it was already used, only a fresh use (within the grace) still counts
-  const [claimed] = await db.update(oauthRefreshTokens).set({ usedAt: now }).where(and(eq(oauthRefreshTokens.hash, h), isNull(oauthRefreshTokens.usedAt))).returning({ usedAt: oauthRefreshTokens.usedAt })
-  if (!claimed) {
-    const [again] = await db.select({ usedAt: oauthRefreshTokens.usedAt }).from(oauthRefreshTokens).where(eq(oauthRefreshTokens.hash, h)).limit(1)
-    if (!again?.usedAt || now.getTime() - again.usedAt.getTime() > REFRESH_GRACE_MS) {
-      await revokeGrant(db, grant.id)
-      throw bad('This refresh token was already used')
-    }
-  }
   if (grant.grantExpiresAt && grant.grantExpiresAt <= now) throw bad('This connection has expired; connect again')
-  const asked = parseScopes(f.scope)
-  if (f.scope !== undefined && (asked.length === 0 || asked.some((s) => !grant.scopes.includes(s)))) throw new OAuthError('invalid_scope', 'A refresh cannot add permissions')
+  // every term as sent, before anything is dropped: an unknown one is not part of the grant either
+  if (f.scope !== undefined) {
+    const asked = f.scope.split(/\s+/).filter(Boolean)
+    if (asked.length === 0 || asked.some((s) => !grant.scopes.includes(s))) throw new OAuthError('invalid_scope', 'A refresh cannot add permissions')
+  }
 
   const access = newSecret('on_')
   const refresh = newSecret('onr_')
   const expiresAt = accessExpiry(grant.grantExpiresAt)
-  const issued = await db.transaction(async (txRaw) => {
+  // use the refresh token up and issue its successor in one go: a refresh that fails leaves it unused
+  const outcome = await db.transaction(async (txRaw) => {
     const tx = txRaw as unknown as Db
+    // if it was already used, only a fresh use (within the grace) still counts
+    const [claimed] = await tx.update(oauthRefreshTokens).set({ usedAt: now }).where(and(eq(oauthRefreshTokens.hash, h), isNull(oauthRefreshTokens.usedAt))).returning({ usedAt: oauthRefreshTokens.usedAt })
+    if (!claimed) {
+      const [again] = await tx.select({ usedAt: oauthRefreshTokens.usedAt }).from(oauthRefreshTokens).where(eq(oauthRefreshTokens.hash, h)).limit(1)
+      if (!again?.usedAt || now.getTime() - again.usedAt.getTime() > REFRESH_GRACE_MS) return 'replay'
+    }
     const [done] = await tx
       .update(apiTokens)
       .set({ tokenHash: sha256(access), hint: access.slice(-4), expiresAt })
-      .where(and(eq(apiTokens.id, grant.id), isNull(apiTokens.revokedAt)))
+      .where(and(eq(apiTokens.id, grant.id), isNull(apiTokens.revokedAt), or(isNull(apiTokens.grantExpiresAt), gt(apiTokens.grantExpiresAt, new Date()))))
       .returning({ id: apiTokens.id })
-    if (!done) return false
+    if (!done) return 'ended'
     await tx.insert(oauthRefreshTokens).values({ hash: sha256(refresh), tokenId: grant.id })
-    return true
+    return 'issued'
   })
-  if (!issued) throw bad('Unknown or ended refresh token')
+  // after the commit: ending the grant inside the transaction would be undone with the throw
+  if (outcome === 'replay') {
+    await revokeGrant(db, grant.id)
+    throw bad('This refresh token was already used')
+  }
+  if (outcome === 'ended') throw bad('Unknown or ended refresh token')
   return respond(access, refresh, expiresAt, grant.scopes)
 }
 

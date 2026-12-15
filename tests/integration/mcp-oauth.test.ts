@@ -513,6 +513,50 @@ describe('refresh', () => {
     await expect(refresh(id, t.refresh_token, { scope: 'nutrition:read nutrition:delete' })).rejects.toMatchObject({ error: 'invalid_scope' })
   })
 
+  it('a refused scope does not use up the refresh token', async () => {
+    const { id, t } = await grant(['nutrition:read', 'nutrition:write'])
+    await expect(refresh(id, t.refresh_token, { scope: 'nutrition:read nutrition:delete' })).rejects.toMatchObject({ error: 'invalid_scope' })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 61_000) // past the grace: a used token would now be a replay
+    await expect(refresh(id, t.refresh_token)).resolves.toMatchObject({ token_type: 'Bearer' })
+  })
+
+  it('a rotation that fails does not use up the refresh token', async () => {
+    const { id, t } = await grant()
+    const orig = h.db.transaction.bind(h.db)
+    const tx = vi.spyOn(h.db, 'transaction').mockImplementationOnce(((cb: (tx: unknown) => Promise<unknown>) =>
+      orig(async (inner) => {
+        await cb(inner)
+        throw new Error('boom')
+      })) as never)
+    await expect(refresh(id, t.refresh_token).finally(() => tx.mockRestore())).rejects.toThrow('boom')
+    expect(await verifyAccessToken(h.db, t.access_token)).not.toBeNull()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 61_000)
+    await expect(refresh(id, t.refresh_token)).resolves.toMatchObject({ token_type: 'Bearer' })
+  })
+
+  it('an unknown scope in a refresh is invalid_scope', async () => {
+    const { id, t } = await grant(['nutrition:read'])
+    await expect(refresh(id, t.refresh_token, { scope: 'nutrition:read unknown-scope' })).rejects.toMatchObject({ error: 'invalid_scope' })
+    await expect(refresh(id, t.refresh_token, { scope: 'nutrition:read' })).resolves.toMatchObject({ scope: 'nutrition:read' })
+  })
+
+  it('a grant that runs out during the refresh is refused', async () => {
+    const id = await newClient()
+    const { code, verifier } = await signIn(id, { days: 30 })
+    const t = await exchange(id, code, verifier)
+    const [row] = await h.db.select({ grantExpiresAt: apiTokens.grantExpiresAt }).from(apiTokens).where(eq(apiTokens.clientId, id))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(row.grantExpiresAt!.getTime() - 5_000) // still live when the refresh starts
+    const orig = h.db.transaction.bind(h.db)
+    const tx = vi.spyOn(h.db, 'transaction').mockImplementationOnce(((cb: (tx: unknown) => Promise<unknown>) => {
+      vi.setSystemTime(Date.now() + 10_000) // the database was slow: the grant ended meanwhile
+      return orig(cb as never)
+    }) as never)
+    await expect(refresh(id, t.refresh_token).finally(() => tx.mockRestore())).rejects.toMatchObject({ error: 'invalid_grant' })
+  })
+
   it('belongs to its client', async () => {
     const { t } = await grant()
     const other = await newClient()
