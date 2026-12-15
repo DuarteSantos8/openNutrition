@@ -11,6 +11,7 @@ The guide for people using the app is also on [opennutrition.ch/docs](https://op
 | [Phone apps](MOBILE.md) | You want the Android or iPhone app, or wonder about "on this phone only" vs your own server |
 | [How your targets are worked out](TARGETS.md) | You want to know where a number comes from, and why the check-in moves it |
 | [openGym integration](integration-opengym.md) | You use openGym too and want both apps to know about each other |
+| [AI assistants (MCP)](MCP.md) | You want ChatGPT, Claude or Claude Code to read your diary and log for you |
 | [Known limitations](limitations.md) | Something seems missing and you want to know if that is on purpose |
 
 ## Hosting it

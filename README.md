@@ -173,6 +173,14 @@ read) and the two apps start talking about the same person:
 - **Notifications in one place**: every reminder with its switch and time, **quiet hours** in your own time
   zone, and a test notification. On iPhone the page says plainly that the app has to be on the Home Screen first.
 
+### Your AI assistant, on your terms
+
+Connect ChatGPT, Claude, Claude Code or Codex to your own server through MCP and ask in plain words: "what have I
+eaten today?", "log 300 g of mango yogurt for breakfast", "lunch was about 600 kcal and 45 g protein", "compare this
+week with last week". You choose on a consent screen what it may do (read, log, delete, change targets), see every
+connection in Settings and revoke it any time. Estimates stay estimates and unknown values stay unknown. Off unless
+the admin turns it on; no AI key or subscription needed on the server. [docs/MCP.md](docs/MCP.md)
+
 ### The rest
 
 - **Supplements** as first-class records: label ingredients, compound vs elemental amounts, schedules, push

@@ -106,6 +106,10 @@ TRUST_PROXY=true
 
 `APP_URL` is the address people open. Passkeys are bound to it, so decide it before people create accounts.
 
+To let ChatGPT or Claude connect (`MCP_ENABLED=true`), the server has to be reachable from the internet over HTTPS,
+and nothing that asks for a login or a human check may sit in front of `/mcp`, `/.well-known/*` and `/api/oauth/*`:
+[MCP.md](MCP.md#reverse-proxies-and-tunnels).
+
 
 The Docker image runs the Next.js standalone server as a non-root user, applies migrations on start and has a
 health check (`/api/v1/health`). Put it behind a TLS reverse proxy (camera access and push need HTTPS) and set

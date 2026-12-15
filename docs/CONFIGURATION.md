@@ -26,6 +26,8 @@ Everything is in [`.env.example`](.env.example) with a comment per line. The one
 | `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | `localhost:11434`, `gemma3:4b` | Local vision model |
 | `OPENGYM_URL` | guessed | openGym server offered when linking (else `gym.<your domain>`) |
 | `INTEGRATION_ORIGINS` | origin of `OPENGYM_URL` | browser origins (comma separated) allowed to read the summary and redeem a pairing code, e.g. the openGym web app; never `*`. With this and `OPENGYM_URL` both empty, any origin may |
+| `MCP_ENABLED` | `false` | AI assistants (ChatGPT, Claude, Claude Code, Codex) through MCP at `<APP_URL>/mcp`, with their own sign-in and permissions. Needs a public https `APP_URL` and sign-in on: [docs/MCP.md](MCP.md) |
+| `MCP_ALLOWED_ORIGINS` | empty | browser origins (comma separated) that may call `/mcp` directly, e.g. a local MCP Inspector. Assistants need nothing here |
 | `UPLOAD_DIR`, `MAX_UPLOAD_MB` | `./uploads`, `10` | Kept meal photos (default retention: deleted right after analysis) |
 
 Push reminders (water, supplements) need HTTPS; the VAPID keys are created on first start and stored in the
