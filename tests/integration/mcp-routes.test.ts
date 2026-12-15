@@ -1,9 +1,7 @@
-// The OAuth routes as a client and a browser meet them: off means not there (404), on means the
-// discovery documents, registration, authorize -> consent -> code, token (form or JSON, client id
-// in Basic too), revocation, and rate limits for callers without a session.
+// MCP over HTTP: the OAuth routes, the token groundwork, the /mcp endpoint and the Settings API, one block each.
 import { createHash, randomBytes } from 'node:crypto'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { call, freshDb, signUp } from '../helpers'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach } from 'vitest'
+import { call, freshDb, signUp, runMigration } from '../helpers'
 import { POST as register, OPTIONS as registerOptions } from '@/app/api/oauth/register/route'
 import { GET as authorize } from '@/app/api/oauth/authorize/route'
 import { POST as token } from '@/app/api/oauth/token/route'
@@ -15,161 +13,551 @@ import { POST as connectApprove } from '@/app/api/v1/connect/[id]/approve/route'
 import { POST as connectDeny } from '@/app/api/v1/connect/[id]/deny/route'
 import { resetConfig } from '@/server/config'
 import { resetRateLimits } from '@/server/ratelimit'
+import { eq, sql } from 'drizzle-orm'
+import { GET as summary } from '@/app/api/v1/integration/summary/route'
+import { apiTokens } from '@/db/schema'
+import { createToken } from '@/modules/integration/service'
+import { issuer, mcpEnabled, resourceUrl, mcpConfigWarning } from '@/modules/mcp/config'
+import { MCP_SCOPES, parseScopes } from '@/modules/mcp/scopes'
+import { APP, enableMcp, mcpClient, mcpToken } from '../mcp-helpers'
+import { DELETE as mcpDelete, GET as mcpGet, OPTIONS as mcpOptions, POST as mcpPost } from '@/app/mcp/route'
+import { GET as list, POST as create } from '@/app/api/v1/me/assistants/route'
+import { GET as tokens } from '@/app/api/v1/me/tokens/route'
+import { DELETE as revoke } from '@/app/api/v1/me/tokens/[id]/route'
+import { GET as exportRoute } from '@/app/api/v1/me/export/route'
+import { POST as changePassword } from '@/app/api/v1/me/password/route'
+import { verifyAccessToken } from '@/modules/mcp/oauth/tokens'
 
-const APP = 'https://food.example.com'
-const env = { ...process.env }
-let h: Awaited<ReturnType<typeof freshDb>>
-let alice: Awaited<ReturnType<typeof signUp>>
+// The OAuth routes as a client and a browser meet them: off means not there (404), on means the
+// discovery documents, registration, authorize -> consent -> code, token (form or JSON, client id
+// in Basic too), revocation, and rate limits for callers without a session.
+describe('OAuth routes', () => {
+  const APP = 'https://food.example.com'
+  const env = { ...process.env }
+  let h: Awaited<ReturnType<typeof freshDb>>
+  let alice: Awaited<ReturnType<typeof signUp>>
 
-const enable = (on: boolean) => {
-  process.env.APP_URL = APP
-  process.env.MCP_ENABLED = on ? 'true' : 'false'
-  resetConfig()
-}
-const pkce = () => {
-  const verifier = randomBytes(32).toString('base64url')
-  return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') }
-}
-const form = (handler: typeof token, body: Record<string, string>, headers: Record<string, string> = {}) =>
-  handler(new Request(APP + '/api/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(body) }))
+  const enable = (on: boolean) => {
+    process.env.APP_URL = APP
+    process.env.MCP_ENABLED = on ? 'true' : 'false'
+    resetConfig()
+  }
+  const pkce = () => {
+    const verifier = randomBytes(32).toString('base64url')
+    return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') }
+  }
+  const form = (handler: typeof token, body: Record<string, string>, headers: Record<string, string> = {}) =>
+    handler(new Request(APP + '/api/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(body) }))
 
-beforeAll(async () => {
-  h = await freshDb()
-  alice = await signUp('alice')
-})
-afterAll(async () => {
-  process.env = { ...env }
-  resetConfig()
-  await h.close()
-})
-beforeEach(() => resetRateLimits())
+  beforeAll(async () => {
+    h = await freshDb()
+    alice = await signUp('alice')
+  })
+  afterAll(async () => {
+    process.env = { ...env }
+    resetConfig()
+    await h.close()
+  })
+  beforeEach(() => resetRateLimits())
 
-describe('with MCP off (the default)', () => {
-  beforeAll(() => enable(false))
-  it('every OAuth and consent route answers 404', async () => {
-    const id = '00000000-0000-0000-0000-000000000000'
-    const results = [
-      await call(register, 'POST', '/api/oauth/register', { body: { redirect_uris: ['https://a.example.com/cb'] } }),
-      await call(authorize, 'GET', '/api/oauth/authorize?client_id=x'),
-      await call(token, 'POST', '/api/oauth/token', { body: { grant_type: 'refresh_token' } }),
-      await call(revokeRoute, 'POST', '/api/oauth/revoke', { body: { token: 'x' } }),
-      await call(prm, 'GET', '/.well-known/oauth-protected-resource/mcp'),
-      await call(asm, 'GET', '/.well-known/oauth-authorization-server'),
-      await call(connectView, 'GET', '/x', { cookie: alice.cookie, params: { id } }),
-      await call(connectApprove, 'POST', '/x', { cookie: alice.cookie, params: { id }, body: { scopes: ['nutrition:read'], days: 90 } }),
-      await call(connectDeny, 'POST', '/x', { cookie: alice.cookie, params: { id }, body: {} }),
-    ]
-    expect(results.map((r) => r.status)).toEqual(Array(9).fill(404))
+  describe('with MCP off (the default)', () => {
+    beforeAll(() => enable(false))
+    it('every OAuth and consent route answers 404', async () => {
+      const id = '00000000-0000-0000-0000-000000000000'
+      const results = [
+        await call(register, 'POST', '/api/oauth/register', { body: { redirect_uris: ['https://a.example.com/cb'] } }),
+        await call(authorize, 'GET', '/api/oauth/authorize?client_id=x'),
+        await call(token, 'POST', '/api/oauth/token', { body: { grant_type: 'refresh_token' } }),
+        await call(revokeRoute, 'POST', '/api/oauth/revoke', { body: { token: 'x' } }),
+        await call(prm, 'GET', '/.well-known/oauth-protected-resource/mcp'),
+        await call(asm, 'GET', '/.well-known/oauth-authorization-server'),
+        await call(connectView, 'GET', '/x', { cookie: alice.cookie, params: { id } }),
+        await call(connectApprove, 'POST', '/x', { cookie: alice.cookie, params: { id }, body: { scopes: ['nutrition:read'], days: 90 } }),
+        await call(connectDeny, 'POST', '/x', { cookie: alice.cookie, params: { id }, body: {} }),
+      ]
+      expect(results.map((r) => r.status)).toEqual(Array(9).fill(404))
+    })
+  })
+
+  describe('with MCP on', () => {
+    beforeAll(() => enable(true))
+
+    it('serves both discovery documents, readable from any origin', async () => {
+      const r = await call(prm, 'GET', '/.well-known/oauth-protected-resource/mcp', { headers: { origin: 'http://localhost:6274' } })
+      expect(r.status).toBe(200)
+      expect(r.json.resource).toBe(APP + '/mcp')
+      expect(r.headers.get('access-control-allow-origin')).toBe('*')
+      const a = await call(asm, 'GET', '/.well-known/oauth-authorization-server')
+      expect(a.json.issuer).toBe(APP)
+    })
+
+    it('answers the CORS preflight of browser-based clients', async () => {
+      const r = await registerOptions()
+      expect(r.status).toBe(204)
+      expect(r.headers.get('access-control-allow-methods')).toContain('POST')
+    })
+
+    it('runs the whole sign-in: register, authorize, consent, code, token, revoke', async () => {
+      const reg = await call(register, 'POST', '/api/oauth/register', { body: { client_name: 'Claude', redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] } })
+      expect(reg.status).toBe(201)
+      const clientId = reg.json.client_id
+      const { verifier, challenge } = pkce()
+      const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', code_challenge: challenge, code_challenge_method: 'S256', state: 's1', scope: 'nutrition:read nutrition:write', resource: APP + '/mcp' })
+      const auth = await call(authorize, 'GET', '/api/oauth/authorize?' + q)
+      expect(auth.status).toBe(302)
+      const consentUrl = new URL(auth.headers.get('location')!)
+      expect(consentUrl.origin).toBe(APP)
+      const id = consentUrl.pathname.split('/').pop()!
+      expect(consentUrl.pathname).toBe('/connect/' + id)
+
+      const view = await call(connectView, 'GET', '/x', { cookie: alice.cookie, params: { id } })
+      expect(view.json).toMatchObject({ client: { name: 'Claude', redirectHost: 'claude.ai' }, requested: ['nutrition:read', 'nutrition:write'] })
+      const ok = await call(connectApprove, 'POST', '/x', { cookie: alice.cookie, params: { id }, body: { scopes: ['nutrition:read', 'nutrition:write'], days: 90 } })
+      expect(ok.status).toBe(200)
+      const back = new URL(ok.json.redirect)
+      expect(back.searchParams.get('state')).toBe('s1')
+      expect(back.searchParams.get('iss')).toBe(APP)
+
+      const t = await form(token, { grant_type: 'authorization_code', code: back.searchParams.get('code')!, code_verifier: verifier, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', resource: APP + '/mcp' }, { authorization: 'Basic ' + Buffer.from(encodeURIComponent(clientId) + ':').toString('base64') })
+      expect(t.status).toBe(200)
+      expect(t.headers.get('cache-control')).toBe('no-store')
+      const tj = await t.json()
+      expect(tj).toMatchObject({ token_type: 'Bearer', scope: 'nutrition:read nutrition:write' })
+
+      const rt = await form(token, { grant_type: 'refresh_token', refresh_token: tj.refresh_token, client_id: clientId })
+      expect(rt.status).toBe(200)
+      const rv = await form(revokeRoute, { token: (await rt.json()).refresh_token, client_id: clientId })
+      expect(rv.status).toBe(200)
+    })
+
+    it('token errors are RFC 6749 JSON, never stored by a cache', async () => {
+      const r = await form(token, { grant_type: 'authorization_code', code: 'nope', client_id: 'x', code_verifier: 'v'.repeat(43) })
+      expect(r.status).toBe(400)
+      expect(r.headers.get('cache-control')).toBe('no-store')
+      expect(await r.json()).toMatchObject({ error: 'invalid_grant' })
+      const j = await call(token, 'POST', '/api/oauth/token', { body: { grant_type: 'password' } })
+      expect(j.json).toMatchObject({ error: 'unsupported_grant_type' })
+    })
+
+    it('an unknown client gets an error page and no redirect', async () => {
+      const r = await call(authorize, 'GET', '/api/oauth/authorize?client_id=onc_nope&redirect_uri=https%3A%2F%2Fevil.example.com%2Fcb')
+      expect(r.status).toBe(400)
+      expect(r.headers.get('location')).toBeNull()
+      expect(r.headers.get('content-type')).toContain('text/html')
+      expect(String(r.json)).not.toContain('<script')
+    })
+
+    it('consent is for a signed-in person only, never for a token', async () => {
+      const id = '00000000-0000-0000-0000-000000000000'
+      expect((await call(connectView, 'GET', '/x', { params: { id } })).status).toBe(401)
+      expect((await call(connectApprove, 'POST', '/x', { params: { id }, headers: { authorization: 'Bearer on_x' }, body: { scopes: [], days: 90 } })).status).toBe(401)
+    })
+
+    it('approve from another site is refused (same-origin check)', async () => {
+      const id = '00000000-0000-0000-0000-000000000000'
+      const r = await call(connectApprove, 'POST', '/x', { cookie: alice.cookie, params: { id }, headers: { origin: 'https://evil.example.com', host: 'food.example.com' }, body: { scopes: ['nutrition:read'], days: 90 } })
+      expect(r.status).toBe(403)
+    })
+
+    it('a flood of registrations does not block a valid token request from the same address', async () => {
+      for (let i = 0; i < 40; i++) await call(register, 'POST', '/api/oauth/register', { body: { redirect_uris: ['https://flood.example.com/cb'] } })
+      const reg = await call(register, 'POST', '/api/oauth/register', { body: { redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] } })
+      expect(reg.status).toBe(429)
+      const { mcpToken } = await import('../mcp-helpers')
+      const t = await mcpToken(h.db, alice.id, ['nutrition:read'])
+      const r = await form(token, { grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: t.client_id })
+      expect(r.status).toBe(200)
+    })
+
+    it('failed token requests are limited per address', async () => {
+      const statuses: number[] = []
+      for (let i = 0; i < 32; i++) statuses.push((await form(token, { grant_type: 'refresh_token', refresh_token: 'onr_wrong', client_id: 'onc_x' })).status)
+      expect(statuses.slice(0, 30).every((s) => s === 400)).toBe(true)
+      expect(statuses.at(-1)).toBe(429)
+    })
+
+    it('refuses oversized bodies on the OAuth routes', async () => {
+      const big = JSON.stringify({ redirect_uris: ['https://a.example.com/cb'], client_name: 'x'.repeat(20_000) })
+      const r = await register(new Request(APP + '/api/oauth/register', { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(big.length) }, body: big }))
+      expect(r.status).toBe(413)
+    })
+
+    it('limits registrations per address', async () => {
+      const statuses: number[] = []
+      for (let i = 0; i < 31; i++) statuses.push((await call(register, 'POST', '/api/oauth/register', { body: { redirect_uris: ['https://a.example.com/cb'] } })).status)
+      expect(statuses.slice(0, 30).every((s) => s === 201)).toBe(true)
+      expect(statuses[30]).toBe(429)
+    })
   })
 })
 
-describe('with MCP on', () => {
-  beforeAll(() => enable(true))
+// MCP groundwork: the switch, the addresses derived from APP_URL, the scopes, and how the existing
+// token check treats tokens that belong to the MCP endpoint (audience) or have expired.
+describe('switch, addresses, scopes and token checks', () => {
+  let h: Awaited<ReturnType<typeof freshDb>>
+  let u: Awaited<ReturnType<typeof signUp>>
+  const env = { ...process.env }
 
-  it('serves both discovery documents, readable from any origin', async () => {
-    const r = await call(prm, 'GET', '/.well-known/oauth-protected-resource/mcp', { headers: { origin: 'http://localhost:6274' } })
-    expect(r.status).toBe(200)
-    expect(r.json.resource).toBe(APP + '/mcp')
-    expect(r.headers.get('access-control-allow-origin')).toBe('*')
-    const a = await call(asm, 'GET', '/.well-known/oauth-authorization-server')
-    expect(a.json.issuer).toBe(APP)
+  beforeAll(async () => {
+    h = await freshDb()
+    u = await signUp('tok')
+  })
+  afterAll(() => h.close())
+  afterEach(() => {
+    process.env = { ...env }
+    resetConfig()
   })
 
-  it('answers the CORS preflight of browser-based clients', async () => {
-    const r = await registerOptions()
-    expect(r.status).toBe(204)
-    expect(r.headers.get('access-control-allow-methods')).toContain('POST')
+  const read = (token: string) => call(summary, 'GET', '/api/v1/integration/summary?from=2026-12-01&to=2026-12-02', { headers: { authorization: `Bearer ${token}` } })
+
+  describe('switch and addresses', () => {
+    it('is off unless MCP_ENABLED is set', () => {
+      delete process.env.MCP_ENABLED
+      resetConfig()
+      expect(mcpEnabled()).toBe(false)
+      process.env.MCP_ENABLED = 'true'
+      resetConfig()
+      expect(mcpEnabled()).toBe(true)
+    })
+
+    it('stays off on a server without sign-in', () => {
+      process.env.MCP_ENABLED = 'true'
+      process.env.LOGIN_REQUIRED = 'false'
+      resetConfig()
+      expect(mcpEnabled()).toBe(false)
+    })
+
+    it('derives the issuer and the MCP address from APP_URL', () => {
+      process.env.APP_URL = 'https://food.example.com/'
+      resetConfig()
+      expect(issuer()).toBe('https://food.example.com')
+      expect(resourceUrl()).toBe('https://food.example.com/mcp')
+      process.env.APP_URL = 'https://example.com/nutrition'
+      resetConfig()
+      expect(resourceUrl()).toBe('https://example.com/nutrition/mcp')
+    })
   })
 
-  it('runs the whole sign-in: register, authorize, consent, code, token, revoke', async () => {
-    const reg = await call(register, 'POST', '/api/oauth/register', { body: { client_name: 'Claude', redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] } })
-    expect(reg.status).toBe(201)
-    const clientId = reg.json.client_id
-    const { verifier, challenge } = pkce()
-    const q = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', code_challenge: challenge, code_challenge_method: 'S256', state: 's1', scope: 'nutrition:read nutrition:write', resource: APP + '/mcp' })
-    const auth = await call(authorize, 'GET', '/api/oauth/authorize?' + q)
-    expect(auth.status).toBe(302)
-    const consentUrl = new URL(auth.headers.get('location')!)
-    expect(consentUrl.origin).toBe(APP)
-    const id = consentUrl.pathname.split('/').pop()!
-    expect(consentUrl.pathname).toBe('/connect/' + id)
-
-    const view = await call(connectView, 'GET', '/x', { cookie: alice.cookie, params: { id } })
-    expect(view.json).toMatchObject({ client: { name: 'Claude', redirectHost: 'claude.ai' }, requested: ['nutrition:read', 'nutrition:write'] })
-    const ok = await call(connectApprove, 'POST', '/x', { cookie: alice.cookie, params: { id }, body: { scopes: ['nutrition:read', 'nutrition:write'], days: 90 } })
-    expect(ok.status).toBe(200)
-    const back = new URL(ok.json.redirect)
-    expect(back.searchParams.get('state')).toBe('s1')
-    expect(back.searchParams.get('iss')).toBe(APP)
-
-    const t = await form(token, { grant_type: 'authorization_code', code: back.searchParams.get('code')!, code_verifier: verifier, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', resource: APP + '/mcp' }, { authorization: 'Basic ' + Buffer.from(encodeURIComponent(clientId) + ':').toString('base64') })
-    expect(t.status).toBe(200)
-    expect(t.headers.get('cache-control')).toBe('no-store')
-    const tj = await t.json()
-    expect(tj).toMatchObject({ token_type: 'Bearer', scope: 'nutrition:read nutrition:write' })
-
-    const rt = await form(token, { grant_type: 'refresh_token', refresh_token: tj.refresh_token, client_id: clientId })
-    expect(rt.status).toBe(200)
-    const rv = await form(revokeRoute, { token: (await rt.json()).refresh_token, client_id: clientId })
-    expect(rv.status).toBe(200)
+  describe('scopes', () => {
+    it('are the five agreed ones, in order', () => {
+      expect(MCP_SCOPES).toEqual(['nutrition:read', 'nutrition:write', 'nutrition:delete', 'targets:write', 'catalogue:write'])
+    })
+    it('parse a space separated list, keep only known ones, no duplicates', () => {
+      expect(parseScopes('nutrition:write  nutrition:read offline_access admin nutrition:read')).toEqual(['nutrition:read', 'nutrition:write'])
+      expect(parseScopes(undefined)).toEqual([])
+    })
   })
 
-  it('token errors are RFC 6749 JSON, never stored by a cache', async () => {
-    const r = await form(token, { grant_type: 'authorization_code', code: 'nope', client_id: 'x', code_verifier: 'v'.repeat(43) })
-    expect(r.status).toBe(400)
-    expect(r.headers.get('cache-control')).toBe('no-store')
-    expect(await r.json()).toMatchObject({ error: 'invalid_grant' })
-    const j = await call(token, 'POST', '/api/oauth/token', { body: { grant_type: 'password' } })
-    expect(j.json).toMatchObject({ error: 'unsupported_grant_type' })
+  describe('the existing token check', () => {
+    it('still accepts a personal token', async () => {
+      const { token } = await createToken(h.db, u.id, { name: 'openGym', scopes: ['summary:read'] })
+      expect((await read(token)).status).toBe(200)
+    })
+
+    it('refuses a token that belongs to the MCP endpoint, whatever its scopes', async () => {
+      const { token, record } = await createToken(h.db, u.id, { name: 'assistant', scopes: ['summary:read'] })
+      await h.db.update(apiTokens).set({ audience: 'https://food.example.com/mcp' }).where(eq(apiTokens.id, record.id))
+      expect((await read(token)).status).toBe(401)
+    })
+
+    it('refuses an expired token', async () => {
+      const { token, record } = await createToken(h.db, u.id, { name: 'old', scopes: ['summary:read'] })
+      await h.db.update(apiTokens).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(apiTokens.id, record.id))
+      expect((await read(token)).status).toBe(401)
+    })
   })
 
-  it('an unknown client gets an error page and no redirect', async () => {
-    const r = await call(authorize, 'GET', '/api/oauth/authorize?client_id=onc_nope&redirect_uri=https%3A%2F%2Fevil.example.com%2Fcb')
-    expect(r.status).toBe(400)
-    expect(r.headers.get('location')).toBeNull()
-    expect(r.headers.get('content-type')).toContain('text/html')
-    expect(String(r.json)).not.toContain('<script')
+  describe('migration', () => {
+    it('applies again on a database that already has tokens, after the documented rollback', async () => {
+      const { record } = await createToken(h.db, u.id, { name: 'kept', scopes: ['summary:read'] })
+      // the rollback from docs/MCP.md
+      for (const stmt of [
+        'DROP TABLE IF EXISTS "oauth_refresh_tokens"',
+        'DROP TABLE IF EXISTS "oauth_requests"',
+        'DROP TABLE IF EXISTS "oauth_clients"',
+        'ALTER TABLE "api_tokens" DROP COLUMN IF EXISTS "audience", DROP COLUMN IF EXISTS "client_id", DROP COLUMN IF EXISTS "expires_at", DROP COLUMN IF EXISTS "grant_expires_at"',
+      ])
+        await h.db.execute(sql.raw(stmt))
+      await runMigration(h.db, '0022_mcp_oauth.sql')
+      const [row] = await h.db.select().from(apiTokens).where(eq(apiTokens.id, record.id))
+      expect(row).toMatchObject({ name: 'kept', audience: null, clientId: null, expiresAt: null, grantExpiresAt: null })
+    })
+  })
+})
+
+// The /mcp endpoint at the HTTP and protocol level, driven by the official SDK client in both
+// protocol eras: who gets in, what a refused client is told, and that the server introduces itself.
+describe('the /mcp endpoint', () => {
+  const env = { ...process.env }
+  let h: Awaited<ReturnType<typeof freshDb>>
+  let alice: Awaited<ReturnType<typeof signUp>>
+  const init = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 't', version: '1' } } }
+  const post = (headers: Record<string, string>, body: unknown = init) =>
+    mcpPost(new Request(APP + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers }, body: JSON.stringify(body) }))
+
+  beforeAll(async () => {
+    enableMcp()
+    h = await freshDb()
+    alice = await signUp('alice')
+  })
+  afterAll(async () => {
+    process.env = { ...env }
+    resetConfig()
+    await h.close()
+  })
+  beforeEach(() => resetRateLimits())
+
+  describe('who gets in', () => {
+    it('without a token: 401 with the challenge Claude and ChatGPT start their sign-in from', async () => {
+      const r = await post({})
+      expect(r.status).toBe(401)
+      expect(r.headers.get('www-authenticate')).toBe(`Bearer realm="openNutrition", resource_metadata="${APP}/.well-known/oauth-protected-resource/mcp", scope="nutrition:read"`)
+    })
+
+    it('with an unknown token: 401 invalid_token', async () => {
+      const r = await post({ authorization: 'Bearer on_nope' })
+      expect(r.status).toBe(401)
+      expect(r.headers.get('www-authenticate')).toContain('error="invalid_token"')
+    })
+
+    it('a personal token (openGym, coach links) is not an assistant token', async () => {
+      const { token } = await createToken(h.db, alice.id, { name: 'gym', scopes: ['summary:read'] })
+      expect((await post({ authorization: `Bearer ${token}` })).status).toBe(401)
+    })
+
+    it('a session cookie is not enough either', async () => {
+      expect((await post({ cookie: alice.cookie })).status).toBe(401)
+    })
+
+    it('a browser page from another origin is refused (DNS rebinding); the app\'s own origin passes', async () => {
+      const t = await mcpToken(h.db, alice.id, ['nutrition:read'])
+      expect((await post({ authorization: `Bearer ${t.access_token}`, origin: 'https://evil.example.com' })).status).toBe(403)
+      expect((await post({ authorization: `Bearer ${t.access_token}`, origin: APP })).status).toBe(200)
+    })
+
+    it('GET and DELETE are not used by this stateless endpoint', async () => {
+      const t = await mcpToken(h.db, alice.id, ['nutrition:read'])
+      const auth = { authorization: `Bearer ${t.access_token}` }
+      expect((await mcpGet(new Request(APP + '/mcp', { headers: auth }))).status).toBe(405)
+      expect((await mcpDelete(new Request(APP + '/mcp', { method: 'DELETE', headers: auth }))).status).toBe(405)
+    })
+
+    it('a revoked connection stops at the next request', async () => {
+      const t = await mcpToken(h.db, alice.id, ['nutrition:read'])
+      expect((await post({ authorization: `Bearer ${t.access_token}` })).status).toBe(200)
+      await h.db.update(apiTokens).set({ revokedAt: new Date() }).where(eq(apiTokens.audience, APP + '/mcp'))
+      expect((await post({ authorization: `Bearer ${t.access_token}` })).status).toBe(401)
+    })
+
+    it('requests without a token always get the sign-in challenge, never a rate limit', async () => {
+      const statuses: number[] = []
+      for (let i = 0; i < 40; i++) statuses.push((await post({})).status)
+      expect(new Set(statuses)).toEqual(new Set([401]))
+    })
+
+    it('too many refused tokens from one address are slowed down', async () => {
+      const statuses: number[] = []
+      for (let i = 0; i < 32; i++) statuses.push((await post({ authorization: 'Bearer on_wrong' })).status)
+      expect(statuses.at(-1)).toBe(429)
+    })
+
+    it('with MCP off the endpoint is not there', async () => {
+      process.env.MCP_ENABLED = 'false'
+      resetConfig()
+      expect((await post({})).status).toBe(404)
+      enableMcp()
+    })
   })
 
-  it('consent is for a signed-in person only, never for a token', async () => {
-    const id = '00000000-0000-0000-0000-000000000000'
-    expect((await call(connectView, 'GET', '/x', { params: { id } })).status).toBe(401)
-    expect((await call(connectApprove, 'POST', '/x', { params: { id }, headers: { authorization: 'Bearer on_x' }, body: { scopes: [], days: 90 } })).status).toBe(401)
+  describe('browser clients on an allowed origin (MCP Inspector)', () => {
+    const INSPECTOR = 'http://localhost:6274'
+    beforeAll(() => {
+      process.env.MCP_ALLOWED_ORIGINS = INSPECTOR
+      resetConfig()
+    })
+    afterAll(() => {
+      delete process.env.MCP_ALLOWED_ORIGINS
+      resetConfig()
+    })
+
+    it('the preflight is answered for that origin only', async () => {
+      const ok = await mcpOptions(new Request(APP + '/mcp', { method: 'OPTIONS', headers: { origin: INSPECTOR, 'access-control-request-method': 'POST' } }))
+      expect(ok.status).toBe(204)
+      expect(ok.headers.get('access-control-allow-origin')).toBe(INSPECTOR)
+      expect(ok.headers.get('access-control-allow-headers')).toMatch(/authorization/i)
+      expect(ok.headers.get('access-control-allow-headers')).toMatch(/mcp-protocol-version/i)
+      const no = await mcpOptions(new Request(APP + '/mcp', { method: 'OPTIONS', headers: { origin: 'https://evil.example.com' } }))
+      expect(no.status).toBe(403)
+      expect(no.headers.get('access-control-allow-origin')).toBeNull()
+    })
+
+    it('answers, the 401 challenge included, are readable by that origin', async () => {
+      const r = await post({ origin: INSPECTOR })
+      expect(r.status).toBe(401)
+      expect(r.headers.get('access-control-allow-origin')).toBe(INSPECTOR)
+      expect(r.headers.get('access-control-expose-headers')).toMatch(/www-authenticate/i)
+      const t = await mcpToken(h.db, alice.id, ['nutrition:read'])
+      const ok = await post({ origin: INSPECTOR, authorization: `Bearer ${t.access_token}` })
+      expect(ok.status).toBe(200)
+      expect(ok.headers.get('access-control-allow-origin')).toBe(INSPECTOR)
+    })
   })
 
-  it('approve from another site is refused (same-origin check)', async () => {
-    const id = '00000000-0000-0000-0000-000000000000'
-    const r = await call(connectApprove, 'POST', '/x', { cookie: alice.cookie, params: { id }, headers: { origin: 'https://evil.example.com', host: 'food.example.com' }, body: { scopes: ['nutrition:read'], days: 90 } })
-    expect(r.status).toBe(403)
+  describe('startup', () => {
+    it('warns when MCP is switched on on a server without sign-in', () => {
+      process.env.MCP_ENABLED = 'true'
+      process.env.LOGIN_REQUIRED = 'false'
+      resetConfig()
+      expect(mcpConfigWarning()).toMatch(/LOGIN_REQUIRED=false/)
+      process.env.LOGIN_REQUIRED = 'true'
+      resetConfig()
+      expect(mcpConfigWarning()).toBeNull()
+      delete process.env.LOGIN_REQUIRED
+      enableMcp()
+    })
   })
 
-  it('a flood of registrations does not block a valid token request from the same address', async () => {
-    for (let i = 0; i < 40; i++) await call(register, 'POST', '/api/oauth/register', { body: { redirect_uris: ['https://flood.example.com/cb'] } })
-    const reg = await call(register, 'POST', '/api/oauth/register', { body: { redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] } })
-    expect(reg.status).toBe(429)
-    const { mcpToken } = await import('../mcp-helpers')
-    const t = await mcpToken(h.db, alice.id, ['nutrition:read'])
-    const r = await form(token, { grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: t.client_id })
-    expect(r.status).toBe(200)
+  describe('the protocol, both eras', () => {
+    for (const era of ['legacy', 'modern'] as const) {
+      it(`${era}: introduces itself with instructions and lists tools`, async () => {
+        const t = await mcpToken(h.db, alice.id, ['nutrition:read'])
+        const client = await mcpClient(mcpPost, t.access_token, era)
+        expect(client.getServerVersion()).toMatchObject({ name: 'opennutrition', title: 'openNutrition' })
+        expect(client.getInstructions()).toMatch(/unknown/i)
+        const tools = await client.listTools()
+        expect(Array.isArray(tools.tools)).toBe(true)
+        await client.close()
+      })
+    }
   })
 
-  it('failed token requests are limited per address', async () => {
-    const statuses: number[] = []
-    for (let i = 0; i < 32; i++) statuses.push((await form(token, { grant_type: 'refresh_token', refresh_token: 'onr_wrong', client_id: 'onc_x' })).status)
-    expect(statuses.slice(0, 30).every((s) => s === 400)).toBe(true)
-    expect(statuses.at(-1)).toBe(429)
+  describe('unchanged app', () => {
+    it('the session API still works next to it', async () => {
+      const { GET: me } = await import('@/app/api/v1/me/route')
+      expect((await call(me, 'GET', '/x', { cookie: alice.cookie })).status).toBe(200)
+    })
+  })
+})
+
+// Settings, Connected apps, AI assistants: the person sees each assistant connection with what it
+// may do and when it was last used, revokes it, and can make a token for local tools.
+describe('Settings, AI assistants', () => {
+  const env = { ...process.env }
+  let h: Awaited<ReturnType<typeof freshDb>>
+  let alice: Awaited<ReturnType<typeof signUp>>
+  let bob: Awaited<ReturnType<typeof signUp>>
+
+  beforeAll(async () => {
+    h = await freshDb()
+    alice = await signUp('alice')
+    bob = await signUp('bob')
+  })
+  afterAll(async () => {
+    process.env = { ...env }
+    resetConfig()
+    await h.close()
   })
 
-  it('refuses oversized bodies on the OAuth routes', async () => {
-    const big = JSON.stringify({ redirect_uris: ['https://a.example.com/cb'], client_name: 'x'.repeat(20_000) })
-    const r = await register(new Request(APP + '/api/oauth/register', { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(big.length) }, body: big }))
-    expect(r.status).toBe(413)
+  describe('with MCP off', () => {
+    it('there is nothing to list or create', async () => {
+      process.env.MCP_ENABLED = 'false'
+      resetConfig()
+      expect((await call(list, 'GET', '/x', { cookie: alice.cookie })).status).toBe(404)
+      expect((await call(create, 'POST', '/x', { cookie: alice.cookie, body: { name: 'x', scopes: ['nutrition:read'] } })).status).toBe(404)
+    })
   })
 
-  it('limits registrations per address', async () => {
-    const statuses: number[] = []
-    for (let i = 0; i < 31; i++) statuses.push((await call(register, 'POST', '/api/oauth/register', { body: { redirect_uris: ['https://a.example.com/cb'] } })).status)
-    expect(statuses.slice(0, 30).every((s) => s === 201)).toBe(true)
-    expect(statuses[30]).toBe(429)
+  describe('with MCP on', () => {
+    beforeAll(() => enableMcp())
+
+    it('lists the address and each assistant connection with its permissions, not other tokens', async () => {
+      await mcpToken(h.db, alice.id, ['nutrition:read', 'nutrition:write'], 30)
+      await createToken(h.db, alice.id, { name: 'openGym', scopes: ['summary:read'] })
+      await mcpToken(h.db, bob.id, ['nutrition:read'])
+      const r = await call(list, 'GET', '/x', { cookie: alice.cookie })
+      expect(r.status).toBe(200)
+      expect(r.json.endpoint).toBe(APP + '/mcp')
+      expect(r.json.items).toHaveLength(1)
+      expect(r.json.items[0]).toMatchObject({ name: 'Test assistant', kind: 'oauth', scopes: ['nutrition:read', 'nutrition:write'] })
+      expect(r.json.items[0].expiresAt).toBeTruthy()
+      expect(JSON.stringify(r.json)).not.toMatch(/tokenHash|refreshHash|token_hash/)
+    })
+
+    it('the personal token list no longer shows assistant connections twice', async () => {
+      const r = await call(tokens, 'GET', '/x', { cookie: alice.cookie })
+      expect(r.json.items.map((t: { name: string }) => t.name)).toEqual(['openGym'])
+    })
+
+    it('a token for local tools works at /mcp only, with read always included', async () => {
+      const r = await call(create, 'POST', '/x', { cookie: alice.cookie, body: { name: 'Claude Code', scopes: ['nutrition:write'] } })
+      expect(r.status).toBe(201)
+      expect(r.json.token).toMatch(/^on_/)
+      expect(r.json.record.scopes).toEqual(['nutrition:read', 'nutrition:write'])
+      expect(await verifyAccessToken(h.db, r.json.token)).toMatchObject({ scopes: ['nutrition:read', 'nutrition:write'] })
+      const s = await call(summary, 'GET', '/api/v1/integration/summary?from=2026-12-01&to=2026-12-02', { headers: { authorization: `Bearer ${r.json.token}` } })
+      expect(s.status).toBe(401)
+    })
+
+    it('only assistant permissions can be put on such a token', async () => {
+      const r = await call(create, 'POST', '/x', { cookie: alice.cookie, body: { name: 'x', scopes: ['summary:read'] } })
+      expect(r.status).toBe(400)
+    })
+
+    it('revoking from Settings ends the connection at once', async () => {
+      const r = await call(create, 'POST', '/x', { cookie: alice.cookie, body: { name: 'Codex', scopes: ['nutrition:read'] } })
+      const d = await call(revoke, 'DELETE', '/x', { cookie: alice.cookie, params: { id: r.json.record.id } })
+      expect(d.status).toBe(200)
+      expect(await verifyAccessToken(h.db, r.json.token)).toBeNull()
+    })
+
+    it('someone else cannot revoke it', async () => {
+      const r = await call(create, 'POST', '/x', { cookie: alice.cookie, body: { name: 'Mine', scopes: ['nutrition:read'] } })
+      expect((await call(revoke, 'DELETE', '/x', { cookie: bob.cookie, params: { id: r.json.record.id } })).status).toBe(404)
+      expect(await verifyAccessToken(h.db, r.json.token)).not.toBeNull()
+    })
+
+    it('is managed with a session only, never with a token', async () => {
+      const r = await call(create, 'POST', '/x', { cookie: alice.cookie, body: { name: 'T', scopes: ['nutrition:read'] } })
+      expect((await call(list, 'GET', '/x', { headers: { authorization: `Bearer ${r.json.token}` } })).status).toBe(401)
+    })
+    it('the personal data export lists assistant connections without any token or refresh-token hash', async () => {
+      const r = await call(exportRoute, 'GET', '/api/v1/me/export', { cookie: alice.cookie })
+      expect(r.status).toBe(200)
+      const tokens = (typeof r.json === 'string' ? JSON.parse(r.json) : r.json).apiTokens as Record<string, unknown>[]
+      expect(tokens.some((t) => t.audience)).toBe(true)
+      for (const t of tokens) for (const k of ['tokenHash', 'refreshHash', 'prevRefreshHash', 'prevRefreshUntil']) expect(t, k).not.toHaveProperty(k)
+    })
+    it('a token for a local tool has a lifetime (default 90 days) and at most ten can exist', async () => {
+      const u = await signUp('lifetimes')
+      const r = await call(create, 'POST', '/x', { cookie: u.cookie, body: { name: 'Thirty', scopes: ['nutrition:read'], days: 30 } })
+      expect(r.status).toBe(201)
+      const l = await call(list, 'GET', '/x', { cookie: u.cookie })
+      const exp = Date.parse(l.json.items.find((i: { name: string }) => i.name === 'Thirty').expiresAt)
+      expect(Math.round((exp - Date.now()) / 86_400_000)).toBe(30)
+      const d = await call(create, 'POST', '/x', { cookie: u.cookie, body: { name: 'Default', scopes: ['nutrition:read'] } })
+      const [row] = await h.db.select().from(apiTokens).where(eq(apiTokens.id, d.json.record.id))
+      expect(Math.round((row.grantExpiresAt!.getTime() - Date.now()) / 86_400_000)).toBe(90)
+      for (let i = 0; i < 8; i++) expect((await call(create, 'POST', '/x', { cookie: u.cookie, body: { name: `T${i}`, scopes: ['nutrition:read'] } })).status).toBe(201)
+      expect((await call(create, 'POST', '/x', { cookie: u.cookie, body: { name: 'Eleventh', scopes: ['nutrition:read'] } })).status).toBe(409)
+    })
+
+    it('an expired connection is no longer listed', async () => {
+      const u = await signUp('expired')
+      const r = await call(create, 'POST', '/x', { cookie: u.cookie, body: { name: 'Old', scopes: ['nutrition:read'], days: 30 } })
+      await h.db.update(apiTokens).set({ grantExpiresAt: new Date(Date.now() - 1000) }).where(eq(apiTokens.id, r.json.record.id))
+      expect((await call(list, 'GET', '/x', { cookie: u.cookie })).json.items).toHaveLength(0)
+    })
+
+    it('changing the password ends every assistant connection, not the openGym token', async () => {
+      const u = await signUp('pwchange')
+      const t = await mcpToken(h.db, u.id, ['nutrition:read'])
+      const local = await call(create, 'POST', '/x', { cookie: u.cookie, body: { name: 'CLI', scopes: ['nutrition:read'] } })
+      const { token: gym } = await createToken(h.db, u.id, { name: 'openGym', scopes: ['summary:read'] })
+      const r = await call(changePassword, 'POST', '/x', { cookie: u.cookie, body: { current: 'correct horse battery', next: 'a new long passphrase' } })
+      expect(r.status).toBe(200)
+      expect(await verifyAccessToken(h.db, t.access_token)).toBeNull()
+      expect(await verifyAccessToken(h.db, local.json.token)).toBeNull()
+      expect((await call(summary, 'GET', '/api/v1/integration/summary?from=2026-12-01&to=2026-12-02', { headers: { authorization: `Bearer ${gym}` } })).status).toBe(200)
+    })
   })
 })
