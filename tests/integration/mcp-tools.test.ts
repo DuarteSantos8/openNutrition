@@ -408,6 +408,19 @@ describe('logging and editing tools', () => {
       }
     })
 
+    it('request_id and dry_run are on exactly the documented tools', async () => {
+      const all = await mcpClient(mcpPost, (await mcpToken(h.db, alice.id, ['nutrition:read', 'nutrition:write', 'nutrition:delete', 'targets:write', 'catalogue:write'])).access_token)
+      try {
+        const { tools } = await all.listTools()
+        const withProp = (p: string) => tools.filter((t) => p in ((t.inputSchema as { properties?: object }).properties ?? {})).map((t) => t.name).sort()
+        expect(tools).toHaveLength(28)
+        expect(withProp('request_id')).toEqual(['log_foods', 'log_quick_entry', 'log_saved_meal', 'update_diary_entry', 'copy_diary_entries', 'save_meal', 'save_custom_food', 'delete_diary_entries', 'delete_saved_meal'].sort())
+        expect(withProp('dry_run')).toEqual(['log_foods', 'log_quick_entry', 'log_saved_meal'].sort())
+      } finally {
+        await all.close()
+      }
+    })
+
     it('a read-only connection cannot log, even when it calls the tool by name', async () => {
       expect((await reader.listTools()).tools.map((t) => t.name)).not.toContain('log_quick_entry')
       const r = await reader.callTool({ name: 'log_quick_entry', arguments: { date: '2026-11-19', meal: 'lunch', name: 'x', energy_kcal: 1 } }).catch((e: Error) => ({ isError: true, content: [{ type: 'text', text: e.message }] }))

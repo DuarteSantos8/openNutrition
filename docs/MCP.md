@@ -57,7 +57,7 @@ Such a token works only for the assistant address, never for the rest of the API
 | Permission | What the assistant may do |
 |---|---|
 | See your diary and progress (always) | Read meals, totals, targets, what is left today, history and averages, saved meals, recipes, your usual foods, the food catalogue, weight and measurements |
-| Log and edit meals | Log foods, quick entries and saved meals, change amounts ("I ate half"), move or copy entries, save meals, write day notes, record your weight |
+| Log and edit meals | Log foods, quick entries and saved meals, change amounts ("I ate half"), move or copy entries, save meals, write day notes, record your weight, look up foods and barcodes on Open Food Facts (what it finds is stored in the shared catalogue, as the app does) |
 | Delete entries | Delete diary entries and saved meals |
 | Change your targets | Change your daily energy, protein and other targets |
 | Add foods to the shared catalogue | Add products to your server's catalogue. Everyone on the server finds them once the admin has checked them, so this is separate from logging |
@@ -73,9 +73,10 @@ entry is marked as estimated. The assistant can change the values later.
 
 ### Logging the same thing twice
 
-If an assistant retries a change after a network error, the change is saved once. Logging the same meal again on
-purpose works; the assistant is told about a similar entry from the last ten minutes, so it can ask whether that
-was a mistake.
+If an assistant retries a change after a network error with the same `request_id` as the first attempt, the change
+is saved once. A retry without a `request_id`, or with a new one, counts as a new change and is saved again.
+Logging the same meal again on purpose works; the assistant is told about a similar entry from the last ten
+minutes, so it can ask whether that was a mistake.
 
 ### See and end connections
 
@@ -167,7 +168,7 @@ DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1797337112356;  -- 0
 ## Tools
 
 All answers use units in the field names (`energy_kcal`, `protein_g`, `sodium_mg`) and leave unknown values out.
-Days are `YYYY-MM-DD`, or `today` / `yesterday` in the person's time zone (Settings, General).
+Days are `YYYY-MM-DD`, or `today` / `yesterday` in the person's time zone (Settings, General; Europe/Zurich, the app's default, until one is set).
 
 | Tool | Permission | What it does |
 |---|---|---|
@@ -178,13 +179,14 @@ Days are `YYYY-MM-DD`, or `today` / `yesterday` in the person's time zone (Setti
 | `compare_nutrition` | read | Two ranges side by side ("this week against last week") |
 | `get_eating_patterns` | read | The last eight weeks' patterns, as in Insights |
 | `get_nutrient_report` | read | Vitamins and minerals against reference values, coverage, sources, foods with more |
-| `search_foods` | read | The catalogue by name and brand; optionally Open Food Facts; flags close matches that differ |
-| `lookup_barcode` | read | A product by EAN/UPC |
+| `search_foods` | read | The catalogue by name and brand; flags close matches that differ. Never asks Open Food Facts |
+| `lookup_barcode` | read | A product by EAN/UPC in the catalogue. Never asks Open Food Facts |
 | `get_food` | read | One food with all nutrients and portions |
 | `list_my_foods` | read | Recent, most frequent or favourite foods with the amount used last |
 | `list_saved_meals` | read | Saved meals, or one with its items |
 | `list_recipes` | read | Recipes, or one with its ingredients |
 | `get_body_metrics` | read | Weigh-ins and measurements |
+| `search_food_online` | write | Asks Open Food Facts by `query` or by `barcode` and stores what it finds in the shared catalogue, so it can be logged |
 | `log_foods` | write | Catalogue foods or recipes into a meal, all or none |
 | `log_quick_entry` | write | A meal by its known values only (estimates, restaurants) |
 | `log_saved_meal` | write | A saved meal, at a portion |
@@ -198,8 +200,11 @@ Days are `YYYY-MM-DD`, or `today` / `yesterday` in the person's time zone (Setti
 | `update_targets` | targets | Change only the named targets, from a day on |
 | `save_custom_food` | catalogue | Add or change a product in the shared catalogue (waits for the admin's review) |
 
-Write tools take an optional `request_id`: the same id again (a retry) answers with the first result instead of
-saving twice. Log tools take `dry_run: true` to preview without saving.
+`log_foods`, `log_quick_entry`, `log_saved_meal`, `update_diary_entry`, `copy_diary_entries`, `save_meal`,
+`save_custom_food`, `delete_diary_entries` and `delete_saved_meal` take an optional `request_id`: the same id again
+(a retry) answers with the first result instead of saving twice. `update_saved_meal`, `set_day_note` and
+`log_body_weight` set a value, so repeating them changes nothing; they take no `request_id`. `log_foods`,
+`log_quick_entry` and `log_saved_meal` take `dry_run: true` to preview without saving.
 
 Not offered yet: logging supplements, starting or ending a fast, answering the weekly check-in, editing the meal
 plan. Water can be logged as a quick entry in the `drinks` meal.
@@ -231,9 +236,11 @@ assistant ──HTTPS──> reverse proxy ──> openNutrition (one Next.js pr
 - **Tokens.** One assistant connection is one row in `api_tokens`, the table of the app's other tokens, so it shows
   in Settings and is revoked the same way. The access token (one hour) and the refresh tokens are 256-bit random
   values; only their SHA-256 is stored. A refresh token works once and gives a new access token and a new refresh
-  token; used again within 60 seconds (a lost answer, two sessions of one assistant at the same moment) it works once
-  more, after that it is treated as stolen and ends the whole connection, as does a sign-in code used twice. Assistant tokens carry an
-  audience (the `/mcp` address): `/api/v1` refuses them, and `/mcp` refuses every other token. At most 20
+  token; for 60 seconds after its first use it keeps working (a lost answer, two sessions of one assistant at the same
+  moment), and used after that it is treated as stolen and ends the whole connection, as does a sign-in code used
+  twice. A reuse is recognised as long as the used token or code is kept: a used refresh token for 30 days, a
+  sign-in code for a day (see the housekeeping note below); after that it is only refused and the connection stays.
+  Assistant tokens carry an audience (the `/mcp` address): `/api/v1` refuses them, and `/mcp` refuses every other token. At most 20
   connections per person; the least recently used goes first.
 - **Why not an OAuth library.** The maintained full servers (`oidc-provider`) are Koa applications that need
   Node's own request objects, a second session system and a storage adapter, which do not fit Next.js route handlers
@@ -257,6 +264,9 @@ assistant ──HTTPS──> reverse proxy ──> openNutrition (one Next.js pr
   failed database query (only its kind and first line).
 - Sign-in housekeeping: answered or expired sign-in requests go after a day, used refresh tokens after 30 days,
   and every refresh token of an ended connection at once.
+  At most 500 registered clients are kept: unused ones go after 90 days, and ones older than 15 minutes with no live
+  connection or open sign-in can be dropped to make room. When none can be dropped, registration answers 503
+  `temporarily_unavailable` and the assistant can try again later.
 
 ### Known limits
 
@@ -273,8 +283,6 @@ assistant ──HTTPS──> reverse proxy ──> openNutrition (one Next.js pr
 - A connection has one access token at a time. Two sessions that share one connection (two local tools with the
   same sign-in, say) each make the other's access token stop working when they refresh; the other one gets a 401,
   refreshes with its own refresh token and carries on. ChatGPT and Claude keep one set of tokens per connection.
-- Read tools that search Open Food Facts or look up a barcode store what they find in the shared catalogue, as the
-  app does.
 
 ## Development
 
