@@ -1,17 +1,17 @@
 // Display names for supplement rows. The resolver is the one place the screens read: a name
 // stored on the row (C, once it exists), else the common dictionary (B), else the English source.
-// B translates ingredient and nutrient names only; product names stay the source until C.
+// B translates ingredient, nutrient and known product names; an unknown product stays the source.
 import { localName } from '@/i18n/locales'
 
 /** Lowercase, strip accents, punctuation and a parenthetical form, keep Han: the dictionary key. */
 const nameKey = (s: string) => s.replace(/\([^)]*\)/g, ' ').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9㐀-鿿]+/g, ' ').trim()
 
 const HANS: Record<string, string> = {
-  // protein sources
-  'Whey Protein Isolate': '分离乳清蛋白',
+  // protein sources (the wording issue #80 asks for: 乳清蛋白粉, not a generic 乳清蛋白)
+  'Whey Protein Isolate': '乳清蛋白粉',
   'Whey Protein': '乳清蛋白',
   Whey: '乳清',
-  'Micellar Casein': '胶束酪蛋白',
+  'Micellar Casein': '酪蛋白粉',
   Casein: '酪蛋白',
   'Soy Protein Isolate': '大豆蛋白粉',
   'Soy Protein': '大豆蛋白',
@@ -126,8 +126,8 @@ const HANS: Record<string, string> = {
 
 /** Traditional Chinese where it differs from Simplified; identical words stay as they are. */
 const HANT: Record<string, string> = {
-  'Whey Protein Isolate': '分離乳清蛋白',
-  'Micellar Casein': '膠束酪蛋白',
+  'Whey Protein Isolate': '乳清蛋白粉',
+  'Micellar Casein': '酪蛋白粉',
   Protein: '蛋白質',
   'Total Protein': '總蛋白質',
   'Fish Oil': '魚油',
@@ -266,8 +266,9 @@ function localizedParentheticals(name: string, locale: string): string {
     }
     return qualifiers[key] ?? inner
   })
-  const [open, close, sep] = isZh(locale) ? ['（', '）', '；'] : [' (', ')', '; ']
-  return `${open}${words.join(sep)}${close}`
+  // ingredientDict() is non-empty only for Chinese locales, so this path always uses Chinese
+  // punctuation; the non-Chinese variant was unreachable.
+  return `（${words.join('；')}）`
 }
 
 /** The ingredient name to show: a stored name (C), else the dictionary (B), else the source. */
@@ -280,7 +281,12 @@ export function ingredientName(i: { name: string; names?: Partial<Record<string,
   return translated + localizedParentheticals(i.name, locale)
 }
 
-/** The product name to show: a stored name (C), else the source. B does not translate products. */
+/** The product name to show: a stored name (C), else the common dictionary (B), else the source. */
 export function supplementName(s: { name: string; names?: Partial<Record<string, string>> | null }, locale: string): string {
-  return localName(s.names, locale) ?? s.name
+  const stored = localName(s.names, locale)
+  if (stored) return stored
+  const translated = ingredientDict(locale)[nameKey(s.name)]
+  if (!translated) return s.name
+  // the dictionary key drops the qualifier so it can find the base name; keep an unknown one visible
+  return translated + localizedParentheticals(s.name, locale)
 }

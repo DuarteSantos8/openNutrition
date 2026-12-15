@@ -3,6 +3,8 @@
 // own word (乳清蛋白粉 is whey, not a generic protein) and so supplement words never leak into
 // food search. Both scripts are keys: a word both scripts write the same way appears once.
 
+import { makeChineseFor } from '../foods/terms'
+
 const ZH: Record<string, string[]> = {
   // protein sources, longest word first when the lookup runs
   乳清蛋白粉: ['whey'], 乳清蛋白: ['whey'], 乳清: ['whey'],
@@ -54,38 +56,8 @@ const ZH: Record<string, string[]> = {
   矿物质: ['minerals'], 礦物質: ['minerals'],
 }
 
-/** Longest Chinese word in ZH, in characters: the most a run is worth looking at in one step. */
-const ZH_MAX = Object.keys(ZH).reduce((n, k) => Math.max(n, k.length), 2)
+const chineseFor = makeChineseFor(ZH)
 const HAN = /[々㐀-䶿一-鿿豈-﫿]/
-
-/**
- * English alternatives for one run of Han characters, longest word first: "乳清蛋白粉和肌酸"
- * matches 乳清蛋白粉, skips 和, then 肌酸. No match at all returns nothing, and the search keeps
- * the run itself.
- */
-function chineseFor(run: string): string[] {
-  const out = new Set<string>()
-  for (let i = 0; i < run.length; ) {
-    let word = ''
-    for (let n = Math.min(ZH_MAX, run.length - i); n >= 2; n--) {
-      const candidate = run.slice(i, i + n)
-      if (ZH[candidate]) {
-        word = candidate
-        break
-      }
-    }
-    if (!word) {
-      if (ZH[run[i]]) word = run[i] as string
-      else {
-        i += 1
-        continue
-      }
-    }
-    for (const en of ZH[word]) out.add(en)
-    i += word.length
-  }
-  return [...out]
-}
 
 /** The English alternatives for one supplement search word, or none. Only Chinese locales expand. */
 export function supplementEnglishFor(token: string, locale?: string): string[] {

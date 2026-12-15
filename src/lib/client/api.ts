@@ -83,6 +83,9 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
     if (opts.signal?.aborted) throw e
     throw new ApiError(0, 'offline', 'offline')
   }
+  // a committed write can make an earlier stack answer stale even if reading its body fails;
+  // notify before res.text(), and only for a successful response
+  if (res.ok) noteStackMutation(method, path)
   const text = await res.text()
   let data: unknown = null
   try {
@@ -95,8 +98,6 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
     if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('on:unauthenticated'))
     throw new ApiError(res.status, err?.code ?? (data as { status?: string } | null)?.status ?? 'http_' + res.status, err?.message ?? res.statusText, err?.details ?? data)
   }
-  // only a committed write can make an earlier stack answer stale
-  noteStackMutation(method, path)
   return data as T
 }
 

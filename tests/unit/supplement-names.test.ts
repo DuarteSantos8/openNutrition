@@ -1,17 +1,17 @@
-// Display names for supplement ingredients: a name stored on the row (C), else the common
-// dictionary (B), else the English source. B does not translate product names.
+// Display names for supplement rows: a name stored on the row (C), else the common dictionary
+// (B), else the English source. B translates a product name only when the dictionary knows it.
 import { describe, expect, it } from 'vitest'
 import { ingredientName, supplementName } from '@/lib/supplements/names'
 
 describe('supplement ingredient names', () => {
   it('keeps the protein source apart in Simplified Chinese', () => {
-    expect(ingredientName({ name: 'Whey Protein Isolate' }, 'zh-Hans')).toBe('分离乳清蛋白')
-    expect(ingredientName({ name: 'Micellar Casein' }, 'zh-Hans')).toBe('胶束酪蛋白')
+    expect(ingredientName({ name: 'Whey Protein Isolate' }, 'zh-Hans')).toBe('乳清蛋白粉')
+    expect(ingredientName({ name: 'Micellar Casein' }, 'zh-Hans')).toBe('酪蛋白粉')
     expect(ingredientName({ name: 'Soy Protein Isolate' }, 'zh-Hans')).toBe('大豆蛋白粉')
     expect(ingredientName({ name: 'Yeast Protein' }, 'zh-Hans')).toBe('酵母蛋白粉')
     expect(ingredientName({ name: 'Pea Protein' }, 'zh-Hans')).toBe('豌豆蛋白粉')
-    expect(ingredientName({ name: 'Whey Protein Isolate' }, 'zh-Hant')).toBe('分離乳清蛋白')
-    expect(ingredientName({ name: 'Micellar Casein' }, 'zh-Hant')).toBe('膠束酪蛋白')
+    expect(ingredientName({ name: 'Whey Protein Isolate' }, 'zh-Hant')).toBe('乳清蛋白粉')
+    expect(ingredientName({ name: 'Micellar Casein' }, 'zh-Hant')).toBe('酪蛋白粉')
   })
 
   it('reads common nutrients and the Traditional script', () => {
@@ -61,6 +61,11 @@ describe('supplement ingredient names', () => {
 describe('supplement product names', () => {
   it('does not invent product translations in B', () => {
     expect(supplementName({ name: 'Optimal Creatine' }, 'zh-Hans')).toBe('Optimal Creatine')
+  })
+
+  it('uses the dictionary for a product name it knows (B)', () => {
+    expect(supplementName({ name: 'Creatine Monohydrate' }, 'zh-Hans')).toBe('一水肌酸')
+    expect(supplementName({ name: 'Fish Oil' }, 'zh-Hant')).toBe('魚油')
   })
 
   it('uses a stored name when there is one (the C path), including zh-TW for zh-Hant', () => {

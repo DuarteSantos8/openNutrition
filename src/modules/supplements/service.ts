@@ -148,17 +148,19 @@ export async function searchSupplements(db: Db, userId: string, input: z.infer<t
       const start = q.han ? `${q.han}\\s*` : '(^|[^a-z0-9])'
       return sql`${supplements.searchText} ~ ${`${start}${q.letter}${suffix}([^a-z0-9]|$)`}`
     }
-    const altSql = (a: string) => {
+    const altSql = (a: string, source: ReturnType<typeof qualifier>) => {
       const parts = a.split(' ').filter(Boolean)
       const q = qualifier(parts.at(-1) ?? '')
       if (!q || q.han) return sql`(${wordsIn(a)})`
+      // keep an explicit digit the person typed: 维生素d2 must look for d2, not any d (which would hit D3)
+      const withSourceDigits = source && source.letter === q.letter && source.digits ? { ...q, digits: source.digits } : q
       const prefix = parts.slice(0, -1).map(word)
-      return sql`(${sql.join([...prefix, qualifierSql(q)], sql` and `)})`
+      return sql`(${sql.join([...prefix, qualifierSql(withSourceDigits)], sql` and `)})`
     }
     // every group must match; fuzzy only inside a non-qualifier group, so it cannot bypass a failed term
     const groupSql = (g: string[]) => {
       const q = qualifier(g[0])
-      const exact = sql.join([q ? qualifierSql(q) : like(g[0]), ...g.slice(1).map(altSql)], sql` or `)
+      const exact = sql.join([q ? qualifierSql(q) : like(g[0]), ...g.slice(1).map((a) => altSql(a, q))], sql` or `)
       return q ? sql`(${exact})` : sql`(${exact} or word_similarity(${g[0]}, ${supplements.searchText}) >= 0.45)`
     }
     where.push(sql.join(groups.map(groupSql), sql` and `))

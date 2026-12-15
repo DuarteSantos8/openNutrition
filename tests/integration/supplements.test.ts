@@ -92,6 +92,30 @@ describe('Chinese search terms', () => {
     expect(ids(both)).not.toContain(creatineId)
   })
 
+  it('finds 肌酸 positively and keeps the three protein powders apart', async () => {
+    const base = label('258811')
+    const soy = { ...base, sourceId: 'test-soy-isolate', name: 'Soy Protein Isolate', brand: null, ingredients: [] }
+    const yeast = { ...base, sourceId: 'test-yeast-protein', name: 'Yeast Protein', brand: null, ingredients: [] }
+    const [soyId, yeastId] = await upsertSupplements(h.db, [soy, yeast])
+
+    expect(ids(await searchZh('肌酸'))).toContain(creatineId)
+
+    const wheyResults = ids(await searchZh('乳清蛋白粉'))
+    expect(wheyResults).toContain(wheyId)
+    expect(wheyResults).not.toContain(soyId)
+    expect(wheyResults).not.toContain(yeastId)
+
+    const soyResults = ids(await searchZh('大豆蛋白粉'))
+    expect(soyResults).toContain(soyId)
+    expect(soyResults).not.toContain(wheyId)
+    expect(soyResults).not.toContain(yeastId)
+
+    const yeastResults = ids(await searchZh('酵母蛋白粉'))
+    expect(yeastResults).toContain(yeastId)
+    expect(yeastResults).not.toContain(wheyId)
+    expect(yeastResults).not.toContain(soyId)
+  })
+
   it('does not match a vitamin qualifier as a substring', async () => {
     // a generic "维生素" product is close enough for the fuzzy fallback, but it has no "C"
     const [genericId] = await upsertSupplements(h.db, [{
@@ -131,6 +155,35 @@ describe('Chinese search terms', () => {
     expect(ids(await searchZh('维生素b12'))).toContain(b12)
     expect(ids(await searchZh('维生素b12'))).not.toContain(b1)
     expect(ids(await searchZh('d-泛酸钙'))).toContain(pantothenate)
+  })
+
+  it('keeps a typed vitamin digit when matching English alternatives (D2 vs D3)', async () => {
+    const product = async (sourceId: string, name: string) => {
+      const [id] = await upsertSupplements(h.db, [{
+        source: 'user', sourceId, brand: null, name, category: 'vitamin', form: 'tablet',
+        servingQuantity: 1, servingUnit: 'tablet', servingWeightG: null, servingsPerContainer: null, barcode: null, barcodeAliases: [],
+        license: 'user', attribution: 'test', sourceUrl: null, ingredients: [],
+      }])
+      return id
+    }
+    const d2en = await product('zh-d2-en', 'Vitamin D2')
+    const d2zh = await product('zh-d2-zh', '维生素 D2')
+    const d3en = await product('zh-d3-en-b', 'Vitamin D3')
+
+    const d2 = ids(await searchZh('维生素d2'))
+    expect(d2).toContain(d2en)
+    expect(d2).toContain(d2zh)
+    expect(d2).not.toContain(d3en)
+    expect(d2).not.toContain(d3Id)
+
+    const d3 = ids(await searchZh('维生素d3'))
+    expect(d3).toContain(d3en)
+    expect(d3).not.toContain(d2en)
+
+    // a bare 维生素d still finds both doses
+    const bare = ids(await searchZh('维生素d'))
+    expect(bare).toContain(d2en)
+    expect(bare).toContain(d3en)
   })
 
   it('splits a conjunction in a mixed Chinese and Latin term', async () => {
@@ -175,7 +228,7 @@ describe('reviewed translations (C)', () => {
     const r = await call(search, 'GET', `/api/v1/supplements?q=${encodeURIComponent('巧克力乳清')}`, { cookie: chinese.cookie })
     expect(r.json.items.map((x: { id: string }) => x.id)).toContain(wheyId)
 
-    const intake = await call(logIntake, 'POST', '/x', { cookie: alice.cookie, body: { supplementId: wheyId, servings: 1, date: '2026-10-08' } })
+    const intake = await call(logIntake, 'POST', '/x', { cookie: alice.cookie, body: { supplementId: wheyId, servings: 1, date: '2026-10-10' } })
     expect(intake.status).toBe(201)
     expect(intake.json.intake.snapshot.names).toEqual({ 'zh-Hans': '巧克力乳清', 'zh-Hant': '巧克力乳清' })
     expect(intake.json.intake.snapshot.ingredients.find((i: { form: string | null }) => i.form === 'Whey Protein Isolate').formNames).toEqual({ 'zh-Hans': '分离乳清蛋白' })
@@ -188,7 +241,7 @@ describe('reviewed translations (C)', () => {
     await h.db.update(supplements).set({ names: { 'zh-Hans': '新名字', 'zh-Hant': '巧克力乳清' } }).where(eq(supplements.id, wheyId))
     const corrected = await call(getSupp, 'GET', '/x', { cookie: alice.cookie, params: { id: wheyId } })
     expect(corrected.json.supplement.names).toEqual({ 'zh-Hans': '新名字', 'zh-Hant': '巧克力乳清' })
-    const history = await call(intakes, 'GET', '/api/v1/intakes?from=2026-10-08&to=2026-10-08', { cookie: alice.cookie })
+    const history = await call(intakes, 'GET', '/api/v1/intakes?from=2026-10-10&to=2026-10-10', { cookie: alice.cookie })
     expect(history.json.items[0].snapshot.names).toEqual({ 'zh-Hans': '巧克力乳清', 'zh-Hant': '巧克力乳清' })
 
     // a later re-seed with the bundled names keeps the operator correction (seed fills missing locales)
