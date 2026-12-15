@@ -125,11 +125,12 @@ them too. Protect the rest of the site as you like.
 | `MCP_ENABLED` | `false` | Switches `/mcp` and the assistant sign-in on |
 | `MCP_ALLOWED_ORIGINS` | empty | Browser origins allowed to call `/mcp` directly, e.g. `http://localhost:6274` for the MCP Inspector. Assistants call from their servers and need nothing here |
 
-Everything else comes from `APP_URL`. Limits (per process, like the app's other limits), per address: 30 client
-registrations, 60 authorization requests, 30 revocations and 30 *failed* token requests a minute (floods of
-registrations or sign-ins do not hold up a valid token request; many failed token requests from the same address
-can), 30 refused tokens a minute on `/mcp` (requests without a token always get the
-sign-in challenge); per connection: 120 tool calls a minute and 60 changes an hour. Behind a proxy or tunnel set
+Everything else comes from `APP_URL`. Limits (per process, like the app's other limits), per address: 20 new
+clients an hour (registrations and client metadata documents seen for the first time together), 60 authorization
+requests, 30 revocations and 30 *failed* token requests a minute (floods of registrations or sign-ins do not hold up
+a valid token request; many failed token requests from the same address can), 30 refused tokens a minute on `/mcp`
+(requests without a token always get the sign-in challenge); per connection: 120 tool calls a minute and 60 changes
+an hour (every tool that is not read-only counts, `search_food_online` too). Behind a proxy or tunnel set
 `TRUST_PROXY=true`, otherwise every caller counts as one address. With Cloudflare the address comes from
 `CF-Connecting-IP`; make sure the server is reachable only through Cloudflare, or other callers could set it.
 
@@ -191,14 +192,14 @@ Days are `YYYY-MM-DD`, or `today` / `yesterday` in the person's time zone (Setti
 | `log_quick_entry` | write | A meal by its known values only (estimates, restaurants) |
 | `log_saved_meal` | write | A saved meal, at a portion |
 | `update_diary_entry` | write | Amount, portion ("half"), meal, day, note; a quick entry's name and values |
-| `copy_diary_entries` | write | Chosen entries, or a whole day or meal, to another day or meal |
+| `copy_diary_entries` | write | Chosen entries, or a whole day or meal, to another day or meal; says which entries of a removed meal it left out |
 | `save_meal` / `update_saved_meal` | write | Save logged entries as a meal; rename or refill it |
 | `set_day_note` | write | The day's note |
 | `log_body_weight` | write | A weigh-in |
 | `delete_diary_entries` | delete | Entries by id, with `confirm: true`; answers with what was deleted |
 | `delete_saved_meal` | delete | A saved meal, with `confirm: true` |
 | `update_targets` | targets | Change only the named targets, from a day on |
-| `save_custom_food` | catalogue | Add or change a product in the shared catalogue (waits for the admin's review) |
+| `save_custom_food` | catalogue | Add or change a product in the shared catalogue (waits for the admin's review); a change keeps what it leaves out |
 
 `log_foods`, `log_quick_entry`, `log_saved_meal`, `update_diary_entry`, `copy_diary_entries`, `save_meal`,
 `save_custom_food`, `delete_diary_entries` and `delete_saved_meal` take an optional `request_id`: the same id again
@@ -280,6 +281,9 @@ assistant ──HTTPS──> reverse proxy ──> openNutrition (one Next.js pr
   OpenID Connect provider (no ID tokens).
 - A refresh that asks for fewer permissions still gets the connection's permissions (and says so in `scope`).
 - Rate limits live in memory, per process.
+- A full client registry refuses new apps until unused clients can be pruned (ones older than 15 minutes with no
+  live connection or open sign-in): registration answers 503 and new client metadata documents are not accepted. Each refusal
+  is logged as a warning (`oauth: client registry full ...`) naming at most the client document's host.
 - A connection has one access token at a time. Two sessions that share one connection (two local tools with the
   same sign-in, say) each make the other's access token stop working when they refresh; the other one gets a 401,
   refreshes with its own refresh token and carries on. ChatGPT and Claude keep one set of tokens per connection.
