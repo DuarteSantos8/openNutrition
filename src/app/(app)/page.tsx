@@ -148,6 +148,8 @@ export default function TodayPage() {
   const tg = targets.data?.current ?? null
   const totals: Totals | undefined = day.data ? (scope === 'combined' ? day.data.totals.combined : day.data.totals.food) : undefined
   const hasSupplements = !!day.data && day.data.totals.supplements.count > 0
+  // "Nothing logged yet" and the way in from another app are for an account that has never logged, not for every empty day
+  const progress = useApi<{ logged: boolean }>(day.data && day.data.totals.food.count === 0 ? '/api/v1/me/progress' : null)
   // the meal plan: saved meals set to this weekday, each in its meal until eaten
   const onPlan = plannedOn(user.settings.mealPlan, date)
   const savedMeals = useApi<{ items: { id: string; name: string; items: { name: string }[]; totals: Totals }[] }>(onPlan.length ? '/api/v1/saved-meals' : null)
@@ -304,7 +306,7 @@ export default function TodayPage() {
           )}
         </div>
         {day.data && day.data.meals.some((m) => m.entries.length > 0) && <Tip id="swipe-entry" icon="arrowsCycle">{t('tip.swipeEntry')}</Tip>}
-        {day.data && day.data.totals.food.count === 0 && !day.data.meals.some((m) => openPlan(m.id).length) && (
+        {day.data && day.data.totals.food.count === 0 && progress.data?.logged === false && !day.data.meals.some((m) => openPlan(m.id).length) && (
           <Empty icon="bowl" title={t('dash.emptyDay')} action={date === today ? <Link href="/settings/import" className="btn plain sm">{t('welcome.import')}</Link> : undefined}>
             {t('dash.emptyDayHint')}
           </Empty>
