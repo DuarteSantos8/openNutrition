@@ -127,20 +127,29 @@ export async function once(ctx: ToolCtx, tool: string, input: Record<string, unk
   return r.replayed ? { ...body, replayed: true } : body
 }
 
-/** The day after a change: totals, what is partial, the day's targets. */
+/**
+ * A read that may fail without undoing the change it describes: in a savepoint of the change's
+ * transaction (or a transaction of its own), so a failed query leaves that transaction usable.
+ * Savepoints of one transaction nest: await one before starting the next.
+ */
+function apart<T>(ctx: ToolCtx, read: (ctx: ToolCtx) => Promise<T>): Promise<T> {
+  return ctx.db.transaction((sp) => read({ ...ctx, db: sp as unknown as Db }))
+}
+
 /**
  * The day after a change, or nothing when that summary cannot be made: the change itself is
  * saved by then, and its answer must still go out (and be kept for retries).
  */
 export async function dayAfterSafe(ctx: ToolCtx, date: string) {
   try {
-    return { day: await dayAfter(ctx, date) }
+    return { day: await apart(ctx, (c) => dayAfter(c, date)) }
   } catch (e) {
     console.error('mcp day summary:', logSafe(e))
     return { day_note: 'Saved. The day totals could not be read just now; call get_day for them.' }
   }
 }
 
+/** The day after a change: totals, what is partial, the day's targets. */
 export async function dayAfter(ctx: ToolCtx, date: string) {
   const v = (await dayView(ctx, date)).view
   return { date: v.date, entry_count: v.entry_count, totals: v.totals, partial: v.partial, ...(v.unknown ? { unknown: v.unknown } : {}), ...(v.missing ? { missing: v.missing } : {}), targets: v.targets, ...(v.remaining ? { remaining: v.remaining } : {}) }
@@ -169,7 +178,7 @@ async function similarRecent(ctx: ToolCtx, created: DiaryEntry[]) {
 
 async function logged(ctx: ToolCtx, rows: DiaryEntry[], dry: boolean | undefined) {
   if (dry) return { saved: false, dry_run: true, entries: rows.map((e) => entryOut(e)) }
-  const similar = await similarRecent(ctx, rows).catch(() => [])
+  const similar = await apart(ctx, (c) => similarRecent(c, rows)).catch(() => [])
   return {
     saved: true,
     entries: rows.map((e) => entryOut(e)),
