@@ -32,6 +32,11 @@ const schema = z.object({
    * separated, e.g. the openGym web app. Defaults to the origin of OPENGYM_URL. Never "*". */
   INTEGRATION_ORIGINS: z.string().optional(),
 
+  /** MCP endpoint (/mcp) and its OAuth sign-in for AI assistants: off unless set (docs/MCP.md). */
+  MCP_ENABLED: bool(false),
+  /** Browser origins allowed to call /mcp (e.g. a local MCP Inspector), comma separated. APP_URL's origin always is. */
+  MCP_ALLOWED_ORIGINS: z.string().optional(),
+
   OFF_ENABLED: bool(true),
   OFF_BASE_URL: z.string().default('https://world.openfoodfacts.org'),
   OFF_USER_AGENT: z.string().default('openNutrition/0.1 (self-hosted; https://github.com/DuarteSantos8/openNutrition)'),

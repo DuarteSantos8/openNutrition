@@ -83,6 +83,9 @@ export async function authenticate(db: Db, req: Request): Promise<AuthContext | 
       .where(and(eq(apiTokens.tokenHash, hash), isNull(apiTokens.revokedAt)))
       .limit(1)
     if (!rows[0]) return null
+    // a token made for the MCP endpoint (audience) works there only; an expired one nowhere
+    const t = rows[0].token
+    if (t.audience !== null || (t.expiresAt && t.expiresAt <= new Date())) return null
     await db.update(apiTokens).set({ lastUsedAt: new Date() }).where(eq(apiTokens.id, rows[0].token.id))
     return { user: rows[0].user, via: 'token', scopes: rows[0].token.scopes }
   }

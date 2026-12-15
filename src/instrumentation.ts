@@ -6,6 +6,9 @@ export async function register() {
     if (v !== undefined && v !== '' && !['1', 'true', 'yes', 'on'].includes(v.toLowerCase()))
       console.warn('LOGIN_REQUIRED=false: this server runs WITHOUT sign-in. Anyone who can reach it reads and changes the data. Keep it on your own network or VPN.')
     stopCleanly()
+    const { mcpConfigWarning } = await import('./modules/mcp/config')
+    const mcp = mcpConfigWarning()
+    if (mcp) console.warn(mcp)
   }
   if (process.env.NEXT_RUNTIME !== 'nodejs' || process.env.NODE_ENV === 'test' || process.env.REMINDERS === 'off') return
   const g = globalThis as unknown as { __onReminders?: boolean }

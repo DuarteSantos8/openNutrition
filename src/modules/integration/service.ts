@@ -49,7 +49,8 @@ export async function createToken(db: Db, userId: string, input: { name: string;
 }
 
 export async function listTokens(db: Db, userId: string) {
-  const rows = await db.select().from(apiTokens).where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt))).orderBy(desc(apiTokens.createdAt))
+  // assistant connections (MCP, with an audience) are listed on their own (src/modules/mcp/assistants.ts)
+  const rows = await db.select().from(apiTokens).where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt), isNull(apiTokens.audience))).orderBy(desc(apiTokens.createdAt))
   return rows.map(({ tokenHash: _h, ...r }) => r)
 }
 

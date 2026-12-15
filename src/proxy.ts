@@ -15,6 +15,9 @@ function loginOff(): boolean {
 
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl
+  // MCP: the endpoint and the discovery documents answer machines, which must get their own 401
+  // or JSON, never the sign-in page (docs/MCP.md)
+  if (pathname === '/mcp' || pathname.startsWith('/.well-known/')) return NextResponse.next()
   if (loginOff()) {
     if (AUTH_SCREENS.includes(pathname)) {
       const url = req.nextUrl.clone()
@@ -27,7 +30,8 @@ export function proxy(req: NextRequest) {
   if (PUBLIC.some((p) => pathname === p || pathname.startsWith(p + '/'))) return NextResponse.next()
   if (req.cookies.has('on_session')) {
     // a brand new account goes to the setup survey before any app screen renders
-    if (req.cookies.get('on_setup')?.value === '1' && pathname !== '/welcome') {
+    // (an assistant's consent screen may come first: the person is in the middle of connecting it)
+    if (req.cookies.get('on_setup')?.value === '1' && pathname !== '/welcome' && !pathname.startsWith('/connect/')) {
       const url = req.nextUrl.clone()
       url.pathname = '/welcome'
       url.search = ''

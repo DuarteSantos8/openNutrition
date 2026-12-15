@@ -1,0 +1,563 @@
+// The OAuth 2.1 authorization server of the MCP endpoint, rule by rule (functions, no HTTP; the
+// routes have their own tests). Client metadata documents are fetched through a stub.
+import { createHash, randomBytes } from 'node:crypto'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { eq } from 'drizzle-orm'
+import { freshDb, signUp } from '../helpers'
+import { apiTokens, oauthClients, users } from '@/db/schema'
+import { count } from 'drizzle-orm'
+import { resetConfig } from '@/server/config'
+import { approve, consentView, deny, startAuthorize } from '@/modules/mcp/oauth/authorize'
+import { registerClient, resolveClient } from '@/modules/mcp/oauth/clients'
+import { authorizationServerMetadata, protectedResourceMetadata } from '@/modules/mcp/oauth/metadata'
+import { revoke, tokenRequest, verifyAccessToken } from '@/modules/mcp/oauth/tokens'
+
+const docs = new Map<string, string>()
+vi.mock('@/server/publicFetch', async (orig) => {
+  const real = await orig<typeof import('@/server/publicFetch')>()
+  return {
+    ...real,
+    fetchPublicText: async (url: string, opts: { maxRedirects?: number; strictSize?: boolean }) => {
+      if (opts?.maxRedirects !== 0 || !opts?.strictSize) throw new Error('client documents must be fetched without redirects and with a strict size')
+      const body = docs.get(url)
+      if (body === undefined) throw Object.assign(new Error('not found'), { status: 502, code: 'fetch_failed' })
+      return { url, text: body }
+    },
+  }
+})
+
+const APP = 'https://food.example.com'
+const RESOURCE = APP + '/mcp'
+const env = { ...process.env }
+let h: Awaited<ReturnType<typeof freshDb>>
+let alice: { id: string }
+let bob: { id: string }
+const userOf = async (id: string) => (await h.db.select().from(users).where(eq(users.id, id)))[0]
+
+const b64 = (b: Buffer) => b.toString('base64url')
+const pkce = () => {
+  const verifier = b64(randomBytes(32))
+  return { verifier, challenge: b64(createHash('sha256').update(verifier).digest()) }
+}
+
+beforeAll(async () => {
+  process.env.APP_URL = APP
+  process.env.MCP_ENABLED = 'true'
+  resetConfig()
+  h = await freshDb()
+  alice = await signUp('alice')
+  bob = await signUp('bob')
+})
+afterAll(async () => {
+  process.env = { ...env }
+  resetConfig()
+  await h.close()
+})
+beforeEach(() => vi.useRealTimers())
+afterEach(() => vi.useRealTimers())
+
+async function newClient(redirect = 'https://claude.ai/api/mcp/auth_callback', name = 'Claude') {
+  const r = await registerClient(h.db, { client_name: name, redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], token_endpoint_auth_method: 'none' })
+  return r.body.client_id as string
+}
+
+/** authorize + approve; returns the code, verifier and what came back to the client */
+async function signIn(clientId: string, opts: { scopes?: string[]; grant?: string[]; redirect?: string; userId?: string; resource?: string | null; days?: 0 | 30 | 90 | 365 } = {}) {
+  const { verifier, challenge } = pkce()
+  const p = new URLSearchParams({ response_type: 'code', client_id: clientId, code_challenge: challenge, code_challenge_method: 'S256', state: 'st-1', scope: (opts.scopes ?? ['nutrition:read']).join(' ') })
+  if (opts.redirect !== undefined) p.set('redirect_uri', opts.redirect)
+  if (opts.resource !== null) p.set('resource', opts.resource ?? RESOURCE)
+  const start = await startAuthorize(h.db, p)
+  if (start.kind !== 'consent') throw new Error('expected consent, got ' + JSON.stringify(start))
+  const user = await userOf(opts.userId ?? alice.id)
+  const { redirect } = await approve(h.db, user, start.id, { scopes: (opts.grant ?? opts.scopes ?? ['nutrition:read']) as never, days: opts.days ?? 90 })
+  const back = new URL(redirect)
+  return { code: back.searchParams.get('code')!, verifier, back, requestId: start.id }
+}
+
+const exchange = (clientId: string, code: string, verifier: string, extra: Record<string, string> = {}) =>
+  tokenRequest(h.db, { grant_type: 'authorization_code', client_id: clientId, code, code_verifier: verifier, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', resource: RESOURCE, ...extra })
+
+describe('metadata', () => {
+  it('protected resource metadata names this server and the scopes, without offline_access', () => {
+    expect(protectedResourceMetadata()).toEqual({
+      resource: RESOURCE,
+      authorization_servers: [APP],
+      scopes_supported: ['nutrition:read', 'nutrition:write', 'nutrition:delete', 'targets:write', 'catalogue:write'],
+      bearer_methods_supported: ['header'],
+      resource_name: 'openNutrition',
+    })
+  })
+  it('authorization server metadata: code + PKCE S256, public clients, CIMD, iss, refresh', () => {
+    const m = authorizationServerMetadata()
+    expect(m).toMatchObject({
+      issuer: APP,
+      authorization_endpoint: APP + '/api/oauth/authorize',
+      token_endpoint: APP + '/api/oauth/token',
+      registration_endpoint: APP + '/api/oauth/register',
+      revocation_endpoint: APP + '/api/oauth/revoke',
+      response_types_supported: ['code'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
+      code_challenge_methods_supported: ['S256'],
+      token_endpoint_auth_methods_supported: ['none'],
+      client_id_metadata_document_supported: true,
+      authorization_response_iss_parameter_supported: true,
+    })
+    expect(m.scopes_supported).toContain('offline_access')
+  })
+})
+
+describe('dynamic client registration', () => {
+  it('registers a public client and always answers auth method none', async () => {
+    const r = await registerClient(h.db, { client_name: 'Gemini', redirect_uris: Array.from({ length: 6 }, (_, i) => `https://g.example.com/cb${i}`), token_endpoint_auth_method: 'client_secret_basic' })
+    expect(r.status).toBe(201)
+    expect(r.body).toMatchObject({ client_name: 'Gemini', token_endpoint_auth_method: 'none', response_types: ['code'] })
+    expect(r.body.client_id).toMatch(/^onc_[A-Za-z0-9_-]{32,}$/)
+    expect(r.body).not.toHaveProperty('client_secret')
+  })
+  it('refuses missing, too many and unsafe redirect addresses', async () => {
+    await expect(registerClient(h.db, { client_name: 'x' })).rejects.toMatchObject({ error: 'invalid_redirect_uri' })
+    await expect(registerClient(h.db, { redirect_uris: Array.from({ length: 11 }, (_, i) => `https://a.example.com/${i}`) })).rejects.toMatchObject({ error: 'invalid_redirect_uri' })
+    await expect(registerClient(h.db, { redirect_uris: ['http://evil.example.com/cb'] })).rejects.toMatchObject({ error: 'invalid_redirect_uri' })
+  })
+  it('cleans the name it shows on the consent screen', async () => {
+    const r = await registerClient(h.db, { client_name: 'Ev‮il\u0000 ' + 'x'.repeat(100), redirect_uris: ['https://a.example.com/cb'] })
+    expect(r.body.client_name).not.toMatch(/[\u0000-\u001f‮]/)
+    expect(r.body.client_name.length).toBeLessThanOrEqual(60)
+  })
+})
+
+describe('client metadata documents (CIMD)', () => {
+  const ID = 'https://client.example.com/oauth/client.json'
+  it('accepts a document that names itself, and caches it', async () => {
+    docs.set(ID, JSON.stringify({ client_id: ID, client_name: 'Example', redirect_uris: ['https://client.example.com/cb'], token_endpoint_auth_method: 'none' }))
+    const c = await resolveClient(h.db, ID)
+    expect(c).toMatchObject({ id: ID, kind: 'cimd', name: 'Example', redirectUris: ['https://client.example.com/cb'] })
+    docs.delete(ID)
+    expect(await resolveClient(h.db, ID)).toMatchObject({ id: ID })
+  })
+  it('accepts ChatGPT\'s document that declares private_key_jwt (treated as a public client)', async () => {
+    const id = 'https://chatgpt.example.com/oauth/client.json'
+    docs.set(id, JSON.stringify({ client_id: id, client_name: 'ChatGPT', redirect_uris: ['https://chatgpt.example.com/connector_platform_oauth_redirect'], token_endpoint_auth_method: 'private_key_jwt', jwks_uri: 'https://chatgpt.example.com/jwks' }))
+    expect(await resolveClient(h.db, id)).toMatchObject({ kind: 'cimd', name: 'ChatGPT' })
+  })
+  it('refuses a document that names another client, unsafe redirects, secrets, non-JSON, or an address that cannot be one', async () => {
+    const bad = (n: number) => `https://bad.example.com/c${n}.json`
+    docs.set(bad(1), JSON.stringify({ client_id: 'https://other.example.com/c.json', redirect_uris: ['https://bad.example.com/cb'] }))
+    docs.set(bad(2), JSON.stringify({ client_id: bad(2), redirect_uris: ['http://bad.example.com/cb'] }))
+    docs.set(bad(3), JSON.stringify({ client_id: bad(3), redirect_uris: ['https://bad.example.com/cb'], token_endpoint_auth_method: 'client_secret_basic' }))
+    docs.set(bad(4), '<html>not json</html>')
+    for (const n of [1, 2, 3, 4]) expect(await resolveClient(h.db, bad(n)), bad(n)).toBeNull()
+    expect(await resolveClient(h.db, 'https://bad.example.com/')).toBeNull()
+    expect(await resolveClient(h.db, 'https://127.0.0.1/c.json')).toBeNull()
+    expect(await resolveClient(h.db, 'http://bad.example.com/c.json')).toBeNull()
+    expect(await resolveClient(h.db, 'https://never-published.example.com/c.json')).toBeNull()
+  })
+})
+
+describe('authorize', () => {
+  it('unknown client or a redirect address it did not register: an error page, never a redirect', async () => {
+    const { challenge } = pkce()
+    const unknown = await startAuthorize(h.db, new URLSearchParams({ response_type: 'code', client_id: 'onc_nope', redirect_uri: 'https://claude.ai/api/mcp/auth_callback', code_challenge: challenge, code_challenge_method: 'S256' }))
+    expect(unknown.kind).toBe('page')
+    const id = await newClient()
+    const wrong = await startAuthorize(h.db, new URLSearchParams({ response_type: 'code', client_id: id, redirect_uri: 'https://evil.example.com/cb', code_challenge: challenge, code_challenge_method: 'S256' }))
+    expect(wrong.kind).toBe('page')
+  })
+
+  const CIMD = 'https://assistant.example.com/oauth/client.json'
+  const cimdClient = () => {
+    docs.set(CIMD, JSON.stringify({ client_id: CIMD, client_name: 'Assistant', redirect_uris: ['https://assistant.example.com/cb'], token_endpoint_auth_method: 'none' }))
+    return CIMD
+  }
+
+  it('a self-registered client with a bad request gets an error page, never an automatic redirect (open redirect)', async () => {
+    const id = await newClient('https://attacker.example.com/landing')
+    const r = await startAuthorize(h.db, new URLSearchParams({ response_type: 'token', client_id: id, redirect_uri: 'https://attacker.example.com/landing' }))
+    expect(r.kind).toBe('page')
+  })
+
+  it('a metadata document whose redirect address is on another site gets an error page, not an automatic redirect', async () => {
+    const id = 'https://attacker.example.com/client.json'
+    docs.set(id, JSON.stringify({ client_id: id, redirect_uris: ['https://phish.example.net/login'] }))
+    const r = await startAuthorize(h.db, new URLSearchParams({ response_type: 'token', client_id: id, redirect_uri: 'https://phish.example.net/login' }))
+    expect(r.kind).toBe('page')
+  })
+
+  it('requires PKCE with S256; plain or missing goes back as invalid_request with state and iss', async () => {
+    const id = cimdClient()
+    const cases: Record<string, string>[] = [{ code_challenge: 'x'.repeat(43), code_challenge_method: 'plain' }, {}]
+    for (const extra of cases) {
+      const r = await startAuthorize(h.db, new URLSearchParams({ response_type: 'code', client_id: id, redirect_uri: 'https://assistant.example.com/cb', state: 's', ...extra }))
+      expect(r.kind).toBe('redirect')
+      const u = new URL((r as { url: string }).url)
+      expect(u.searchParams.get('error')).toBe('invalid_request')
+      expect(u.searchParams.get('state')).toBe('s')
+      expect(u.searchParams.get('iss')).toBe(APP)
+    }
+  })
+
+  it('a resource other than this MCP endpoint is invalid_target', async () => {
+    const id = cimdClient()
+    const { challenge } = pkce()
+    const r = await startAuthorize(h.db, new URLSearchParams({ response_type: 'code', client_id: id, code_challenge: challenge, code_challenge_method: 'S256', resource: 'https://other.example.com/mcp' }))
+    expect(new URL((r as { url: string }).url).searchParams.get('error')).toBe('invalid_target')
+  })
+
+  it('a resource with a trailing slash or upper-case host is the same resource', async () => {
+    const id = await newClient()
+    const { challenge } = pkce()
+    const r = await startAuthorize(h.db, new URLSearchParams({ response_type: 'code', client_id: id, code_challenge: challenge, code_challenge_method: 'S256', resource: 'https://FOOD.example.com/mcp/' }))
+    expect(r.kind).toBe('consent')
+  })
+
+  it('the consent screen sees the client, its redirect host, and what it asked for', async () => {
+    const id = await newClient('http://localhost/callback', 'Claude Code')
+    const { challenge } = pkce()
+    const r = await startAuthorize(h.db, new URLSearchParams({ response_type: 'code', client_id: id, code_challenge: challenge, code_challenge_method: 'S256', scope: 'nutrition:read nutrition:write offline_access' }))
+    const v = await consentView(h.db, alice.id, (r as { id: string }).id)
+    expect(v).toMatchObject({ client: { name: 'Claude Code', kind: 'dcr', redirectHost: 'localhost', loopback: true }, requested: ['nutrition:read', 'nutrition:write'] })
+  })
+
+  it('someone else\'s pending sign-in is not found once it is bound to a person', async () => {
+    const id = await newClient()
+    const { requestId } = await signIn(id)
+    await expect(consentView(h.db, bob.id, requestId)).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('deny sends access_denied back, with state and iss', async () => {
+    const id = await newClient()
+    const { challenge } = pkce()
+    const r = await startAuthorize(h.db, new URLSearchParams({ response_type: 'code', client_id: id, code_challenge: challenge, code_challenge_method: 'S256', state: 'abc' }))
+    const { redirect } = await deny(h.db, await userOf(alice.id), (r as { id: string }).id)
+    const u = new URL(redirect)
+    expect(Object.fromEntries(u.searchParams)).toMatchObject({ error: 'access_denied', state: 'abc', iss: APP })
+  })
+
+  it('a sign-in older than ten minutes cannot be approved', async () => {
+    const id = await newClient()
+    const { challenge } = pkce()
+    const r = await startAuthorize(h.db, new URLSearchParams({ response_type: 'code', client_id: id, code_challenge: challenge, code_challenge_method: 'S256' }))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 11 * 60_000)
+    await expect(approve(h.db, await userOf(alice.id), (r as { id: string }).id, { scopes: ['nutrition:read'], days: 90 })).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('approve returns the code with state and iss, and stores the device time zone when none is set', async () => {
+    const id = await newClient()
+    const { challenge } = pkce()
+    const r = await startAuthorize(h.db, new URLSearchParams({ response_type: 'code', client_id: id, code_challenge: challenge, code_challenge_method: 'S256', state: 'xyz' }))
+    const { redirect } = await approve(h.db, await userOf(bob.id), (r as { id: string }).id, { scopes: ['nutrition:read'], days: 90, timezone: 'Europe/Zurich' })
+    const u = new URL(redirect)
+    expect(u.origin + u.pathname).toBe('https://claude.ai/api/mcp/auth_callback')
+    expect(u.searchParams.get('state')).toBe('xyz')
+    expect(u.searchParams.get('iss')).toBe(APP)
+    expect(u.searchParams.get('code')).toMatch(/^onac_/)
+    expect((await userOf(bob.id)).settings.timezone).toBe('Europe/Zurich')
+  })
+})
+
+describe('token endpoint', () => {
+  it('exchanges a code for an audience-bound access token and a refresh token', async () => {
+    const id = await newClient()
+    const { code, verifier } = await signIn(id, { scopes: ['nutrition:read', 'nutrition:write'] })
+    const t = await exchange(id, code, verifier)
+    expect(t).toMatchObject({ token_type: 'Bearer', expires_in: 3600, scope: 'nutrition:read nutrition:write' })
+    expect(t.access_token).toMatch(/^on_/)
+    expect(t.refresh_token).toMatch(/^onr_/)
+    const v = await verifyAccessToken(h.db, t.access_token)
+    expect(v).toMatchObject({ user: { id: alice.id }, scopes: ['nutrition:read', 'nutrition:write'] })
+    const [row] = await h.db.select().from(apiTokens).where(eq(apiTokens.id, v!.tokenId))
+    expect(row.audience).toBe(RESOURCE)
+    expect(row.tokenHash).not.toBe(t.access_token)
+  })
+
+  it('grants what the person ticked, not what the client asked for', async () => {
+    const id = await newClient()
+    const { code, verifier } = await signIn(id, { scopes: ['nutrition:read', 'nutrition:write', 'nutrition:delete'], grant: ['nutrition:read'] })
+    expect((await exchange(id, code, verifier)).scope).toBe('nutrition:read')
+  })
+
+  it('a wrong verifier is invalid_grant', async () => {
+    const id = await newClient()
+    const { code } = await signIn(id)
+    await expect(exchange(id, code, pkce().verifier)).rejects.toMatchObject({ error: 'invalid_grant' })
+  })
+
+  it('a verifier that is not a verifier is invalid_request', async () => {
+    const id = await newClient()
+    const { code } = await signIn(id)
+    await expect(exchange(id, code, 'short')).rejects.toMatchObject({ error: 'invalid_request' })
+  })
+
+  it('a code is used once; using it again also ends the grant it gave', async () => {
+    const id = await newClient()
+    const { code, verifier } = await signIn(id)
+    const t = await exchange(id, code, verifier)
+    await expect(exchange(id, code, verifier)).rejects.toMatchObject({ error: 'invalid_grant' })
+    expect(await verifyAccessToken(h.db, t.access_token)).toBeNull()
+  })
+
+  it('the code belongs to its client and its redirect address', async () => {
+    const id = await newClient()
+    const other = await newClient()
+    const a = await signIn(id, { redirect: 'https://claude.ai/api/mcp/auth_callback' })
+    await expect(exchange(other, a.code, a.verifier)).rejects.toMatchObject({ error: 'invalid_grant' })
+    const b = await signIn(id, { redirect: 'https://claude.ai/api/mcp/auth_callback' })
+    await expect(exchange(id, b.code, b.verifier, { redirect_uri: 'https://claude.ai/other' })).rejects.toMatchObject({ error: 'invalid_grant' })
+  })
+
+  it('a resource other than this endpoint is invalid_target at the token endpoint too', async () => {
+    const id = await newClient()
+    const { code, verifier } = await signIn(id)
+    await expect(exchange(id, code, verifier, { resource: 'https://other.example.com/mcp' })).rejects.toMatchObject({ error: 'invalid_target' })
+  })
+
+  it('a code expires after five minutes', async () => {
+    const id = await newClient()
+    const { code, verifier } = await signIn(id)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 6 * 60_000)
+    await expect(exchange(id, code, verifier)).rejects.toMatchObject({ error: 'invalid_grant' })
+  })
+
+  it('an unknown grant type is unsupported_grant_type', async () => {
+    await expect(tokenRequest(h.db, { grant_type: 'password', username: 'a', password: 'b' })).rejects.toMatchObject({ error: 'unsupported_grant_type' })
+    await expect(tokenRequest(h.db, { grant_type: 'client_credentials' })).rejects.toMatchObject({ error: 'unsupported_grant_type' })
+  })
+})
+
+describe('races', () => {
+  it('a code used twice at the same moment: one exchange wins, and its grant is ended because the code was reused', async () => {
+    const id = await newClient()
+    const { code, verifier } = await signIn(id)
+    const results = await Promise.allSettled([exchange(id, code, verifier), exchange(id, code, verifier)])
+    const won = results.filter((r) => r.status === 'fulfilled') as PromiseFulfilledResult<{ access_token: string }>[]
+    expect(won).toHaveLength(1)
+    expect(await verifyAccessToken(h.db, won[0].value.access_token)).toBeNull()
+  })
+
+  it('Allow and Deny pressed at the same moment: only one of them counts', async () => {
+    const id = await newClient()
+    const { challenge } = pkce()
+    const r = await startAuthorize(h.db, new URLSearchParams({ response_type: 'code', client_id: id, code_challenge: challenge, code_challenge_method: 'S256' }))
+    const user = await userOf(alice.id)
+    const results = await Promise.allSettled([approve(h.db, user, (r as { id: string }).id, { scopes: ['nutrition:read'], days: 90 }), deny(h.db, user, (r as { id: string }).id)])
+    expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(1)
+  })
+})
+
+describe('housekeeping', () => {
+  it('pruneOAuthState drops answered and expired sign-ins after a day, old used refresh tokens and those of ended grants', async () => {
+    const { pruneOAuthState } = await import('@/modules/mcp/oauth/prune')
+    const { oauthRefreshTokens, oauthRequests } = await import('@/db/schema')
+    const id = await newClient()
+    const { code, verifier } = await signIn(id)
+    const t = await exchange(id, code, verifier)
+    const n1 = await tokenRequest(h.db, { grant_type: 'refresh_token', client_id: id, refresh_token: t.refresh_token })
+    const v = await verifyAccessToken(h.db, n1.access_token)
+    const before = await h.db.select().from(oauthRefreshTokens).where(eq(oauthRefreshTokens.tokenId, v!.tokenId))
+    expect(before).toHaveLength(2)
+    await pruneOAuthState(h.db, new Date(Date.now() + 2 * 86_400_000))
+    expect(await h.db.select().from(oauthRequests).where(eq(oauthRequests.clientId, id))).toHaveLength(0)
+    expect(await h.db.select().from(oauthRefreshTokens).where(eq(oauthRefreshTokens.tokenId, v!.tokenId))).toHaveLength(2)
+    await pruneOAuthState(h.db, new Date(Date.now() + 31 * 86_400_000))
+    const after = await h.db.select().from(oauthRefreshTokens).where(eq(oauthRefreshTokens.tokenId, v!.tokenId))
+    expect(after.map((r) => r.usedAt)).toEqual([null])
+    await h.db.update(apiTokens).set({ revokedAt: new Date() }).where(eq(apiTokens.id, v!.tokenId))
+    await pruneOAuthState(h.db, new Date())
+    expect(await h.db.select().from(oauthRefreshTokens).where(eq(oauthRefreshTokens.tokenId, v!.tokenId))).toHaveLength(0)
+  })
+
+  it('a client document that could not be read is not fetched again for five minutes', async () => {
+    const id = 'https://flaky.example.com/client.json'
+    expect(await resolveClient(h.db, id)).toBeNull()
+    docs.set(id, JSON.stringify({ client_id: id, redirect_uris: ['https://flaky.example.com/cb'] }))
+    expect(await resolveClient(h.db, id)).toBeNull()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 6 * 60_000)
+    expect(await resolveClient(h.db, id)).not.toBeNull()
+  })
+})
+
+describe('client cap', () => {
+  it('keeps at most 500 clients, never drops one with a live connection, and counts metadata-document clients too', async () => {
+    const keep = await newClient('https://keep.example.com/cb', 'In use')
+    const { code, verifier } = await signIn(keep, { redirect: 'https://keep.example.com/cb' })
+    await tokenRequest(h.db, { grant_type: 'authorization_code', client_id: keep, code, code_verifier: verifier, redirect_uri: 'https://keep.example.com/cb' })
+    // make the in-use client the oldest and least recently used of all
+    await h.db.update(oauthClients).set({ createdAt: new Date(2000, 0, 1), lastUsedAt: new Date(2000, 0, 1) }).where(eq(oauthClients.id, keep))
+    const filler = Array.from({ length: 520 }, (_, i) => ({ id: `onc_filler${i}`, kind: 'dcr' as const, name: 'x', redirectUris: ['https://f.example.com/cb'], createdAt: new Date(2020, 0, 1, 0, i) }))
+    await h.db.insert(oauthClients).values(filler)
+    docs.set('https://cap.example.com/c.json', JSON.stringify({ client_id: 'https://cap.example.com/c.json', redirect_uris: ['https://cap.example.com/cb'] }))
+    expect(await resolveClient(h.db, 'https://cap.example.com/c.json')).not.toBeNull()
+    await registerClient(h.db, { redirect_uris: ['https://new.example.com/cb'] })
+    const [{ n }] = await h.db.select({ n: count() }).from(oauthClients)
+    expect(n).toBeLessThanOrEqual(500)
+    expect(await h.db.select().from(oauthClients).where(eq(oauthClients.id, keep))).toHaveLength(1)
+  })
+  it('never drops a client registered minutes ago (it may be in the middle of its sign-in)', async () => {
+    const young = await newClient('https://young.example.com/cb', 'Young')
+    const filler = Array.from({ length: 30 }, (_, i) => ({ id: `onc_more${i}`, kind: 'dcr' as const, name: 'x', redirectUris: ['https://f.example.com/cb'], createdAt: new Date(2020, 0, 2, 0, i) }))
+    await h.db.insert(oauthClients).values(filler)
+    for (let i = 0; i < 5; i++) await registerClient(h.db, { redirect_uris: ['https://new.example.com/cb'] })
+    expect(await h.db.select().from(oauthClients).where(eq(oauthClients.id, young))).toHaveLength(1)
+  })
+})
+
+describe('refresh', () => {
+  async function grant(scopes = ['nutrition:read']) {
+    const id = await newClient()
+    const { code, verifier } = await signIn(id, { scopes })
+    return { id, t: await exchange(id, code, verifier) }
+  }
+  const refresh = (id: string, rt: string, extra: Record<string, string> = {}) => tokenRequest(h.db, { grant_type: 'refresh_token', client_id: id, refresh_token: rt, ...extra })
+
+  it('rotates: new access and refresh tokens, the old access token stops working', async () => {
+    const { id, t } = await grant()
+    const n = await refresh(id, t.refresh_token)
+    expect(n.access_token).not.toBe(t.access_token)
+    expect(n.refresh_token).not.toBe(t.refresh_token)
+    expect(await verifyAccessToken(h.db, t.access_token)).toBeNull()
+    expect(await verifyAccessToken(h.db, n.access_token)).not.toBeNull()
+  })
+
+  it('the previous refresh token still works within 60 s (a lost answer), and rotates again', async () => {
+    const { id, t } = await grant()
+    const n1 = await refresh(id, t.refresh_token)
+    const n2 = await refresh(id, t.refresh_token)
+    expect(await verifyAccessToken(h.db, n2.access_token)).not.toBeNull()
+    expect(await verifyAccessToken(h.db, n1.access_token)).toBeNull()
+  })
+
+  it('two holders of one refresh token both refresh within the grace: neither is cut off later (no false replay)', async () => {
+    const { id, t } = await grant()
+    const a = await refresh(id, t.refresh_token) // session A
+    const b = await refresh(id, t.refresh_token) // session B, same stored token, a moment later
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 3601_000) // an hour on: both access tokens have expired
+    const a2 = await refresh(id, a.refresh_token)
+    const b2 = await refresh(id, b.refresh_token)
+    expect(await verifyAccessToken(h.db, b2.access_token)).not.toBeNull()
+    expect(a2.refresh_token).not.toBe(b2.refresh_token)
+  })
+
+  it('three refreshes with one token at the same moment all give working refresh tokens', async () => {
+    const { id, t } = await grant()
+    const all = await Promise.all([refresh(id, t.refresh_token), refresh(id, t.refresh_token), refresh(id, t.refresh_token)])
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 3601_000)
+    for (const n of all) await expect(refresh(id, n.refresh_token)).resolves.toMatchObject({ token_type: 'Bearer' })
+  })
+
+  it('a refresh naming another resource is invalid_target', async () => {
+    const { id, t } = await grant()
+    await expect(refresh(id, t.refresh_token, { resource: 'https://other.example.com/mcp' })).rejects.toMatchObject({ error: 'invalid_target' })
+  })
+
+  it('an old refresh token after the grace ends the whole grant (replay)', async () => {
+    const { id, t } = await grant()
+    const n = await refresh(id, t.refresh_token)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 61_000)
+    await expect(refresh(id, t.refresh_token)).rejects.toMatchObject({ error: 'invalid_grant' })
+    await expect(refresh(id, n.refresh_token)).rejects.toMatchObject({ error: 'invalid_grant' })
+    expect(await verifyAccessToken(h.db, n.access_token)).toBeNull()
+  })
+
+  it('any older refresh token, even two rotations back, ends the whole grant (a thief who refreshed first)', async () => {
+    const { id, t } = await grant()
+    // the thief uses the stolen R0 twice; the person's client still holds R0
+    const n1 = await refresh(id, t.refresh_token)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 61_000)
+    const n2 = await refresh(id, n1.refresh_token)
+    vi.setSystemTime(Date.now() + 61_000)
+    await expect(refresh(id, t.refresh_token)).rejects.toMatchObject({ error: 'invalid_grant' })
+    expect(await verifyAccessToken(h.db, n2.access_token)).toBeNull()
+    await expect(refresh(id, n2.refresh_token)).rejects.toMatchObject({ error: 'invalid_grant' })
+  })
+
+  it('cannot ask for more than was granted', async () => {
+    const { id, t } = await grant(['nutrition:read'])
+    await expect(refresh(id, t.refresh_token, { scope: 'nutrition:read nutrition:delete' })).rejects.toMatchObject({ error: 'invalid_scope' })
+  })
+
+  it('belongs to its client', async () => {
+    const { t } = await grant()
+    const other = await newClient()
+    await expect(refresh(other, t.refresh_token)).rejects.toMatchObject({ error: 'invalid_grant' })
+  })
+
+  it('an access token lives an hour; the grant ends with the lifetime picked', async () => {
+    const id = await newClient()
+    const { code, verifier } = await signIn(id, { days: 30 })
+    const t = await exchange(id, code, verifier)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 3601_000)
+    expect(await verifyAccessToken(h.db, t.access_token)).toBeNull()
+    const n = await refresh(id, t.refresh_token)
+    expect(await verifyAccessToken(h.db, n.access_token)).not.toBeNull()
+    vi.setSystemTime(Date.now() + 31 * 86_400_000)
+    await expect(refresh(id, n.refresh_token)).rejects.toMatchObject({ error: 'invalid_grant' })
+  })
+})
+
+describe('revocation', () => {
+  it('revoking the refresh token ends access too (the whole grant)', async () => {
+    const id = await newClient()
+    const { code, verifier } = await signIn(id)
+    const t = await exchange(id, code, verifier)
+    await revoke(h.db, { token: t.refresh_token, client_id: id })
+    expect(await verifyAccessToken(h.db, t.access_token)).toBeNull()
+    await expect(tokenRequest(h.db, { grant_type: 'refresh_token', client_id: id, refresh_token: t.refresh_token })).rejects.toMatchObject({ error: 'invalid_grant' })
+  })
+  it('revoking the access token ends the grant; unknown tokens are quietly fine', async () => {
+    const id = await newClient()
+    const { code, verifier } = await signIn(id)
+    const t = await exchange(id, code, verifier)
+    await revoke(h.db, { token: t.access_token })
+    expect(await verifyAccessToken(h.db, t.access_token)).toBeNull()
+    await expect(revoke(h.db, { token: 'on_nothing' })).resolves.toBeUndefined()
+  })
+  it('another client cannot revoke it', async () => {
+    const id = await newClient()
+    const { code, verifier } = await signIn(id)
+    const t = await exchange(id, code, verifier)
+    await revoke(h.db, { token: t.access_token, client_id: await newClient() })
+    expect(await verifyAccessToken(h.db, t.access_token)).not.toBeNull()
+  })
+  it('a token revoked in Settings stops at once', async () => {
+    const id = await newClient()
+    const { code, verifier } = await signIn(id)
+    const t = await exchange(id, code, verifier)
+    const v = await verifyAccessToken(h.db, t.access_token)
+    await h.db.update(apiTokens).set({ revokedAt: new Date() }).where(eq(apiTokens.id, v!.tokenId))
+    expect(await verifyAccessToken(h.db, t.access_token)).toBeNull()
+  })
+})
+
+describe('limits', () => {
+  it('keeps at most 20 assistant connections per person; the least recently used goes first', async () => {
+    const u = await signUp('many')
+    const first: string[] = []
+    for (let i = 0; i < 21; i++) {
+      const id = await newClient()
+      const { code, verifier } = await signIn(id, { userId: u.id })
+      first.push((await exchange(id, code, verifier)).access_token)
+    }
+    expect(await verifyAccessToken(h.db, first[0])).toBeNull()
+    expect(await verifyAccessToken(h.db, first[20])).not.toBeNull()
+    const live = await h.db.select().from(apiTokens).where(eq(apiTokens.userId, u.id))
+    expect(live.filter((r) => !r.revokedAt)).toHaveLength(20)
+  })
+  it('a personal token is never accepted by the MCP endpoint', async () => {
+    const { createToken } = await import('@/modules/integration/service')
+    const { token } = await createToken(h.db, alice.id, { name: 'gym', scopes: ['summary:read'] })
+    expect(await verifyAccessToken(h.db, token)).toBeNull()
+  })
+  it('stores no client secret and no token in clear', async () => {
+    const rows = await h.db.select().from(oauthClients)
+    expect(JSON.stringify(rows)).not.toMatch(/secret/i)
+  })
+})

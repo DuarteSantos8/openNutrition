@@ -6,7 +6,7 @@ import { offCountryTag } from '@/lib/offCountry'
 import { cleanStats } from '@/lib/statsLayout'
 import { cleanOverview } from '@/lib/overviewLayout'
 import path from 'node:path'
-import { and, count, eq, gt, inArray, lte } from 'drizzle-orm'
+import { and, count, eq, gt, inArray, isNotNull, isNull, lte } from 'drizzle-orm'
 import { z } from 'zod'
 import { DRI_CODES } from '@/lib/nutrients/dri'
 import { ALLERGENS } from '@/lib/allergens'
@@ -294,6 +294,8 @@ export async function changePassword(db: Db, user: User, input: z.infer<typeof c
   // sign out every other device
   const all = await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, user.id))
   for (const s of all) if (s.id !== keepSessionId) await db.delete(sessions).where(eq(sessions.id, s.id))
+  // and every AI assistant connection (MCP): they can change the diary, like a signed-in device
+  await db.update(apiTokens).set({ revokedAt: new Date() }).where(and(eq(apiTokens.userId, user.id), isNotNull(apiTokens.audience), isNull(apiTokens.revokedAt)))
 }
 
 export const targetsSchema = z.object({
@@ -437,6 +439,7 @@ export async function exportUserData(db: Db, user: User) {
     bodyMeasurements: await db.select().from(bodyMeasurements).where(eq(bodyMeasurements.userId, uid)).orderBy(bodyMeasurements.date),
     aiAnalyses: (await db.select().from(aiAnalyses).where(eq(aiAnalyses.userId, uid))).map(({ imagePath: _p, ...a }) => a),
     recentSearches: await db.select().from(recentSearches).where(eq(recentSearches.userId, uid)),
+    // no token material, not even hashes (refresh tokens of assistant connections live in their own table)
     apiTokens: (await db.select().from(apiTokens).where(eq(apiTokens.userId, uid))).map(({ tokenHash: _h, ...t }) => t),
   }
 }
