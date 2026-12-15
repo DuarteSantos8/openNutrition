@@ -16,7 +16,13 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      # the flows with MCP on (its own specs included), then every flow again with MCP off, the
+      # default of a real server; unit and integration tests cover both switch positions themselves
+      - name: e2e, MCP_ENABLED=true
+        run: npm run test:e2e
+      - name: e2e, MCP_ENABLED=false
+        run: npm run test:e2e
+        env: { E2E_MCP: 'false' }
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: playwright-traces, path: test-results, retention-days: 7 }

@@ -64,6 +64,20 @@ export interface DayRow {
   water: number
 }
 
+/**
+ * Averages over any set of days: only days with at least one entry count (an empty day is not a
+ * zero-calorie day), incomplete days are kept and counted so the caller can say so.
+ */
+export function rangeAverages(days: DayRow[]): { days: number; loggedDays: number; incompleteDays: number; average: NutrientMap } {
+  const logged = days.filter((d) => d.logged)
+  const average: NutrientMap = {}
+  for (const c of TRACKED) {
+    const vals = logged.map((d) => d.food[c]).filter((v): v is number => v !== undefined)
+    if (vals.length) average[c] = vals.reduce((a, b) => a + b, 0) / vals.length
+  }
+  return { days: days.length, loggedDays: logged.length, incompleteDays: logged.filter((d) => d.incomplete).length, average }
+}
+
 function averages(days: DayRow[], key: (d: DayRow) => string) {
   const groups = new Map<string, DayRow[]>()
   for (const d of days) {
@@ -71,15 +85,7 @@ function averages(days: DayRow[], key: (d: DayRow) => string) {
     if (!groups.has(k)) groups.set(k, [])
     groups.get(k)!.push(d)
   }
-  return [...groups.entries()].map(([period, list]) => {
-    const logged = list.filter((d) => d.logged)
-    const avg: NutrientMap = {}
-    for (const c of TRACKED) {
-      const vals = logged.map((d) => d.food[c]).filter((v): v is number => v !== undefined)
-      if (vals.length) avg[c] = vals.reduce((a, b) => a + b, 0) / vals.length
-    }
-    return { period, days: list.length, loggedDays: logged.length, incompleteDays: logged.filter((d) => d.incomplete).length, average: avg }
-  })
+  return [...groups.entries()].map(([period, list]) => ({ period, ...rangeAverages(list) }))
 }
 
 /** Rows by day, so a year of entries is walked once instead of once per day. */

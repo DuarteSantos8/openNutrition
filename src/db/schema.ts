@@ -48,6 +48,8 @@ export interface UserSettings {
   onboarded?: boolean
   /** IANA time zone of the user's device, for reminders at local times */
   timezone?: string
+  /** the zone was chosen in Settings: push subscribe no longer follows the device */
+  timezoneManual?: boolean
   /** water reminders: a push when you fall behind your water goal between `from` and `to` */
   waterReminders?: { enabled: boolean; from: string; to: string; everyMin: number }
   /** a push when a scheduled supplement dose is due and not taken yet */
@@ -180,8 +182,78 @@ export const apiTokens = pgTable(
     createdAt: createdAt(),
     lastUsedAt: ts('last_used_at'),
     revokedAt: ts('revoked_at'),
+    // --- MCP (src/modules/mcp): all null for personal tokens ---
+    /** the only resource this token works for (the MCP endpoint's URL); /api/v1 refuses it */
+    audience: text('audience'),
+    /** the OAuth client the grant was given to (oauth_clients.id) */
+    clientId: text('client_id'),
+    /** the current access token's end */
+    expiresAt: ts('expires_at'),
+    /** the end of the whole grant (the lifetime picked on the consent screen); null = until revoked */
+    grantExpiresAt: ts('grant_expires_at'),
   },
   (t) => [index('api_tokens_user_idx').on(t.userId)],
+)
+
+/**
+ * OAuth clients of the MCP endpoint: registered by the client itself (kind dcr, id onc_…) or a
+ * client metadata document fetched from its https URL (kind cimd, id = that URL, refetched after
+ * an hour). Only public clients: there are no secrets.
+ */
+export const oauthClients = pgTable('oauth_clients', {
+  id: text('id').primaryKey(),
+  kind: text('kind', { enum: ['dcr', 'cimd'] }).notNull(),
+  name: text('name').notNull(),
+  redirectUris: jsonb('redirect_uris').$type<string[]>().notNull(),
+  metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: createdAt(),
+  fetchedAt: ts('fetched_at'),
+  lastUsedAt: ts('last_used_at'),
+})
+
+/**
+ * Refresh tokens of MCP grants (their SHA-256). Each one is live until it is used once; used ones
+ * are kept so that presenting one again after a short grace counts as a replay and ends the grant.
+ * Several can be live for one grant (two sessions of an assistant refreshing at the same moment).
+ */
+export const oauthRefreshTokens = pgTable(
+  'oauth_refresh_tokens',
+  {
+    hash: text('hash').primaryKey(),
+    tokenId: uuid('token_id').notNull().references(() => apiTokens.id, { onDelete: 'cascade' }),
+    usedAt: ts('used_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('oauth_refresh_tokens_token_idx').on(t.tokenId)],
+)
+
+/**
+ * One sign-in of an MCP client in progress: the authorization request (10 minutes), then, once
+ * the person allowed it, the one-time code (stored hashed) and the grant it became.
+ */
+export const oauthRequests = pgTable(
+  'oauth_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    clientId: text('client_id').notNull().references(() => oauthClients.id, { onDelete: 'cascade' }),
+    redirectUri: text('redirect_uri').notNull(),
+    /** whether the client sent redirect_uri (then the token request must repeat it) */
+    redirectGiven: boolean('redirect_given').notNull(),
+    state: text('state'),
+    codeChallenge: text('code_challenge').notNull(),
+    scopes: jsonb('scopes').$type<string[]>().notNull(),
+    resource: text('resource').notNull(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    grantedScopes: jsonb('granted_scopes').$type<string[]>(),
+    /** lifetime picked on the consent screen in days; 0 = until revoked */
+    grantDays: integer('grant_days'),
+    codeHash: text('code_hash').unique(),
+    tokenId: uuid('token_id').references(() => apiTokens.id, { onDelete: 'set null' }),
+    expiresAt: ts('expires_at').notNull(),
+    usedAt: ts('used_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('oauth_requests_expires_idx').on(t.expiresAt)],
 )
 
 /**

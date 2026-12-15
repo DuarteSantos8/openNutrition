@@ -8,7 +8,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const API = path.join(ROOT, 'src/app/api')
 
 // Routes that only make sense with accounts or a server: on the phone they answer 404.
-const SKIP = [/^\/api\/v1\/auth\/(login|logout|register|passkey)/, /^\/api\/v1\/admin\/invites/, /^\/api\/v1\/me\/passkeys/, /^\/api\/v1\/me\/password/]
+// AI assistants (MCP) need a server the internet reaches: their sign-in routes are not on the phone.
+const SKIP = [/^\/api\/v1\/auth\/(login|logout|register|passkey)/, /^\/api\/v1\/admin\/invites/, /^\/api\/v1\/me\/passkeys/, /^\/api\/v1\/me\/password/, /^\/api\/oauth/, /^\/api\/v1\/connect/, /^\/api\/v1\/me\/assistants/]
 
 async function walk(dir) {
   const out = []

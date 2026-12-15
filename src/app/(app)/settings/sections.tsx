@@ -13,6 +13,7 @@ import { TutorialsPage } from './Tutorials'
 import { IS_LOCAL } from '@/lib/client/local'
 import { saveFromApi } from '@/lib/client/saveFile'
 import { PhoneBackup } from './PhoneBackup'
+import { AssistantsSection } from './Assistants'
 import { LookPage, NotificationsPage, TodaySettingsPage, StatsSettingsPage } from './personal'
 import { usePatchMe } from './usePatchMe'
 import { PlanPage } from './plan'
@@ -681,7 +682,38 @@ function GeneralPage() {
           onChange={(h) => patch({ settings: { dayStartHour: h } }).then(() => invalidate('/api/v1/'))}
         />
       </Section>
+      <Section footer={t('settings.timezoneHint')}>
+        <TimeZoneRow />
+      </Section>
     </>
+  )
+}
+
+/** The account's time zone, searchable; this device's zone first. Kept apart from notifications. */
+function TimeZoneRow() {
+  const { t, user } = useApp()
+  const patch = usePatchMe()
+  const [{ device, rest }] = useState(() => {
+    const device = Intl.DateTimeFormat().resolvedOptions().timeZone
+    const all = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [device]
+    return { device, rest: all.filter((z) => z !== device) }
+  })
+  // labels are built here, so they follow a language change
+  const zones = [
+    { value: '', label: t('settings.timezoneUnset') },
+    { value: device, label: device.replace(/_/g, ' '), subtitle: t('settings.timezoneDevice') },
+    ...rest.map((z) => ({ value: z, label: z.replace(/_/g, ' ') })),
+  ]
+  return (
+    <SelectRow
+      icon="globe"
+      tint="var(--blue)"
+      title={t('settings.timezone')}
+      value={user.settings.timezone ?? ''}
+      options={zones}
+      searchPlaceholder={t('settings.timezoneSearch')}
+      onChange={(tz) => patch({ settings: { timezone: tz || null } }).then(() => invalidate('/api/v1/'))}
+    />
   )
 }
 
@@ -1010,6 +1042,7 @@ function DataPage() {
         <Row icon="shield" tint="var(--teal)" title={t('settings.privacy')} chevron href="/privacy" />
       </Section>
       <CoachShare />
+      {!IS_LOCAL && <AssistantsSection />}
       <Section title={t('settings.tokens')} footer={t('settings.tokensHint')}>
         <LinkOpenGym />
         {tokens.data?.items.map((k) => (

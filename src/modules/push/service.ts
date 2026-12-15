@@ -15,6 +15,7 @@ import { targetHistory, targetsOn } from '../account/service'
 import { DRINKS_SLOT, waterMl } from '../diary/service'
 import { listStack } from '../supplements/service'
 import { intlLocale } from '@/i18n/locales'
+import { DEFAULT_TIME_ZONE, isTimeZone, localNow } from '@/lib/userToday'
 
 let keys: { publicKey: string; privateKey: string } | null = null
 
@@ -60,8 +61,13 @@ export async function subscribe(db: Db, user: User, input: z.infer<typeof subscr
     .insert(pushSubscriptions)
     .values({ userId: user.id, endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth, userAgent: userAgent?.slice(0, 300) ?? null })
     .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: user.id, p256dh: s.keys.p256dh, auth: s.keys.auth } })
-  if (input.timezone && isTimeZone(input.timezone) && input.timezone !== user.settings.timezone)
-    await db.update(users).set({ settings: { ...user.settings, timezone: input.timezone } }).where(eq(users.id, user.id))
+  // the zone follows the device, unless the person chose one in Settings
+  if (input.timezone && isTimeZone(input.timezone) && input.timezone !== user.settings.timezone && !user.settings.timezoneManual)
+    // one key, and the chosen-zone check on the stored row: a Settings save since the session was read stays
+    await db
+      .update(users)
+      .set({ settings: sql`jsonb_set(${users.settings}, '{timezone}', to_jsonb(${input.timezone}::text))` })
+      .where(and(eq(users.id, user.id), sql`coalesce((${users.settings}->>'timezoneManual')::boolean, false) = false`))
 }
 
 export async function unsubscribe(db: Db, userId: string, endpoint: string) {
@@ -115,30 +121,7 @@ export async function sendTo(db: Db, userId: string, msg: PushMessage, opts: { f
   return sent
 }
 
-export function isTimeZone(tz: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: tz })
-    return true
-  } catch {
-    return false
-  }
-}
-
-/**
- * Local date and minutes after midnight in a time zone. With a day start (settings.dayStartHour) the
- * date is the person's day: before that hour it is still the day before, the clock stays the clock.
- */
-export function localNow(now: Date, tz: string, dayStartHour = 0): { date: string; minutes: number } {
-  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-  const read = (at: Date) => {
-    const parts = fmt.formatToParts(at)
-    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '0'
-    return { date: `${get('year')}-${get('month')}-${get('day')}`, minutes: Number(get('hour')) * 60 + Number(get('minute')) }
-  }
-  const clock = read(now)
-  const h = dayStartHour > 0 && dayStartHour <= 6 ? Math.floor(dayStartHour) : 0
-  return h ? { date: read(new Date(now.getTime() - h * 3_600_000)).date, minutes: clock.minutes } : clock
-}
+export { isTimeZone, localNow }
 
 const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))
 
@@ -160,7 +143,7 @@ export function inQuietHours(q: { enabled: boolean; from: string; to: string } |
  */
 export function quietNow(settings: Pick<UserSettings, 'quietHours' | 'timezone' | 'dayStartHour'>, now: Date): boolean {
   if (!settings.quietHours?.enabled) return false
-  const tz = settings.timezone && isTimeZone(settings.timezone) ? settings.timezone : 'Europe/Zurich'
+  const tz = settings.timezone && isTimeZone(settings.timezone) ? settings.timezone : DEFAULT_TIME_ZONE
   return inQuietHours(settings.quietHours, localNow(now, tz, settings.dayStartHour).minutes)
 }
 
@@ -190,7 +173,7 @@ export async function waterTick(db: Db, now = new Date()): Promise<number> {
   for (const u of rows) {
     const r = u.settings.waterReminders
     if (!r?.enabled) continue
-    const tz = u.settings.timezone && isTimeZone(u.settings.timezone) ? u.settings.timezone : 'Europe/Zurich'
+    const tz = u.settings.timezone && isTimeZone(u.settings.timezone) ? u.settings.timezone : DEFAULT_TIME_ZONE
     const local = localNow(now, tz, u.settings.dayStartHour)
     const goal = targetsOn(await targetHistory(db, u.id), local.date)?.water
     if (!goal) continue
@@ -237,7 +220,7 @@ export async function supplementTick(db: Db, now = new Date()): Promise<number> 
   const rows = await db.select().from(users).where(sql`(${users.settings} ->> 'supplementReminders')::boolean is true`)
   let sent = 0
   for (const u of rows) {
-    const tz = u.settings.timezone && isTimeZone(u.settings.timezone) ? u.settings.timezone : 'Europe/Zurich'
+    const tz = u.settings.timezone && isTimeZone(u.settings.timezone) ? u.settings.timezone : DEFAULT_TIME_ZONE
     const local = localNow(now, tz, u.settings.dayStartHour)
     const stack = await listStack(db, u, local.date)
     const groups = dueDoses(stack.map((i) => ({ supplementId: i.supplementId, name: i.supplement.name, doses: i.today.doses })), local.minutes)
@@ -290,7 +273,7 @@ export async function weeklyTick(db: Db, now = new Date()): Promise<number> {
   const rows = await db.select({ id: users.id, locale: users.locale, settings: users.settings }).from(users).where(sql`(${users.settings} ->> 'weeklySummary')::boolean is true`)
   let sent = 0
   for (const u of rows) {
-    const tz = u.settings.timezone && isTimeZone(u.settings.timezone) ? u.settings.timezone : 'Europe/Zurich'
+    const tz = u.settings.timezone && isTimeZone(u.settings.timezone) ? u.settings.timezone : DEFAULT_TIME_ZONE
     const local = localNow(now, tz, u.settings.dayStartHour)
     const weekday = new Date(local.date + 'T12:00:00Z').getUTCDay()
     if (weekday !== 0 || local.minutes < 19 * 60 || local.minutes >= 20 * 60) continue
@@ -345,7 +328,7 @@ export async function logReminderTick(db: Db, now = new Date()): Promise<number>
   for (const u of rows) {
     const r = u.settings.logReminder
     if (!r?.enabled) continue
-    const tz = u.settings.timezone && isTimeZone(u.settings.timezone) ? u.settings.timezone : 'Europe/Zurich'
+    const tz = u.settings.timezone && isTimeZone(u.settings.timezone) ? u.settings.timezone : DEFAULT_TIME_ZONE
     const local = localNow(now, tz, u.settings.dayStartHour)
     const at = toMin(r.time)
     if (local.minutes < at || local.minutes >= at + 30) continue
@@ -369,7 +352,7 @@ export async function proteinNudgeTick(db: Db, now = new Date()): Promise<number
   for (const u of rows) {
     const r = u.settings.proteinNudge
     if (!r?.enabled) continue
-    const tz = u.settings.timezone && isTimeZone(u.settings.timezone) ? u.settings.timezone : 'Europe/Zurich'
+    const tz = u.settings.timezone && isTimeZone(u.settings.timezone) ? u.settings.timezone : DEFAULT_TIME_ZONE
     const local = localNow(now, tz, u.settings.dayStartHour)
     const at = toMin(r.time)
     if (local.minutes < at || local.minutes >= at + 30) continue
@@ -396,7 +379,7 @@ export async function weighInTick(db: Db, now = new Date()): Promise<number> {
   for (const u of rows) {
     const r = u.settings.weighInReminder
     if (!r?.enabled) continue
-    const tz = u.settings.timezone && isTimeZone(u.settings.timezone) ? u.settings.timezone : 'Europe/Zurich'
+    const tz = u.settings.timezone && isTimeZone(u.settings.timezone) ? u.settings.timezone : DEFAULT_TIME_ZONE
     const local = localNow(now, tz, u.settings.dayStartHour)
     const at = toMin(r.time)
     if (local.minutes < at || local.minutes >= at + 30) continue

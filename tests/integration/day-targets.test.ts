@@ -4,6 +4,11 @@ import { GET as getTargets, PUT as putTargets } from '@/app/api/v1/me/targets/ro
 import { GET as history } from '@/app/api/v1/analytics/history/route'
 import { GET as getMe, PATCH as patchMe } from '@/app/api/v1/me/route'
 import { PUT as swap } from '@/app/api/v1/me/targets/swap/route'
+import { getDb } from '@/db'
+import { users } from '@/db/schema'
+import { mergeTargets, patchTargetsFrom, setTargets, targetsFor } from '@/modules/account/service'
+import { eq } from 'drizzle-orm'
+import { loggedDb } from '../mcp-helpers'
 
 let h: Awaited<ReturnType<typeof freshDb>>
 let alice: Awaited<ReturnType<typeof signUp>>
@@ -23,6 +28,18 @@ describe('training-day targets through the API', () => {
     expect(mon.json.day).toEqual({ training: true, delta: 200, swapped: false })
     const sun = await call(getTargets, 'GET', '/x?date=2026-10-18', { cookie: alice.cookie })
     expect(sun.json.day).toEqual({ training: false, delta: -150, swapped: false })
+  })
+  it('targetsFor gives exactly what GET /me/targets answers for that date', async () => {
+    const db = await getDb()
+    const [user] = await db.select().from(users).where(eq(users.id, alice.id))
+    for (const date of ['2026-10-19', '2026-10-18', '2026-09-01']) {
+      const viaRoute = await call(getTargets, 'GET', `/x?date=${date}`, { cookie: alice.cookie })
+      expect(JSON.parse(JSON.stringify(await targetsFor(db, user, date)))).toEqual(viaRoute.json)
+    }
+  })
+  it('mergeTargets keeps the targets that are not mentioned and drops the ones set to null', () => {
+    expect(mergeTargets({ energy: 2500, protein: 170, fat: 80 }, { protein: 180, fat: null })).toEqual({ energy: 2500, protein: 180 })
+    expect(mergeTargets(null, { energy: 2000 })).toEqual({ energy: 2000 })
   })
   it('history judges each day by its own target', async () => {
     const r = await call(history, 'GET', '/x?from=2026-10-12&to=2026-10-18', { cookie: alice.cookie })
@@ -104,5 +121,30 @@ describe('swapping a single day (#91)', () => {
     await call(patchMe, 'PATCH', '/x', { cookie: bob.cookie, body: { settings: { dayTargets: { enabled: false, source: 'weekdays', weekdays: [1], extraKcal: 200 } } } })
     expect((await call(swap, 'PUT', '/x', { cookie: bob.cookie, body: { date: '2026-10-23', kind: 'train' } })).status).toBe(409)
     expect((await call(swap, 'PUT', '/x', { cookie: bob.cookie, body: { date: 'tomorrow', kind: 'train' } })).status).toBe(400)
+  })
+})
+
+describe('changing targets from a date on (update_targets)', () => {
+  it('target patches read the history under the user\'s row lock', async () => {
+    const u = await signUp('patcher')
+    await call(putTargets, 'PUT', '/x', { cookie: u.cookie, body: { effectiveFrom: '2026-10-01', targets: { energy: 2000, protein: 100 } } })
+    const { db: logged, seen } = loggedDb(h.db)
+    expect((await patchTargetsFrom(logged, u.id, '2026-10-01', { energy: 2200 })).targets).toEqual({ energy: 2200, protein: 100 })
+    // on PostgreSQL two patches could both read { 2000, 100 } and the later one would put back the
+    // other's old value: the user's row is locked before the history is read
+    const lock = seen.findIndex((q) => /from "users".*for no key update/i.test(q))
+    const read = seen.findIndex((q) => /from "nutrition_targets"/.test(q))
+    expect(lock).toBeGreaterThanOrEqual(0)
+    expect(lock).toBeLessThan(read)
+  })
+
+  it('setting targets (the Settings page) takes the same row lock before it touches the history', async () => {
+    const u = await signUp('setter')
+    const { db: logged, seen } = loggedDb(h.db)
+    await setTargets(logged, u.id, { effectiveFrom: '2026-10-01', targets: { energy: 2100 }, replaceUntil: '2026-12-01' })
+    const lock = seen.findIndex((q) => /from "users".*for no key update/i.test(q))
+    const first = seen.findIndex((q) => /"nutrition_targets"/.test(q))
+    expect(lock).toBeGreaterThanOrEqual(0)
+    expect(lock).toBeLessThan(first)
   })
 })

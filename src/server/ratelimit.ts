@@ -25,7 +25,25 @@ export const LIMITS = {
   export: { max: 10, windowMs: 60 * 60_000 },
   // "Send a test notification": a handful is plenty to see that it works
   pushTest: { max: 5, windowMs: 5 * 60_000 },
+  // MCP (docs/MCP.md), per address: client registrations, authorization requests, revocations, and
+  // failed token requests (a valid code or refresh token is never held up by someone else's
+  // flood); refused bearer tokens on /mcp. Per assistant connection: tool calls and writes.
+  // oauthRegister also counts new client metadata documents: one address cannot fill the 500
+  // client slots inside the 15 minutes a new client is protected from pruning.
+  oauthRegister: { max: 20, windowMs: 60 * 60_000 },
+  oauthAuthorize: { max: 60, windowMs: 60_000 },
+  oauthRevoke: { max: 30, windowMs: 60_000 },
+  oauthTokenFail: { max: 30, windowMs: 60_000 },
+  mcpBadToken: { max: 30, windowMs: 60_000 },
+  mcpCalls: { max: 120, windowMs: 60_000 },
+  mcpWrites: { max: 60, windowMs: 60 * 60_000 },
 } satisfies Record<string, Limit>
+
+/** Seconds until retry when the limit is already used up, else 0; counts nothing. */
+export function peek(name: string, key: string, limit: Limit, now = Date.now()): number {
+  const w = buckets.get(`${name}:${key}`)
+  return w && w.resetAt > now && w.count >= limit.max ? Math.ceil((w.resetAt - now) / 1000) : 0
+}
 
 /** Returns seconds until retry when the limit is exceeded, else 0. */
 export function hit(name: string, key: string, limit: Limit, now = Date.now()): number {

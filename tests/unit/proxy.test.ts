@@ -16,4 +16,17 @@ describe('proxy', () => {
     expect(target(proxy(req('/', 'on_session=x; on_setup=')))).toBeNull()
     expect(target(proxy(req('/', 'on_session=x')))).toBeNull()
   })
+  it('leaves the MCP endpoint and discovery documents to their handlers (their 401 and JSON must reach the client)', () => {
+    expect(target(proxy(req('/mcp')))).toBeNull()
+    expect(target(proxy(req('/.well-known/oauth-protected-resource/mcp')))).toBeNull()
+    expect(target(proxy(req('/.well-known/oauth-authorization-server')))).toBeNull()
+  })
+  it('protects pages that only start like those addresses', () => {
+    expect(target(proxy(req('/mcp-help')))).toBe('http://localhost/login?next=%2Fmcp-help')
+    expect(target(proxy(req('/mcpx')))).toBe('http://localhost/login?next=%2Fmcpx')
+  })
+  it('lets a brand-new account answer an assistant\'s consent screen before the setup survey', () => {
+    expect(target(proxy(req('/connect/00000000-0000-0000-0000-000000000000', 'on_session=x; on_setup=1')))).toBeNull()
+    expect(target(proxy(req('/connect', 'on_session=x; on_setup=1')))).toBe('http://localhost/welcome')
+  })
 })

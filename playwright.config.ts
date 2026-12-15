@@ -48,6 +48,8 @@ export default defineConfig({
         UPLOAD_DIR: 'e2e/.tmp/uploads',
         APP_URL: `http://localhost:${PORT}`,
         REGISTER_LIMIT_PER_HOUR: '200',
+        // E2E_MCP=false runs every flow with MCP off (the default of a real server)
+        MCP_ENABLED: process.env.E2E_MCP ?? 'true',
       },
     },
   ],

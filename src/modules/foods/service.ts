@@ -389,6 +389,12 @@ async function localBarcode(db: Db, userId: string, keys: string[]): Promise<Foo
   return rows[0]?.food ?? null
 }
 
+/** The catalogue step of lookupBarcode on its own: no provider is asked, nothing is stored. */
+export async function findLocalBarcode(db: Db, userId: string, raw: string): Promise<Food | null> {
+  const n = normalizeBarcode(raw)
+  return n ? localBarcode(db, userId, allBarcodeKeys(n)) : null
+}
+
 /**
  * Local catalogue first; then each configured provider once. Concurrent scans of the same
  * code share one request, and misses are remembered for ten minutes so a product that is

@@ -22,6 +22,7 @@ src/
     ai/                vision providers, strict schema, image handling, confirm workflow
     analytics/         history, averages, body weight
     integration/       scoped API tokens, versioned summary for other apps
+    mcp/               AI assistants: the /mcp endpoint, its tools and its OAuth sign-in (docs/MCP.md)
   server/              config, sessions, password hashing, rate limiting, HTTP helpers, the client's "today"
 scripts/               migrate, seed, import/*
 mobile/                the iPhone app (Capacitor shell around your own server, docs/APP_STORES.md);
@@ -99,6 +100,9 @@ published limits; results are stored so they get stable ids.
 - Uploads: size checked before and after reading, decoded by sharp (real format check, pixel limit),
   re-encoded to JPEG without metadata, resized to 1280 px.
 - API tokens for integrations are scoped (`summary:read`, `coach:read`; the person picks them in Settings), shown once, stored hashed, revocable.
+- AI assistants (MCP, off unless `MCP_ENABLED`) sign in with OAuth 2.1 and PKCE on a consent screen; their tokens are
+  bound to `/mcp` (refused under `/api/v1`), expire after an hour, rotate on refresh and carry their own permissions
+  (`nutrition:read`, `nutrition:write`, `nutrition:delete`, `targets:write`, `catalogue:write`). Details in [MCP.md](MCP.md).
 - No telemetry; Next.js telemetry is disabled in the image.
 
 Single-process assumptions: the rate limiter, barcode miss cache and in-flight de-duplication live in memory.
