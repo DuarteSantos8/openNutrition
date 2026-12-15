@@ -12,6 +12,7 @@ import { and, asc, eq, gt, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import type { Db } from '@/db'
 import { apiTokens, oauthRefreshTokens, oauthRequests, users } from '@/db/schema'
 import type { User } from '@/server/session'
+import { logSafe } from '../log'
 import { isMcpScope, type McpScope } from '../scopes'
 import { resolveClient, touchClient } from './clients'
 import { OAuthError } from './errors'
@@ -87,11 +88,17 @@ async function exchangeCode(db: Db, f: Form): Promise<TokenResponse> {
   const expiresAt = accessExpiry(grantExpiresAt)
   const scopes = req.grantedScopes.filter(isMcpScope)
   const userId = req.userId
-  // claim the code, create the grant and link it in one go: a second use of the code, even at the
-  // same moment, then finds the grant and ends it
+  // claim the code, create the grant, link it and keep the cap in one go: a second use of the code,
+  // even at the same moment, then finds the grant and ends it. The claim checks the expiry again:
+  // fetching the client document may have taken the code past it.
   const issued = await db.transaction(async (txRaw) => {
     const tx = txRaw as unknown as Db
-    const [claimed] = await tx.update(oauthRequests).set({ usedAt: new Date() }).where(and(eq(oauthRequests.id, req.id), isNull(oauthRequests.usedAt))).returning({ id: oauthRequests.id })
+    const now = new Date()
+    const [claimed] = await tx
+      .update(oauthRequests)
+      .set({ usedAt: now })
+      .where(and(eq(oauthRequests.id, req.id), isNull(oauthRequests.usedAt), gt(oauthRequests.expiresAt, now)))
+      .returning({ id: oauthRequests.id })
     if (!claimed) return false
     const [row] = await tx
       .insert(apiTokens)
@@ -109,24 +116,34 @@ async function exchangeCode(db: Db, f: Form): Promise<TokenResponse> {
       .returning({ id: apiTokens.id })
     await tx.insert(oauthRefreshTokens).values({ hash: sha256(refresh), tokenId: row.id })
     await tx.update(oauthRequests).set({ tokenId: row.id }).where(eq(oauthRequests.id, req.id))
+    await evictOldGrants(tx, userId)
     return true
   })
   if (!issued) {
-    const [again] = await db.select({ tokenId: oauthRequests.tokenId }).from(oauthRequests).where(eq(oauthRequests.id, req.id)).limit(1)
-    if (again?.tokenId) await revokeGrant(db, again.tokenId)
+    const [again] = await db.select({ tokenId: oauthRequests.tokenId, usedAt: oauthRequests.usedAt }).from(oauthRequests).where(eq(oauthRequests.id, req.id)).limit(1)
+    // not claimed and still unused: it ran out, which is no replay
+    if (!again?.usedAt) throw bad('This code has expired')
+    if (again.tokenId) await revokeGrant(db, again.tokenId)
     throw bad('This code was already used')
   }
-  await touchClient(db, req.clientId)
-  await evictOldGrants(db, userId)
+  // housekeeping: the tokens are issued, a failure here must not keep them from the client
+  try {
+    await touchClient(db, req.clientId)
+  } catch (e) {
+    console.error('oauth:', logSafe(e))
+  }
   return respond(access, refresh, expiresAt, scopes)
 }
 
-/** Beyond MAX_GRANTS live assistant connections, the least recently used ones are revoked. */
+/**
+ * Beyond MAX_GRANTS live assistant connections, the least recently used ones are revoked. A
+ * connection whose grant has run out is not live (one whose access token has run out still is).
+ */
 async function evictOldGrants(db: Db, userId: string) {
   const live = await db
     .select({ id: apiTokens.id })
     .from(apiTokens)
-    .where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt), isNotNull(apiTokens.clientId)))
+    .where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt), isNotNull(apiTokens.clientId), or(isNull(apiTokens.grantExpiresAt), gt(apiTokens.grantExpiresAt, new Date()))))
     .orderBy(asc(sql`coalesce(${apiTokens.lastUsedAt}, ${apiTokens.createdAt})`), asc(apiTokens.createdAt))
   for (const r of live.slice(0, Math.max(0, live.length - MAX_GRANTS))) await revokeGrant(db, r.id)
 }

@@ -2,9 +2,9 @@
 // routes have their own tests). Client metadata documents are fetched through a stub.
 import { createHash, randomBytes } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { freshDb, signUp } from '../helpers'
-import { apiTokens, oauthClients, users } from '@/db/schema'
+import { apiTokens, oauthClients, oauthRequests, users } from '@/db/schema'
 import { count, like } from 'drizzle-orm'
 import { resetConfig } from '@/server/config'
 import { approve, consentView, deny, startAuthorize } from '@/modules/mcp/oauth/authorize'
@@ -13,12 +13,15 @@ import { authorizationServerMetadata, protectedResourceMetadata } from '@/module
 import { revoke, tokenRequest, verifyAccessToken } from '@/modules/mcp/oauth/tokens'
 
 const docs = new Map<string, string>()
+/** called on every client document fetch, before it answers (a test can move the clock there) */
+let onFetch: (() => void) | undefined
 vi.mock('@/server/publicFetch', async (orig) => {
   const real = await orig<typeof import('@/server/publicFetch')>()
   return {
     ...real,
     fetchPublicText: async (url: string, opts: { maxRedirects?: number; strictSize?: boolean }) => {
       if (opts?.maxRedirects !== 0 || !opts?.strictSize) throw new Error('client documents must be fetched without redirects and with a strict size')
+      onFetch?.()
       const body = docs.get(url)
       if (body === undefined) throw Object.assign(new Error('not found'), { status: 502, code: 'fetch_failed' })
       return { url, text: body }
@@ -55,7 +58,10 @@ afterAll(async () => {
   await h.close()
 })
 beforeEach(() => vi.useRealTimers())
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  onFetch = undefined
+})
 
 async function newClient(redirect = 'https://claude.ai/api/mcp/auth_callback', name = 'Claude') {
   const r = await registerClient(h.db, { client_name: name, redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], token_endpoint_auth_method: 'none' })
@@ -324,6 +330,37 @@ describe('token endpoint', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(Date.now() + 6 * 60_000)
     await expect(exchange(id, code, verifier)).rejects.toMatchObject({ error: 'invalid_grant' })
+  })
+
+  it('a code that expires while the client document is fetched again is refused, not treated as replay', async () => {
+    const cid = 'https://slow.example.com/oauth/client.json'
+    docs.set(cid, JSON.stringify({ client_id: cid, client_name: 'Slow', redirect_uris: ['https://slow.example.com/cb'] }))
+    const { code, verifier, requestId } = await signIn(cid, { redirect: 'https://slow.example.com/cb' })
+    // the stored document is two hours old: the exchange fetches it again, and the fetch is slow
+    await h.db.update(oauthClients).set({ fetchedAt: new Date(Date.now() - 2 * 3600_000) }).where(eq(oauthClients.id, cid))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    onFetch = () => vi.setSystemTime(Date.now() + 6 * 60_000)
+    await expect(exchange(cid, code, verifier, { redirect_uri: 'https://slow.example.com/cb' })).rejects.toMatchObject({ error: 'invalid_grant', description: 'This code has expired' })
+    const [req] = await h.db.select().from(oauthRequests).where(eq(oauthRequests.id, requestId))
+    expect(req.usedAt).toBeNull()
+    expect(req.tokenId).toBeNull()
+  })
+
+  it('a failing last-used update still delivers the tokens', async () => {
+    const id = await newClient()
+    const { code, verifier } = await signIn(id)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await h.db.execute(sql`create or replace function test_refuse_touch() returns trigger language plpgsql as $$ begin raise exception 'touch refused'; end $$`)
+    await h.db.execute(sql`create trigger test_refuse_touch before update on oauth_clients for each row execute function test_refuse_touch()`)
+    try {
+      const t = await exchange(id, code, verifier)
+      expect(await verifyAccessToken(h.db, t.access_token)).not.toBeNull()
+      expect(logged).toHaveBeenCalledWith('oauth:', expect.stringContaining('oauth_clients'))
+    } finally {
+      await h.db.execute(sql`drop trigger if exists test_refuse_touch on oauth_clients`)
+      await h.db.execute(sql`drop function if exists test_refuse_touch()`)
+      logged.mockRestore()
+    }
   })
 
   it('an unknown grant type is unsupported_grant_type', async () => {
@@ -624,6 +661,22 @@ describe('limits', () => {
     expect(await verifyAccessToken(h.db, first[20])).not.toBeNull()
     const live = await h.db.select().from(apiTokens).where(eq(apiTokens.userId, u.id))
     expect(live.filter((r) => !r.revokedAt)).toHaveLength(20)
+  })
+  it('a connection that has run out does not count toward the 20', async () => {
+    const u = await signUp('ranout')
+    const first: string[] = []
+    for (let i = 0; i < 20; i++) {
+      const id = await newClient()
+      const { code, verifier } = await signIn(id, { userId: u.id })
+      first.push((await exchange(id, code, verifier)).access_token)
+    }
+    // the newest connection has run out: 19 still work
+    const newest = await verifyAccessToken(h.db, first[19])
+    await h.db.update(apiTokens).set({ grantExpiresAt: new Date(Date.now() - 1000) }).where(eq(apiTokens.id, newest!.tokenId))
+    const id = await newClient()
+    const { code, verifier } = await signIn(id, { userId: u.id })
+    await exchange(id, code, verifier)
+    expect(await verifyAccessToken(h.db, first[0])).not.toBeNull()
   })
   it('a personal token is never accepted by the MCP endpoint', async () => {
     const { createToken } = await import('@/modules/integration/service')
