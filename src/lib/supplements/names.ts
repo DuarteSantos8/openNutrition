@@ -281,6 +281,14 @@ export function ingredientName(i: { name: string; names?: Partial<Record<string,
   return translated + localizedParentheticals(i.name, locale)
 }
 
+/** The form to show: a stored form name (C) for the whole string, else each comma-joined part translated (B). */
+export function formName(form: string, formNames: Partial<Record<string, string>> | null | undefined, locale: string): string {
+  const stored = localName(formNames, locale)
+  if (stored) return stored
+  const parts = form.split(/,\s*/).filter(Boolean)
+  return parts.map((part) => ingredientName({ name: part, names: formNames }, locale)).join(isZh(locale) ? '、' : ', ')
+}
+
 /** The product name to show: a stored name (C), else the common dictionary (B), else the source. */
 export function supplementName(s: { name: string; names?: Partial<Record<string, string>> | null }, locale: string): string {
   const stored = localName(s.names, locale)

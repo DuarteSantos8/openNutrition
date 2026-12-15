@@ -3,7 +3,7 @@ import { unitWord } from '@/components/units'
 // Supplement label rendering that keeps compound weight and elemental amount apart.
 import type { MessageKey } from '@/i18n'
 import type { Supplement, SupplementIngredient } from '@/lib/client/types'
-import { ingredientName } from '@/lib/supplements/names'
+import { formName, ingredientName } from '@/lib/supplements/names'
 import { isNutrientCode } from '@/lib/nutrients/registry'
 import { useApp } from './AppProvider'
 
@@ -30,7 +30,7 @@ export function IngredientLine({ i }: { i: SupplementIngredient }) {
     <div className="flex justify-between gap-3 py-2 hair text-[0.9375rem]">
       <div className="min-w-0">
         <div>{ingredientName(i, user.locale)}</div>
-        {i.form && <div className="small muted truncate">{ingredientName({ name: i.form, names: i.formNames }, user.locale)}</div>}
+        {i.form && <div className="small muted truncate">{formName(i.form, i.formNames, user.locale)}</div>}
         {note && <div className="small">{note}</div>}
       </div>
       <div className="num text-end whitespace-nowrap">{amount ?? <span className="dim">-</span>}</div>

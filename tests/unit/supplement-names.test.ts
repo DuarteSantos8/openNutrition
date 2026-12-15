@@ -1,7 +1,7 @@
 // Display names for supplement rows: a name stored on the row (C), else the common dictionary
 // (B), else the English source. B translates a product name only when the dictionary knows it.
 import { describe, expect, it } from 'vitest'
-import { ingredientName, supplementName } from '@/lib/supplements/names'
+import { formName, ingredientName, supplementName } from '@/lib/supplements/names'
 
 describe('supplement ingredient names', () => {
   it('keeps the protein source apart in Simplified Chinese', () => {
@@ -55,6 +55,12 @@ describe('supplement ingredient names', () => {
     expect(ingredientName({ name: 'Zinc gluconate (anhydrous)' }, 'zh-Hans')).toBe('葡萄糖酸锌（无水）')
     expect(ingredientName({ name: 'Magnesium citrate (trimagnesium dicitrate, anhydrous)' }, 'zh-Hant')).toBe('檸檬酸鎂（二檸檬酸三鎂，無水）')
     expect(ingredientName({ name: 'Magnesium oxide' }, 'zh-Hans')).toBe('氧化镁')
+  })
+
+  it('translates each comma-joined form and keeps unknown parts', () => {
+    expect(formName('Brown Rice Protein, Pea Protein', null, 'zh-Hans')).toBe('糙米蛋白粉、豌豆蛋白粉')
+    expect(formName('Mystery Form, Pea Protein', null, 'zh-Hans')).toBe('Mystery Form、豌豆蛋白粉')
+    expect(formName('Brown Rice Protein, Pea Protein', { 'zh-Hans': '自定义' }, 'zh-Hans')).toBe('自定义')
   })
 })
 
