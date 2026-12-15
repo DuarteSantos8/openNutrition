@@ -3,7 +3,7 @@
 // Used for new entries, editing entries, recipes and barcode results.
 import Link from 'next/link'
 import { useMemo, useState, type ReactNode } from 'react'
-import { nutrientsFor, type NutritionBasis, type Serving } from '@/lib/nutrients/calc'
+import { atwaterKcal, nutrientsFor, type NutritionBasis, type Serving } from '@/lib/nutrients/calc'
 import { ConversionError } from '@/lib/nutrients/units'
 import type { MessageKey, T } from '@/i18n'
 import { localName } from '@/i18n/locales'
@@ -13,9 +13,14 @@ import { useApp } from './AppProvider'
 import { mealIcon } from '@/lib/client/icons'
 import Icon from './Icon'
 import { NutrientRows } from './NutrientRows'
-import { DatePill, Sheet, Stepper, Switch, toast, errorText } from './ui'
+import { DatePill, NumberInput, Sheet, Stepper, Switch, toast, errorText } from './ui'
 import { addDays, localISO, PLAN_DAYS, relDay } from '@/lib/client/format'
+import { EnergySuggestion, suggestedKcal } from './EnergySuggestion'
+import { isQuickEntry } from '@/lib/quickEntry'
 import { convertAmount, defaultAmount, quickAmounts, stepFor, unitOptions } from './units'
+
+const QUICK_KEYS = ['protein', 'carbohydrate', 'fat', 'alcohol', 'energy'] as const
+type QuickKey = (typeof QUICK_KEYS)[number]
 
 export interface SheetFood {
   foodId: string | null
@@ -140,9 +145,37 @@ export function FoodSheet(props: FoodSheetProps) {
   )
 }
 
-function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', favourite, onLogged, footer }: FoodSheetProps & { food: SheetFood }) {
+function FoodForm({ onClose, food: given, date, meal, entry, sourceKind = 'search', favourite, onLogged, footer }: FoodSheetProps & { food: SheetFood }) {
   const { t, fmt, user } = useApp()
   const imperial = user.unitSystem === 'imperial'
+  // a quick entry opened again: its name and values can be changed here. Untouched fields stay exactly as saved
+  const quick = !!entry && isQuickEntry(entry)
+  const [typedName, setTypedName] = useState<string | null>(null)
+  const [edits, setEdits] = useState<Partial<Record<QuickKey, number | null>>>({})
+  const changed = typedName !== null || Object.keys(edits).length > 0
+  const kj = user.energyUnit === 'kj'
+  const food = useMemo(() => {
+    const nutrients = { ...given.basis.nutrients }
+    for (const [k, v] of Object.entries(edits) as [QuickKey, number | null][]) {
+      if (v === null) delete nutrients[k]
+      else nutrients[k] = k === 'energy' && kj ? v / 4.184 : v
+    }
+    // a quick entry without an energy gets the one its macros add up to
+    const fill = quick && nutrients.energy === undefined && (['protein', 'carbohydrate', 'fat', 'alcohol'] as const).some((k) => nutrients[k] !== undefined)
+    if (fill) nutrients.energy = Math.round(atwaterKcal({ ...nutrients, protein: nutrients.protein ?? 0, carbohydrate: nutrients.carbohydrate ?? 0, fat: nutrients.fat ?? 0 })!)
+    if (!changed && !fill) return given
+    return { ...given, name: typedName?.trim() || (typedName === null ? given.name : t('add.quickTitle')), basis: { ...given.basis, nutrients, flags: {} } }
+  }, [given, quick, changed, edits, typedName, kj, t])
+  // the energy that will be saved for a field left empty, shown greyed in it
+  const filled = (k: QuickKey) => {
+    const v = k === 'energy' ? food.basis.nutrients.energy : undefined
+    return v === undefined ? '–' : String(Math.round(kj ? v * 4.184 : v))
+  }
+  const quickValue = (k: QuickKey) => {
+    const v = given.basis.nutrients[k]
+    return v === undefined ? null : Math.round((k === 'energy' && kj ? v * 4.184 : v) * 10) / 10
+  }
+  const suggested = quick ? suggestedKcal({ protein: food.basis.nutrients.protein, carbohydrate: food.basis.nutrients.carbohydrate, fat: food.basis.nutrients.fat, fibre: food.basis.nutrients.fibre, alcohol: food.basis.nutrients.alcohol }) : null
   // the allergens this person avoids, as the label declares them
   const avoid = (food.scores?.allergens ?? []).filter((a) => user.settings.allergens?.includes(a))
   const avoidTraces = (food.scores?.traces ?? []).filter((a) => user.settings.allergens?.includes(a))
@@ -222,7 +255,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
     setBusy(true)
     try {
       if (entry) {
-        await api(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: { amount, unit, mealSlot, date: day, estimated } })
+        await api(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: { amount, unit, mealSlot, date: day, estimated, ...(quick && food !== given ? { custom: { name: food.name, nutrients: food.basis.nutrients } } : {}) } })
       } else {
         await api('/api/v1/diary/entries', {
           hint: { name: food.name, nutrients: result.r.nutrients },
@@ -315,6 +348,26 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
       {noData && <div className="banner"><Icon name="warning" /><span>{t('food.noNutrition')}</span></div>}
       {food.qualityFlags?.includes('energy_inconsistent') && <div className="banner"><Icon name="warning" /><span>{t('food.energyInconsistent')}</span></div>}
       {food.qualityFlags?.includes('implausible') && <div className="banner"><Icon name="warning" /><span>{t('food.implausible')}</span></div>}
+
+      {quick && (
+        <>
+          <input className="field on2 mb-3" value={typedName ?? given.name} maxLength={200} onChange={(e) => setTypedName(e.target.value)} aria-label={t('common.name')} />
+          <div className="sect-b !bg-surface mb-3">
+            {QUICK_KEYS.map((k) => (
+              <label key={k} className="lrow t-row" htmlFor={'qe-' + k}>
+                <span className="lrow-m"><span className="lrow-t">{t(`nutrient.${k}` as MessageKey)}</span></span>
+                <NumberInput id={'qe-' + k} value={k in edits ? edits[k]! : quickValue(k)} onChange={(v) => setEdits((s) => ({ ...s, [k]: v }))} placeholder={filled(k)} className="t-in num" />
+                <span className="t-u">{k === 'energy' ? (kj ? 'kJ' : 'kcal') : 'g'}</span>
+              </label>
+            ))}
+          </div>
+          {suggested !== null && (
+            <div className="-mt-2 mb-3">
+              <EnergySuggestion text={t('add.suggestedKcal', { kcal: kj ? `${Math.round(suggested * 4.184)} kJ` : `${suggested} kcal` })} onUse={() => setEdits((s) => ({ ...s, energy: kj ? Math.round(suggested * 4.184) : suggested }))} />
+            </div>
+          )}
+        </>
+      )}
 
       {/* amount: stepper, unit, one-tap amounts */}
       <div className="fs-amount" data-tour="food-amount">

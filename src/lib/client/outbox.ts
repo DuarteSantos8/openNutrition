@@ -13,7 +13,7 @@ export type Preview =
   | { kind: 'entry'; date: string; mealSlot: string; name: string; brand?: string | null; amount: number; unit: string; nutrients: NutrientMap; ml?: number }
   | { kind: 'remove'; id: string }
   | { kind: 'duplicate'; id: string }
-  | { kind: 'patch'; id: string; amount?: number; unit?: string; mealSlot?: string }
+  | { kind: 'patch'; id: string; amount?: number; unit?: string; mealSlot?: string; custom?: { name: string; nutrients: NutrientMap } }
   | { kind: 'intake'; date: string; supplementId: string; time?: string }
 
 export interface Op {
@@ -258,6 +258,8 @@ function overlayDay(src: Day): Day {
       if (e) {
         const f = p.amount && (p.unit ?? e.unit) === e.unit ? p.amount / e.amount : 1
         const next = { ...e, amount: p.amount ?? e.amount, nutrients: scale(e.nutrients, f), pending: true } as Entry & { ml?: number }
+        // a quick entry's new values, for one portion
+        if (p.custom) Object.assign(next, { name: p.custom.name, nutrients: scale(p.custom.nutrients, p.amount ?? e.amount) })
         if ('ml' in e) next.ml = (e as { ml: number }).ml * f
         for (const m of meals) m.entries = m.entries.map((x) => (x.id === e.id ? next : x))
         drinks = drinks.map((x) => (x.id === e.id ? (next as typeof x) : x))

@@ -210,6 +210,7 @@ const en = {
   'add.logMeal': 'Log meal',
   'add.quickTitle': 'Quick entry',
   'add.fromMacros': "≈ {kcal} from the macros, logged as energy",
+  'add.suggestedKcal': "Suggested from the macros: {kcal}",
   'add.byProtein': "Most protein per kcal",
   'add.densityValue': "{g} g protein / 100 kcal",
   'add.quickName': 'Name (optional)',

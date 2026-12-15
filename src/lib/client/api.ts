@@ -36,7 +36,7 @@ function previewFor(method: string, path: string, body: unknown, hint: Opts['hin
   const b = (body ?? {}) as Record<string, unknown>
   if (method === 'POST' && path === '/api/v1/diary/entries') return entryPreview(b, hint)
   if (method === 'DELETE' && /\/diary\/entries\//.test(path)) return { kind: 'remove', id: id(/entries\/([^/]+)/) }
-  if (method === 'PATCH' && /\/diary\/entries\//.test(path)) return { kind: 'patch', id: id(/entries\/([^/]+)/), amount: b.amount as number, unit: b.unit as string, mealSlot: b.mealSlot as string }
+  if (method === 'PATCH' && /\/diary\/entries\//.test(path)) return { kind: 'patch', id: id(/entries\/([^/]+)/), amount: b.amount as number, unit: b.unit as string, mealSlot: b.mealSlot as string, custom: b.custom as { name: string; nutrients: NutrientMap } | undefined }
   if (path.endsWith('/duplicate')) return { kind: 'duplicate', id: id(/entries\/([^/]+)\/duplicate/) }
   if (method === 'POST' && path === '/api/v1/intakes') return { kind: 'intake', date: b.date as string, supplementId: b.supplementId as string, time: b.scheduledTime as string | undefined }
   return undefined

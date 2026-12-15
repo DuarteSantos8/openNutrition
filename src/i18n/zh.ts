@@ -212,6 +212,7 @@ const zh: Record<MessageKey, string> = {
   'add.logMeal': '记录这一餐',
   'add.quickTitle': '快速记录',
   'add.fromMacros': '由营养素推算约 {kcal}，按能量记录',
+  'add.suggestedKcal': "按宏量营养素建议：{kcal}",
   'add.byProtein': '每 kcal 蛋白质最多',
   'add.densityValue': '{g} g 蛋白质 / 100 kcal',
   'add.quickName': '名称（可选）',

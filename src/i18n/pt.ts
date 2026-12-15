@@ -211,6 +211,7 @@ const pt: Record<MessageKey, string> = {
   'add.logMeal': 'Registar refeição',
   'add.quickTitle': 'Registo rápido',
   'add.fromMacros': "≈ {kcal} a partir dos macros, registado como energia",
+  'add.suggestedKcal': "Sugerido pelos macros: {kcal}",
   'add.byProtein': "Mais proteína por kcal",
   'add.densityValue': "{g} g proteína / 100 kcal",
   'add.quickName': 'Nome (opcional)',

@@ -4,6 +4,7 @@
 // amount recomputes from that snapshot, so a catalogue update (or a re-import) never changes
 // what a past day shows.
 
+import { isQuickEntry } from '@/lib/quickEntry'
 import { and, asc, desc, eq, inArray, max, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { listMyServings, withMyServings } from '@/modules/foods/servings'
@@ -40,6 +41,9 @@ const clientSnapshot = z.object({
   attribution: z.string().max(300).nullish(),
 })
 
+/** A quick entry's own name and values, per portion. */
+const quickSchema = z.object({ name: z.string().trim().min(1).max(200), nutrients: z.record(z.string(), z.number().min(0).max(100000)) })
+
 export const addEntrySchema = z.object({
   date: isoDate,
   mealSlot: z.string().min(1).max(32),
@@ -49,7 +53,7 @@ export const addEntrySchema = z.object({
   foodId: z.uuid().nullish(),
   recipeId: z.uuid().nullish(),
   /** Quick entry: name + nutrients for the whole portion, logged as 1 serving. */
-  custom: z.object({ name: z.string().trim().min(1).max(200), nutrients: z.record(z.string(), z.number().min(0).max(100000)) }).nullish(),
+  custom: quickSchema.nullish(),
   snapshot: clientSnapshot.nullish(),
   estimated: z.boolean().default(false),
   note: z.string().max(500).nullish(),
@@ -202,6 +206,8 @@ export const updateEntrySchema = z.object({
   date: isoDate.optional(),
   note: z.string().max(500).nullish(),
   estimated: z.boolean().optional(),
+  /** new name and values, for a quick entry only */
+  custom: quickSchema.optional(),
 })
 
 export async function updateEntry(db: Db, user: User, id: string, input: z.infer<typeof updateEntrySchema>): Promise<DiaryEntry> {
@@ -209,13 +215,17 @@ export async function updateEntry(db: Db, user: User, id: string, input: z.infer
   if (input.mealSlot) assertSlot(user, input.mealSlot)
   const amount = input.amount ?? e.amount
   const u = input.unit ?? e.unit
-  const computed = input.amount !== undefined || input.unit !== undefined ? computeEntry(e.snapshot, amount, u) : {}
+  // a food's values are the food's; a quick entry has none behind it, so its own can change
+  if (input.custom && !isQuickEntry(e)) throw new HttpError(400, 'not_a_quick_entry', 'Only a quick entry has values of its own')
+  const snapshot = input.custom ? { ...e.snapshot, name: input.custom.name, nutrients: cleanNutrients(input.custom.nutrients), flags: {} } : e.snapshot
+  const computed = input.amount !== undefined || input.unit !== undefined || input.custom ? computeEntry(snapshot, amount, u) : {}
   const [row] = await db
     .update(diaryEntries)
     .set({
       amount,
       unit: u,
       ...computed,
+      ...(input.custom ? { name: input.custom.name, snapshot } : {}),
       mealSlot: input.mealSlot ?? e.mealSlot,
       date: input.date ?? e.date,
       note: input.note === undefined ? e.note : input.note,

@@ -53,3 +53,9 @@ export function parseNutrientUnit(raw: string): 'g' | 'mg' | 'µg' | 'kcal' | 'k
   if (u === 'kj') return 'kj'
   return null
 }
+
+/** Labels state alcohol as % vol: ml of ethanol per 100 ml, and a ml of ethanol weighs this many grams. */
+export const ETHANOL_G_PER_ML = 0.789
+
+/** Grams of alcohol in this many ml of a drink of this strength. */
+export const alcoholGrams = (ml: number, vol: number) => (ml * vol * ETHANOL_G_PER_ML) / 100
