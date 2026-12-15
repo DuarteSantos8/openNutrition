@@ -778,6 +778,23 @@ describe('logging and editing tools', () => {
       expect(await stored()).toMatchObject({ basisUnit: 'ml', nutrients: { energy: 50 }, servings: [], packageQuantity: null })
     })
 
+    it('a food stored per serving is refused without per, and a basis change with it', async () => {
+      const [user] = await h.db.select().from(users).where(eq(users.id, alice.id))
+      const made = await contributeFood(h.db, user as never, { name: 'Imported bar', basisUnit: 'g', nutrients: { energy: 180, protein: 4 }, servings: [] })
+      await h.db.update(foods).set({ basisUnit: 'serving' }).where(eq(foods.id, made.id))
+      const stored = async () => (await h.db.select().from(foods).where(eq(foods.id, made.id)))[0]
+      for (const edit of [{ name: 'X' }, { energy_kcal: 260 }]) {
+        const r = await callTool(cataloguer, 'save_custom_food', { id: made.id, ...edit })
+        expect(r.isError).toBe(true)
+        expect(r.text).toMatch(/^invalid_input/)
+        expect(r.text).toMatch(/per serving/)
+        expect(await stored()).toMatchObject({ name: 'Imported bar', basisUnit: 'serving', nutrients: { energy: 180, protein: 4 } })
+      }
+      const ok = await callTool(cataloguer, 'save_custom_food', { id: made.id, per: '100g', energy_kcal: 260 })
+      expect(ok.isError).toBe(false)
+      expect(await stored()).toMatchObject({ basisUnit: 'g', nutrients: { energy: 260 } })
+    })
+
     it('entry ids in capitals work for copying and saving a meal', async () => {
       const made = await callTool(writer, 'log_quick_entry', { date: '2027-02-11', meal: 'lunch', name: 'Capital soup', energy_kcal: 150 })
       const id = made.data.entry?.id ?? (await entriesOn('2027-02-11'))[0].id

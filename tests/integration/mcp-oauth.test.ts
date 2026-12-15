@@ -570,9 +570,9 @@ describe('client cap', () => {
     const lapsed = await newClient()
     const late = await signIn(lapsed)
     await h.db.update(oauthRequests).set({ expiresAt: new Date(Date.now() - 60_000) }).where(eq(oauthRequests.id, late.requestId))
-    // both unused for 60 days, the lapsed one a day longer, inside the 90-day retention: age removes nothing
-    await h.db.update(oauthClients).set({ createdAt: new Date(Date.now() - 60 * DAY) }).where(eq(oauthClients.id, open))
-    await h.db.update(oauthClients).set({ createdAt: new Date(Date.now() - 61 * DAY) }).where(eq(oauthClients.id, lapsed))
+    // both unused for 60+ days, the open one a day longer, inside the 90-day retention: age removes nothing
+    await h.db.update(oauthClients).set({ createdAt: new Date(Date.now() - 61 * DAY) }).where(eq(oauthClients.id, open))
+    await h.db.update(oauthClients).set({ createdAt: new Date(Date.now() - 60 * DAY) }).where(eq(oauthClients.id, lapsed))
     // the registry is full, of clients newer than both: only the cap makes room, oldest first
     const filler = await fillTo(MAX, 'open', () => ({ createdAt: new Date(Date.now() - 30 * DAY) }))
     let added: string | undefined

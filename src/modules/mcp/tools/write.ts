@@ -442,7 +442,7 @@ export const customFoodTool = defineTool({
   name: 'save_custom_food',
   title: 'Add a food to the catalogue',
   description:
-    'Add a product to this server\'s shared food catalogue (or change one this person added, with id): values per 100 g or 100 ml from the label, energy required, plus portions. With id, whatever is left out keeps its stored value. Others on the server see it after the admin has checked it; this person can log it right away. For a one-off meal use log_quick_entry instead.',
+    'Add a product to this server\'s shared food catalogue (or change one this person added, with id): values per 100 g or 100 ml from the label, energy required, plus portions. With id, whatever is left out keeps its stored value; but changing per (100g <-> 100ml) replaces the label values (give them again) and clears servings and package size unless given, and a food stored per serving needs per and its label values. Others on the server see it after the admin has checked it; this person can log it right away. For a one-off meal use log_quick_entry instead.',
   scope: 'catalogue:write',
   annotations: WRITE,
   input: z.object({
@@ -450,7 +450,7 @@ export const customFoodTool = defineTool({
     name: z.string().trim().min(1).max(200).optional().describe('Required for a new food; with id, leaving it out keeps it'),
     brand: z.string().trim().max(120).nullable().optional().describe('With id: null removes it, leaving it out keeps it'),
     barcode: z.string().trim().max(20).nullable().optional().describe('With id: null removes it, leaving it out keeps it'),
-    per: z.enum(['100g', '100ml']).optional().describe('Required for a new food; with id, leaving it out keeps the stored basis'),
+    per: z.enum(['100g', '100ml']).optional().describe('Required for a new food; with id, leaving it out keeps the stored basis. Changing it replaces the label values (give them again) and clears servings and package size unless given; a food stored per serving needs it'),
     ...nutrientFields(() => z.number().min(0).max(100000).nullable().optional()),
     other: z.record(z.string(), z.number().min(0).max(100000).nullable()).optional().describe('Further nutrients by field name, e.g. { "iron_mg": 3.1 }; with id, null removes one'),
     servings: z.array(z.object({ label: z.string().trim().min(1).max(80), grams_or_ml: z.number().positive().max(100000) })).max(10).optional(),
@@ -461,6 +461,8 @@ export const customFoodTool = defineTool({
     if (!input.id && (input.name === undefined || input.per === undefined)) throw new ToolError('invalid_input', 'A new food needs name and per (100g or 100ml)')
     const given = toCodes(input, input.other as Record<string, number | null> | undefined)
     const stored = input.id ? await ownCustomFood(c, input.id as string) : undefined
+    // a food stored per serving (an import) has no g or ml basis to keep: the edit must say per
+    if (stored && !input.per && stored.basisUnit !== 'g' && stored.basisUnit !== 'ml') throw new ToolError('invalid_input', 'This food is stored per serving: give per (100g or 100ml) and its label values.')
     // an edit that does not say per keeps the stored basis: a patch never switches g and ml
     const basisUnit: 'g' | 'ml' = input.per ? (input.per === '100ml' ? 'ml' : 'g') : stored!.basisUnit === 'ml' ? 'ml' : 'g'
     const sameBasis = !stored || stored.basisUnit === basisUnit
