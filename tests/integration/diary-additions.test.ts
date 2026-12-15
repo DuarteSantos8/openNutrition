@@ -11,7 +11,7 @@ import { PATCH as patchMeal } from '@/app/api/v1/saved-meals/[id]/route'
 import { POST as logMeal } from '@/app/api/v1/saved-meals/[id]/log/route'
 import { getDb } from '@/db'
 import { diaryEntries, savedMeals, users } from '@/db/schema'
-import { addEntries, copyEntryIds } from '@/modules/diary/service'
+import { addEntries, copyEntryIds, updateSavedMeal } from '@/modules/diary/service'
 import { upsertFoods } from '@/modules/foods/service'
 import type { NormalizedFood } from '@/modules/sources/types'
 
@@ -99,6 +99,18 @@ describe('saved meals', () => {
     const r = await call(patchMeal, 'PATCH', '/x', { cookie: alice.cookie, params: { id: mealId }, body: { entryIds: [entryIds[0]] } })
     expect(r.json.meal.items.map((i: { name: string }) => i.name)).toEqual(['Oats'])
     await call(patchMeal, 'PATCH', '/x', { cookie: alice.cookie, params: { id: mealId }, body: { entryIds } })
+  })
+
+  it('a rename and an item replacement at the same moment both stay', async () => {
+    const u = await signUp('carol')
+    const entry = async (name: string) =>
+      (await call(add, 'POST', '/x', { cookie: u.cookie, body: { date: '2026-12-14', mealSlot: 'lunch', amount: 1, unit: 'serving', sourceKind: 'custom', estimated: true, custom: { name, nutrients: { energy: 100 } } } })).json.entry.id as string
+    const [a, b] = [await entry('A'), await entry('B')]
+    const id = (await call(saveMeal, 'POST', '/x', { cookie: u.cookie, body: { name: 'Old', entryIds: [a] } })).json.meal.id
+    await Promise.all([updateSavedMeal(h.db, u.id, id, { name: 'New' }), updateSavedMeal(h.db, u.id, id, { entryIds: [b] })])
+    const [m] = await h.db.select().from(savedMeals).where(eq(savedMeals.id, id))
+    expect(m.name).toBe('New')
+    expect(m.items.map((i) => i.name)).toEqual(['B'])
   })
 
   it('is not someone else\'s to rename', async () => {

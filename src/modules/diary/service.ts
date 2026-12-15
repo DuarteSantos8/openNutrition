@@ -523,14 +523,16 @@ export const updateSavedMealSchema = z
 /** Rename a saved meal, or fill it again from diary entries. */
 export async function updateSavedMeal(db: Db, userId: string, id: string, input: z.infer<typeof updateSavedMealSchema>) {
   if (!z.uuid().safeParse(id).success) throw notFound('saved meal')
-  const [m] = await db.select().from(savedMeals).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, userId))).limit(1)
+  const [m] = await db.select({ id: savedMeals.id }).from(savedMeals).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, userId))).limit(1)
   if (!m) throw notFound('saved meal')
-  const items = input.entryIds ? await itemsFromEntries(db, userId, input.entryIds) : m.items
+  const items = input.entryIds ? await itemsFromEntries(db, userId, input.entryIds) : undefined
+  // only what was given is written: a rename and a refill at the same moment both stay
   const [row] = await db
     .update(savedMeals)
-    .set({ name: input.name ?? m.name, items })
+    .set({ ...(input.name !== undefined && { name: input.name }), ...(items && { items }) })
     .where(and(eq(savedMeals.id, id), eq(savedMeals.userId, userId)))
     .returning()
+  if (!row) throw notFound('saved meal')
   if (input.entryIds) await db.update(diaryEntries).set({ savedMealId: id }).where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.id, input.entryIds)))
   return row
 }

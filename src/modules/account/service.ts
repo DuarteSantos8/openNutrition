@@ -337,6 +337,9 @@ export async function patchTargetsFrom(db: Db, userId: string, from: string, pat
   limits.parse(Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null)))
   return db.transaction(async (txRaw) => {
     const tx = txRaw as unknown as Db
+    // one patch at a time per person: a second one reads the history only after the first has
+    // committed, so it merges into that and does not write back a value the first one changed
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('no key update')
     const history = await targetHistory(tx, userId)
     const atFrom = mergeTargets(targetsOn(history, from), patch)
     await tx

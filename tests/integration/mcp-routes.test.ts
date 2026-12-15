@@ -28,6 +28,8 @@ import { DELETE as revoke } from '@/app/api/v1/me/tokens/[id]/route'
 import { GET as exportRoute } from '@/app/api/v1/me/export/route'
 import { POST as changePassword } from '@/app/api/v1/me/password/route'
 import { verifyAccessToken } from '@/modules/mcp/oauth/tokens'
+import { createAssistantToken, MAX_LOCAL_TOKENS } from '@/modules/mcp/assistants'
+import { loggedDb } from '../db-log'
 
 // The OAuth routes as a client and a browser meet them: off means not there (404), on means the
 // discovery documents, registration, authorize -> consent -> code, token (form or JSON, client id
@@ -601,6 +603,22 @@ describe('Settings, AI assistants', () => {
       expect(Math.round((row.grantExpiresAt!.getTime() - Date.now()) / 86_400_000)).toBe(90)
       for (let i = 0; i < 8; i++) expect((await call(create, 'POST', '/x', { cookie: u.cookie, body: { name: `T${i}`, scopes: ['nutrition:read'] } })).status).toBe(201)
       expect((await call(create, 'POST', '/x', { cookie: u.cookie, body: { name: 'Eleventh', scopes: ['nutrition:read'] } })).status).toBe(409)
+    })
+
+    it('two token requests for the tenth slot: one wins', async () => {
+      const u = await signUp('tenth')
+      const input = { name: 'T', scopes: ['nutrition:read' as const], days: 90 as const }
+      for (let i = 0; i < MAX_LOCAL_TOKENS - 1; i++) await createAssistantToken(h.db, u.id, input)
+      const { db: logged, seen } = loggedDb(h.db)
+      const results = await Promise.allSettled([createAssistantToken(logged, u.id, input), createAssistantToken(h.db, u.id, input)])
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+      expect(results.find((r) => r.status === 'rejected')).toMatchObject({ reason: { status: 409, code: 'too_many_tokens' } })
+      expect((await call(list, 'GET', '/x', { cookie: u.cookie })).json.items).toHaveLength(MAX_LOCAL_TOKENS)
+      // on PostgreSQL the two could both count nine at once: the user's row is locked before counting
+      const lock = seen.findIndex((q) => /from "users".*for no key update/i.test(q))
+      const counted = seen.findIndex((q) => /from "api_tokens"/.test(q))
+      expect(lock).toBeGreaterThanOrEqual(0)
+      expect(lock).toBeLessThan(counted)
     })
 
     it('an expired connection is no longer listed', async () => {
