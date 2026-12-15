@@ -1,0 +1,435 @@
+// Logging and editing tools (permission nutrition:write; save_custom_food needs catalogue:write).
+//
+// Retries and repeats are told apart: the same request_id is the same change (answered again,
+// never saved twice, even when two arrive at once); without one, a repeat is saved, because eating
+// the same food twice is real, and the answer lists similar entries from the last ten minutes so
+// the assistant can mention a possible double. dry_run shows what would be saved and saves nothing.
+import { createHash } from 'node:crypto'
+import { and, eq, gt, inArray, not, sql } from 'drizzle-orm'
+import { z } from 'zod'
+import type { Db } from '@/db'
+import { diaryEntries } from '@/db/schema'
+import type { NutrientCode } from '@/lib/nutrients/registry'
+import { upsertWeight } from '@/modules/analytics/service'
+import {
+  addEntries,
+  copyEntries,
+  copyEntryIds,
+  createSavedMeal,
+  logSavedMeal,
+  setNote,
+  updateEntry,
+  updateSavedMeal,
+  type AddEntryInput,
+  type DiaryEntry,
+} from '@/modules/diary/service'
+import { contributeFood, contributionSchema, updateContribution } from '@/modules/foods/service'
+import { HttpError, notFound } from '@/server/http'
+import { runOnce } from '@/server/idempotency'
+import type { ToolCtx } from '../context'
+import { dateInput, resolveDate } from '../dates'
+import { MAIN_CODES, NUTRIENT_FIELDS, fieldName } from '../format'
+import { logSafe } from '../log'
+import { ToolError } from '../result'
+import { defineTool, type ToolAnnotations } from '../tool'
+import { dayView } from './read'
+import { entryOut, foodOut, idInput } from './shape'
+
+const WRITE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+/** changes that land in the same state when repeated (rename, set a note, set a weight) */
+const SET: ToolAnnotations = { ...WRITE, idempotentHint: true }
+
+const requestId = z
+  .string()
+  .trim()
+  .min(8)
+  .max(100)
+  .optional()
+  .describe('A unique id you make up for this change (e.g. a UUID). Send the same one again only when retrying after an error or timeout: it is then not saved twice.')
+const dryRun = z.boolean().optional().describe('true: show what would be saved, save nothing')
+const mealInput = z.string().trim().min(1).max(32).describe('Meal slot id from get_day meal_slots, e.g. breakfast, lunch, dinner, snacks, drinks')
+const noteInput = z.string().max(500).optional()
+
+/** The main nutrients as named, optional inputs (null where an edit may clear a value). */
+function nutrientFields<T extends z.ZodTypeAny>(make: () => T) {
+  return Object.fromEntries(MAIN_CODES.map((c) => [fieldName(c), make().describe(c === 'energy' ? 'kcal' : `in ${fieldName(c).split('_').pop()}`)])) as Record<string, T>
+}
+const otherInput = z.record(z.string(), z.number().min(0).max(100000)).optional().describe('Further nutrients by field name, e.g. { "iron_mg": 3.1, "vitamin_c_mg": 40 }')
+
+/** Named fields (energy_kcal ...) to registry codes; a name that is not a nutrient is refused. */
+function toCodes(input: Record<string, unknown>, other?: Record<string, number>): Record<string, number | null> {
+  const out: Record<string, number | null> = {}
+  for (const c of MAIN_CODES) {
+    const v = input[fieldName(c)]
+    if (v !== undefined) out[c] = v as number | null
+  }
+  const unknown: string[] = []
+  for (const [k, v] of Object.entries(other ?? {})) {
+    const code = NUTRIENT_FIELDS[k]
+    if (code) out[code] = v
+    else unknown.push(k)
+  }
+  if (unknown.length) throw new ToolError('invalid_nutrient', `Unknown nutrient field(s): ${unknown.join(', ')}. Use names like iron_mg, calcium_mg, vitamin_c_mg (code_unit).`)
+  return out
+}
+
+/** Unknown meal: say which meals this person has. */
+async function withMeals<T>(ctx: ToolCtx, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn()
+  } catch (e) {
+    if (e instanceof HttpError && e.code === 'unknown_meal') throw new ToolError('unknown_meal', `${e.message}. This person's meals: ${[...ctx.user.settings.mealSlots.map((s) => s.id), 'drinks'].join(', ')}`)
+    throw e
+  }
+}
+
+class Preview extends Error {
+  constructor(public rows: DiaryEntry[]) {
+    super('preview')
+  }
+}
+/** Run a write inside a transaction that is always rolled back: what would be saved. */
+async function preview(db: Db, fn: (tx: Db) => Promise<DiaryEntry[]>): Promise<DiaryEntry[]> {
+  try {
+    await db.transaction(async (tx) => {
+      throw new Preview(await fn(tx as unknown as Db))
+    })
+  } catch (e) {
+    if (e instanceof Preview) return e.rows
+    throw e
+  }
+  return []
+}
+
+/** The same request_id is the same change: run once, answer again with the stored result. */
+/** The same JSON for the same input, whatever the key order (for request_id fingerprints). */
+function stable(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`
+  if (v && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`).join(',')}}`
+  return JSON.stringify(v ?? null)
+}
+
+/**
+ * The same request_id is the same change: run once, answer again with the stored result. The
+ * request_id is bound to what was asked: the same id with different input is refused, so a
+ * reused id can never make a new change look saved when it was not.
+ */
+async function once(ctx: ToolCtx, tool: string, input: Record<string, unknown>, fn: () => Promise<Record<string, unknown>>) {
+  const id = input.request_id as string | undefined
+  if (!id) return fn()
+  const { request_id: _r, dry_run: _d, ...rest } = input
+  const fingerprint = createHash('sha256').update(stable(rest)).digest('hex')
+  const r = await runOnce(ctx.db, ctx.user.id, `mcp:${tool}:${id}`, async () => ({ status: 200, body: { ...(await fn()), __fingerprint: fingerprint } }))
+  const { __fingerprint: stored, ...body } = r.body as Record<string, unknown>
+  if (r.replayed && stored !== fingerprint) throw new ToolError('request_id_reused', 'This request_id was already used for a different change. Use a new request_id for a new change.')
+  return r.replayed ? { ...body, replayed: true } : body
+}
+
+/** The day after a change: totals, what is partial, the day's targets. */
+/**
+ * The day after a change, or nothing when that summary cannot be made: the change itself is
+ * saved by then, and its answer must still go out (and be kept for retries).
+ */
+export async function dayAfterSafe(ctx: ToolCtx, date: string) {
+  try {
+    return { day: await dayAfter(ctx, date) }
+  } catch (e) {
+    console.error('mcp day summary:', logSafe(e))
+    return { day_note: 'Saved. The day totals could not be read just now; call get_day for them.' }
+  }
+}
+
+export async function dayAfter(ctx: ToolCtx, date: string) {
+  const v = (await dayView(ctx, date)).view
+  return { date: v.date, entry_count: v.entry_count, totals: v.totals, partial: v.partial, ...(v.unknown ? { unknown: v.unknown } : {}), ...(v.missing ? { missing: v.missing } : {}), targets: v.targets, ...(v.remaining ? { remaining: v.remaining } : {}) }
+}
+
+/** Entries with the same name in the same meal and day from the last ten minutes, except these. */
+async function similarRecent(ctx: ToolCtx, created: DiaryEntry[]) {
+  if (!created.length) return []
+  const first = created[0]
+  const names = [...new Set(created.map((e) => e.name.toLowerCase()))]
+  const rows = await ctx.db
+    .select()
+    .from(diaryEntries)
+    .where(
+      and(
+        eq(diaryEntries.userId, ctx.user.id),
+        eq(diaryEntries.date, first.date),
+        eq(diaryEntries.mealSlot, first.mealSlot),
+        gt(diaryEntries.createdAt, new Date(Date.now() - 10 * 60_000)),
+        not(inArray(diaryEntries.id, created.map((e) => e.id))),
+        inArray(sql`lower(${diaryEntries.name})`, names),
+      ),
+    )
+  return rows.map((e) => entryOut(e))
+}
+
+async function logged(ctx: ToolCtx, rows: DiaryEntry[], dry: boolean | undefined) {
+  if (dry) return { saved: false, dry_run: true, entries: rows.map((e) => entryOut(e)) }
+  const similar = await similarRecent(ctx, rows).catch(() => [])
+  return {
+    saved: true,
+    entries: rows.map((e) => entryOut(e)),
+    ...(await dayAfterSafe(ctx, rows[0]?.date ?? resolveDate(undefined, ctx))),
+    ...(similar.length ? { similar_recent_entries: similar, similar_note: 'Similar entries were logged in the last ten minutes. If this was not eaten twice, offer to delete one.' } : {}),
+  }
+}
+
+const item = z
+  .object({
+    food_id: z.string().max(100).optional().describe('From search_foods, lookup_barcode or list_my_foods'),
+    recipe_id: z.string().max(100).optional().describe('From list_recipes'),
+    amount: z.number().positive().max(100000),
+    unit: z.string().trim().min(1).max(64).describe('One of the food\'s units: g, ml, serving, serving:<id>, ...'),
+  })
+  .refine((i) => !!i.food_id !== !!i.recipe_id, 'Give food_id or recipe_id')
+
+export const logFoodsTool = defineTool({
+  name: 'log_foods',
+  title: 'Log foods',
+  description:
+    'Log one or more catalogue foods or recipes (by id, with amount and unit) into one meal of one day, all at once or not at all. Use search_foods or list_my_foods first to get ids and units. Answers with the new entries and the day\'s new totals.',
+  scope: 'nutrition:write',
+  annotations: WRITE,
+  input: z.object({ date: dateInput.optional(), meal: mealInput, items: z.array(item).min(1).max(20), note: noteInput, request_id: requestId, dry_run: dryRun }),
+  run: async (ctx, input) => {
+    const date = resolveDate(input.date, ctx)
+    const inputs: AddEntryInput[] = input.items.map((i) => ({
+      date,
+      mealSlot: input.meal,
+      foodId: i.food_id,
+      recipeId: i.recipe_id,
+      amount: i.amount,
+      unit: i.unit,
+      sourceKind: i.recipe_id ? 'recipe' : 'search',
+      estimated: false,
+      note: input.note,
+    }))
+    return withMeals(ctx, () =>
+      input.dry_run ? preview(ctx.db, (tx) => addEntries(tx, ctx.user, inputs)).then((r) => logged(ctx, r, true)) : once(ctx, 'log_foods', input, async () => logged(ctx, await addEntries(ctx.db, ctx.user, inputs), false)),
+    )
+  },
+})
+
+export const logQuickTool = defineTool({
+  name: 'log_quick_entry',
+  title: 'Log a quick entry',
+  description:
+    'Log a meal by its values only, without a catalogue food: a restaurant dish, a meal estimated from a photo, "about 650 kcal and 45 g protein". Give only the values that are known; leave the rest out (unknown is not zero). Marked as estimated unless estimated: false.',
+  scope: 'nutrition:write',
+  annotations: WRITE,
+  input: z.object({
+    date: dateInput.optional(),
+    meal: mealInput,
+    name: z.string().trim().min(1).max(200),
+    ...nutrientFields(() => z.number().min(0).max(100000).optional()),
+    other: otherInput,
+    estimated: z.boolean().optional().describe('Default true'),
+    note: noteInput,
+    request_id: requestId,
+    dry_run: dryRun,
+  }),
+  run: async (ctx, input) => {
+    const date = resolveDate(input.date as string | undefined, ctx)
+    const nutrients = toCodes(input, input.other as Record<string, number> | undefined) as Record<string, number>
+    if (!Object.keys(nutrients).length) throw new ToolError('no_values', 'Give at least one value, e.g. energy_kcal')
+    const entry: AddEntryInput = { date, mealSlot: input.meal as string, amount: 1, unit: 'serving', sourceKind: 'custom', estimated: input.estimated !== false, note: input.note as string | undefined, custom: { name: input.name as string, nutrients } }
+    return withMeals(ctx, () =>
+      input.dry_run
+        ? preview(ctx.db, (tx) => addEntries(tx, ctx.user, [entry])).then((r) => logged(ctx, r, true))
+        : once(ctx, 'log_quick_entry', input, async () => logged(ctx, await addEntries(ctx.db, ctx.user, [entry]), false)),
+    )
+  },
+})
+
+export const logSavedMealTool = defineTool({
+  name: 'log_saved_meal',
+  title: 'Log a saved meal',
+  description: 'Log one of the person\'s saved meals (list_saved_meals) into a meal of a day; portion scales every item (0.5 = half, 1.5 = one and a half).',
+  scope: 'nutrition:write',
+  annotations: WRITE,
+  input: z.object({ id: idInput('saved meal'), date: dateInput.optional(), meal: mealInput, portion: z.number().positive().max(20).optional(), request_id: requestId, dry_run: dryRun }),
+  run: async (ctx, input) => {
+    const date = resolveDate(input.date, ctx)
+    const go = (db: Db) => logSavedMeal(db, ctx.user, input.id, date, input.meal, { portion: input.portion })
+    return withMeals(ctx, () => (input.dry_run ? preview(ctx.db, go).then((r) => logged(ctx, r, true)) : once(ctx, 'log_saved_meal', input, async () => logged(ctx, await go(ctx.db), false))))
+  },
+})
+
+async function ownEntry(ctx: ToolCtx, id: string): Promise<DiaryEntry> {
+  if (!z.uuid().safeParse(id).success) throw notFound('entry')
+  const [e] = await ctx.db.select().from(diaryEntries).where(and(eq(diaryEntries.id, id), eq(diaryEntries.userId, ctx.user.id))).limit(1)
+  if (!e) throw notFound('entry')
+  return e
+}
+
+export const updateEntryTool = defineTool({
+  name: 'update_diary_entry',
+  title: 'Change a diary entry',
+  description:
+    'Change a logged entry: amount or unit, portion_factor ("I only ate half" = 0.5), meal, day, note, estimated. For a quick entry also its name and values, given as totals for the whole entry (null makes a value unknown). Answers with the entry before and after.',
+  scope: 'nutrition:write',
+  // portion_factor is relative: repeating it is not the same change, so retries use request_id
+  annotations: WRITE,
+  input: z.object({
+    id: idInput('entry'),
+    request_id: requestId,
+    amount: z.number().positive().max(100000).optional(),
+    unit: z.string().trim().min(1).max(64).optional(),
+    portion_factor: z.number().positive().max(20).optional().describe('Multiplies the current amount'),
+    meal: mealInput.optional(),
+    date: dateInput.optional(),
+    note: z.string().max(500).nullable().optional().describe('null removes the note'),
+    estimated: z.boolean().optional(),
+    name: z.string().trim().min(1).max(200).optional().describe('Quick entries only'),
+    ...nutrientFields(() => z.number().min(0).max(100000).nullable().optional()),
+    other: z.record(z.string(), z.number().min(0).max(100000)).optional(),
+  }),
+  run: async (ctx, input) => once(ctx, 'update_diary_entry', input, async () => {
+    const before = await ownEntry(ctx, input.id as string)
+    if (input.amount !== undefined && input.portion_factor !== undefined) throw new ToolError('invalid_input', 'Give amount or portion_factor, not both')
+    const amount = (input.amount as number | undefined) ?? (input.portion_factor ? before.amount * (input.portion_factor as number) : undefined)
+    const values = toCodes(input, input.other as Record<string, number> | undefined)
+    const changesQuick = Object.keys(values).length > 0 || input.name !== undefined
+    // quick values are totals of the entry as it will be; the snapshot keeps one portion
+    const per = amount ?? before.amount
+    const quick = changesQuick ? { name: input.name as string | undefined, nutrients: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v === null ? null : v / per])) } : undefined
+    const after = await withMeals(ctx, () =>
+      updateEntry(ctx.db, ctx.user, before.id, {
+        amount,
+        unit: input.unit as string | undefined,
+        mealSlot: input.meal as string | undefined,
+        date: input.date !== undefined ? resolveDate(input.date as string, ctx) : undefined,
+        note: input.note as string | null | undefined,
+        estimated: input.estimated as boolean | undefined,
+        quick,
+      }),
+    )
+    return { saved: true, before: entryOut(before), entry: entryOut(after), ...(await dayAfterSafe(ctx, after.date)) }
+  }),
+})
+
+export const copyTool = defineTool({
+  name: 'copy_diary_entries',
+  title: 'Copy entries',
+  description: 'Copy chosen entries (entry_ids; one id = log it again) or a whole day or meal (from_date, from_meal) to a day and, optionally, another meal. Copies keep their values.',
+  scope: 'nutrition:write',
+  annotations: WRITE,
+  input: z.object({
+    entry_ids: z.array(z.string().max(100)).min(1).max(40).optional(),
+    from_date: dateInput.optional(),
+    from_meal: mealInput.optional(),
+    to_date: dateInput,
+    to_meal: mealInput.optional(),
+    request_id: requestId,
+  }),
+  run: async (ctx, input) => {
+    if (!!input.entry_ids === !!input.from_date) throw new ToolError('invalid_input', 'Give entry_ids or from_date')
+    const to = resolveDate(input.to_date, ctx)
+    return withMeals(ctx, () =>
+      once(ctx, 'copy_diary_entries', input, async () => {
+        if (input.entry_ids && !input.entry_ids.every((id) => z.uuid().safeParse(id).success)) throw notFound('entry')
+        const rows = input.entry_ids
+          ? await copyEntryIds(ctx.db, ctx.user, { ids: input.entry_ids, toDate: to, toMeal: input.to_meal })
+          : await copyEntries(ctx.db, ctx.user, { fromDate: resolveDate(input.from_date, ctx), toDate: to, fromMeal: input.from_meal, toMeal: input.to_meal })
+        return rows.length ? logged(ctx, rows, false) : { saved: false, entries: [], note: 'Nothing to copy' }
+      }),
+    )
+  },
+})
+
+const mealOut = (m: { id: string; name: string; items: unknown[] }) => ({ id: m.id, name: m.name, item_count: m.items.length })
+
+export const saveMealTool = defineTool({
+  name: 'save_meal',
+  title: 'Save a meal',
+  description: 'Save logged entries as a meal to log again later ("save this breakfast"). Get the entry ids from get_day.',
+  scope: 'nutrition:write',
+  annotations: WRITE,
+  input: z.object({ name: z.string().trim().min(1).max(80), entry_ids: z.array(z.string().max(100)).min(1).max(40), request_id: requestId }),
+  run: async (ctx, input) =>
+    once(ctx, 'save_meal', input, async () => {
+      if (!input.entry_ids.every((id) => z.uuid().safeParse(id).success)) throw notFound('entry')
+      return { saved: true, meal: mealOut(await createSavedMeal(ctx.db, ctx.user.id, { name: input.name, entryIds: input.entry_ids })) }
+    }),
+})
+
+export const updateSavedMealTool = defineTool({
+  name: 'update_saved_meal',
+  title: 'Change a saved meal',
+  description: 'Rename a saved meal, or fill it again from logged entries (entry_ids replace its items).',
+  scope: 'nutrition:write',
+  annotations: SET,
+  input: z.object({ id: idInput('saved meal'), name: z.string().trim().min(1).max(80).optional(), entry_ids: z.array(z.string().max(100)).min(1).max(40).optional() }),
+  run: async (ctx, input) => {
+    if (input.entry_ids && !input.entry_ids.every((id) => z.uuid().safeParse(id).success)) throw notFound('entry')
+    if (!input.name && !input.entry_ids) throw new ToolError('invalid_input', 'Give name or entry_ids')
+    return { saved: true, meal: mealOut(await updateSavedMeal(ctx.db, ctx.user.id, input.id, { name: input.name, entryIds: input.entry_ids })) }
+  },
+})
+
+export const dayNoteTool = defineTool({
+  name: 'set_day_note',
+  title: 'Day note',
+  description: 'Write the note of a day (replaces the old one); an empty text removes it.',
+  scope: 'nutrition:write',
+  annotations: SET,
+  input: z.object({ date: dateInput.optional(), text: z.string().max(1000) }),
+  run: async (ctx, input) => {
+    const date = resolveDate(input.date, ctx)
+    const text = input.text.trim()
+    await setNote(ctx.db, ctx.user.id, date, text)
+    return { saved: true, date, note: text || null }
+  },
+})
+
+export const weightTool = defineTool({
+  name: 'log_body_weight',
+  title: 'Log a weigh-in',
+  description: 'Record body weight in kg for a day (one per day; a second one that day replaces it).',
+  scope: 'nutrition:write',
+  annotations: SET,
+  input: z.object({ date: dateInput.optional(), weight_kg: z.number().min(20).max(400), note: z.string().max(200).optional() }),
+  run: async (ctx, input) => {
+    const row = await upsertWeight(ctx.db, ctx.user.id, { date: resolveDate(input.date, ctx), weightKg: input.weight_kg, note: input.note })
+    return { saved: true, weight: { date: row.date, weight_kg: row.weightKg } }
+  },
+})
+
+export const customFoodTool = defineTool({
+  name: 'save_custom_food',
+  title: 'Add a food to the catalogue',
+  description:
+    'Add a product to this server\'s shared food catalogue (or change one this person added, with id): values per 100 g or 100 ml from the label, energy required, plus portions. Others on the server see it after the admin has checked it; this person can log it right away. For a one-off meal use log_quick_entry instead.',
+  scope: 'catalogue:write',
+  annotations: WRITE,
+  input: z.object({
+    id: idInput('food').optional(),
+    name: z.string().trim().min(1).max(200),
+    brand: z.string().trim().max(120).optional(),
+    barcode: z.string().trim().max(20).optional(),
+    per: z.enum(['100g', '100ml']),
+    ...nutrientFields(() => z.number().min(0).max(100000).optional()),
+    other: otherInput,
+    servings: z.array(z.object({ label: z.string().trim().min(1).max(80), grams_or_ml: z.number().positive().max(100000) })).max(10).optional(),
+    request_id: requestId,
+  }),
+  run: async (ctx, input) => once(ctx, 'save_custom_food', input, async () => {
+    const basisUnit: 'g' | 'ml' = input.per === '100ml' ? 'ml' : 'g'
+    const nutrients = toCodes(input, input.other as Record<string, number> | undefined) as Partial<Record<NutrientCode, number>>
+    const body = contributionSchema.parse({
+      name: input.name as string,
+      brand: (input.brand as string | undefined) ?? null,
+      barcode: (input.barcode as string | undefined) ?? null,
+      basisUnit,
+      nutrients: nutrients as Record<string, number>,
+      servings: ((input.servings as { label: string; grams_or_ml: number }[] | undefined) ?? []).map((s) => ({ label: s.label, quantity: s.grams_or_ml, unit: basisUnit })),
+    })
+    const row = input.id ? await updateContribution(ctx.db, ctx.user, input.id as string, body) : await contributeFood(ctx.db, ctx.user, body)
+    return { saved: true, food: foodOut(row, true) }
+  }),
+})
+
+export const WRITE_TOOLS = [logFoodsTool, logQuickTool, logSavedMealTool, updateEntryTool, copyTool, saveMealTool, updateSavedMealTool, dayNoteTool, weightTool, customFoodTool]
+
