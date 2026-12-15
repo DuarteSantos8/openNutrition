@@ -8,7 +8,7 @@ import type { NutrientCode, NutrientMap } from '@/lib/nutrients/registry'
 import type { Food } from '@/modules/foods/service'
 import { addDays, daysBetween, resolveDate } from '../dates'
 import type { ToolCtx } from '../context'
-import { fieldName, formatNutrients, MAIN_CODES } from '../format'
+import { fieldName, formatNutrients, MAIN_CODES, round } from '../format'
 import { ToolError } from '../result'
 
 type DiaryEntry = typeof diaryEntries.$inferSelect
@@ -146,11 +146,15 @@ export function resolveRange(ctx: ToolCtx, input: { from: string; to?: string },
 
 export { addDays }
 
-export function nutrientsDiff(a: Record<string, number>, b: Record<string, number>, codes: readonly NutrientCode[] = MAIN_CODES) {
+/** a minus b per nutrient both periods know, subtracted from the unrounded averages and then formatted. */
+export function nutrientsDiff(a: NutrientMap, b: NutrientMap, codes: readonly NutrientCode[] = MAIN_CODES) {
   const out: Record<string, number> = {}
   for (const c of codes) {
-    const f = fieldName(c)
-    if (a[f] !== undefined && b[f] !== undefined) out[f] = Math.round((a[f] - b[f]) * 10) / 10
+    const x = a[c]
+    const y = b[c]
+    if (x === undefined || y === undefined) continue
+    const d = x - y
+    out[fieldName(c)] = Math.sign(d) * round(c, Math.abs(d)) + 0 // + 0 turns -0 into 0
   }
   return out
 }

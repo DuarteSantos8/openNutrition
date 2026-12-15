@@ -155,11 +155,11 @@ export const compareTool = defineTool({
     const one = async (f: string, t: string) => {
       const r = resolveRange(ctx, { from: f, to: t }, 366)
       const avg = rangeAverages((await history(ctx.db, ctx.user, r.from, r.to)).days)
-      return { from: r.from, to: r.to, logged_days: avg.loggedDays, incomplete_days: avg.incompleteDays, average: formatNutrients(avg.average) }
+      return { period: { from: r.from, to: r.to, logged_days: avg.loggedDays, incomplete_days: avg.incompleteDays, average: formatNutrients(avg.average) }, raw: avg.average }
     }
     const a = await one(input.a_from, input.a_to)
     const b = await one(input.b_from, input.b_to)
-    return { a, b, difference: nutrientsDiff(a.average, b.average) }
+    return { a: a.period, b: b.period, difference: nutrientsDiff(a.raw, b.raw) }
   },
 })
 
@@ -191,8 +191,16 @@ export const nutrientReportTool = defineTool({
       items: r.items.map((i) => ({ nutrient: i.code, unit: i.unit, average: i.avg, reference: i.reference, percent_of_reference: i.pct, coverage: i.coverage, status: i.status, main_sources: i.sources })),
     }
     if (input.nutrient) {
-      const s = await nutrientSources(ctx.db, ctx.user, input.nutrient as never, '100g', to)
-      out.where_to_get_more = { unit: s.unit, from_your_diary: (s.mine as unknown[]).slice(0, 5), from_the_catalogue: (s.catalogue as { name: string; amount: number }[]).slice(0, 8).map((c) => ({ name: c.name, per_100g: c.amount })) }
+      if (r.items.find((i) => i.code === input.nutrient)?.limit) {
+        out.where_to_get_more_note = `${input.nutrient} is a limit, not a target: no list of foods with more.`
+      } else {
+        const s = await nutrientSources(ctx.db, ctx.user, input.nutrient as never, '100g', to)
+        out.where_to_get_more = {
+          unit: s.unit,
+          from_your_diary: (s.mine as unknown[]).slice(0, 5),
+          from_the_catalogue: (s.catalogue as { name: string; amount: number; basisUnit: string }[]).slice(0, 8).map((c) => ({ name: c.name, ...(c.basisUnit === 'ml' ? { per_100ml: c.amount } : { per_100g: c.amount }) })),
+        }
+      }
     }
     return out
   },

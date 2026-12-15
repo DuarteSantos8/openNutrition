@@ -203,6 +203,31 @@ describe('read tools', () => {
       expect(r.data.difference.energy_kcal).toBe(r.data.a.average.energy_kcal - r.data.b.average.energy_kcal)
     })
 
+    it('a report for a limit nutrient such as sodium answers without a list of sources', async () => {
+      const r = await callTool(client, 'get_nutrient_report', { from: '2026-12-01', to: '2026-12-14', nutrient: 'sodium' })
+      expect(r.isError).toBe(false)
+      expect(r.data.items.length).toBeGreaterThan(0)
+      expect(r.data.where_to_get_more).toBeUndefined()
+      expect(r.data.where_to_get_more_note).toBe('sodium is a limit, not a target: no list of foods with more.')
+    })
+
+    it('the difference is taken before rounding', async () => {
+      for (const [date, energy] of [['2026-10-05', 100.4], ['2026-10-12', 99.6]] as const) {
+        await call(add, 'POST', '/x', { cookie: alice.cookie, body: { date, mealSlot: 'lunch', amount: 1, unit: 'serving', sourceKind: 'custom', custom: { name: 'Rounding probe', nutrients: { energy } } } })
+      }
+      const r = await callTool(client, 'compare_nutrition', { a_from: '2026-10-05', a_to: '2026-10-05', b_from: '2026-10-12', b_to: '2026-10-12' })
+      expect(r.data.a.average.energy_kcal).toBe(r.data.b.average.energy_kcal)
+      expect(r.data.difference.energy_kcal).toBe(1)
+    })
+
+    it('catalogue amounts per 100 ml say so', async () => {
+      await upsertFoods(h.db, [food({ source: 'swiss', sourceId: 'milk1', name: 'Vollmilch', category: 'Milch und Milchprodukte', basisUnit: 'ml', nutrients: { energy: 65, iodine: 300 } })])
+      const r = await callTool(client, 'get_nutrient_report', { from: '2026-12-01', to: '2026-12-14', nutrient: 'iodine' })
+      const row = r.data.where_to_get_more.from_the_catalogue.find((c: { name: string }) => c.name === 'Vollmilch')
+      expect(row).toMatchObject({ per_100ml: 300 })
+      expect(row.per_100g).toBeUndefined()
+    })
+
     it('patterns and the nutrient report answer', async () => {
       expect((await callTool(client, 'get_eating_patterns', {})).isError).toBe(false)
       const n = await callTool(client, 'get_nutrient_report', { from: '2026-12-01', to: '2026-12-14' })
