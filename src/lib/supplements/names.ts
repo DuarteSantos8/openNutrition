@@ -8,12 +8,12 @@ const nameKey = (s: string) => s.replace(/\([^)]*\)/g, ' ').normalize('NFD').rep
 
 const HANS: Record<string, string> = {
   // protein sources (the wording issue #80 asks for: 乳清蛋白粉, not a generic 乳清蛋白)
-  'Whey Protein Isolate': '乳清蛋白粉',
+  'Whey Protein Isolate': '分离乳清蛋白粉',
   'Whey Protein': '乳清蛋白',
   Whey: '乳清',
-  'Micellar Casein': '酪蛋白粉',
+  'Micellar Casein': '胶束酪蛋白粉',
   Casein: '酪蛋白',
-  'Soy Protein Isolate': '大豆蛋白粉',
+  'Soy Protein Isolate': '大豆分离蛋白粉',
   'Soy Protein': '大豆蛋白',
   'Yeast Protein': '酵母蛋白粉',
   'Pea Protein': '豌豆蛋白粉',
@@ -126,8 +126,9 @@ const HANS: Record<string, string> = {
 
 /** Traditional Chinese where it differs from Simplified; identical words stay as they are. */
 const HANT: Record<string, string> = {
-  'Whey Protein Isolate': '乳清蛋白粉',
-  'Micellar Casein': '酪蛋白粉',
+  'Whey Protein Isolate': '分離乳清蛋白粉',
+  'Micellar Casein': '膠束酪蛋白粉',
+  'Soy Protein Isolate': '大豆分離蛋白粉',
   Protein: '蛋白質',
   'Total Protein': '總蛋白質',
   'Fish Oil': '魚油',

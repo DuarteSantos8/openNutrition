@@ -1,17 +1,18 @@
 // Display names for supplement rows: a name stored on the row (C), else the common dictionary
 // (B), else the English source. B translates a product name only when the dictionary knows it.
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { formName, ingredientName, supplementName } from '@/lib/supplements/names'
 
 describe('supplement ingredient names', () => {
   it('keeps the protein source apart in Simplified Chinese', () => {
-    expect(ingredientName({ name: 'Whey Protein Isolate' }, 'zh-Hans')).toBe('乳清蛋白粉')
-    expect(ingredientName({ name: 'Micellar Casein' }, 'zh-Hans')).toBe('酪蛋白粉')
-    expect(ingredientName({ name: 'Soy Protein Isolate' }, 'zh-Hans')).toBe('大豆蛋白粉')
+    expect(ingredientName({ name: 'Whey Protein Isolate' }, 'zh-Hans')).toBe('分离乳清蛋白粉')
+    expect(ingredientName({ name: 'Micellar Casein' }, 'zh-Hans')).toBe('胶束酪蛋白粉')
+    expect(ingredientName({ name: 'Soy Protein Isolate' }, 'zh-Hans')).toBe('大豆分离蛋白粉')
     expect(ingredientName({ name: 'Yeast Protein' }, 'zh-Hans')).toBe('酵母蛋白粉')
     expect(ingredientName({ name: 'Pea Protein' }, 'zh-Hans')).toBe('豌豆蛋白粉')
-    expect(ingredientName({ name: 'Whey Protein Isolate' }, 'zh-Hant')).toBe('乳清蛋白粉')
-    expect(ingredientName({ name: 'Micellar Casein' }, 'zh-Hant')).toBe('酪蛋白粉')
+    expect(ingredientName({ name: 'Whey Protein Isolate' }, 'zh-Hant')).toBe('分離乳清蛋白粉')
+    expect(ingredientName({ name: 'Micellar Casein' }, 'zh-Hant')).toBe('膠束酪蛋白粉')
   })
 
   it('reads common nutrients and the Traditional script', () => {
@@ -81,5 +82,19 @@ describe('supplement product names', () => {
 
   it('still renders an English snapshot name', () => {
     expect(supplementName({ name: '100% Whey Isolate Protein Chocolate Peppermint' }, 'zh-Hans')).toBe('100% Whey Isolate Protein Chocolate Peppermint')
+  })
+})
+
+describe('seed C alignment', () => {
+  it('keeps seed C aligned with the B dictionary for every ingredient key', () => {
+    const seed = JSON.parse(readFileSync(new URL('../../seed/supplement-names-zh.json', import.meta.url), 'utf8')) as {
+      supplements: Record<string, Record<string, string>>
+      ingredients: Record<string, Record<string, string>>
+    }
+    for (const [key, names] of Object.entries(seed.ingredients)) {
+      expect(ingredientName({ name: key }, 'zh-Hans'), key).toBe(names['zh-Hans'])
+      expect(ingredientName({ name: key }, 'zh-Hant'), key).toBe(names['zh-Hant'])
+    }
+    expect(seed.supplements['258811']['zh-Hant']).toContain('味')
   })
 })
