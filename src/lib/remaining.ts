@@ -19,15 +19,19 @@ export interface Remaining {
   missingEntries: number
 }
 
-export function remaining(totals: NutrientTotals, targets: MacroTargets | null): Partial<Record<RemainingCode, Remaining>> {
+/**
+ * `totals` is what counts (food, plus supplements when they count); `food` is the food entries
+ * alone, which is what the gaps are measured against: a supplement can add a nutrient that the
+ * food entries do not state, and that stays a gap.
+ */
+export function remaining(totals: NutrientTotals, targets: MacroTargets | null, food: NutrientTotals = totals): Partial<Record<RemainingCode, Remaining>> {
   const out: Partial<Record<RemainingCode, Remaining>> = {}
   if (!targets) return out
   for (const c of REMAINING_CODES) {
     const target = targets[c]
     if (target === undefined) continue
-    const known = totals.count === 0 ? 0 : totals.totals[c]
-    const missingEntries = totals.count === 0 ? 0 : known === undefined ? totals.count : (totals.missing[c] ?? 0)
-    const consumed = known ?? null
+    const consumed = totals.totals[c] ?? (food.count === 0 ? 0 : null)
+    const missingEntries = food.count === 0 ? 0 : food.totals[c] === undefined ? food.count : (food.missing[c] ?? 0)
     out[c] = {
       target,
       consumed,

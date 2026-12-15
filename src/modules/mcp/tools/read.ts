@@ -27,6 +27,8 @@ const READ: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, idem
 const READ_ONLINE: ToolAnnotations = { ...READ, openWorldHint: true }
 
 /** What get_day answers, also used by the write tools to show the day after a change. */
+const COMPLETENESS_NOTE = 'partial, unknown and missing describe the food entries only; totals and remaining include supplements (totals_food_only is food alone).'
+
 export async function dayView(ctx: ToolCtx, date: string) {
   const day = await getDay(ctx.db, ctx.user, date)
   const t = await targetsFor(ctx.db, ctx.user, date)
@@ -48,9 +50,9 @@ export async function dayView(ctx: ToolCtx, date: string) {
       ...totalsOut(day.totals.combined),
       ...pick(totalsOut(day.totals.food), ['unknown', 'missing']),
       ...(count ? { estimated_entries: [...day.meals.flatMap((m) => m.entries), ...day.drinks.entries].filter((e) => e.estimated).length } : {}),
-      ...(supplements ? { totals_food_only: formatNutrients(day.totals.food.totals), supplements_included: true } : {}),
+      ...(supplements ? { totals_food_only: formatNutrients(day.totals.food.totals), supplements_included: true, completeness_note: COMPLETENESS_NOTE } : {}),
       targets: targetsOut(t.current),
-      ...(t.current ? { remaining: remainingOut(day.totals.combined, t.current as MacroTargets) } : {}),
+      ...(t.current ? { remaining: remainingOut(day.totals.combined, t.current as MacroTargets, day.totals.food, day.drinks.ml) } : {}),
       ...(t.day.training !== null ? { training_day: t.day.training } : {}),
       ...(day.note ? { note: day.note } : {}),
       meal_slots: ctx.user.settings.mealSlots.map((s) => s.id).concat('drinks'),

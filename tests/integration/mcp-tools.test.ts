@@ -12,7 +12,7 @@ import { POST as saveMeal } from '@/app/api/v1/saved-meals/route'
 import { POST as addWeight } from '@/app/api/v1/body-weights/route'
 import { PUT as fav } from '@/app/api/v1/favourites/[foodId]/route'
 import { POST as createRecipe } from '@/app/api/v1/recipes/route'
-import { users, diaryEntries, foods } from '@/db/schema'
+import { users, diaryEntries, foods, supplementIntakes } from '@/db/schema'
 import { getDay } from '@/modules/diary/service'
 import { contributeFood, upsertFoods } from '@/modules/foods/service'
 import type { NormalizedFood } from '@/modules/sources/types'
@@ -875,6 +875,49 @@ describe('deleting and targets', () => {
     it('a log answer carries the new remaining too', async () => {
       const r = await callTool(carolClient, 'log_quick_entry', { date: '2026-12-21', meal: 'lunch', name: 'Salad', energy_kcal: 400, protein_g: 30 })
       expect(r.data.day.remaining.protein_g).toMatchObject({ consumed: 30, remaining: 150 })
+    })
+
+    it('get_day says the completeness fields describe food only when supplements count', async () => {
+      const dora = await signUp('dora')
+      await h.db.insert(supplementIntakes).values({
+        userId: dora.id, date: '2027-01-14', servings: 1, countsTowardTotals: true, nutrients: { protein: 5 },
+        snapshot: { supplementId: 'none', brand: null, name: 'Whey', category: 'protein', servingQuantity: 1, servingUnit: 'scoop', servingWeightG: null, barcode: null, source: 'custom', license: 'user', ingredients: [] },
+      })
+      await quick(dora.cookie, 'Toast', { energy: 200 }, '2027-01-14')
+      const c = await mcpClient(mcpPost, (await mcpToken(h.db, dora.id, ['nutrition:read', 'nutrition:write'])).access_token)
+      const r = await callTool(c, 'get_day', { date: '2027-01-14' })
+      expect(r.data.supplements_included).toBe(true)
+      expect(r.data.completeness_note).toMatch(/food entries only/)
+      const w = await callTool(c, 'log_quick_entry', { date: '2027-01-14', meal: 'dinner', name: 'Soup', energy_kcal: 100 })
+      expect(w.data.day).toMatchObject({ supplements_included: true, totals_food_only: expect.any(Object) })
+      expect(w.data.day.completeness_note).toMatch(/food entries only/)
+      await c.close()
+    })
+
+    it('get_day gives what is left of the water target', async () => {
+      const [{ id: water }] = await upsertFoods(h.db, [{
+        source: 'usda', sourceId: 'water', name: 'Water', brand: null, category: null, barcode: null, barcodeAliases: [], basisUnit: 'ml',
+        nutrients: { energy: 0 }, nutrientFlags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, packageUnit: null,
+        ingredientsText: null, imageUrl: null, imageLicense: null, license: 'CC0-1.0', attribution: 'USDA', sourceUrl: null, language: 'en',
+        qualityFlags: [], sourceUpdatedAt: null,
+      }])
+      const erin = await signUp('erin')
+      const c = await mcpClient(mcpPost, (await mcpToken(h.db, erin.id, ['nutrition:read', 'targets:write'])).access_token)
+      await callTool(c, 'update_targets', { water_ml: 2000, effective_from: '2027-01-12' })
+      await call(add, 'POST', '/x', { cookie: erin.cookie, body: { date: '2027-01-12', mealSlot: 'drinks', foodId: water, amount: 500, unit: 'ml' } })
+      const r = await callTool(c, 'get_day', { date: '2027-01-12' })
+      expect(r.data.remaining.water_ml).toEqual({ target: 2000, consumed: 500, remaining: 1500, percent: 25, partial: false })
+      await c.close()
+    })
+
+    it('fractional targets come back as stored', async () => {
+      const fay = await signUp('fay')
+      const c = await mcpClient(mcpPost, (await mcpToken(h.db, fay.id, ['nutrition:read', 'targets:write'])).access_token)
+      const r = await callTool(c, 'update_targets', { sugars_g: 12.5, effective_from: '2027-01-10' })
+      expect(r.data.targets.sugars_g).toBe(12.5)
+      expect((await callTool(c, 'get_targets', { date: '2027-01-10' })).data.base.sugars_g).toBe(12.5)
+      expect((await callTool(c, 'get_day', { date: '2027-01-10' })).data.remaining.sugars_g.target).toBe(12.5)
+      await c.close()
     })
   })
 })

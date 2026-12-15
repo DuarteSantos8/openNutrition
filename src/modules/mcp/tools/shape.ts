@@ -117,7 +117,7 @@ export function targetsOut(t: MacroTargets | Record<string, number> | null | und
   const out: Record<string, number> = {}
   for (const [k, f] of TARGET_FIELDS) {
     const v = (t as MacroTargets)[k]
-    if (v !== undefined) out[f] = Math.round(v)
+    if (v !== undefined) out[f] = v
   }
   return out
 }
@@ -158,12 +158,16 @@ export function nutrientsDiff(a: Record<string, number>, b: Record<string, numbe
 export type { NutrientMap }
 
 /** What is left of each target: target, consumed, remaining, percent; partial = an upper bound. */
-export function remainingOut(t: NutrientTotals, targets: MacroTargets | null) {
+export function remainingOut(t: NutrientTotals, targets: MacroTargets | null, food: NutrientTotals = t, waterMl?: number) {
   const out: Record<string, { target: number; consumed: number | null; remaining: number | null; percent: number | null; partial: boolean; missing_entries?: number }> = {}
-  for (const [code, r] of Object.entries(remaining(t, targets)) as [NutrientCode, NonNullable<ReturnType<typeof remaining>[keyof ReturnType<typeof remaining>]>][]) {
+  for (const [code, r] of Object.entries(remaining(t, targets, food)) as [NutrientCode, NonNullable<ReturnType<typeof remaining>[keyof ReturnType<typeof remaining>]>][]) {
     const f = fieldName(code)
     const rd = (v: number | null) => (v === null ? null : code === 'energy' || code === 'sodium' ? Math.round(v) : Math.round(v * 10) / 10)
     out[f] = { target: rd(r.target)!, consumed: rd(r.consumed), remaining: rd(r.remaining), percent: r.percent, partial: r.partial, ...(r.missingEntries ? { missing_entries: r.missingEntries } : {}) }
+  }
+  if (targets?.water !== undefined && waterMl !== undefined) {
+    const target = targets.water
+    out.water_ml = { target, consumed: waterMl, remaining: target - waterMl, percent: target > 0 ? Math.round((waterMl / target) * 100) : null, partial: false }
   }
   return out
 }

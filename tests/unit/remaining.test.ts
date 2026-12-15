@@ -36,4 +36,19 @@ describe('remaining', () => {
   it('no targets, nothing to compare', () => {
     expect(remaining(sumNutrients([{ nutrients: { energy: 100 } }]), null)).toEqual({})
   })
+
+  // the combined total as getDay builds it: food plus what supplements add
+  const withSupplement = (food: ReturnType<typeof sumNutrients>, code: 'sodium', amount: number) => ({ ...food, totals: { ...food.totals, [code]: (food.totals[code] ?? 0) + amount } })
+
+  it('supplement nutrients count on a day without food', () => {
+    const food = sumNutrients([])
+    const r = remaining(withSupplement(food, 'sodium', 100), { sodium: 2300 }, food)
+    expect(r.sodium).toMatchObject({ consumed: 100, partial: false, missingEntries: 0 })
+  })
+
+  it('a food that does not state sodium stays a gap after a supplement adds sodium', () => {
+    const food = sumNutrients([{ nutrients: { energy: 500 } }])
+    const r = remaining(withSupplement(food, 'sodium', 100), { sodium: 2300 }, food)
+    expect(r.sodium).toMatchObject({ consumed: 100, partial: true, missingEntries: 1 })
+  })
 })

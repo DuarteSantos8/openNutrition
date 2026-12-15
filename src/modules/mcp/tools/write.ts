@@ -153,7 +153,7 @@ export async function dayAfterSafe(ctx: ToolCtx, date: string) {
 /** The day after a change: totals, what is partial, the day's targets. */
 export async function dayAfter(ctx: ToolCtx, date: string) {
   const v = (await dayView(ctx, date)).view
-  return { date: v.date, entry_count: v.entry_count, totals: v.totals, partial: v.partial, ...(v.unknown ? { unknown: v.unknown } : {}), ...(v.missing ? { missing: v.missing } : {}), targets: v.targets, ...(v.remaining ? { remaining: v.remaining } : {}) }
+  return { date: v.date, entry_count: v.entry_count, totals: v.totals, partial: v.partial, ...(v.unknown ? { unknown: v.unknown } : {}), ...(v.missing ? { missing: v.missing } : {}), targets: v.targets, ...(v.remaining ? { remaining: v.remaining } : {}), ...(v.supplements_included ? { supplements_included: true, totals_food_only: v.totals_food_only, completeness_note: v.completeness_note } : {}) }
 }
 
 /** Entries with the same name in the same meal and day from the last ten minutes, except these. */
