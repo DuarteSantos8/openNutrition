@@ -17,14 +17,14 @@ import { revoke, tokenRequest, verifyAccessToken } from '@/modules/mcp/oauth/tok
 
 const docs = new Map<string, string>()
 /** called on every client document fetch, before it answers (a test can move the clock there) */
-let onFetch: (() => void) | undefined
+let onFetch: (() => unknown) | undefined
 vi.mock('@/server/publicFetch', async (orig) => {
   const real = await orig<typeof import('@/server/publicFetch')>()
   return {
     ...real,
     fetchPublicText: async (url: string, opts: { maxRedirects?: number; strictSize?: boolean }) => {
       if (opts?.maxRedirects !== 0 || !opts?.strictSize) throw new Error('client documents must be fetched without redirects and with a strict size')
-      onFetch?.()
+      await onFetch?.()
       const body = docs.get(url)
       if (body === undefined) throw Object.assign(new Error('not found'), { status: 502, code: 'fetch_failed' })
       return { url, text: body }
@@ -564,17 +564,28 @@ describe('client cap', () => {
     expect(await exists(young)).toBe(true)
     expect((await Promise.all(filler.map(exists))).filter(Boolean)).toHaveLength(filler.length - 1)
   })
-  it('keeps a client whose sign-in is still open; one with only an expired sign-in may go', async () => {
+  it('keeps a client whose sign-in is still open; one with only an expired sign-in may go (by the cap, not by age)', async () => {
     const open = await newClient()
     const { code, verifier } = await signIn(open)
     const lapsed = await newClient()
     const late = await signIn(lapsed)
     await h.db.update(oauthRequests).set({ expiresAt: new Date(Date.now() - 60_000) }).where(eq(oauthRequests.id, late.requestId))
-    // both unused for years: only the open sign-in keeps the first one
-    await h.db.update(oauthClients).set({ createdAt: new Date(2000, 0, 1), lastUsedAt: new Date(2000, 0, 1) }).where(inArray(oauthClients.id, [open, lapsed]))
-    await registerClient(h.db, { redirect_uris: ['https://new.example.com/cb'] })
-    expect(await exists(lapsed)).toBe(false)
-    await expect(exchange(open, code, verifier)).resolves.toMatchObject({ token_type: 'Bearer' })
+    // both unused for 60 days, the lapsed one a day longer, inside the 90-day retention: age removes nothing
+    await h.db.update(oauthClients).set({ createdAt: new Date(Date.now() - 60 * DAY) }).where(eq(oauthClients.id, open))
+    await h.db.update(oauthClients).set({ createdAt: new Date(Date.now() - 61 * DAY) }).where(eq(oauthClients.id, lapsed))
+    // the registry is full, of clients newer than both: only the cap makes room, oldest first
+    const filler = await fillTo(MAX, 'open', () => ({ createdAt: new Date(Date.now() - 30 * DAY) }))
+    let added: string | undefined
+    try {
+      added = (await registerClient(h.db, { redirect_uris: ['https://new.example.com/cb'] })).body.client_id
+      expect(await total()).toBe(MAX)
+      expect(await exists(lapsed)).toBe(false)
+      expect(await exists(open)).toBe(true)
+      expect((await Promise.all(filler.map(exists))).every(Boolean)).toBe(true)
+      await expect(exchange(open, code, verifier)).resolves.toMatchObject({ token_type: 'Bearer' })
+    } finally {
+      await h.db.delete(oauthClients).where(inArray(oauthClients.id, [open, lapsed, ...(added ? [added] : [])]))
+    }
   })
 
   /** Clients registered just now (inside the 15-minute guard): nothing can remove them. Delete them in finally. */
@@ -616,6 +627,29 @@ describe('client cap', () => {
     } finally {
       await dropYoung()
       await h.db.delete(oauthClients).where(eq(oauthClients.id, doc))
+    }
+  })
+  it('a refresh whose row was removed meanwhile goes through admission, not back in past the cap', async () => {
+    const doc = 'https://gone.example.com/client.json'
+    docs.set(doc, JSON.stringify({ client_id: doc, name: 'Gone', redirect_uris: ['https://gone.example.com/cb'] }))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      // a stored document two hours old: due for a refresh
+      await h.db.insert(oauthClients).values({ id: doc, kind: 'cimd', name: 'Gone', redirectUris: ['https://gone.example.com/cb'], fetchedAt: new Date(Date.now() - 2 * 60 * 60_000) })
+      // while its document is fetched, another admission removes the row and the registry fills with protected clients
+      onFetch = async () => {
+        await h.db.delete(oauthClients).where(eq(oauthClients.id, doc))
+        await fillYoung(MAX)
+      }
+      expect(await resolveClient(h.db, doc)).toBeNull()
+      expect(await exists(doc)).toBe(false)
+      expect(await total()).toBe(MAX)
+      expect(warn.mock.calls).toEqual([[expect.stringMatching(/^oauth: client registry full.*gone\.example\.com/)]])
+    } finally {
+      onFetch = undefined
+      await dropYoung()
+      await h.db.delete(oauthClients).where(eq(oauthClients.id, doc))
+      warn.mockRestore()
     }
   })
   it('two registrations for the last slot: one wins', async () => {

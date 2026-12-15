@@ -180,7 +180,12 @@ export async function resolveClient(db: Db, clientId: string, address?: string):
   const fields = { name: doc.name, redirectUris: doc.redirectUris, metadata: doc.metadata, fetchedAt: new Date() }
   // (on conflict: two first lookups of the same client at the same moment)
   const save = async (tx: Db) => (await tx.insert(oauthClients).values({ id: clientId, kind: 'cimd', ...fields }).onConflictDoUpdate({ target: oauthClients.id, set: fields }).returning())[0]
-  if (row) return save(db)
+  if (row) {
+    // an existing client is only updated: a row another admission removed meanwhile is not put back
+    // here (that would pass the cap), it goes through admission like a new client
+    const [updated] = await db.update(oauthClients).set(fields).where(eq(oauthClients.id, clientId)).returning()
+    if (updated) return updated
+  }
   // a new client: admitted under the cap like a registration, or not at all while the server is full
   // or its address (else its host) has brought in its share of new clients this hour
   const host = new URL(clientId).hostname

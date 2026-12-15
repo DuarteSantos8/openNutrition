@@ -342,7 +342,13 @@ describe('switch, addresses, scopes and token checks', () => {
       const block = doc.split('### Updating and going back')[1].match(/```sql\n([\s\S]*?)```/)![1]
       const stmts = block.replace(/--.*$/gm, '').split(';').map((x) => x.trim()).filter(Boolean)
       expect(stmts.some((x) => /^DELETE FROM api_tokens WHERE audience IS NOT NULL$/i.test(x))).toBe(true)
+      const ledger = async () => {
+        const r = await h.db.execute(sql`select count(*)::int as n from drizzle.__drizzle_migrations where created_at = 1797337112356`)
+        return (((r as unknown as { rows?: { n: number }[] }).rows ?? (r as unknown as { n: number }[]))[0]).n
+      }
+      expect(await ledger()).toBe(1) // 0022 is recorded as applied
       for (const stmt of stmts) await h.db.execute(sql.raw(stmt))
+      expect(await ledger()).toBe(0) // the documented SQL takes it out, so the migrator runs it again
       await runMigration(h.db, '0022_mcp_oauth.sql')
       const rows = await h.db.select().from(apiTokens).where(eq(apiTokens.userId, owner.id))
       expect(rows).toHaveLength(1)
