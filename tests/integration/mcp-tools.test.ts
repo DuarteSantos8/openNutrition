@@ -1,4 +1,5 @@
 // The MCP tools through the real endpoint and the official SDK client, one block per permission group.
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { eq, sql } from 'drizzle-orm'
 import type { Client } from '@modelcontextprotocol/client'
@@ -351,6 +352,32 @@ describe('logging and editing tools', () => {
         expect((await callTool(writer, 'search_food_online', {})).isError).toBe(true)
       } finally {
         clearBarcodeCaches()
+        vi.unstubAllGlobals()
+        resetRateLimits()
+      }
+    })
+
+    it('search_food_online by name stores what Open Food Facts finds so it can be logged, and an outage is an error', async () => {
+      const product = JSON.parse(readFileSync(new URL('../fixtures/off-5449000000996.json', import.meta.url), 'utf8')).product
+      try {
+        const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ products: [product] })))
+        vi.stubGlobal('fetch', fetchMock)
+        const r = await callTool(writer, 'search_food_online', { query: 'coca cola' })
+        expect(r.isError).toBe(false)
+        expect(String(fetchMock.mock.calls[0][0])).toContain('search_terms=coca+cola')
+        expect(r.data.items[0]).toMatchObject({ id: expect.any(String), brand: expect.stringMatching(/coca-cola/i) })
+        const [stored] = await h.db.select().from(foods).where(eq(foods.id, r.data.items[0].id))
+        expect(stored.source).toBe('off')
+        const logged = await callTool(writer, 'log_foods', { date: '2027-02-03', meal: 'lunch', items: [{ food_id: r.data.items[0].id, amount: 330, unit: 'ml' }] })
+        expect(logged.isError).toBe(false)
+        expect(await entriesOn('2027-02-03')).toHaveLength(1)
+
+        vi.stubGlobal('fetch', vi.fn(async () => {
+          throw new TypeError('fetch failed')
+        }))
+        const down = await callTool(writer, 'search_food_online', { query: 'fanta' })
+        expect(down.isError).toBe(true)
+      } finally {
         vi.unstubAllGlobals()
         resetRateLimits()
       }
