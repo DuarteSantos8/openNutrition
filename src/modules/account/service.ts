@@ -370,6 +370,8 @@ export async function targetsFor(db: Db, user: User, date: string) {
 
 export async function setTargets(db: Db, userId: string, input: z.infer<typeof targetsSchema>) {
   return db.transaction(async (tx) => {
+    // the same row lock as patchTargetsFrom: a patch and this replacement never interleave
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('no key update')
     if (input.replaceUntil && input.replaceUntil > input.effectiveFrom)
       await tx
         .delete(nutritionTargets)

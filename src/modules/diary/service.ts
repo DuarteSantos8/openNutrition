@@ -502,10 +502,13 @@ export async function deleteSavedMeal(db: Db, userId: string, id: string) {
   if (!z.uuid().safeParse(id).success) throw notFound('saved meal')
   await db.transaction(async (txRaw) => {
     const tx = txRaw as unknown as Db
+    // the user row first, as every settings change locks it (one lock order, no deadlock); not FOR
+    // UPDATE, which would also wait for the foreign key checks of concurrent inserts (KEY SHARE).
+    // Held until the plan is written: a settings change in between is not overwritten.
+    const [u] = await tx.select({ settings: users.settings }).from(users).where(eq(users.id, userId)).limit(1).for('no key update')
     const r = await tx.delete(savedMeals).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, userId))).returning({ id: savedMeals.id })
     if (!r.length) throw notFound('saved meal')
-    // a deleted meal leaves the meal plan too (the user row is locked: a settings change in between is not overwritten)
-    const [u] = await tx.select({ settings: users.settings }).from(users).where(eq(users.id, userId)).limit(1).for('update')
+    // a deleted meal leaves the meal plan too
     const plan = u?.settings.mealPlan
     if (plan?.some((p) => p.mealId === id))
       await tx.update(users).set({ settings: { ...u.settings, mealPlan: plan.filter((p) => p.mealId !== id) } }).where(eq(users.id, userId))

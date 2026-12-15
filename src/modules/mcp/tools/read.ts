@@ -23,9 +23,9 @@ const pick = <T extends Record<string, unknown>>(o: T, keys: (keyof T)[]) => Obj
 
 const READ: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
 
-/** What get_day answers, also used by the write tools to show the day after a change. */
 const COMPLETENESS_NOTE = 'partial, unknown and missing describe the food entries only; totals and remaining include supplements (totals_food_only is food alone).'
 
+/** What get_day answers, also used by the write tools to show the day after a change. */
 export async function dayView(ctx: ToolCtx, date: string) {
   const day = await getDay(ctx.db, ctx.user, date)
   const t = await targetsFor(ctx.db, ctx.user, date)

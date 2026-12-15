@@ -182,7 +182,10 @@ async function similarRecent(ctx: ToolCtx, created: DiaryEntry[]) {
 
 async function logged(ctx: ToolCtx, rows: DiaryEntry[], dry: boolean | undefined) {
   if (dry) return { saved: false, dry_run: true, entries: rows.map((e) => entryOut(e)) }
-  const similar = await apart(ctx, (c) => similarRecent(c, rows)).catch(() => [])
+  const similar = await apart(ctx, (c) => similarRecent(c, rows)).catch((e) => {
+    console.error('mcp similar entries:', logSafe(e))
+    return []
+  })
   return {
     saved: true,
     entries: rows.map((e) => entryOut(e)),
@@ -345,17 +348,25 @@ export const copyTool = defineTool({
     return withMeals(ctx, () =>
       once(ctx, 'copy_diary_entries', input, async (c) => {
         if (input.entry_ids && !input.entry_ids.every((id) => z.uuid().safeParse(id).success)) throw notFound('entry')
-        if (input.entry_ids && !input.to_meal) {
-          // an entry whose meal was removed from the settings would be skipped by the copy: say so instead
-          const slots = c.user.settings.mealSlots.map((m) => m.id)
-          const found = await c.db.select({ id: diaryEntries.id, mealSlot: diaryEntries.mealSlot }).from(diaryEntries).where(and(inArray(diaryEntries.id, input.entry_ids), eq(diaryEntries.userId, c.user.id)))
-          const orphans = found.filter((e) => e.mealSlot !== DRINKS_SLOT && !slots.includes(e.mealSlot)).map((e) => e.id)
-          if (orphans.length) throw new ToolError('unknown_meal', `Entries ${orphans.join(', ')} are in a meal that no longer exists; give to_meal (${[...slots, DRINKS_SLOT].join(', ')})`)
+        // an entry whose meal was removed from the settings is skipped by the copy unless to_meal is given
+        const slots = c.user.settings.mealSlots.map((m) => m.id)
+        const meals = [...slots, DRINKS_SLOT].join(', ')
+        const orphaned = (found: { id: string; mealSlot: string }[]) => found.filter((e) => e.mealSlot !== DRINKS_SLOT && !slots.includes(e.mealSlot)).map((e) => e.id)
+        if (input.entry_ids) {
+          // chosen entries: say so instead of copying fewer than were asked for
+          const orphans = input.to_meal ? [] : orphaned(await c.db.select({ id: diaryEntries.id, mealSlot: diaryEntries.mealSlot }).from(diaryEntries).where(and(inArray(diaryEntries.id, input.entry_ids), eq(diaryEntries.userId, c.user.id))))
+          if (orphans.length) throw new ToolError('unknown_meal', `Entries ${orphans.join(', ')} are in a meal that no longer exists; give to_meal (${meals})`)
+          const rows = await copyEntryIds(c.db, c.user, { ids: input.entry_ids, toDate: to, toMeal: input.to_meal })
+          return rows.length ? logged(c, rows, false) : { saved: false, entries: [], note: 'Nothing to copy' }
         }
-        const rows = input.entry_ids
-          ? await copyEntryIds(c.db, c.user, { ids: input.entry_ids, toDate: to, toMeal: input.to_meal })
-          : await copyEntries(c.db, c.user, { fromDate: resolveDate(input.from_date, c), toDate: to, fromMeal: input.from_meal, toMeal: input.to_meal })
-        return rows.length ? logged(c, rows, false) : { saved: false, entries: [], note: 'Nothing to copy' }
+        const fromDate = resolveDate(input.from_date, c)
+        const source = and(eq(diaryEntries.userId, c.user.id), eq(diaryEntries.date, fromDate), input.from_meal ? eq(diaryEntries.mealSlot, input.from_meal) : undefined)
+        const skipped = input.to_meal ? 0 : orphaned(await c.db.select({ id: diaryEntries.id, mealSlot: diaryEntries.mealSlot }).from(diaryEntries).where(source)).length
+        const rows = await copyEntries(c.db, c.user, { fromDate, toDate: to, fromMeal: input.from_meal, toMeal: input.to_meal })
+        // a day or meal: the entries that can be copied are, and the answer says what was left out
+        if (!rows.length && skipped) throw new ToolError('unknown_meal', `Every entry there is in a meal that no longer exists; give to_meal (${meals})`)
+        if (!rows.length) return { saved: false, entries: [], note: 'Nothing to copy' }
+        return { ...(await logged(c, rows, false)), ...(skipped ? { skipped, skipped_note: `Not copied: ${skipped} of the entries, because their meal no longer exists. Copy those with entry_ids and to_meal (${meals}).` } : {}) }
       }),
     )
   },
@@ -431,15 +442,15 @@ export const customFoodTool = defineTool({
   name: 'save_custom_food',
   title: 'Add a food to the catalogue',
   description:
-    'Add a product to this server\'s shared food catalogue (or change one this person added, with id): values per 100 g or 100 ml from the label, energy required, plus portions. Others on the server see it after the admin has checked it; this person can log it right away. For a one-off meal use log_quick_entry instead.',
+    'Add a product to this server\'s shared food catalogue (or change one this person added, with id): values per 100 g or 100 ml from the label, energy required, plus portions. With id, whatever is left out keeps its stored value. Others on the server see it after the admin has checked it; this person can log it right away. For a one-off meal use log_quick_entry instead.',
   scope: 'catalogue:write',
   annotations: WRITE,
   input: z.object({
     id: idInput('food').optional(),
-    name: z.string().trim().min(1).max(200),
+    name: z.string().trim().min(1).max(200).optional().describe('Required for a new food; with id, leaving it out keeps it'),
     brand: z.string().trim().max(120).nullable().optional().describe('With id: null removes it, leaving it out keeps it'),
     barcode: z.string().trim().max(20).nullable().optional().describe('With id: null removes it, leaving it out keeps it'),
-    per: z.enum(['100g', '100ml']),
+    per: z.enum(['100g', '100ml']).optional().describe('Required for a new food; with id, leaving it out keeps the stored basis'),
     ...nutrientFields(() => z.number().min(0).max(100000).nullable().optional()),
     other: z.record(z.string(), z.number().min(0).max(100000).nullable()).optional().describe('Further nutrients by field name, e.g. { "iron_mg": 3.1 }; with id, null removes one'),
     servings: z.array(z.object({ label: z.string().trim().min(1).max(80), grams_or_ml: z.number().positive().max(100000) })).max(10).optional(),
@@ -447,9 +458,11 @@ export const customFoodTool = defineTool({
   }),
   // with id this is a patch: what the call leaves out keeps its stored value
   run: async (ctx, input) => once(ctx, 'save_custom_food', input, async (c) => {
-    const basisUnit: 'g' | 'ml' = input.per === '100ml' ? 'ml' : 'g'
+    if (!input.id && (input.name === undefined || input.per === undefined)) throw new ToolError('invalid_input', 'A new food needs name and per (100g or 100ml)')
     const given = toCodes(input, input.other as Record<string, number | null> | undefined)
     const stored = input.id ? await ownCustomFood(c, input.id as string) : undefined
+    // an edit that does not say per keeps the stored basis: a patch never switches g and ml
+    const basisUnit: 'g' | 'ml' = input.per ? (input.per === '100ml' ? 'ml' : 'g') : stored!.basisUnit === 'ml' ? 'ml' : 'g'
     const sameBasis = !stored || stored.basisUnit === basisUnit
     const nutrients: Record<string, number> = { ...(stored?.nutrients as Record<string, number> | undefined) }
     for (const [code, v] of Object.entries(given)) {
@@ -458,7 +471,7 @@ export const customFoodTool = defineTool({
     }
     const newServings = input.servings as { label: string; grams_or_ml: number }[] | undefined
     const body = contributionSchema.parse({
-      name: input.name as string,
+      name: (input.name as string | undefined) ?? stored!.name,
       brand: input.brand !== undefined ? input.brand : (stored?.brand ?? null),
       barcode: input.barcode !== undefined ? input.barcode : (stored?.barcode ?? null),
       category: stored?.category ?? null,
@@ -468,7 +481,7 @@ export const customFoodTool = defineTool({
       nutrients,
       servings: newServings
         ? newServings.map((s) => ({ label: s.label, quantity: s.grams_or_ml, unit: basisUnit }))
-        : sameBasis ? (stored?.servings ?? []).map((s) => ({ label: s.label, quantity: s.quantity, unit: basisUnit })) : [],
+        : sameBasis ? (stored?.servings ?? []).map((s) => ({ label: s.label, quantity: s.quantity, unit: s.unit })) : [],
     })
     const row = input.id ? await updateContribution(c.db, c.user, input.id as string, body) : await contributeFood(c.db, c.user, body)
     return { saved: true, food: foodOut(row, true) }

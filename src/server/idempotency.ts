@@ -90,7 +90,9 @@ export async function runOnce<T>(
         })
       : await run(db)
   } catch (e) {
-    await db.delete(idempotencyKeys).where(where)
+    // frees the reservation only: an answer stored before the error (atomic mode, the commit went
+    // through and the reply was lost on the way) must stay, so a retry replays it
+    await db.delete(idempotencyKeys).where(and(where, eq(idempotencyKeys.status, 0)))
     throw e
   }
   if (ok(res.status)) {

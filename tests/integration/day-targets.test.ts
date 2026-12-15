@@ -6,7 +6,7 @@ import { GET as getMe, PATCH as patchMe } from '@/app/api/v1/me/route'
 import { PUT as swap } from '@/app/api/v1/me/targets/swap/route'
 import { getDb } from '@/db'
 import { users } from '@/db/schema'
-import { mergeTargets, patchTargetsFrom, targetsFor } from '@/modules/account/service'
+import { mergeTargets, patchTargetsFrom, setTargets, targetsFor } from '@/modules/account/service'
 import { eq } from 'drizzle-orm'
 import { loggedDb } from '../db-log'
 
@@ -136,5 +136,15 @@ describe('changing targets from a date on (update_targets)', () => {
     const read = seen.findIndex((q) => /from "nutrition_targets"/.test(q))
     expect(lock).toBeGreaterThanOrEqual(0)
     expect(lock).toBeLessThan(read)
+  })
+
+  it('setting targets (the Settings page) takes the same row lock before it touches the history', async () => {
+    const u = await signUp('setter')
+    const { db: logged, seen } = loggedDb(h.db)
+    await setTargets(logged, u.id, { effectiveFrom: '2026-10-01', targets: { energy: 2100 }, replaceUntil: '2026-12-01' })
+    const lock = seen.findIndex((q) => /from "users".*for no key update/i.test(q))
+    const first = seen.findIndex((q) => /"nutrition_targets"/.test(q))
+    expect(lock).toBeGreaterThanOrEqual(0)
+    expect(lock).toBeLessThan(first)
   })
 })

@@ -165,6 +165,26 @@ describe('runOnce', () => {
     expect(await keyRow(userId, key)).toBeUndefined()
   })
 
+  it('atomic: an error after the answer was stored never deletes the stored answer', async () => {
+    const key = 'mcp:test:atomic-after-commit'
+    // the transaction commits (change and answer saved), then the caller sees an error: a lost reply
+    const db = new Proxy(h.db, {
+      get(target, prop, receiver) {
+        if (prop !== 'transaction') return Reflect.get(target, prop, receiver)
+        return async (...a: Parameters<typeof target.transaction>) => {
+          await target.transaction(...a)
+          throw new Error('connection dropped after commit')
+        }
+      },
+    }) as Db
+    let runs = 0
+    await expect(runOnce(db, userId, key, async () => ({ status: 200, body: ++runs }), { atomic: true })).rejects.toThrow(/after commit/)
+    expect(await keyRow(userId, key)).toMatchObject({ status: 200, response: 1 })
+    const retry = await runOnce(h.db, userId, key, async () => ({ status: 200, body: ++runs }), { atomic: true })
+    expect(retry).toEqual({ status: 200, body: 1, replayed: true })
+    expect(runs).toBe(1)
+  })
+
   it('atomic: a second call while the first runs gets in_progress, not a wait', async () => {
     // A query outside an open transaction waits for it on PGlite, so the second call is made at
     // the moment the first opens its transaction: its key is already taken (and committed) then.

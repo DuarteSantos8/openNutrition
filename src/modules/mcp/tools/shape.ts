@@ -167,11 +167,12 @@ export function remainingOut(t: NutrientTotals, targets: MacroTargets | null, fo
   for (const [code, r] of Object.entries(remaining(t, targets, food)) as [NutrientCode, NonNullable<ReturnType<typeof remaining>[keyof ReturnType<typeof remaining>]>][]) {
     const f = fieldName(code)
     const rd = (v: number | null) => (v === null ? null : code === 'energy' || code === 'sodium' ? Math.round(v) : Math.round(v * 10) / 10)
-    out[f] = { target: rd(r.target)!, consumed: rd(r.consumed), remaining: rd(r.remaining), percent: r.percent, partial: r.partial, ...(r.missingEntries ? { missing_entries: r.missingEntries } : {}) }
+    out[f] = { target: r.target, consumed: rd(r.consumed), remaining: rd(r.remaining), percent: r.percent, partial: r.partial, ...(r.missingEntries ? { missing_entries: r.missingEntries } : {}) }
   }
   if (targets?.water !== undefined && waterMl !== undefined) {
+    // whole ml, like the day's other ml values; the target as stored, like targets
     const target = targets.water
-    out.water_ml = { target, consumed: waterMl, remaining: target - waterMl, percent: target > 0 ? Math.round((waterMl / target) * 100) : null, partial: false }
+    out.water_ml = { target, consumed: Math.round(waterMl), remaining: Math.round(target - waterMl), percent: target > 0 ? Math.round((waterMl / target) * 100) : null, partial: false }
   }
   return out
 }

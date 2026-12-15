@@ -11,9 +11,10 @@ import { PATCH as patchMeal } from '@/app/api/v1/saved-meals/[id]/route'
 import { POST as logMeal } from '@/app/api/v1/saved-meals/[id]/log/route'
 import { getDb } from '@/db'
 import { diaryEntries, savedMeals, users } from '@/db/schema'
-import { addEntries, copyEntryIds, updateSavedMeal } from '@/modules/diary/service'
+import { addEntries, copyEntryIds, deleteSavedMeal, updateSavedMeal } from '@/modules/diary/service'
 import { upsertFoods } from '@/modules/foods/service'
 import type { NormalizedFood } from '@/modules/sources/types'
+import { loggedDb } from '../db-log'
 
 let h: Awaited<ReturnType<typeof freshDb>>
 let alice: Awaited<ReturnType<typeof signUp>>
@@ -125,6 +126,19 @@ describe('saved meals', () => {
     expect(byName['Oats'].amount).toBe(90)
     expect(byName['Mackerel bento'].amount).toBe(1.5)
     expect(byName['Mackerel bento'].nutrients).toEqual({ energy: 150, protein: 15 })
+  })
+
+  it('deleting one locks the person\'s row first, then deletes (the lock order of every settings change)', async () => {
+    const q = await quick(alice.cookie, { energy: 50 }, '2026-12-14', 'snacks')
+    const m = await call(saveMeal, 'POST', '/x', { cookie: alice.cookie, body: { name: 'To delete', entryIds: [q.json.entry.id] } })
+    const { db: logged, seen } = loggedDb(h.db)
+    await deleteSavedMeal(logged, alice.id, m.json.meal.id)
+    expect(await h.db.select().from(savedMeals).where(eq(savedMeals.id, m.json.meal.id))).toHaveLength(0)
+    // FOR UPDATE would conflict with the KEY SHARE lock a concurrent insert's foreign key check takes
+    const lock = seen.findIndex((q) => /from "users".*for no key update/i.test(q))
+    const del = seen.findIndex((q) => /delete from "saved_meals"/.test(q))
+    expect(lock).toBeGreaterThanOrEqual(0)
+    expect(lock).toBeLessThan(del)
   })
 
   it('logs all items or none', async () => {

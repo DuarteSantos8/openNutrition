@@ -742,6 +742,50 @@ describe('logging and editing tools', () => {
       expect(s.isError).toBe(false)
       expect((await h.db.select().from(foods).where(eq(foods.id, made.id)))[0].servings).toEqual([])
     })
+
+    it('editing a food keeps each stored serving in its own unit, and the basis and name when left out', async () => {
+      const [user] = await h.db.select().from(users).where(eq(users.id, alice.id))
+      const made = await contributeFood(h.db, user as never, { name: 'Iced tea', basisUnit: 'g', density: 1.02, nutrients: { energy: 30 }, servings: [{ label: 'glass', quantity: 250, unit: 'ml' }] })
+      const stored = async () => (await h.db.select().from(foods).where(eq(foods.id, made.id)))[0]
+      const r = await callTool(cataloguer, 'save_custom_food', { id: made.id, name: 'Iced tea', per: '100g', energy_kcal: 31 })
+      expect(r.isError).toBe(false)
+      expect(await stored()).toMatchObject({ basisUnit: 'g', servings: [{ label: 'glass', quantity: 250, unit: 'ml' }] })
+      const p = await callTool(cataloguer, 'save_custom_food', { id: made.id, energy_kcal: 32 })
+      expect(p.isError).toBe(false)
+      expect(await stored()).toMatchObject({ name: 'Iced tea', basisUnit: 'g', nutrients: { energy: 32 }, servings: [{ label: 'glass', quantity: 250, unit: 'ml' }] })
+      // an ml food stays one too: leaving per out never switches it to grams
+      const juice = await contributeFood(h.db, user as never, { name: 'Juice', basisUnit: 'ml', nutrients: { energy: 45 }, servings: [] })
+      expect((await callTool(cataloguer, 'save_custom_food', { id: juice.id, energy_kcal: 46 })).isError).toBe(false)
+      expect((await h.db.select().from(foods).where(eq(foods.id, juice.id)))[0]).toMatchObject({ name: 'Juice', basisUnit: 'ml', nutrients: { energy: 46 } })
+      // a new food still needs both
+      const noPer = await callTool(cataloguer, 'save_custom_food', { name: 'Loose', energy_kcal: 100 })
+      expect(noPer.isError).toBe(true)
+      expect(noPer.text).toMatch(/^invalid_input/)
+      expect((await callTool(cataloguer, 'save_custom_food', { per: '100g', energy_kcal: 100 })).text).toMatch(/^invalid_input/)
+    })
+
+    it('a whole-day copy says which entries it left out (their meal no longer exists)', async () => {
+      const from = '2027-01-24'
+      await callTool(writer, 'log_quick_entry', { date: from, meal: 'lunch', name: 'Soup', energy_kcal: 200 })
+      const old = await callTool(writer, 'log_quick_entry', { date: from, meal: 'lunch', name: 'Old brunch', energy_kcal: 250 })
+      await h.db.update(diaryEntries).set({ mealSlot: 'brunch' }).where(eq(diaryEntries.id, old.data.entries[0].id))
+      const r = await callTool(writer, 'copy_diary_entries', { from_date: from, to_date: '2027-01-25' })
+      expect(r.isError).toBe(false)
+      expect(r.data.entries.map((e: { name: string }) => e.name)).toEqual(['Soup'])
+      expect(r.data.skipped).toBe(1)
+      expect(r.data.skipped_note).toMatch(/to_meal/)
+      // only such entries: nothing could be copied, which is refused like the entry_ids path
+      const only = '2027-01-26'
+      const o = await callTool(writer, 'log_quick_entry', { date: only, meal: 'lunch', name: 'Old brunch', energy_kcal: 250 })
+      await h.db.update(diaryEntries).set({ mealSlot: 'brunch' }).where(eq(diaryEntries.id, o.data.entries[0].id))
+      const refused = await callTool(writer, 'copy_diary_entries', { from_date: only, to_date: '2027-01-27' })
+      expect(refused.isError).toBe(true)
+      expect(refused.text).toMatch(/^unknown_meal.*to_meal/)
+      // with to_meal nothing is left out
+      const moved = await callTool(writer, 'copy_diary_entries', { from_date: only, to_date: '2027-01-27', to_meal: 'lunch' })
+      expect(moved.data.entries).toHaveLength(1)
+      expect(moved.data).not.toHaveProperty('skipped')
+    })
   })
 
   describe('the app shows what the assistant wrote', () => {
@@ -1016,6 +1060,24 @@ describe('deleting and targets', () => {
       const r = await callTool(c, 'get_day', { date: '2027-01-12' })
       expect(r.data.remaining.water_ml).toEqual({ target: 2000, consumed: 500, remaining: 1500, percent: 25, partial: false })
       await c.close()
+    })
+
+    it('remaining gives targets as stored and water in whole ml', async () => {
+      const [{ id: water }] = await upsertFoods(h.db, [{
+        source: 'usda', sourceId: 'water-2', name: 'Water', brand: null, category: null, barcode: null, barcodeAliases: [], basisUnit: 'ml',
+        nutrients: { energy: 0 }, nutrientFlags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, packageUnit: null,
+        ingredientsText: null, imageUrl: null, imageLicense: null, license: 'CC0-1.0', attribution: 'USDA', sourceUrl: null, language: 'en',
+        qualityFlags: [], sourceUpdatedAt: null,
+      }])
+      // carol's later targets (her other days here are in December)
+      await call(putTargets, 'PUT', '/x', { cookie: carol.cookie, body: { effectiveFrom: '2027-01-15', targets: { energy: 2400.5, water: 2000.5 } } })
+      await quick(carol.cookie, 'Bento', { energy: 1000 }, '2027-01-15')
+      await call(add, 'POST', '/x', { cookie: carol.cookie, body: { date: '2027-01-15', mealSlot: 'drinks', foodId: water, amount: 333.3, unit: 'ml' } })
+      const r = await callTool(carolClient, 'get_day', { date: '2027-01-15' })
+      expect(r.data.remaining.energy_kcal.target).toBe(r.data.targets.energy_kcal)
+      expect(r.data.remaining.energy_kcal.target).toBe(2400.5)
+      // the day's ml are whole already; a fractional water target must not make remaining fractional
+      expect(r.data.remaining.water_ml).toMatchObject({ target: 2000.5, consumed: 333, remaining: 1668 })
     })
 
     it('fractional targets come back as stored', async () => {
