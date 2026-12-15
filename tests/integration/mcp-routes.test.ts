@@ -1,5 +1,6 @@
 // MCP over HTTP: the OAuth routes, the token groundwork, the /mcp endpoint and the Settings API, one block each.
 import { createHash, randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach } from 'vitest'
 import { call, freshDb, signUp, runMigration } from '../helpers'
 import { POST as register, OPTIONS as registerOptions } from '@/app/api/oauth/register/route'
@@ -40,6 +41,7 @@ describe('OAuth routes', () => {
   const enable = (on: boolean) => {
     process.env.APP_URL = APP
     process.env.MCP_ENABLED = on ? 'true' : 'false'
+    process.env.LOGIN_REQUIRED = 'true'
     resetConfig()
   }
   const pkce = () => {
@@ -50,6 +52,7 @@ describe('OAuth routes', () => {
     handler(new Request(APP + '/api/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(body) }))
 
   beforeAll(async () => {
+    enable(false)
     h = await freshDb()
     alice = await signUp('alice')
   })
@@ -199,12 +202,18 @@ describe('switch, addresses, scopes and token checks', () => {
   const env = { ...process.env }
 
   beforeAll(async () => {
+    process.env.LOGIN_REQUIRED = 'true'
+    resetConfig()
     h = await freshDb()
     u = await signUp('tok')
   })
-  afterAll(() => h.close())
-  afterEach(() => {
+  afterAll(async () => {
     process.env = { ...env }
+    resetConfig()
+    await h.close()
+  })
+  afterEach(() => {
+    process.env = { ...env, LOGIN_REQUIRED: 'true' }
     resetConfig()
   })
 
@@ -212,6 +221,7 @@ describe('switch, addresses, scopes and token checks', () => {
 
   describe('switch and addresses', () => {
     it('is off unless MCP_ENABLED is set', () => {
+      process.env.LOGIN_REQUIRED = 'true'
       delete process.env.MCP_ENABLED
       resetConfig()
       expect(mcpEnabled()).toBe(false)
@@ -268,19 +278,23 @@ describe('switch, addresses, scopes and token checks', () => {
   })
 
   describe('migration', () => {
-    it('applies again on a database that already has tokens, after the documented rollback', async () => {
-      const { record } = await createToken(h.db, u.id, { name: 'kept', scopes: ['summary:read'] })
-      // the rollback from docs/MCP.md
-      for (const stmt of [
-        'DROP TABLE IF EXISTS "oauth_refresh_tokens"',
-        'DROP TABLE IF EXISTS "oauth_requests"',
-        'DROP TABLE IF EXISTS "oauth_clients"',
-        'ALTER TABLE "api_tokens" DROP COLUMN IF EXISTS "audience", DROP COLUMN IF EXISTS "client_id", DROP COLUMN IF EXISTS "expires_at", DROP COLUMN IF EXISTS "grant_expires_at"',
-      ])
-        await h.db.execute(sql.raw(stmt))
+    it('applies again after the rollback in docs/MCP.md, which removes assistant tokens and keeps personal ones', async () => {
+      enableMcp()
+      const owner = await signUp('rollback')
+      const { record: kept } = await createToken(h.db, owner.id, { name: 'kept', scopes: ['summary:read'] })
+      const assistant = await mcpToken(h.db, owner.id, ['nutrition:read'])
+      expect(await h.db.select().from(apiTokens).where(eq(apiTokens.userId, owner.id))).toHaveLength(2)
+      // the rollback exactly as docs/MCP.md gives it
+      const doc = readFileSync(new URL('../../docs/MCP.md', import.meta.url), 'utf8')
+      const block = doc.split('### Updating and going back')[1].match(/```sql\n([\s\S]*?)```/)![1]
+      const stmts = block.replace(/--.*$/gm, '').split(';').map((x) => x.trim()).filter(Boolean)
+      expect(stmts.some((x) => /^DELETE FROM api_tokens WHERE audience IS NOT NULL$/i.test(x))).toBe(true)
+      for (const stmt of stmts) await h.db.execute(sql.raw(stmt))
       await runMigration(h.db, '0022_mcp_oauth.sql')
-      const [row] = await h.db.select().from(apiTokens).where(eq(apiTokens.id, record.id))
-      expect(row).toMatchObject({ name: 'kept', audience: null, clientId: null, expiresAt: null, grantExpiresAt: null })
+      const rows = await h.db.select().from(apiTokens).where(eq(apiTokens.userId, owner.id))
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toMatchObject({ id: kept.id, name: 'kept', audience: null, clientId: null, expiresAt: null, grantExpiresAt: null })
+      expect(await verifyAccessToken(h.db, assistant.access_token)).toBeNull()
     })
   })
 })
@@ -448,6 +462,7 @@ describe('Settings, AI assistants', () => {
   let bob: Awaited<ReturnType<typeof signUp>>
 
   beforeAll(async () => {
+    enableMcp()
     h = await freshDb()
     alice = await signUp('alice')
     bob = await signUp('bob')
@@ -457,6 +472,7 @@ describe('Settings, AI assistants', () => {
     resetConfig()
     await h.close()
   })
+  beforeEach(() => resetRateLimits()) // several tests sign up a person of their own
 
   describe('with MCP off', () => {
     it('there is nothing to list or create', async () => {
@@ -471,10 +487,11 @@ describe('Settings, AI assistants', () => {
     beforeAll(() => enableMcp())
 
     it('lists the address and each assistant connection with its permissions, not other tokens', async () => {
-      await mcpToken(h.db, alice.id, ['nutrition:read', 'nutrition:write'], 30)
-      await createToken(h.db, alice.id, { name: 'openGym', scopes: ['summary:read'] })
+      const u = await signUp('listing')
+      await mcpToken(h.db, u.id, ['nutrition:read', 'nutrition:write'], 30)
+      await createToken(h.db, u.id, { name: 'openGym', scopes: ['summary:read'] })
       await mcpToken(h.db, bob.id, ['nutrition:read'])
-      const r = await call(list, 'GET', '/x', { cookie: alice.cookie })
+      const r = await call(list, 'GET', '/x', { cookie: u.cookie })
       expect(r.status).toBe(200)
       expect(r.json.endpoint).toBe(APP + '/mcp')
       expect(r.json.items).toHaveLength(1)
@@ -484,7 +501,12 @@ describe('Settings, AI assistants', () => {
     })
 
     it('the personal token list no longer shows assistant connections twice', async () => {
-      const r = await call(tokens, 'GET', '/x', { cookie: alice.cookie })
+      const u = await signUp('tokenlist')
+      await createToken(h.db, u.id, { name: 'openGym', scopes: ['summary:read'] })
+      await mcpToken(h.db, u.id, ['nutrition:read'])
+      expect((await call(create, 'POST', '/x', { cookie: u.cookie, body: { name: 'CLI', scopes: ['nutrition:read'] } })).status).toBe(201)
+      const r = await call(tokens, 'GET', '/x', { cookie: u.cookie })
+      expect(r.status).toBe(200)
       expect(r.json.items.map((t: { name: string }) => t.name)).toEqual(['openGym'])
     })
 
@@ -521,10 +543,13 @@ describe('Settings, AI assistants', () => {
       expect((await call(list, 'GET', '/x', { headers: { authorization: `Bearer ${r.json.token}` } })).status).toBe(401)
     })
     it('the personal data export lists assistant connections without any token or refresh-token hash', async () => {
-      const r = await call(exportRoute, 'GET', '/api/v1/me/export', { cookie: alice.cookie })
+      const u = await signUp('export')
+      await mcpToken(h.db, u.id, ['nutrition:read'])
+      await call(create, 'POST', '/x', { cookie: u.cookie, body: { name: 'CLI', scopes: ['nutrition:read'] } })
+      const r = await call(exportRoute, 'GET', '/api/v1/me/export', { cookie: u.cookie })
       expect(r.status).toBe(200)
       const tokens = (typeof r.json === 'string' ? JSON.parse(r.json) : r.json).apiTokens as Record<string, unknown>[]
-      expect(tokens.some((t) => t.audience)).toBe(true)
+      expect(tokens.filter((t) => t.audience)).toHaveLength(2)
       for (const t of tokens) for (const k of ['tokenHash', 'refreshHash', 'prevRefreshHash', 'prevRefreshUntil']) expect(t, k).not.toHaveProperty(k)
     })
     it('a token for a local tool has a lifetime (default 90 days) and at most ten can exist', async () => {

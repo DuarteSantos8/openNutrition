@@ -1,5 +1,5 @@
 // The MCP tools through the real endpoint and the official SDK client, one block per permission group.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import type { Client } from '@modelcontextprotocol/client'
 import { call, freshDb, signUp } from '../helpers'
@@ -19,6 +19,17 @@ import type { NormalizedFood } from '@/modules/sources/types'
 import { resetConfig } from '@/server/config'
 import { GET as day } from '@/app/api/v1/diary/[date]/route'
 import { resetRateLimits } from '@/server/ratelimit'
+
+// One fixed moment for every block: 23:30 UTC on 15 December is already 16 December in Zurich, so
+// "today" and "yesterday" are checked in the person's zone, and the fixed dates below (the 90-day
+// "frequent" window, the dated-back target change) stay where they are whatever the real date.
+const NOW = new Date('2026-12-15T23:30:00Z')
+const TODAY_ZURICH = '2026-12-16'
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true })
+  vi.setSystemTime(NOW)
+})
+afterAll(() => vi.useRealTimers())
 
 // The read tools through the real endpoint and the SDK client, on a synthetic diary: what an
 // assistant sees for "what did I eat today", history, foods, saved meals, body metrics, and that
@@ -98,7 +109,11 @@ describe('read tools', () => {
         const walk = (s: unknown, path: string) => {
           if (!s || typeof s !== 'object') return
           const o = s as Record<string, unknown>
-          if ('additionalProperties' in o) expect(typeof o.additionalProperties === 'boolean' || Object.keys(o.additionalProperties as object).length > 0, `${tool.name} ${path}`).toBe(true)
+          if ('additionalProperties' in o) {
+            // false, or a schema that constrains the extra values; never true or {} (anything goes)
+            const ap = o.additionalProperties
+            expect(ap === false || (!!ap && typeof ap === 'object' && Object.keys(ap).length > 0), `${tool.name} ${path}: ${JSON.stringify(ap)}`).toBe(true)
+          }
           for (const [k, v] of Object.entries(o)) walk(v, `${path}.${k}`)
         }
         walk(tool.inputSchema, 'inputSchema')
@@ -130,7 +145,7 @@ describe('read tools', () => {
     it('"today" is the person\'s day in their time zone, and the answer says which day and zone', async () => {
       const r = await callTool(client, 'get_day', { date: 'today' })
       expect(r.data.timezone).toBe('Europe/Zurich')
-      expect(r.data.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      expect(r.data.date).toBe(TODAY_ZURICH)
     })
 
     it('an empty day says so', async () => {
@@ -300,9 +315,9 @@ describe('logging and editing tools', () => {
 
     it('a read-only connection cannot log, even when it calls the tool by name', async () => {
       expect((await reader.listTools()).tools.map((t) => t.name)).not.toContain('log_quick_entry')
-      const r = await reader.callTool({ name: 'log_quick_entry', arguments: { date: D, meal: 'lunch', name: 'x', energy_kcal: 1 } }).catch((e: Error) => ({ isError: true, content: [{ type: 'text', text: e.message }] }))
+      const r = await reader.callTool({ name: 'log_quick_entry', arguments: { date: '2026-11-19', meal: 'lunch', name: 'x', energy_kcal: 1 } }).catch((e: Error) => ({ isError: true, content: [{ type: 'text', text: e.message }] }))
       expect(r.isError).toBe(true)
-      expect(await entriesOn(D)).toHaveLength(0)
+      expect(await entriesOn('2026-11-19')).toHaveLength(0)
     })
   })
 
@@ -318,7 +333,9 @@ describe('logging and editing tools', () => {
     })
 
     it('the day says carbs and fat are unknown, missing from 1 entry, and that it is estimated', async () => {
-      const r = await callTool(reader, 'get_day', { date: D })
+      const date = '2026-11-20'
+      await callTool(writer, 'log_quick_entry', { date, meal: 'lunch', name: 'Japanese mackerel bento', energy_kcal: 600, protein_g: 45 })
+      const r = await callTool(reader, 'get_day', { date })
       expect(r.data.unknown).toEqual(expect.arrayContaining(['carbohydrate_g', 'fat_g']))
       expect(r.data.missing).toMatchObject({ carbohydrate_g: 1, fat_g: 1 })
       expect(r.data.missing).not.toHaveProperty('energy_kcal')
@@ -353,7 +370,7 @@ describe('logging and editing tools', () => {
 
     it('"yesterday" is the day before in the person\'s time zone', async () => {
       const r = await callTool(writer, 'log_quick_entry', { date: 'yesterday', meal: 'dinner', name: 'Soup', energy_kcal: 300, dry_run: true })
-      expect(r.data.entries[0].date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      expect(r.data.entries[0].date).toBe('2026-12-15')
     })
   })
 
@@ -400,12 +417,12 @@ describe('logging and editing tools', () => {
   })
 
   describe('foods, edits, copies', () => {
-    let oatsEntry: string
+    /** One cup of oats on its own day: an entry for the edit and copy tests. */
+    const cupOfOats = async (date: string) => (await callTool(writer, 'log_foods', { date, meal: 'breakfast', items: [{ food_id: oats, amount: 1, unit: 'serving:cup' }] })).data.entries[0].id as string
     it('log_foods logs several foods at once, all or none', async () => {
       const r = await callTool(writer, 'log_foods', { date: '2026-12-06', meal: 'breakfast', items: [{ food_id: oats, amount: 1, unit: 'serving:cup' }, { food_id: oats, amount: 20, unit: 'g' }] })
       expect(r.data.entries).toHaveLength(2)
       expect(r.data.entries[0].nutrients.energy_kcal).toBe(Math.round(379 * 0.81))
-      oatsEntry = r.data.entries[0].id
       const bad = await callTool(writer, 'log_foods', { date: '2026-12-07', meal: 'breakfast', items: [{ food_id: oats, amount: 50, unit: 'g' }, { food_id: '00000000-0000-0000-0000-000000000000', amount: 1, unit: 'g' }] })
       expect(bad.isError).toBe(true)
       expect(await entriesOn('2026-12-07')).toHaveLength(0)
@@ -417,7 +434,7 @@ describe('logging and editing tools', () => {
     })
 
     it('"I only ate half": portion_factor halves the entry', async () => {
-      const r = await callTool(writer, 'update_diary_entry', { id: oatsEntry, portion_factor: 0.5 })
+      const r = await callTool(writer, 'update_diary_entry', { id: await cupOfOats('2026-11-21'), portion_factor: 0.5 })
       expect(r.data.entry).toMatchObject({ amount: 0.5, unit: 'serving:cup' })
       expect(r.data.entry.nutrients.energy_kcal).toBe(Math.round(379 * 0.81 * 0.5))
       expect(r.data.before.amount).toBe(1)
@@ -452,7 +469,7 @@ describe('logging and editing tools', () => {
     })
 
     it('moves an entry to another meal and day, with a note', async () => {
-      const r = await callTool(writer, 'update_diary_entry', { id: oatsEntry, meal: 'snacks', date: '2026-12-09', note: 'with cinnamon' })
+      const r = await callTool(writer, 'update_diary_entry', { id: await cupOfOats('2026-11-22'), meal: 'snacks', date: '2026-12-09', note: 'with cinnamon' })
       expect(r.data.entry).toMatchObject({ meal: 'snacks', date: '2026-12-09', note: 'with cinnamon' })
     })
 
@@ -462,10 +479,13 @@ describe('logging and editing tools', () => {
     })
 
     it('copy_diary_entries duplicates one entry, or copies a whole day', async () => {
-      const one = await callTool(writer, 'copy_diary_entries', { entry_ids: [oatsEntry], to_date: '2026-12-10' })
+      const id = await cupOfOats('2026-11-23')
+      await cupOfOats('2026-11-24')
+      await cupOfOats('2026-11-24')
+      const one = await callTool(writer, 'copy_diary_entries', { entry_ids: [id], to_date: '2026-12-10' })
       expect(one.data.entries).toHaveLength(1)
-      const all = await callTool(writer, 'copy_diary_entries', { from_date: '2026-12-06', to_date: '2026-12-11' })
-      expect(all.data.entries).toHaveLength(1)
+      const all = await callTool(writer, 'copy_diary_entries', { from_date: '2026-11-24', to_date: '2026-12-11' })
+      expect(all.data.entries).toHaveLength(2)
       expect((await callTool(writer, 'copy_diary_entries', { to_date: '2026-12-11' })).isError).toBe(true)
     })
   })
@@ -519,10 +539,12 @@ describe('logging and editing tools', () => {
 
   describe('the app shows what the assistant wrote', () => {
     it('Today\'s data has the entry, with the same totals', async () => {
-      const r = await call(day, 'GET', '/x', { cookie: alice.cookie, params: { date: D } })
+      const date = '2026-11-25'
+      await callTool(writer, 'log_quick_entry', { date, meal: 'lunch', name: 'Japanese mackerel bento', energy_kcal: 600, protein_g: 45 })
+      const r = await call(day, 'GET', '/x', { cookie: alice.cookie, params: { date } })
       const lunch = r.json.meals.find((m: { id: string }) => m.id === 'lunch')
       expect(lunch.entries.map((e: { name: string }) => e.name)).toContain('Japanese mackerel bento')
-      const viaMcp = await callTool(reader, 'get_day', { date: D })
+      const viaMcp = await callTool(reader, 'get_day', { date })
       expect(viaMcp.data.totals.energy_kcal).toBe(Math.round(r.json.totals.combined.totals.energy))
     })
   })
@@ -610,11 +632,19 @@ describe('deleting and targets', () => {
   })
 
   describe('targets', () => {
+    /** A person of its own with the usual targets from 2026-12-01, and a connection that may change them. */
+    const planned = async () => {
+      resetRateLimits()
+      const p = await signUp('planner')
+      await call(putTargets, 'PUT', '/x', { cookie: p.cookie, body: { effectiveFrom: '2026-12-01', targets: { energy: 2400, protein: 160, carbohydrate: 250, fat: 80 } } })
+      return mcpClient(mcpPost, (await mcpToken(h.db, p.id, ['nutrition:read', 'targets:write'])).access_token)
+    }
     it('needs its own permission', async () => {
       expect((await deleter.listTools()).tools.map((t) => t.name)).not.toContain('update_targets')
     })
 
     it('changes only what is named; null removes a target; from today on unless a day is given', async () => {
+      const planner = await planned()
       const r = await callTool(planner, 'update_targets', { protein_g: 180, fat_g: null, effective_from: '2026-12-10', confirm: true })
       expect(r.isError).toBe(false)
       expect(r.data.before).toMatchObject({ energy_kcal: 2400, protein_g: 160, fat_g: 80 })
@@ -623,27 +653,31 @@ describe('deleting and targets', () => {
       expect(t.data.base).toEqual({ energy_kcal: 2400, protein_g: 180, carbohydrate_g: 250 })
       const earlier = await callTool(planner, 'get_targets', { date: '2026-12-05' })
       expect(earlier.data.base.protein_g).toBe(160)
+      await planner.close()
     })
 
     it('a change dated back keeps later changes to other targets', async () => {
+      const planner = await planned()
       await callTool(planner, 'update_targets', { energy_kcal: 1800, effective_from: '2026-12-12', confirm: true })
       const r = await callTool(planner, 'update_targets', { protein_g: 170, effective_from: '2026-12-11', confirm: true })
       expect(r.isError).toBe(false)
       expect((await callTool(planner, 'get_targets', { date: '2026-12-11' })).data.base).toMatchObject({ energy_kcal: 2400, protein_g: 170 })
       expect((await callTool(planner, 'get_targets', { date: '2026-12-13' })).data.base).toMatchObject({ energy_kcal: 1800, protein_g: 170 })
-      // put things back for the tests below
-      await callTool(planner, 'update_targets', { energy_kcal: 2400, effective_from: '2026-12-12', confirm: true })
-      await callTool(planner, 'update_targets', { protein_g: 180, effective_from: '2026-12-11', confirm: true })
+      await planner.close()
     })
 
     it('a change dated back needs confirm: true and says which versions it changed; it is marked destructive', async () => {
+      const planner = await planned()
       const t = (await planner.listTools()).tools.find((x) => x.name === 'update_targets')!
       expect(t.annotations?.destructiveHint).toBe(true)
+      // a later version to be changed too (the targets set 2026-12-01, and this one)
+      expect((await callTool(planner, 'update_targets', { water_ml: 2500, effective_from: '2026-12-09', confirm: true })).isError).toBe(false)
       const no = await callTool(planner, 'update_targets', { fibre_g: 30, effective_from: '2026-12-02' })
       expect(no.isError).toBe(true)
       expect(no.text).toMatch(/^confirm_required/)
       const yes = await callTool(planner, 'update_targets', { fibre_g: 30, effective_from: '2026-12-02', confirm: true })
-      expect(yes.data.changed_versions).toEqual(expect.arrayContaining(['2026-12-02', '2026-12-10']))
+      expect(yes.data.changed_versions).toEqual(['2026-12-02', '2026-12-09'])
+      await planner.close()
     })
 
     it('refuses an empty change and impossible values', async () => {
@@ -653,18 +687,28 @@ describe('deleting and targets', () => {
   })
 
   describe('remaining', () => {
+    // a person of its own: the targets tests above change alice's
+    let carol: Awaited<ReturnType<typeof signUp>>
+    let carolClient: Client
+    beforeAll(async () => {
+      carol = await signUp('carol')
+      await call(putTargets, 'PUT', '/x', { cookie: carol.cookie, body: { effectiveFrom: '2026-12-01', targets: { energy: 2400, protein: 180, carbohydrate: 250 } } })
+      carolClient = await mcpClient(mcpPost, (await mcpToken(h.db, carol.id, ['nutrition:read', 'nutrition:write'])).access_token)
+    })
+    afterAll(() => carolClient?.close())
+
     it('get_day says what is left of each target; a value some entries lack is an upper bound', async () => {
       const date = '2026-12-20'
-      await quick(alice.cookie, 'Bento', { energy: 600, protein: 45 }, date)
-      await quick(alice.cookie, 'Rice', { energy: 300, protein: 6, carbohydrate: 66 }, date, 'dinner')
-      const r = await callTool(deleter, 'get_day', { date })
+      await quick(carol.cookie, 'Bento', { energy: 600, protein: 45 }, date)
+      await quick(carol.cookie, 'Rice', { energy: 300, protein: 6, carbohydrate: 66 }, date, 'dinner')
+      const r = await callTool(carolClient, 'get_day', { date })
       expect(r.data.remaining.energy_kcal).toEqual({ target: 2400, consumed: 900, remaining: 1500, percent: 38, partial: false })
       expect(r.data.remaining.protein_g).toMatchObject({ target: 180, consumed: 51, remaining: 129 })
       expect(r.data.remaining.carbohydrate_g).toMatchObject({ consumed: 66, partial: true })
     })
 
     it('a log answer carries the new remaining too', async () => {
-      const r = await callTool(deleter, 'log_quick_entry', { date: '2026-12-21', meal: 'lunch', name: 'Salad', energy_kcal: 400, protein_g: 30 })
+      const r = await callTool(carolClient, 'log_quick_entry', { date: '2026-12-21', meal: 'lunch', name: 'Salad', energy_kcal: 400, protein_g: 30 })
       expect(r.data.day.remaining.protein_g).toMatchObject({ consumed: 30, remaining: 150 })
     })
   })

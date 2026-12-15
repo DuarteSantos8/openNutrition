@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { eq } from 'drizzle-orm'
 import { freshDb, signUp } from '../helpers'
 import { apiTokens, oauthClients, users } from '@/db/schema'
-import { count } from 'drizzle-orm'
+import { count, like } from 'drizzle-orm'
 import { resetConfig } from '@/server/config'
 import { approve, consentView, deny, startAuthorize } from '@/modules/mcp/oauth/authorize'
 import { registerClient, resolveClient } from '@/modules/mcp/oauth/clients'
@@ -43,6 +43,7 @@ const pkce = () => {
 beforeAll(async () => {
   process.env.APP_URL = APP
   process.env.MCP_ENABLED = 'true'
+  process.env.LOGIN_REQUIRED = 'true'
   resetConfig()
   h = await freshDb()
   alice = await signUp('alice')
@@ -261,6 +262,8 @@ describe('token endpoint', () => {
   it('exchanges a code for an audience-bound access token and a refresh token', async () => {
     const id = await newClient()
     const { code, verifier } = await signIn(id, { scopes: ['nutrition:read', 'nutrition:write'] })
+    vi.useFakeTimers({ toFake: ['Date'] }) // frozen: the answer's expires_in is exact however slow the database is
+    const at = Date.now()
     const t = await exchange(id, code, verifier)
     expect(t).toMatchObject({ token_type: 'Bearer', expires_in: 3600, scope: 'nutrition:read nutrition:write' })
     expect(t.access_token).toMatch(/^on_/)
@@ -270,6 +273,8 @@ describe('token endpoint', () => {
     const [row] = await h.db.select().from(apiTokens).where(eq(apiTokens.id, v!.tokenId))
     expect(row.audience).toBe(RESOURCE)
     expect(row.tokenHash).not.toBe(t.access_token)
+    expect(row.expiresAt!.getTime()).toBe(at + 3600_000)
+    expect(row.grantExpiresAt!.getTime()).toBe(at + 90 * 86_400_000)
   })
 
   it('grants what the person ticked, not what the client asked for', async () => {
@@ -381,27 +386,52 @@ describe('housekeeping', () => {
 })
 
 describe('client cap', () => {
+  const MAX = 500
+  const DAY = 86_400_000
+  const total = async () => (await h.db.select({ n: count() }).from(oauthClients))[0].n
+  const exists = async (id: string) => (await h.db.select({ id: oauthClients.id }).from(oauthClients).where(eq(oauthClients.id, id))).length === 1
+  /** Unused DCR clients, 30 days old (past the 15-minute guard, inside the 90-day window): only the cap can remove them. */
+  async function fillTo(n: number, prefix: string, at: (i: number) => { createdAt: Date; lastUsedAt?: Date }) {
+    const k = n - (await total())
+    const ids = Array.from({ length: k }, (_, i) => `onc_fill_${prefix}${String(i).padStart(4, '0')}`)
+    await h.db.insert(oauthClients).values(ids.map((id, i) => ({ id, kind: 'dcr' as const, name: 'x', redirectUris: ['https://f.example.com/cb'], ...at(i) })))
+    expect(await total()).toBe(n)
+    return ids
+  }
+  // each test starts at its own count: no filler left by the other
+  beforeEach(() => h.db.delete(oauthClients).where(like(oauthClients.id, 'onc_fill_%')))
+
   it('keeps at most 500 clients, never drops one with a live connection, and counts metadata-document clients too', async () => {
     const keep = await newClient('https://keep.example.com/cb', 'In use')
     const { code, verifier } = await signIn(keep, { redirect: 'https://keep.example.com/cb' })
     await tokenRequest(h.db, { grant_type: 'authorization_code', client_id: keep, code, code_verifier: verifier, redirect_uri: 'https://keep.example.com/cb' })
-    // make the in-use client the oldest and least recently used of all
+    // the in-use client is the oldest and least recently used of all: first in line but for its connection
     await h.db.update(oauthClients).set({ createdAt: new Date(2000, 0, 1), lastUsedAt: new Date(2000, 0, 1) }).where(eq(oauthClients.id, keep))
-    const filler = Array.from({ length: 520 }, (_, i) => ({ id: `onc_filler${i}`, kind: 'dcr' as const, name: 'x', redirectUris: ['https://f.example.com/cb'], createdAt: new Date(2020, 0, 1, 0, i) }))
-    await h.db.insert(oauthClients).values(filler)
+    const base = Date.now() - 30 * DAY
+    const filler = await fillTo(MAX, 'cap', (i) => ({ createdAt: new Date(base + i * 60_000) }))
     docs.set('https://cap.example.com/c.json', JSON.stringify({ client_id: 'https://cap.example.com/c.json', redirect_uris: ['https://cap.example.com/cb'] }))
     expect(await resolveClient(h.db, 'https://cap.example.com/c.json')).not.toBeNull()
-    await registerClient(h.db, { redirect_uris: ['https://new.example.com/cb'] })
-    const [{ n }] = await h.db.select({ n: count() }).from(oauthClients)
-    expect(n).toBeLessThanOrEqual(500)
-    expect(await h.db.select().from(oauthClients).where(eq(oauthClients.id, keep))).toHaveLength(1)
+    expect(await total()).toBe(MAX)
+    expect(await exists(filler[0])).toBe(false) // the least recently used unprotected client made room
+    expect(await exists(filler[1])).toBe(true)
+    const r = await registerClient(h.db, { redirect_uris: ['https://new.example.com/cb'] })
+    expect(await total()).toBe(MAX)
+    expect(await exists(filler[1])).toBe(false)
+    expect(await exists(filler[2])).toBe(true)
+    expect(await exists(keep)).toBe(true)
+    expect(await exists('https://cap.example.com/c.json')).toBe(true)
+    expect(await exists(r.body.client_id)).toBe(true)
   })
   it('never drops a client registered minutes ago (it may be in the middle of its sign-in)', async () => {
     const young = await newClient('https://young.example.com/cb', 'Young')
-    const filler = Array.from({ length: 30 }, (_, i) => ({ id: `onc_more${i}`, kind: 'dcr' as const, name: 'x', redirectUris: ['https://f.example.com/cb'], createdAt: new Date(2020, 0, 2, 0, i) }))
-    await h.db.insert(oauthClients).values(filler)
-    for (let i = 0; i < 5; i++) await registerClient(h.db, { redirect_uris: ['https://new.example.com/cb'] })
-    expect(await h.db.select().from(oauthClients).where(eq(oauthClients.id, young))).toHaveLength(1)
+    // registered five minutes ago and never used: by last use it is the first in line
+    await h.db.update(oauthClients).set({ createdAt: new Date(Date.now() - 5 * 60_000) }).where(eq(oauthClients.id, young))
+    // older clients, each used a minute ago
+    const filler = await fillTo(MAX, 'busy', () => ({ createdAt: new Date(Date.now() - 30 * DAY), lastUsedAt: new Date(Date.now() - 60_000) }))
+    await registerClient(h.db, { redirect_uris: ['https://new.example.com/cb'] })
+    expect(await total()).toBe(MAX)
+    expect(await exists(young)).toBe(true)
+    expect((await Promise.all(filler.map(exists))).filter(Boolean)).toHaveLength(filler.length - 1)
   })
 })
 

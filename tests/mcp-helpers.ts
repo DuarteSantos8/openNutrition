@@ -16,6 +16,7 @@ export const APP = 'https://food.example.com'
 export function enableMcp() {
   process.env.APP_URL = APP
   process.env.MCP_ENABLED = 'true'
+  process.env.LOGIN_REQUIRED = 'true' // MCP needs sign-in; a shell's LOGIN_REQUIRED=false must not switch it off
   resetConfig()
 }
 
