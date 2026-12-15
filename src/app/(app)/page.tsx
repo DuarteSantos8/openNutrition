@@ -598,7 +598,8 @@ function Overview({ totals, targets, doses, water }: { totals: Totals; targets: 
   const { t, fmt, user } = useApp()
   const conf = userRings(user)
   // an empty day is a real zero; "unknown" only when entries exist but none states the value
-  const val = (c: NutrientCode) => (totals.count === 0 ? 0 : totals.totals[c])
+  // (`count` is the food entries only: a supplement taken on a day without food still has its values)
+  const val = (c: NutrientCode) => totals.totals[c] ?? (totals.count === 0 ? 0 : undefined)
   const eaten = val('energy')
   const goal = targets?.energy
   const remaining = goal && eaten !== undefined ? goal - eaten : null
