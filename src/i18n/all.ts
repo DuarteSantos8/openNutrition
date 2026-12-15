@@ -9,6 +9,7 @@ import pt from './pt'
 import vi from './vi'
 import zh from './zh'
 import zhHant from './zh-Hant'
+import pl from './pl'
 import { registerLocale } from './index'
 
 registerLocale('de', de)
@@ -19,5 +20,6 @@ registerLocale('pt', pt)
 registerLocale('vi', vi)
 registerLocale('zh-Hans', zh)
 registerLocale('zh-Hant', zhHant)
+registerLocale('pl', pl)
 
 export { translator } from './index'
