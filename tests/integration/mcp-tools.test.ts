@@ -14,7 +14,7 @@ import { PUT as fav } from '@/app/api/v1/favourites/[foodId]/route'
 import { POST as createRecipe } from '@/app/api/v1/recipes/route'
 import { users, diaryEntries, foods } from '@/db/schema'
 import { getDay } from '@/modules/diary/service'
-import { upsertFoods } from '@/modules/foods/service'
+import { contributeFood, upsertFoods } from '@/modules/foods/service'
 import type { NormalizedFood } from '@/modules/sources/types'
 import { resetConfig } from '@/server/config'
 import { GET as day } from '@/app/api/v1/diary/[date]/route'
@@ -577,6 +577,62 @@ describe('logging and editing tools', () => {
     })
     it('needs energy, as every catalogue food does', async () => {
       expect((await callTool(cataloguer, 'save_custom_food', { name: 'Mystery', per: '100g', protein_g: 3 })).isError).toBe(true)
+    })
+  })
+
+  describe('edits that must not lose or skip anything', () => {
+    it('refuses inherited names such as toString in other', async () => {
+      for (const other of [{ toString: 1 }, { constructor: 2 }]) {
+        const r = await callTool(writer, 'log_quick_entry', { date: '2027-01-20', meal: 'lunch', name: 'Inherited', energy_kcal: 100, other })
+        expect(r.isError).toBe(true)
+        expect(r.text).toMatch(/^invalid_nutrient/)
+      }
+      expect(await entriesOn('2027-01-20')).toHaveLength(0)
+    })
+
+    it('null in other makes a further nutrient unknown again', async () => {
+      const date = '2027-01-21'
+      const q = await callTool(writer, 'log_quick_entry', { date, meal: 'lunch', name: 'Iron bowl', energy_kcal: 300, other: { iron_mg: 3 } })
+      const id = q.data.entries[0].id
+      expect((await callTool(reader, 'get_diary_entry', { id })).data.entry.nutrients.iron_mg).toBe(3)
+      const u = await callTool(writer, 'update_diary_entry', { id, other: { iron_mg: null } })
+      expect(u.isError).toBe(false)
+      const e = (await callTool(reader, 'get_diary_entry', { id })).data.entry
+      expect(e.nutrients).not.toHaveProperty('iron_mg')
+      expect(e.nutrients.energy_kcal).toBe(300)
+    })
+
+    it('an entry from a removed meal is not silently skipped', async () => {
+      const date = '2027-01-22'
+      const q = await callTool(writer, 'log_quick_entry', { date, meal: 'lunch', name: 'Old brunch', energy_kcal: 250 })
+      const id = q.data.entries[0].id
+      await h.db.update(diaryEntries).set({ mealSlot: 'brunch' }).where(eq(diaryEntries.id, id))
+      const refused = await callTool(writer, 'copy_diary_entries', { entry_ids: [id], to_date: '2027-01-23' })
+      expect(refused.isError).toBe(true)
+      expect(refused.text).toMatch(/^unknown_meal/)
+      expect(await entriesOn('2027-01-23')).toHaveLength(0)
+      const ok = await callTool(writer, 'copy_diary_entries', { entry_ids: [id], to_date: '2027-01-23', to_meal: 'lunch' })
+      expect(ok.isError).toBe(false)
+      expect(await entriesOn('2027-01-23')).toHaveLength(1)
+    })
+
+    it('editing a food keeps what the edit does not mention', async () => {
+      const [user] = await h.db.select().from(users).where(eq(users.id, alice.id))
+      const made = await contributeFood(h.db, user as never, { name: 'Muesli', brand: 'B', category: 'Cereal', basisUnit: 'g', nutrients: { energy: 400, protein: 10 }, servings: [{ label: 'bowl', quantity: 60, unit: 'g' }], packageQuantity: 500, density: 0.5 })
+      const r = await callTool(cataloguer, 'save_custom_food', { id: made.id, name: 'Muesli', per: '100g', energy_kcal: 410 })
+      expect(r.isError).toBe(false)
+      const [row] = await h.db.select().from(foods).where(eq(foods.id, made.id))
+      expect(row).toMatchObject({ category: 'Cereal', density: 0.5, packageQuantity: 500, brand: 'B', nutrients: { energy: 410, protein: 10 } })
+      expect(row.servings).toHaveLength(1)
+      const c = await callTool(cataloguer, 'save_custom_food', { id: made.id, name: 'Muesli', per: '100g', brand: null, protein_g: null })
+      expect(c.isError).toBe(false)
+      const [cleared] = await h.db.select().from(foods).where(eq(foods.id, made.id))
+      expect(cleared.brand).toBeNull()
+      expect(cleared.nutrients).toEqual({ energy: 410 })
+      expect(cleared.servings).toHaveLength(1)
+      const s = await callTool(cataloguer, 'save_custom_food', { id: made.id, name: 'Muesli', per: '100g', servings: [] })
+      expect(s.isError).toBe(false)
+      expect((await h.db.select().from(foods).where(eq(foods.id, made.id)))[0].servings).toEqual([])
     })
   })
 

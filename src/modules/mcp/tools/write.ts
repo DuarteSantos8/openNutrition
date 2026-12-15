@@ -8,13 +8,13 @@ import { createHash } from 'node:crypto'
 import { and, eq, gt, inArray, not, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { diaryEntries } from '@/db/schema'
-import type { NutrientCode } from '@/lib/nutrients/registry'
+import { diaryEntries, foods } from '@/db/schema'
 import { upsertWeight } from '@/modules/analytics/service'
 import {
   addEntries,
   copyEntries,
   copyEntryIds,
+  DRINKS_SLOT,
   createSavedMeal,
   logSavedMeal,
   setNote,
@@ -57,7 +57,7 @@ function nutrientFields<T extends z.ZodTypeAny>(make: () => T) {
 const otherInput = z.record(z.string(), z.number().min(0).max(100000)).optional().describe('Further nutrients by field name, e.g. { "iron_mg": 3.1, "vitamin_c_mg": 40 }')
 
 /** Named fields (energy_kcal ...) to registry codes; a name that is not a nutrient is refused. */
-function toCodes(input: Record<string, unknown>, other?: Record<string, number>): Record<string, number | null> {
+function toCodes(input: Record<string, unknown>, other?: Record<string, number | null>): Record<string, number | null> {
   const out: Record<string, number | null> = {}
   for (const c of MAIN_CODES) {
     const v = input[fieldName(c)]
@@ -65,7 +65,8 @@ function toCodes(input: Record<string, unknown>, other?: Record<string, number>)
   }
   const unknown: string[] = []
   for (const [k, v] of Object.entries(other ?? {})) {
-    const code = NUTRIENT_FIELDS[k]
+    // own names only: toString, constructor and the like are not nutrients
+    const code = Object.hasOwn(NUTRIENT_FIELDS, k) ? NUTRIENT_FIELDS[k] : undefined
     if (code) out[code] = v
     else unknown.push(k)
   }
@@ -295,13 +296,13 @@ export const updateEntryTool = defineTool({
     estimated: z.boolean().optional(),
     name: z.string().trim().min(1).max(200).optional().describe('Quick entries only'),
     ...nutrientFields(() => z.number().min(0).max(100000).nullable().optional()),
-    other: z.record(z.string(), z.number().min(0).max(100000)).optional(),
+    other: z.record(z.string(), z.number().min(0).max(100000).nullable()).optional().describe('Further nutrients by field name; null makes one unknown again'),
   }),
   run: async (ctx, input) => once(ctx, 'update_diary_entry', input, async (c) => {
     const before = await ownEntry(c, input.id as string)
     if (input.amount !== undefined && input.portion_factor !== undefined) throw new ToolError('invalid_input', 'Give amount or portion_factor, not both')
     const amount = (input.amount as number | undefined) ?? (input.portion_factor ? before.amount * (input.portion_factor as number) : undefined)
-    const values = toCodes(input, input.other as Record<string, number> | undefined)
+    const values = toCodes(input, input.other as Record<string, number | null> | undefined)
     const changesQuick = Object.keys(values).length > 0 || input.name !== undefined
     // quick values are totals of the entry as it will be; the snapshot keeps one portion
     const per = amount ?? before.amount
@@ -341,6 +342,13 @@ export const copyTool = defineTool({
     return withMeals(ctx, () =>
       once(ctx, 'copy_diary_entries', input, async (c) => {
         if (input.entry_ids && !input.entry_ids.every((id) => z.uuid().safeParse(id).success)) throw notFound('entry')
+        if (input.entry_ids && !input.to_meal) {
+          // an entry whose meal was removed from the settings would be skipped by the copy: say so instead
+          const slots = c.user.settings.mealSlots.map((m) => m.id)
+          const found = await c.db.select({ id: diaryEntries.id, mealSlot: diaryEntries.mealSlot }).from(diaryEntries).where(and(inArray(diaryEntries.id, input.entry_ids), eq(diaryEntries.userId, c.user.id)))
+          const orphans = found.filter((e) => e.mealSlot !== DRINKS_SLOT && !slots.includes(e.mealSlot)).map((e) => e.id)
+          if (orphans.length) throw new ToolError('unknown_meal', `Entries ${orphans.join(', ')} are in a meal that no longer exists; give to_meal (${[...slots, DRINKS_SLOT].join(', ')})`)
+        }
         const rows = input.entry_ids
           ? await copyEntryIds(c.db, c.user, { ids: input.entry_ids, toDate: to, toMeal: input.to_meal })
           : await copyEntries(c.db, c.user, { fromDate: resolveDate(input.from_date, c), toDate: to, fromMeal: input.from_meal, toMeal: input.to_meal })
@@ -408,6 +416,14 @@ export const weightTool = defineTool({
   },
 })
 
+/** A food this person added (the one an edit starts from). */
+async function ownCustomFood(ctx: ToolCtx, id: string) {
+  if (!z.uuid().safeParse(id).success) throw notFound('food')
+  const [f] = await ctx.db.select().from(foods).where(and(eq(foods.id, id), eq(foods.source, 'user'), eq(foods.createdBy, ctx.user.id))).limit(1)
+  if (!f) throw notFound('food')
+  return f
+}
+
 export const customFoodTool = defineTool({
   name: 'save_custom_food',
   title: 'Add a food to the catalogue',
@@ -418,24 +434,38 @@ export const customFoodTool = defineTool({
   input: z.object({
     id: idInput('food').optional(),
     name: z.string().trim().min(1).max(200),
-    brand: z.string().trim().max(120).optional(),
-    barcode: z.string().trim().max(20).optional(),
+    brand: z.string().trim().max(120).nullable().optional().describe('With id: null removes it, leaving it out keeps it'),
+    barcode: z.string().trim().max(20).nullable().optional().describe('With id: null removes it, leaving it out keeps it'),
     per: z.enum(['100g', '100ml']),
-    ...nutrientFields(() => z.number().min(0).max(100000).optional()),
-    other: otherInput,
+    ...nutrientFields(() => z.number().min(0).max(100000).nullable().optional()),
+    other: z.record(z.string(), z.number().min(0).max(100000).nullable()).optional().describe('Further nutrients by field name, e.g. { "iron_mg": 3.1 }; with id, null removes one'),
     servings: z.array(z.object({ label: z.string().trim().min(1).max(80), grams_or_ml: z.number().positive().max(100000) })).max(10).optional(),
     request_id: requestId,
   }),
+  // with id this is a patch: what the call leaves out keeps its stored value
   run: async (ctx, input) => once(ctx, 'save_custom_food', input, async (c) => {
     const basisUnit: 'g' | 'ml' = input.per === '100ml' ? 'ml' : 'g'
-    const nutrients = toCodes(input, input.other as Record<string, number> | undefined) as Partial<Record<NutrientCode, number>>
+    const given = toCodes(input, input.other as Record<string, number | null> | undefined)
+    const stored = input.id ? await ownCustomFood(c, input.id as string) : undefined
+    const sameBasis = !stored || stored.basisUnit === basisUnit
+    const nutrients: Record<string, number> = { ...(stored?.nutrients as Record<string, number> | undefined) }
+    for (const [code, v] of Object.entries(given)) {
+      if (v === null) delete nutrients[code]
+      else nutrients[code] = v
+    }
+    const newServings = input.servings as { label: string; grams_or_ml: number }[] | undefined
     const body = contributionSchema.parse({
       name: input.name as string,
-      brand: (input.brand as string | undefined) ?? null,
-      barcode: (input.barcode as string | undefined) ?? null,
+      brand: input.brand !== undefined ? input.brand : (stored?.brand ?? null),
+      barcode: input.barcode !== undefined ? input.barcode : (stored?.barcode ?? null),
+      category: stored?.category ?? null,
+      density: stored?.density ?? null,
+      packageQuantity: sameBasis ? (stored?.packageQuantity ?? null) : null,
       basisUnit,
-      nutrients: nutrients as Record<string, number>,
-      servings: ((input.servings as { label: string; grams_or_ml: number }[] | undefined) ?? []).map((s) => ({ label: s.label, quantity: s.grams_or_ml, unit: basisUnit })),
+      nutrients,
+      servings: newServings
+        ? newServings.map((s) => ({ label: s.label, quantity: s.grams_or_ml, unit: basisUnit }))
+        : sameBasis ? (stored?.servings ?? []).map((s) => ({ label: s.label, quantity: s.quantity, unit: basisUnit })) : [],
     })
     const row = input.id ? await updateContribution(c.db, c.user, input.id as string, body) : await contributeFood(c.db, c.user, body)
     return { saved: true, food: foodOut(row, true) }
