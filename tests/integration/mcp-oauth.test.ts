@@ -7,6 +7,7 @@ import { freshDb, signUp } from '../helpers'
 import { apiTokens, oauthClients, oauthRequests, users } from '@/db/schema'
 import { count, inArray, like } from 'drizzle-orm'
 import { loggedDb } from '../mcp-helpers'
+import type { Db } from '@/db'
 import { resetConfig } from '@/server/config'
 import { hit, LIMITS, resetRateLimits } from '@/server/ratelimit'
 import { approve, consentView, deny, startAuthorize } from '@/modules/mcp/oauth/authorize'
@@ -884,19 +885,29 @@ describe('limits', () => {
     const two = await newClient()
     const b = await signIn(two, { userId: u.id })
     const { db: logged, seen } = loggedDb(h.db)
+    const db = new Proxy(logged, {
+      get(target, prop, receiver) {
+        if (prop !== 'transaction') return Reflect.get(target, prop, receiver)
+        return (...a: Parameters<typeof target.transaction>) => {
+          seen.push('-- begin')
+          return target.transaction(...a)
+        }
+      },
+    }) as Db
     const results = await Promise.allSettled([
-      tokenRequest(logged, { grant_type: 'authorization_code', client_id: one, code: a.code, code_verifier: a.verifier, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', resource: RESOURCE }),
+      tokenRequest(db, { grant_type: 'authorization_code', client_id: one, code: a.code, code_verifier: a.verifier, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', resource: RESOURCE }),
       exchange(two, b.code, b.verifier),
     ])
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(2)
     expect(await h.db.select({ id: apiTokens.id }).from(apiTokens).where(and(eq(apiTokens.userId, u.id), isNull(apiTokens.revokedAt)))).toHaveLength(20)
-    // on PostgreSQL the two could both count 20 at once: the person's row is locked first, before
-    // the code is claimed and the grant made
-    const lock = seen.findIndex((q) => /from "users".*for no key update/i.test(q))
+    // on PostgreSQL the two could both count 20 at once: the person's row is the transaction's first
+    // lock, before the code is claimed and the grant made
+    const begin = seen.indexOf('-- begin')
     const claim = seen.findIndex((q) => /update "oauth_requests" set "used_at"/.test(q))
     const issued = seen.findIndex((q) => /insert into "api_tokens"/.test(q))
-    expect(lock).toBeGreaterThanOrEqual(0)
-    expect(lock).toBeLessThan(claim)
+    expect(begin).toBeGreaterThanOrEqual(0)
+    expect(seen[begin + 1]).toMatch(/from "users".*for no key update/i)
+    expect(claim).toBe(begin + 2)
     expect(claim).toBeLessThan(issued)
   })
   it('a connection that has run out does not count toward the 20', async () => {

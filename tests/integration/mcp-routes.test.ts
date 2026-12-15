@@ -16,7 +16,7 @@ import { resetConfig } from '@/server/config'
 import { resetRateLimits } from '@/server/ratelimit'
 import { count, eq, like, sql } from 'drizzle-orm'
 import { GET as summary } from '@/app/api/v1/integration/summary/route'
-import { apiTokens, oauthClients } from '@/db/schema'
+import { apiTokens, oauthClients, users } from '@/db/schema'
 import { createToken } from '@/modules/integration/service'
 import { issuer, mcpEnabled, resourceUrl, mcpConfigWarning } from '@/modules/mcp/config'
 import { MCP_SCOPES, parseScopes } from '@/modules/mcp/scopes'
@@ -29,6 +29,8 @@ import { GET as exportRoute } from '@/app/api/v1/me/export/route'
 import { POST as changePassword } from '@/app/api/v1/me/password/route'
 import { verifyAccessToken } from '@/modules/mcp/oauth/tokens'
 import { createAssistantToken, MAX_LOCAL_TOKENS } from '@/modules/mcp/assistants'
+import { deleteAccount } from '@/modules/account/service'
+import type { Db } from '@/db'
 
 // The OAuth routes as a client and a browser meet them: off means not there (404), on means the
 // discovery documents, registration, authorize -> consent -> code, token (form or JSON, client id
@@ -638,6 +640,28 @@ describe('Settings, AI assistants', () => {
       const r = await call(create, 'POST', '/x', { cookie: u.cookie, body: { name: 'Old', scopes: ['nutrition:read'], days: 30 } })
       await h.db.update(apiTokens).set({ grantExpiresAt: new Date(Date.now() - 1000) }).where(eq(apiTokens.id, r.json.record.id))
       expect((await call(list, 'GET', '/x', { cookie: u.cookie })).json.items).toHaveLength(0)
+    })
+
+    it('deleting the account locks the person\'s row first, as an assistant\'s change does', async () => {
+      const u = await signUp('goodbye')
+      const [user] = await h.db.select().from(users).where(eq(users.id, u.id))
+      const { db: logged, seen } = loggedDb(h.db)
+      const db = new Proxy(logged, {
+        get(target, prop, receiver) {
+          if (prop !== 'transaction') return Reflect.get(target, prop, receiver)
+          return (...a: Parameters<typeof target.transaction>) => {
+            seen.push('-- begin')
+            return target.transaction(...a)
+          }
+        },
+      }) as Db
+      await deleteAccount(db, user, 'correct horse battery', '/nonexistent-upload-dir')
+      expect(await h.db.select().from(users).where(eq(users.id, u.id))).toHaveLength(0)
+      // an assistant's change holds the person's row, then its reservation; the deletion's cascade
+      // reaches that reservation only after the person's row, so the two cannot wait on each other
+      const begin = seen.indexOf('-- begin')
+      expect(begin).toBeGreaterThanOrEqual(0)
+      expect(seen[begin + 1]).toMatch(/from "users".*for update/i)
     })
 
     it('changing the password ends every assistant connection, not the openGym token', async () => {

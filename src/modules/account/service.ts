@@ -460,6 +460,9 @@ export async function deleteAccount(db: Db, user: User, password: string, upload
   const ok = user.passwordHash ? await verifyPassword(password, user.passwordHash) : passkeyOwner === user.id
   if (!ok) throw new HttpError(401, 'invalid_credentials', user.passwordHash ? 'Password is wrong' : 'Confirm with your passkey')
   await db.transaction(async (tx) => {
+    // the person's row first, as every change of theirs takes it: an assistant's change holding its
+    // reservation then never waits on this deletion while the deletion waits on that reservation
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for('update')
     const pending = await tx.select({ id: foods.id, status: foods.status }).from(foods).where(eq(foods.createdBy, user.id))
     const drop = pending.filter((f) => f.status !== 'active').map((f) => f.id)
     if (drop.length) await tx.delete(foods).where(inArray(foods.id, drop))
