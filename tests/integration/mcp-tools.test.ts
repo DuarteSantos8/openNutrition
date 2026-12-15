@@ -412,10 +412,12 @@ describe('logging and editing tools', () => {
       const args = { date: '2026-10-02', meal: 'lunch', name: 'Curry', energy_kcal: 750, request_id: 'atomic-1' }
       await h.db.execute(sql`create or replace function test_refuse_store() returns trigger language plpgsql as $$ begin raise exception 'store refused'; end $$`)
       await h.db.execute(sql`create trigger test_refuse_store before update on idempotency_keys for each row execute function test_refuse_store()`)
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {}) // the refused store is logged
       try {
         expect((await callTool(writer, 'log_quick_entry', args)).isError).toBe(true)
         expect(await entriesOn('2026-10-02')).toHaveLength(0)
       } finally {
+        logged.mockRestore()
         await h.db.execute(sql`drop trigger if exists test_refuse_store on idempotency_keys`)
         await h.db.execute(sql`drop function if exists test_refuse_store()`)
       }
@@ -426,7 +428,7 @@ describe('logging and editing tools', () => {
     })
 
     it('every tool with request_id saves its change and answers a retry from the stored answer', async () => {
-      resetRateLimits() // 18 changes: within the hourly write limit whatever ran before
+      resetRateLimits() // 16 changes: within the hourly write limit whatever ran before, and after
       const D2 = '2026-10-03'
       const twice = async (c: Client, tool: string, args: Record<string, unknown>) => {
         const a = await callTool(c, tool, args)
@@ -446,6 +448,7 @@ describe('logging and editing tools', () => {
       const food = await twice(cataloguer, 'save_custom_food', { name: 'Every granola', per: '100g', energy_kcal: 450, request_id: 'every-food-new' })
       await twice(cataloguer, 'save_custom_food', { id: food.food.id, name: 'Every granola', per: '100g', energy_kcal: 460, request_id: 'every-food-edit' })
       expect((await entriesOn(D2)).map((e) => e.mealSlot).sort()).toEqual(['breakfast', 'dinner', 'lunch', 'snacks'])
+      resetRateLimits()
     })
 
     it('dry_run shows what would be saved and saves nothing', async () => {

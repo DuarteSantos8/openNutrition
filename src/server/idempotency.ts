@@ -62,7 +62,7 @@ export async function runOnce<T>(
   // Own the key before running: a new reservation, or one left behind by a crash, taken over by
   // exactly one caller. A reservation that vanished in between (its request failed) is tried again.
   for (let tries = 0; ; tries++) {
-    const [reserved] = await db.insert(idempotencyKeys).values({ userId, key, status: 0, response: null, createdAt: new Date() }).onConflictDoNothing().returning()
+    const [reserved] = await db.insert(idempotencyKeys).values({ userId, key, status: 0, response: null }).onConflictDoNothing().returning()
     if (reserved) break
     const [hit] = await db.select().from(idempotencyKeys).where(where).limit(1)
     if (hit && hit.status > 0) return { status: hit.status, body: hit.response as T, replayed: true }
