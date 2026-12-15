@@ -33,9 +33,15 @@ the project.
 | `npm run import:swiss -- <file.xlsx>` | Swiss Food Composition Database workbook |
 | `npm run import:tfda -- <20_2.csv>` | Taiwan Food Nutrient Database CSV |
 | `npm run import:dsld -- --query="creatine"` | NIH supplement labels |
+| `npm run import:supplement-names -- [file]` | apply reviewed supplement translations (defaults to `seed/supplement-names-zh.json`) |
 
 All importers upsert by `(source, source_id)` and record a row in `import_runs`; rerunning updates records
 instead of duplicating them.
+
+`import:supplement-names` is the explicit correction path: values in the file replace stored values.
+DSLD re-imports and `db:seed` do the opposite and keep stored translations. It matches products by
+`source='dsld'` + `sourceId`, and ingredients by exact English name or form; `--strict` exits non-zero
+when a key matches nothing.
 
 Project layout and rules: [architecture.md](architecture.md). The short version: one Next.js 16 app
 (App Router, `src/proxy.ts` instead of middleware) with the UI and a versioned JSON API under `/api/v1`,

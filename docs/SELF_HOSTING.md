@@ -126,6 +126,14 @@ docker compose up -d --build
 
 Database migrations run by themselves when the app starts. Make a backup first: [backup-restore.md](backup-restore.md).
 
+If the catalogue was imported from DSLD, apply the bundled reviewed translations after upgrading:
+
+```bash
+docker compose --profile tools run --rm tools npm run import:supplement-names
+```
+
+The command is idempotent and only touches DSLD products; re-running it is safe.
+
 ## When something is off
 
 | What you see | What to check |
