@@ -5,6 +5,7 @@ const pl: Record<MessageKey, string> = {
   'app.name': 'openNutrition',
   'app.tagline': 'Odżywianie, suplementy i waga ciała. Twoje dane, Twój serwer.',
 
+
   'common.save': 'Zapisz',
   'common.cancel': 'Anuluj',
   'common.delete': 'Usuń',
@@ -81,11 +82,13 @@ const pl: Record<MessageKey, string> = {
   'common.page': 'Strona {n}',
   'common.loadMore': 'Pokaż więcej',
 
+
   'tab.today': 'Dzisiaj',
   'tab.insights': 'Statystyki',
   'tab.add': 'Dodaj',
   'tab.supplements': 'Suplementy',
   'tab.settings': 'Ustawienia',
+
 
   'auth.signIn': 'Zaloguj się',
   'auth.signUp': 'Stwórz konto',
@@ -144,6 +147,7 @@ const pl: Record<MessageKey, string> = {
   'settings.noPassword': 'Jeszcze nie masz hasła: logujesz się za pomocą kodów przechodnich.',
   'settings.deleteWithPasskey': 'Potwierdź swoim kodem przechodnim',
 
+
   'dash.remaining': 'pozostałe',
   'dash.over': 'przekroczone',
   'dash.consumed': 'zjedzone',
@@ -158,6 +162,7 @@ const pl: Record<MessageKey, string> = {
   'dash.quick.supplement': 'Dodatek',
   'dash.meals': 'Posiłki',
   'dash.supplementsToday': 'Dziś suplementy',
+  'dash.suppCount': '{taken} z {n}',
   'dash.allTaken': 'Wszystkie zaplanowane dawki przyjęte',
   'dash.legend.estimated': 'szacunkowe',
   'dash.legend.missing': 'niektórym pozycjom brakuje tej wartości',
@@ -169,6 +174,7 @@ const pl: Record<MessageKey, string> = {
   'dash.emptyDayHint': 'Dodaj swój pierwszy posiłek za pomocą wyszukiwania, kodu kreskowego lub zdjęcia.',
   'dash.addTo': 'Dodaj do {meal}',
   'dash.entries': '{n} wpisów',
+
 
   'meal.copyFromYesterday': 'Kopiuj z wczoraj',
   'meal.copyPrevious': 'Kopiuj poprzedni posiłek',
@@ -183,7 +189,9 @@ const pl: Record<MessageKey, string> = {
   'meal.copyToGo': 'Kopiuj do {n} dni',
   'meal.copiedTo': 'Skopiowano do {n} dni. Gotowanie na zapas posortowane.',
 
+
   'add.title': 'Dodaj jedzenie',
+  'add.left': 'Pozostało',
   'add.to': 'do posiłku {meal}',
   'add.searchPlaceholder': 'Szukaj produktów i marek',
   'add.tab.search': 'Szukaj',
@@ -220,6 +228,7 @@ const pl: Record<MessageKey, string> = {
   'add.logged': 'Dodano {name}',
   'add.scan': 'Przejdź do skanera',
   'add.photo': 'Zrób zdjęcie',
+
 
   'food.amount': 'Ilość',
   'food.unit': 'Jednostka',
@@ -334,6 +343,14 @@ const pl: Record<MessageKey, string> = {
   'preset.apply': 'Zastosuj',
   'preset.sum': '{pct} % z 100 %',
   'news.title': 'Co nowego',
+  'news.tour': 'Wycieczka i tutoriali',
+  'news.tourSub': 'Dwanaście przystanków w aplikacji oraz trzy krótkie instruktaże',
+  'news.overview': 'Dzisiaj: krócej, na Twój własny sposób',
+  'news.overviewSub': 'Cele obok pierścieni, błonnik lub woda jako kafelki – jak wolisz',
+  'news.daySwap': 'Zamień pojedynczy dzień',
+  'news.daySwapSub': 'Dotknij zakładki trening/ląd gdy plany się zmieniły',
+  'news.left': 'Co pozostało, podczas gdy rejestrujesz',
+  'news.leftSub': 'Kalorie i makro od razu po dodaniu jedzenia',
   'news.ok': 'Gotowe',
   'news.plan': 'Zrób plan dla mnie',
   'news.planSub': 'Cały dzień z posiłkami, których faktycznie jesz, dopasowany do Twoich celów',
@@ -387,6 +404,7 @@ const pl: Record<MessageKey, string> = {
   'food.imageBy': 'Zdjęcie: Open Food Facts, {licence}',
   'food.attribution': 'Dane',
 
+
   'scan.title': 'Przeskanuj kod kreskowy',
   'scan.permission': 'openNutrition prosi o dostęp do aparatu tylko podczas otwarcia tego ekranu.',
   'scan.start': 'Rozpocznij kamerę',
@@ -405,6 +423,7 @@ const pl: Record<MessageKey, string> = {
   'scan.fromLocal': 'Z Twojego serwera',
   'scan.fromProvider': 'Z {provider}',
   'scan.hold': 'Trzymaj kod kreskowy w ramce',
+
 
   'photo.title': 'Zdjęcie posiłku',
   'photo.intro': 'Zrób zdjęcie swojego posiłku. AI sugeruje, co jest na talerzu i ile to wynosi; Ty wszystko sprawdzisz przed zapisaniem.',
@@ -445,6 +464,7 @@ const pl: Record<MessageKey, string> = {
   'photo.push.done': 'Zdjęcie posiłku jest gotowe. Kliknij, aby je sprawdzić.',
   'photo.push.failed': 'Analiza zdjęcia nie powiodła się. Dotknij, aby spróbować ponownie.',
 
+
   'supp.title': 'Dodatek',
   'supp.stack': 'Twój zestaw',
   'supp.stackEmpty': 'Nie masz jeszcze żadnych suplementów',
@@ -461,6 +481,8 @@ const pl: Record<MessageKey, string> = {
   'supp.removeShort': 'Usuń',
   'supp.removed': '{name} usunięty ze zestawu',
   'supp.history': 'Historia',
+  'supp.repeat': 'Powtórz spożycie',
+  'supp.repeatShort': 'Powtórz',
   'supp.noHistory': 'Brak zarejestrowanych spożyć w tym okresie.',
   'supp.find': 'Znajdź produkt',
   'supp.searchPlaceholder': 'Szukaj suplementów',
@@ -522,6 +544,7 @@ const pl: Record<MessageKey, string> = {
   'supp.alreadyTaken': 'Wpisane już na ten czas',
   'supp.favourite': 'Ulubiony',
 
+
   'insights.title': 'Statystyki',
   'insights.range.7': '1 tydzień',
   'insights.range.30': '1 miesiąc',
@@ -560,6 +583,7 @@ const pl: Record<MessageKey, string> = {
   'insights.soFar': 'do tej pory dzisiaj',
   'insights.combined': 'Jedzenie i suplementy',
 
+
   'settings.title': 'Ustawienia',
   'settings.profile': 'Profil',
   'settings.targets': 'Codzienne cele',
@@ -582,6 +606,13 @@ const pl: Record<MessageKey, string> = {
   'dayT.customUnder': 'Tydzień jest poniżej Twojego celu o {kcal} kcal.',
   'dayT.pillHigh': 'Wysoki dzień: +{kcal} kcal, głównie węglowodany.',
   'dayT.pillLow': 'Niski dzień: {kcal} kcal mniej.',
+  'dayT.swapToRest': 'Dotknij, aby uczynić to z dnia odpoczynku.',
+  'dayT.swapToTrain': 'Dotknij, aby uczynić to dniem treningowym.',
+  'dayT.swapBack': 'Przełączono przez Ciebie. Dotknij, aby wrócić do harmonogramu.',
+  'dayT.swappedTrain': 'Dzień treningowy! Smakuj dodatkowe węglowodany.',
+  'dayT.swappedRest': 'Dzień odpoczynku. Kanapa dziękuje Ci.',
+  'dayT.swapUndone': 'Wrócono do harmonogramu.',
+  'dayT.swapTip': "Zmieniły się plany? Dotknij elementu 'Dzisiaj', aby zmienić jeden dzień.",
   'perKg.enable': 'Białko i tłuszcze na kg',
   'perKg.hint': 'Gramy zależą od Twojej wagi ({kg}). Węglowodany zajmują resztę.',
   'perKg.needWeight': 'Najpierw wpisz wagę, potem to zadziała.',
@@ -675,6 +706,11 @@ const pl: Record<MessageKey, string> = {
   'settings.newPassword': 'Nowe hasło',
   'settings.tokens': 'Połączone aplikacje',
   'settings.tokensHint': 'Tokeny pozwalają innej aplikacji odczytywać Twoje dzienne sumy i wagę ciała. Nic więcej.',
+  'settings.tokenScopes': 'Co może czytać',
+  'settings.scopeSummary': 'Dziennie całkowite',
+  'settings.scopeSummarySub': 'Kalorie, makro, błonnik, waga ciała i timer postu. Brak jedzenia.',
+  'settings.scopeCoach': 'Podgląd trenera',
+  'settings.scopeCoachSub': 'Całkowity sumarycznie plus spożyta potrawy, notatki z dnia, waga, pomiary oraz zgłoszenia. Tylko do odczytu.',
   'pair.row': 'Połącz openGym',
   'pair.rowSub': 'Kod zamiast kopiowania tokenu',
   'pair.localOnly': 'Wymaga openNutrition na Twoim własnym serwerze: openGym nie może połączyć się z aplikacją uruchomioną wyłącznie na tym telefonie.',
@@ -709,8 +745,10 @@ const pl: Record<MessageKey, string> = {
   'settings.version': 'Wersja {v}',
   'settings.current': 'to urządzenie',
 
+
   'recipe.title': 'Receptura',
   'recipe.new': 'Nowa receptura',
+  'recipe.copyName': '{name} (kopia)',
   'recipe.name': 'Nazwa receptury',
   'recipe.servings': 'Porcje',
   'recipe.cookedWeight': 'Waga gotowa (g)',
@@ -731,9 +769,12 @@ const pl: Record<MessageKey, string> = {
   'recipe.empty': 'Dodaj co najmniej jeden składnik.',
   'recipe.deleted': 'Receptura usunięta',
 
+
   'contribute.title': 'Dodaj produkt',
 
+
   'contribute.edit': 'Edytuj produkt',
+
 
   'contribute.editTitle': 'Edytuj swój produkt',
   'label.read': 'Odczytaj etykietę ze zdjęcia',
@@ -742,6 +783,7 @@ const pl: Record<MessageKey, string> = {
   'label.readingHint': 'Serwer domowy może potrzebować minutę lub dwie na to. Pij kawę.',
   'label.check': 'Wypełnione ze zdjęcia. Sprawdź każdą liczbę z etykietą przed zapisem.',
   'label.checkServing': 'Etykieta była na porcję, więc obliczyliśmy na 100. Sprawdź każdą liczbę przed zapisem.',
+  'label.needWeight': 'Etykieta podaje wartości na porcję, ale nie jej wagę. Wpisz rozmiar porcji w g lub ml, a następnie sprawdź każdą liczbę.',
   'contribute.hint': 'Skopiuj wartości z etykiety na 100 g lub 100 ml. Pozostaw pole puste, jeśli etykieta tego nie podaje.',
   'contribute.review': 'Twój produkt jest gotowy do użycia. Inni go zobaczą po zatwierdzeniu przez administratora.',
   'contribute.basis': 'Wartości na',
@@ -754,11 +796,13 @@ const pl: Record<MessageKey, string> = {
   'contribute.submit': 'Zapisz produkt',
   'contribute.exists': 'Ten kod kreskowy już istnieje w katalogu.',
 
+
   'admin.title': 'Przegląd zgłoszeń',
   'admin.empty': 'Nic do przeglądania.',
   'admin.approve': 'Zatwierdź',
   'admin.reject': 'Odrzuć',
   'admin.by': 'Dodano {date}',
+
 
   'about.title': 'O openNutrition',
   'about.text': 'openNutrition to darmowe oprogramowanie (AGPL-3.0). Działa na Twoim serwerze, nie wymaga płatnego API i nie wysyła niczego nigdzie, chyba że administrator włączy źródło online.',
@@ -766,6 +810,7 @@ const pl: Record<MessageKey, string> = {
   'about.live': 'żywe wyszukiwania na',
   'about.imported': 'zaimportowane zbiory danych',
   'about.privacy': 'Zajrzyj do informacji o prywatności',
+
 
   'nutrient.energy': 'Energia',
   'nutrient.protein': 'Białko',
@@ -813,6 +858,7 @@ const pl: Record<MessageKey, string> = {
   'nutrient.creatine': 'Kreatyna',
   'nutrient.salt': 'Sól',
 
+
   'source.usda': 'USDA',
   'source.off': 'Open Food Facts',
   'source.swiss': 'Szwajcarska baza danych',
@@ -822,6 +868,7 @@ const pl: Record<MessageKey, string> = {
   'source.dsld': 'NIH DSLD',
   'source.custom': 'Szybki wpis',
   'source.recipe': 'Receptura',
+
 
   'cal.title': 'Kalendarz',
   'cal.week': 'Tydzień',
@@ -847,6 +894,8 @@ const pl: Record<MessageKey, string> = {
   'settings.targetsHistory': 'Poprzednie cele',
   'settings.since': 'Od {date}',
   'settings.targetsPast': 'Ustawienie celu w przeszłości aktualizuje pierścienie i wykresy od tego dnia.',
+  'settings.targetsReplacesOne': 'Zapisane wcześniej cele z dnia później zostaną zastąpione.',
+  'settings.targetsReplaces': 'Cele zapisane na {n} dniach później zostaną zastąpione.',
   'welcome.progress': 'Postęp konfiguracji',
   'welcome.skip': 'Pomiń',
   'welcome.hello': 'Cześć {name}!',
@@ -874,7 +923,8 @@ const pl: Record<MessageKey, string> = {
   'welcome.pace.easy': 'Rozluźniony',
   'welcome.pace.normal': 'Stabilny',
   'welcome.pace.fast': 'Ambitny',
-  'welcome.pace.perWeek': 'około {v} na tydzień',
+  'welcome.pace.perWeekPct': '{pct}% Twojej masy ciała tygodniowo',
+  'welcome.pace.perWeekPctKg': 'ok. {v} tygodniowo ({pct}% Twojej wagi)',
   'welcome.body.q': 'Trochę o Tobie',
   'welcome.body.sub': 'Potrzebne do oszacowania, ile energii spalasz. Wynik zostaje na Twoim serwerze.',
   'welcome.sex': 'Płeć',
@@ -919,6 +969,8 @@ const pl: Record<MessageKey, string> = {
   'welcome.supps.product': 'Produkt',
   'welcome.supps.generic': 'Tylko nazwa na razie',
   'welcome.supp.creatine': 'Kreatyna',
+  'welcome.supp.fishoil': 'Oleje rybie',
+  'welcome.supp.b6': 'Witamina B6',
   'welcome.supp.whey': 'Białko serwatkowe',
   'welcome.supp.casein': 'Kazeina',
   'welcome.supp.vitd': 'Witamina D',
@@ -1278,7 +1330,6 @@ const pl: Record<MessageKey, string> = {
   'push.water.done': 'Zarejestrowano: {glass} wody',
   'push.water.doneBody': '{drank} z {goal} dzisiaj.',
   'common.undo': 'Cofnij',
-  // the iPhone app (mobile/, lib/client/native.ts)
   'scan.deniedApp': 'Dostęp do aparatu fotograficznego jest wyłączony w openNutrition. Włącz go w ustawieniach telefonu lub wprowadź kod kreskowy.',
   'iphone.section': 'Aplikacja',
   'iphone.server': 'Serwer',
@@ -1405,7 +1456,6 @@ const pl: Record<MessageKey, string> = {
   'news.landingSub': 'Tempo zwalnia przed osiągnięciem docelowej wagi',
   'news.dayStart': 'Twój dzień może zacząć się później',
   'news.dayStartSub': 'Późne przekąski liczą się na wieczór przed',
-  // 2026-11-17: accent colour, text size and motion, Today customisation, the Notifications page
   'look.title': 'Wygląd i Dzisiaj',
   'look.accent': 'Kolor akcentowy',
   'look.accentHint': 'Przyciski, przełączniki i paski postępu przyjmują ten kolor. Kolory makroskładników i pierścieni pozostają bez zmian.',
@@ -1457,6 +1507,29 @@ const pl: Record<MessageKey, string> = {
   'today.custom.reset': 'Powrót do zwykłego kolejności',
   'today.custom.resetDone': 'Dzisiaj wrócił do stanu początkowego',
   'today.custom.count': '{n} z {of}',
+  'today.custom.card.pmeals': 'Białkowe posiłki',
+  'today.custom.pmealsHint': 'Kropki w podsumowaniu oznaczają posiłki z wystarczającą ilością białka.',
+  'ovs.layout': 'Podsumowanie',
+  'ovs.compact': 'Kompaktowe podsumowanie',
+  'ovs.compactHint': 'Twój cel znajduje się obok pierścieni, zamiast pod nimi. Mniej przewijania, te same dane.',
+  'ovs.tiles': 'Karty podsumowania',
+  'ovs.tilesHint': 'Do {n} dodatków umieszczono obok pierścieni, w taki sam rozmiar jak energia i białko. Więcej wymagałoby większego ekranu telefonu.',
+  'ovs.inRings': 'Już tam jako pierścień',
+  'ovs.waterHint': 'Twój wynik w nawodnieniu do celu',
+  'ovs.more': 'Więcej składników odżywczych',
+  'ovs.moreHint': "Co się otwiera w sekcji 'Więcej składników', kolejno. Śledź tylko to, co jest dla Ciebie ważne, pomiń resztę.",
+  'ovs.empty': 'Lista pusta – skrywana z dala. Dodaj element, aby go wyświetlić.',
+  'ovs.add': 'Dodaj składnik odżywczy',
+  'ovs.remove': 'Usuń {name}',
+  'ovs.allAdded': 'Mamy tu wszystkie znane składniki. To imponujące.',
+  'ovs.reset': 'Powrót do standardowego podglądu',
+  'ovs.resetDone': 'Podgląd przywrócony do ustawień domyślnych',
+  'ovs.group.macro': 'Makroskładniki',
+  'ovs.group.carb': 'Węglowodany',
+  'ovs.group.fat': 'Tłuszcze',
+  'ovs.group.mineral': 'Minerały',
+  'ovs.group.vitamin': 'Witaminy',
+  'ovs.group.other': 'Reszta składników',
   'stats.custom.title': 'Ekran statystyk',
   'stats.custom.hint': 'Wyłącz karty, których nie oglądasz, a pozostałe ustaw w kolejności. Wybór okresu pozostaje powyżej pierwszej zmienionej karty.',
   'stats.custom.link': 'Dostosuj ten ekran',
@@ -1651,6 +1724,89 @@ const pl: Record<MessageKey, string> = {
   'ai.cc.noAccounts': 'Na tym serwerze nie ma żadnych innych kont.',
   'ai.cc.accountUse': 'Claude Code dla {name}',
 
+  'tour.offer.title': 'Chcesz zapoznać się z aplikacją w ciągu minuty?',
+  'tour.offer.body': 'Szybka wizyta na prawdziwych ekranach, wskazując najważniejsze miejsca. W każdej chwili możesz zrezygnować.',
+  'tour.offer.no': 'Później',
+  'tour.offer.yes': 'Pokaż mi',
+  'tour.step': 'Krok {n} z {total}',
+  'tour.skip': 'Pomiń pokazanie',
+  'tour.skipShort': 'Pomiń',
+  'tour.next': 'Dalej',
+  'tour.letsGo': 'Rozpocznij',
+  'tour.pointing': 'Wskazuję: {name}',
+  'tour.tutorials': 'Instruktaże',
+  'tour.tutorialsHint': 'Każdy działa na prawdziwym ekranie. Nic nie jest zapisywane, dopóki sam tego nie klikniesz.',
+  'tour.seen': 'Zobaczono',
+  'tour.flow.tour': 'Przejście przez aplikację',
+  'tour.flow.tourSub': 'Podstawowe nawigacje w mniej niż minutę',
+  'tour.flow.meal': 'Zaloguj pierwsze posiłki',
+  'tour.flow.mealSub': 'Wyszukaj jedzenie, wybierz porcję i zaloguj',
+  'tour.flow.recipe': 'Przygotuj przepis',
+  'tour.flow.recipeSub': 'Składniki do środka, porcja na wyjście',
+  'tour.flow.supps': 'Zakład suplementów',
+  'tour.flow.suppsSub': 'Twój stos, dawki i dzisiaj',
+  'tour.rings.t': 'Dzień w pierścieniach',
+  'tour.rings.b': 'Każdy pierścień to cel. Dotknij go, aby uzyskać wyjaśnienie. W kompaktowym widoku liczby są tuż obok.',
+  'tour.week.t': 'Pasek tygodnia',
+  'tour.week.b': 'Dotknij dnia, aby przejść do niego. Małe pierścienie pokazują przebieg każdego dnia bez konieczności dokonywania obliczeń.',
+  'tour.swipe.t': 'Przesuwaj po innych dniach',
+  'tour.swipe.b': 'Przesuń tę kartę w bok do wczoraj, lub naprzód, aby zaplanować jutro.',
+  'tour.meal.t': 'Menu posiłku',
+  'tour.meal.b': 'Skopiuj posiłek z wczoraja lub na inne dni, przekształć go w przepis, albo zapisz w planie posiłków.',
+  'tour.track.t': 'Przycisk + Śledź',
+  'tour.track.b': 'Jedzenie, napoje, skan czy suplementy: wszystko wpisywane zaczyna się tutaj.',
+  'tour.where.t': 'Który posiłek, który dzień',
+  'tour.where.b': 'Dotknij posiłku lub dnia na dole, aby dodać obiad, albo zapomnianą przekąskę sprzed wczoraj. Poniżej linia pokazuje co zostało Ci jeszcze dzisiaj.',
+  'tour.search.t': 'Znajdź to lub pomiń wpisywanie',
+  'tour.search.b': 'Szukaj produktów i marek. Zeskanuj kod kreskowy, zrób zdjęcie, opiszę go słowami, Szybkie tylko liczby, Średnia na co dzień.',
+  'tour.tabs.t': 'Skrócone drogi',
+  'tour.tabs.b': 'Ostatnie posiłki, ulubione, przepisy i zapisane śniadania. Częste posiłki masz zawsze pod ręką.',
+  'tour.supps.t': 'Suplementy',
+  'tour.supps.b': 'Twoja stosowana suplementacja i dzisiejsze dawki. Przesuń kartę w prawo po przyjęciu. Zmień powiadomienia, jeśli chcesz je otrzymywać.',
+  'tour.stats.t': 'Statystyki',
+  'tour.stats.b': 'Średnie wartości, ciągłości, waga i trendy. Im więcej wpisujesz, tym więcej danych możesz przestudiować.',
+  'tour.look.t': 'Dostosuj dzisiejszy widok',
+  'tour.look.b': 'Układaj karty na dziś, wybierz kafelki podsumowań i włącz/wyłącz zwarta widownię.',
+  'tour.done.t': 'Jesteś gotowy',
+  'tour.done.b': 'Chcesz spojrzeć bliżej? Te krótkie tutoriale działają na prawdziwych ekranach. Dostępne są również w ustawieniach.',
+  'tour.m-intro.t': 'Zarejestruj swoją pierwszą posiłek',
+  'tour.m-intro.b': 'Ty klikasz, aplikacja tylko wskazuje. Nic się nie zapisuje, dopóki nie naciskasz przycisku Log.',
+  'tour.m-search.t': 'Szukaj po nazwie',
+  'tour.m-search.b': 'Wpisz produkt, np. banan, a następnie wybierz go z listy.',
+  'tour.m-amount.t': 'Ile?',
+  'tour.m-amount.b': 'Użyj suwaka, zmień jednostkę lub kliknij gotową wartość. Liczby poniżej się aktualizują.',
+  'tour.m-log.t': 'Zapisz',
+  'tour.m-log.b': 'Satysfakcjonuje Cię wynik? Naciśnij Log. Ostateczne zdanie należy do Ciebie.',
+  'tour.m-done.t': 'To wszystko',
+  'tour.m-done.b': 'Wszystko, co zapiszesz, znajdzie się w dzisiejszym podsumowaniu. Kliknij wpis, aby go edytować, lub przesuń, aby skopiować lub usunąć.',
+  'tour.r-intro.t': 'Stwórz przepis',
+  'tour.r-intro.b': 'Przepis sumuje składniki raz. Później porcja to jeden dotknięcie przycisku. Nic nie jest zapisywane, dopóki nie klikniesz Zapisz.',
+  'tour.r-name.t': 'Nazwij go',
+  'tour.r-name.b': 'Lasagne babci, chili w poniedziałek, jakkolwiek nazwiessmy to.',
+  'tour.r-servings.t': 'Porcje',
+  'tour.r-servings.b': 'Ile porcji to będzie? Ważyłeś gar po ugotowaniu? Dodać to też można, jest to opcjonalne.',
+  'tour.r-link.t': 'Masz link lub listę?',
+  'tour.r-link.b': 'Wklej link do przepisu lub listę składników – zostaną automatycznie dopasowane dla Ciebie.',
+  'tour.r-add.t': 'Dodaj składniki',
+  'tour.r-add.b': 'Kliknij Dodaj składnik przy każdej rzeczy, którą dodajesz, a następnie ustaw jej ilość.',
+  'tour.r-pick.t': 'Wybierz składnik',
+  'tour.r-pick.b': 'Poszukaj go, stuknij i zamknij listę po zakończeniu.',
+  'tour.r-save.t': 'Zapisz',
+  'tour.r-save.b': 'Wygląda dobrze? Stuknij Zapisz. Receptury pojawią się w sekcji Dodawanie posiłków po każdym dodaniu jedzenia.',
+  'tour.r-done.t': 'Odkręcone umiejętności przepisów',
+  'tour.r-done.b': 'Twoje przepisy znajdują się w Dodatki do posiłków > Przepisy. Zarejestruj porcję lub otwórz przepis, aby go zmienić.',
+  'tour.s-intro.t': 'Konfiguracja suplementów',
+  'tour.s-intro.b': 'Dodaj suplementy i godziny przyjmowania, a następnie zaznaczaj je każdego dnia. Nic nie zostanie dodane przed zatwierdzeniem.',
+  'tour.s-add.t': 'Dodaj jeden',
+  'tour.s-add.b': 'Stuknij +, aby go znaleźć: wyszukaj produkt lub dodaj na podstawie nazwy.',
+  'tour.s-find.t': 'Znajdź to',
+  'tour.s-find.b': 'Przeglądaj, wybieraj i ustawiaj czas przyjmowania. Zamknij listę po zakończeniu.',
+  'tour.s-stack.t': 'Twój stos',
+  'tour.s-stack.b': 'Pociągnij w prawo po przyjęciu dodawania, w lewo aby usunąć. Dotknij elementu dla jego dawek i harmonogramu.',
+  'tour.s-today.t': 'Dzisiaj również',
+  'tour.s-today.b': 'Nadchodzące dawki pojawią się na dzisiaj, jeden dotyk po przyjęciu.',
+  'tour.s-done.t': 'Wszystko dodane',
+  'tour.s-done.b': 'Potrzebujesz przypomnienia? Powiadomienia skonfiguruj w Ustawieniach.',
 }
 
 export default pl
