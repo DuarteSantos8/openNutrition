@@ -54,7 +54,7 @@ about 1 to 3 minutes per photo), then pick it in Settings, AI meal photos. Detai
 
 The seed is small on purpose (363 USDA Foundation foods, 14 supplement labels). For everyday use, download
 [USDA SR Legacy and FNDDS](https://fdc.nal.usda.gov/download-datasets) (JSON) and the
-[Swiss Food Composition Database](https://naehrwertdaten.ch) workbook into `imports/` and run:
+German [Swiss Food Composition Database](https://naehrwertdaten.ch) workbook into `imports/` and run:
 
 ```bash
 docker compose --profile tools run --rm -v "$PWD/imports:/imports" tools sh -c '
