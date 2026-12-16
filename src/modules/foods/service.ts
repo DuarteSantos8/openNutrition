@@ -252,7 +252,7 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     // the same query in English, for ranking
     const en = tokens.map((t) => englishFor(t, locale)[0] ?? t).join(' ')
     // token match OR trigram word similarity, so "protien" still finds "protein"
-    where.push(sql`((${allTokens}) or word_similarity(${key}, ${foods.searchText}) >= 0.45)`)
+    where.push(sql`((${allTokens}) or (${key} <% ${foods.searchText} and word_similarity(${key}, ${foods.searchText}) >= 0.45))`)
     const first = englishFor(tokens[0], locale)[0] ?? tokens[0]
     const unusual = UNUSUAL.filter((w) => !key.includes(w.slice(0, 5)))
     const staple = [...STAPLE, ...(STAPLE_FOR[tokens[0]] ?? [])].filter((w) => !key.includes(w))
@@ -305,13 +305,19 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     .select({ ...Object.fromEntries(Object.keys(getTableColumns(foods)).map((k) => [k, ranked[k as keyof typeof ranked]])), pos: ranked.pos, copy: sql<number>`row_number() over (partition by ${ranked.searchText} order by ${ranked.pos})`.as('copy') })
     .from(ranked)
     .as('copies')
-  const rows = await db
-    .select()
-    .from(copies)
-    .where(sql`${copies.copy} = 1`)
-    .orderBy(copies.pos)
-    .limit(input.pageSize + 1)
-    .offset((input.page - 1) * input.pageSize)
+  const rows = await db.transaction(async (tx) => {
+    // The operator is indexable but uses a strict threshold; keep the original
+    // >= 0.45 check above for exact boundary behavior. SET LOCAL is scoped to
+    // this transaction and cannot leak to another search on a pooled connection.
+    await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', '0.449', true)`)
+    return tx
+      .select()
+      .from(copies)
+      .where(sql`${copies.copy} = 1`)
+      .orderBy(copies.pos)
+      .limit(input.pageSize + 1)
+      .offset((input.page - 1) * input.pageSize)
+  })
   const items = rows.map(({ copy: _c, pos: _p, ...f }) => f as Food)
   return { items: items.slice(0, input.pageSize), hasMore: items.length > input.pageSize }
 }
