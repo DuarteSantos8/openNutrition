@@ -23,6 +23,7 @@ export const ROUTES: [string, () => Promise<unknown>][] = [
   ["/api/v1/body-weights/[id]", () => import("../src/app/api/v1/body-weights/[id]/route")],
   ["/api/v1/body-weights", () => import("../src/app/api/v1/body-weights/route")],
   ["/api/v1/checkin", () => import("../src/app/api/v1/checkin/route")],
+  ["/api/v1/diary/[date]/note/[meal]", () => import("../src/app/api/v1/diary/[date]/note/[meal]/route")],
   ["/api/v1/diary/[date]/note", () => import("../src/app/api/v1/diary/[date]/note/route")],
   ["/api/v1/diary/[date]", () => import("../src/app/api/v1/diary/[date]/route")],
   ["/api/v1/diary/autoplan", () => import("../src/app/api/v1/diary/autoplan/route")],

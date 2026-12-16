@@ -1,5 +1,6 @@
 'use client'
 // Shared UI primitives in the openGym idiom.
+import { NoteStrip } from './NoteStrip'
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
@@ -282,7 +283,12 @@ export function Sheet({ open, onClose, title, children, labelledBy, full }: { op
     let dy = 0
     let tracking = false
     let dragging = false
-    const fromHandle = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('.grab, .sheet-hd')
+    // a long note opened in the header scrolls; that is no pull on the sheet
+    const inNote = (t: EventTarget | null) => {
+      const n = (t as HTMLElement | null)?.closest?.('.note-strip-t')
+      return !!n && n.scrollHeight > n.clientHeight + 1
+    }
+    const fromHandle = (t: EventTarget | null) => !inNote(t) && !!(t as HTMLElement | null)?.closest?.('.grab, .sheet-hd')
     const setY = (y: number) => {
       if (!el) return
       el.style.transform = y ? `translateY(${y}px)` : ''
@@ -290,7 +296,7 @@ export function Sheet({ open, onClose, title, children, labelledBy, full }: { op
     }
     const start = (e: TouchEvent) => {
       if (!el || e.touches.length !== 1) return
-      tracking = fromHandle(e.target) || el.scrollTop <= 0
+      tracking = !inNote(e.target) && (fromHandle(e.target) || el.scrollTop <= 0)
       y0 = e.touches[0].clientY
       t0 = performance.now()
       dy = 0
@@ -356,6 +362,7 @@ export function Sheet({ open, onClose, title, children, labelledBy, full }: { op
         <div className="sheet-hd">
           <div className="grab" />
           {title && <h3 id={titleId}>{title}</h3>}
+          <NoteStrip />
         </div>
         {children}
       </div>

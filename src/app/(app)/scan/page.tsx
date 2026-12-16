@@ -1,6 +1,8 @@
 'use client'
 // Barcode flow: scan or type -> local catalogue -> Open Food Facts (server side) -> log.
 // Missing products lead to name search or the contribution form.
+import { NoteStrip } from '@/components/NoteStrip'
+import { useLoggingAt } from '@/lib/client/mealNoteContext'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useCallback, useRef, useState } from 'react'
@@ -28,6 +30,7 @@ export default function ScanPage() {
   const params = useSearchParams()
   const date = params.get('date') ?? localISO()
   const meal = params.get('meal') ?? defaultMeal(user.settings.mealSlots)
+  useLoggingAt(date, meal)
   const [state, setState] = useState<State>({ kind: 'idle' })
   const [manual, setManual] = useState('')
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -76,6 +79,7 @@ export default function ScanPage() {
   return (
     <>
       <Header title={t('scan.title')} back={{ label: t('common.back'), to: '/' }} />
+      <NoteStrip pinned />
       <BarcodeScanner onDetected={lookup} paused={paused} rearm={rearm} />
       <p className="small muted mb-4">{t('scan.permission')}</p>
 

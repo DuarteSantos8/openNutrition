@@ -3,6 +3,7 @@
 // and "add to a meal" (the meal is set). Search sits on top and searches as you type; without a
 // query the lists below show what is quick to reach: recent, favourites, recipes, saved meals,
 // own products and the catalogue's categories.
+import { NoteStrip } from './NoteStrip'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -87,24 +88,27 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
 
   return (
     <>
-      <div className="fb-search" data-tour="add-search">
-        <span className="fb-search-i"><Icon name="magnifier" /></span>
-        <input
-          className="field"
-          type="search"
-          inputMode="search"
-          enterKeyHint="search"
-          autoFocus={mode === 'log'}
-          placeholder={t('add.searchPlaceholder')}
-          aria-label={t('add.searchPlaceholder')}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        {q && (
-          <button className="fb-clear" onClick={() => setQ('')} aria-label={t('common.clear')}>
-            <Icon name="xmark" />
-          </button>
-        )}
+      <div className="fb-top">
+        <NoteStrip />
+        <div className="fb-search" data-tour="add-search">
+          <span className="fb-search-i"><Icon name="magnifier" /></span>
+          <input
+            className="field"
+            type="search"
+            inputMode="search"
+            enterKeyHint="search"
+            autoFocus={mode === 'log'}
+            placeholder={t('add.searchPlaceholder')}
+            aria-label={t('add.searchPlaceholder')}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          {q && (
+            <button className="fb-clear" onClick={() => setQ('')} aria-label={t('common.clear')}>
+              <Icon name="xmark" />
+            </button>
+          )}
+        </div>
       </div>
 
       {!searching && (
@@ -150,7 +154,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
       )}
 
       {searching ? (
-        <SearchResults q={dq} category={category} byProtein={byProtein} onPick={(f) => pick(f, 'search')} pickedIds={pickedIds} />
+        <SearchResults at={mode === 'log' ? `&date=${date}&meal=${meal}` : ''} q={dq} category={category} byProtein={byProtein} onPick={(f) => pick(f, 'search')} pickedIds={pickedIds} />
       ) : (
         <>
           <div className="seg-range" data-tour="add-tabs">
@@ -257,7 +261,7 @@ function localMatches(q: string, list: Food[]): Food[] {
   })
 }
 
-function SearchResults({ q, category, byProtein, onPick, pickedIds }: { q: string; category: string | null; byProtein?: boolean; onPick: (f: Food) => void; pickedIds?: Set<string> | null }) {
+function SearchResults({ q, category, byProtein, onPick, pickedIds, at }: { /** the meal being logged, for the product form */ at: string; q: string; category: string | null; byProtein?: boolean; onPick: (f: Food) => void; pickedIds?: Set<string> | null }) {
   const { t, user } = useApp()
   const [page, setPage] = useState(1)
   const [seen, setSeen] = useState(q + '|' + category + '|' + byProtein)
@@ -349,7 +353,7 @@ function SearchResults({ q, category, byProtein, onPick, pickedIds }: { q: strin
               <span className="lrow-c"><Icon name="chevronRight" /></span>
             </button>
           )}
-          <Link className="lrow tap" href={`/contribute?name=${encodeURIComponent(q)}`}>
+          <Link className="lrow tap" href={`/contribute?name=${encodeURIComponent(q)}${at}`}>
             <span className="lrow-i" style={{ '--tint': 'var(--teal)' } as React.CSSProperties}><Icon name="plusCircle" /></span>
             <span className="lrow-m"><span className="lrow-t">{t('add.contribute')}</span></span>
             <span className="lrow-c"><Icon name="chevronRight" /></span>

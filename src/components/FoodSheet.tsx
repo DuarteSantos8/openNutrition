@@ -1,6 +1,7 @@
 'use client'
 // Choose an amount for a food, see the nutrition for exactly that amount, and log it.
 // Used for new entries, editing entries, recipes and barcode results.
+import { useLoggingAt } from '@/lib/client/mealNoteContext'
 import Link from 'next/link'
 import { useMemo, useState, type ReactNode } from 'react'
 import { nutrientsFor, type NutritionBasis, type Serving } from '@/lib/nutrients/calc'
@@ -162,6 +163,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
   const [mealSlot, setMealSlot] = useState(entry?.mealSlot ?? meal)
   const [day, setDay] = useState(entry?.date ?? date)
   const [estimated, setEstimated] = useState(entry?.estimated ?? false)
+  useLoggingAt(entry ? null : day, mealSlot)
   const [fav, setFav] = useState(!!favourite)
   const [busy, setBusy] = useState(false)
 
@@ -373,7 +375,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
         </div>
       </div>
       {canCopy && gaps && (
-        <Link className="btn plain fs-copy" href={`/contribute?copy=${food.foodId}`}><Icon name="pencil" /> {t('food.copyGaps')}</Link>
+        <Link className="btn plain fs-copy" href={`/contribute?copy=${food.foodId}&date=${day}&meal=${mealSlot}`}><Icon name="pencil" /> {t('food.copyGaps')}</Link>
       )}
 
       {/* where it goes */}
@@ -419,10 +421,10 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
             )}
           </p>
           {food.source === 'user' && food.foodId && (food.createdBy === user.id || user.role === 'admin') && (
-            <Link className="btn plain mt-2" href={`/contribute?edit=${food.foodId}`}><Icon name="pencil" /> {t('contribute.edit')}</Link>
+            <Link className="btn plain mt-2" href={`/contribute?edit=${food.foodId}&date=${day}&meal=${mealSlot}`}><Icon name="pencil" /> {t('contribute.edit')}</Link>
           )}
           {canCopy && !gaps && (
-            <Link className="btn plain mt-2" href={`/contribute?copy=${food.foodId}`}><Icon name="pencil" /> {t('food.copyOwn')}</Link>
+            <Link className="btn plain mt-2" href={`/contribute?copy=${food.foodId}&date=${day}&meal=${mealSlot}`}><Icon name="pencil" /> {t('food.copyOwn')}</Link>
           )}
         </div>
       </details>
