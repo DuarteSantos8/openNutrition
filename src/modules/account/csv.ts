@@ -4,6 +4,7 @@ import { asc, eq } from 'drizzle-orm'
 import type { Db } from '@/db'
 import { bodyMeasurements, bodyWeights, dayNotes, diaryEntries, supplementIntakes } from '@/db/schema'
 import { NUTRIENT_BY_CODE, NUTRIENT_CODES, type NutrientCode, type NutrientMap } from '@/lib/nutrients/registry'
+import { supplementName } from '@/lib/supplements/names'
 import type { User } from '@/server/session'
 
 export const CSV_KINDS = ['diary', 'weights', 'intakes', 'measurements', 'notes'] as const
@@ -49,7 +50,7 @@ export async function exportCsv(db: Db, user: User, kind: CsvKind): Promise<stri
     const cols = nutrientColumns(rows.map((r) => r.nutrients))
     return toCsv([
       ['date', 'taken_at', 'supplement', 'servings', 'scheduled_time', ...cols.map(head)],
-      ...rows.map((r) => [r.date, r.takenAt.toISOString(), r.snapshot?.name, r.servings, r.scheduledTime, ...cols.map((c) => r.nutrients[c])]),
+      ...rows.map((r) => [r.date, r.takenAt.toISOString(), r.snapshot ? supplementName(r.snapshot, user.locale) : '', r.servings, r.scheduledTime, ...cols.map((c) => r.nutrients[c])]),
     ])
   }
   const rows = await db.select().from(diaryEntries).where(eq(diaryEntries.userId, uid)).orderBy(asc(diaryEntries.date), asc(diaryEntries.mealSlot), asc(diaryEntries.position))

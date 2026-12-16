@@ -157,38 +157,46 @@ const ZH: Record<string, string[]> = {
 // Traditional (Taiwan) words; a word written the same in both scripts keeps the entry above
 for (const [k, v] of Object.entries(ZH_HANT)) if (!ZH[k]) ZH[k] = v
 
-/** Longest Chinese word in ZH, in characters: the most a run is worth looking at in one step. */
-const ZH_MAX = Object.keys(ZH).reduce((n, k) => Math.max(n, k.length), 2)
 const HAN = /[々㐀-䶿一-鿿豈-﫿]/
+
+/**
+ * Build a longest-match walker for one Chinese table, so foods and supplements share the algorithm
+ * without sharing (and leaking) each other's words. The longest key bounds how much of a run is
+ * worth looking at in one step.
+ */
+export function makeChineseFor(table: Record<string, string[]>): (run: string) => string[] {
+  const max = Object.keys(table).reduce((n, k) => Math.max(n, k.length), 2)
+  return (run) => {
+    const out = new Set<string>()
+    for (let i = 0; i < run.length; ) {
+      let word = ''
+      for (let n = Math.min(max, run.length - i); n >= 2; n--) {
+        const candidate = run.slice(i, i + n)
+        if (table[candidate]) {
+          word = candidate
+          break
+        }
+      }
+      if (!word) {
+        // a single character is a word too ("鱼", "蛋", "米"), but only when nothing longer fits
+        if (table[run[i]]) word = run[i] as string
+        else {
+          i += 1
+          continue
+        }
+      }
+      for (const en of table[word]) out.add(en)
+      i += word.length
+    }
+    return [...out]
+  }
+}
 
 /**
  * English alternatives for one run of Han characters, longest word first: "鸡胸肉丝" matches 鸡胸肉, then 丝
  * contributes nothing. No match at all returns nothing, and the search falls back to the run itself.
  */
-export function chineseFor(run: string): string[] {
-  const out = new Set<string>()
-  for (let i = 0; i < run.length; ) {
-    let word = ''
-    for (let n = Math.min(ZH_MAX, run.length - i); n >= 2; n--) {
-      const candidate = run.slice(i, i + n)
-      if (ZH[candidate]) {
-        word = candidate
-        break
-      }
-    }
-    if (!word) {
-      // a single character is a word too ("鱼", "蛋", "米"), but only when nothing longer fits
-      if (ZH[run[i]]) word = run[i] as string
-      else {
-        i += 1
-        continue
-      }
-    }
-    for (const en of ZH[word]) out.add(en)
-    i += word.length
-  }
-  return [...out]
-}
+export const chineseFor = makeChineseFor(ZH)
 
 // keys with a trailing _ repeat a word already listed for another language; the plain key is the one people type
 for (const [k, v] of Object.entries(ROMANCE)) {

@@ -12,6 +12,7 @@ import { FoodRow } from './FoodRow'
 import { NumberInput, Sheet, toast, errorText } from './ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { addDays, localISO } from '@/lib/client/format'
+import { supplementName } from '@/lib/supplements/names'
 import type { Food, StackItem } from '@/lib/client/types'
 
 /** The meal of the hour: the usual ids when they exist, else the slot at the same position. */
@@ -136,7 +137,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
               {due.slice(0, 4).map(({ i, x }) => (
                 <div key={i.id + x.time} className="lrow">
                   <span className="lrow-m">
-                    <span className="lrow-t clamp2">{i.supplement.name}</span>
+                    <span className="lrow-t clamp2">{supplementName(i.supplement, user.locale)}</span>
                     <span className="lrow-s">{x.time} · {x.servings} × {i.supplement.servingQuantity} {unitWord(i.supplement.servingUnit, t)}</span>
                   </span>
                   <button className="btn tinted xs" onClick={() => take(i, x.time, x.servings)}>{t('supp.take')}</button>

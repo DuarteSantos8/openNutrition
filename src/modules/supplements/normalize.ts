@@ -24,6 +24,9 @@ export interface IngredientInput {
 
 export interface NormalizedIngredient {
   name: string
+  /** Reviewed translations (C), by locale; the English name stays the source of truth. */
+  names?: Partial<Record<string, string>>
+  formNames?: Partial<Record<string, string>>
   amount: number | null
   unit: string | null
   form: string | null
