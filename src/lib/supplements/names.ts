@@ -7,7 +7,7 @@ import { localName } from '@/i18n/locales'
 const nameKey = (s: string) => s.replace(/\([^)]*\)/g, ' ').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9㐀-鿿]+/g, ' ').trim()
 
 const HANS: Record<string, string> = {
-  // protein sources (the wording issue #80 asks for: 乳清蛋白粉, not a generic 乳清蛋白)
+  // protein sources (the wording issue #80 asks for: 分离乳清蛋白粉, not a generic 乳清蛋白)
   'Whey Protein Isolate': '分离乳清蛋白粉',
   'Whey Protein': '乳清蛋白',
   Whey: '乳清',
@@ -282,11 +282,28 @@ export function ingredientName(i: { name: string; names?: Partial<Record<string,
   return translated + localizedParentheticals(i.name, locale)
 }
 
+/** Split comma-separated names without splitting qualifiers nested in parentheses. */
+function splitFormParts(form: string): string[] {
+  const parts: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < form.length; i++) {
+    if (form[i] === '(') depth++
+    else if (form[i] === ')') depth = Math.max(0, depth - 1)
+    else if (form[i] === ',' && depth === 0) {
+      parts.push(form.slice(start, i).trim())
+      start = i + 1
+    }
+  }
+  parts.push(form.slice(start).trim())
+  return parts.filter(Boolean)
+}
+
 /** The form to show: a stored form name (C) for the whole string, else each comma-joined part translated (B). */
 export function formName(form: string, formNames: Partial<Record<string, string>> | null | undefined, locale: string): string {
   const stored = localName(formNames, locale)
   if (stored) return stored
-  const parts = form.split(/,\s*/).filter(Boolean)
+  const parts = splitFormParts(form)
   return parts.map((part) => ingredientName({ name: part, names: formNames }, locale)).join(isZh(locale) ? '、' : ', ')
 }
 

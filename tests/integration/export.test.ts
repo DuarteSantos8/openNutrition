@@ -66,7 +66,7 @@ describe('CSV export (B12)', () => {
     const { PATCH: patchMe } = await import('@/app/api/v1/me/route')
     await call(patchMe, 'PATCH', '/x', { cookie: zh.cookie, body: { locale: 'zh-Hans' } })
     const [sid] = await upsertSupplements(h.db, [{
-      source: 'user', sourceId: 'csv-zh', brand: null, name: 'Creatine', category: 'other', form: 'other',
+      source: 'user', sourceId: 'csv-zh', brand: null, name: 'Mystery Creatine', category: 'other', form: 'other',
       servingQuantity: 1, servingUnit: 'serving', servingWeightG: null, servingsPerContainer: null,
       barcode: null, barcodeAliases: [], license: 'user', attribution: 'test', sourceUrl: null,
       names: { 'zh-Hans': '\u808C\u9178' }, ingredients: [],
@@ -74,6 +74,6 @@ describe('CSV export (B12)', () => {
     await call(logIntake, 'POST', '/x', { cookie: zh.cookie, body: { supplementId: sid, servings: 1, date: '2026-10-16' } })
     const r = await call(exportMe, 'GET', '/api/v1/me/export?format=csv&kind=intakes', { cookie: zh.cookie })
     expect((r.json as string)).toContain('\u808C\u9178')
-    expect((r.json as string)).not.toContain(',Creatine,')
+    expect((r.json as string)).not.toContain('Mystery Creatine')
   })
 })

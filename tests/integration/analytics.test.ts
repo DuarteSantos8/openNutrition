@@ -117,6 +117,8 @@ describe('supplement names across a translation change', () => {
     const h2 = await call(historyRoute, 'GET', '/api/v1/analytics/history?from=2026-10-13&to=2026-10-13', { cookie: carol.cookie })
     expect(h2.json.supplements.every((s: { name: string }) => s.name.trim() !== '')).toBe(true)
     expect(h2.json.supplements.some((s: { name: string }) => s.name === '蛋白质')).toBe(true)
+    const n2 = await call(nutrientsRoute, 'GET', '/api/v1/analytics/nutrients?from=2026-10-13&to=2026-10-13', { cookie: carol.cookie })
+    expect(n2.json.items.flatMap((i: { sources: { name: string }[] }) => i.sources).every((s: { name: string }) => s.name.trim() !== '')).toBe(true)
   })
 })
 

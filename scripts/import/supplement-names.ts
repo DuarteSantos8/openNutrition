@@ -15,8 +15,9 @@ const { positional, flags } = args()
 const file = positional[0] ?? path.join(process.cwd(), 'seed/supplement-names-zh.json')
 const parsed = parseNameFile(JSON.parse(await readFile(file, 'utf8')))
 const { db, close } = await openDb()
-const run = await startRun(db, 'supplement-names', file, null)
+let run: number | undefined
 try {
+  run = await startRun(db, 'supplement-names', file, null)
   const stats = await applyNameFile(db, parsed)
   await finishRun(db, run, {
     products: stats.products,
@@ -29,7 +30,7 @@ try {
   if (stats.unmatchedIngredients.length) console.log('unmatched ingredients:', stats.unmatchedIngredients.join(', '))
   if (flags.strict === 'true' && (stats.unmatchedProducts.length || stats.unmatchedIngredients.length)) process.exitCode = 1
 } catch (e) {
-  await finishRun(db, run, {}, String(e))
+  if (run !== undefined) await finishRun(db, run, {}, String(e))
   throw e
 } finally {
   await close()

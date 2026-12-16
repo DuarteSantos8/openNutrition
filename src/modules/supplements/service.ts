@@ -15,6 +15,7 @@ import type { NormalizedSupplement } from '../sources/dsld'
 import { normalizeIngredient, supplementContribution } from './normalize'
 import { supplementEnglishFor } from './terms'
 import { mergeNames, supplementSearchText } from '@/lib/supplements/translation'
+import { lockTranslationWrites } from '@/lib/supplements/translation-lock'
 
 export type Supplement = typeof supplements.$inferSelect
 export type SupplementIngredient = typeof supplementIngredients.$inferSelect
@@ -30,6 +31,7 @@ function visibleTo(userId: string): SQL {
 // ------------------------------------------------------------------ catalogue --
 
 async function upsertOne(tx: Tx, s: NormalizedSupplement, ownerId: string | null): Promise<string> {
+  await lockTranslationWrites(tx)
   // a re-import without translations keeps the reviewed names already stored (C)
   const [existing] = await tx
     .select({ names: supplements.names })

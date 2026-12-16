@@ -1,9 +1,22 @@
 // Applying reviewed translations (C): merge them onto a row and add their search keys to
 // search_text, without touching the English source name.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { mergeNames, searchTextWithNames, supplementSearchText } from '@/lib/supplements/translation'
+import { lockTranslationWrites } from '@/lib/supplements/translation-lock'
 
 describe('supplement translation source', () => {
+  it('acquires the transaction-scoped lock for translation writes', async () => {
+    const execute = vi.fn().mockResolvedValue(undefined)
+    const tx = { execute } as never
+
+    await lockTranslationWrites(tx)
+
+    expect(execute).toHaveBeenCalledOnce()
+    const query = new PgDialect().sqlToQuery(execute.mock.calls[0][0])
+    expect(query.sql).toContain('pg_advisory_xact_lock')
+  })
+
   it('merges new languages without dropping the ones already there', () => {
     expect(mergeNames({ 'zh-Hans': '旧' }, { 'zh-Hant': '舊' })).toEqual({ 'zh-Hans': '旧', 'zh-Hant': '舊' })
     expect(mergeNames(null, { 'zh-Hans': '肌酸' })).toEqual({ 'zh-Hans': '肌酸' })

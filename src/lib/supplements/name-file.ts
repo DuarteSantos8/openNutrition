@@ -4,6 +4,7 @@ import type { Db } from '@/db'
 import { supplementIngredients, supplements } from '@/db/schema'
 import { isLocale } from '@/i18n/locales'
 import { mergeNames, supplementSearchText, type NameMap } from '@/lib/supplements/translation'
+import { lockTranslationWrites } from '@/lib/supplements/translation-lock'
 
 export interface NameFile {
   supplements?: Record<string, NameMap>
@@ -48,6 +49,7 @@ function sameNames(a: NameMap | null | undefined, b: NameMap): boolean {
  */
 export async function applyNameFile(db: Db, file: NameFile): Promise<NameFileStats> {
   return db.transaction(async (tx) => {
+    await lockTranslationWrites(tx)
     const stats: NameFileStats = {
       products: 0,
       ingredients: 0,

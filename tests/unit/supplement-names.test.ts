@@ -62,6 +62,9 @@ describe('supplement ingredient names', () => {
     expect(formName('Brown Rice Protein, Pea Protein', null, 'zh-Hans')).toBe('糙米蛋白粉、豌豆蛋白粉')
     expect(formName('Mystery Form, Pea Protein', null, 'zh-Hans')).toBe('Mystery Form、豌豆蛋白粉')
     expect(formName('Brown Rice Protein, Pea Protein', { 'zh-Hans': '自定义' }, 'zh-Hans')).toBe('自定义')
+    expect(formName('Magnesium citrate (trimagnesium dicitrate, anhydrous)', null, 'zh-Hans')).toBe('柠檬酸镁（二柠檬酸三镁，无水）')
+    expect(formName('Whey Protein Isolate, Micellar Casein', null, 'zh-Hant')).toBe('分離乳清蛋白粉、膠束酪蛋白粉')
+    expect(formName('Whey Protein Isolate, Micellar Casein', null, 'en')).toBe('Whey Protein Isolate, Micellar Casein')
   })
 })
 
