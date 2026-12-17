@@ -13,7 +13,11 @@ type Dict = Record<MessageKey, string>
 const dicts: Partial<Record<Locale, Dict>> = { en }
 const loaders: Record<Locale, () => Promise<{ default: Dict }>> = {
   en: async () => ({ default: en }),
+
+
   de: () => import('./de'),
+  pl: () => import('./pl'),
+
   fr: () => import('./fr'),
   it: () => import('./it'),
   es: () => import('./es'),
