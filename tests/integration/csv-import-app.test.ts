@@ -166,7 +166,7 @@ describe('importing a CSV table from the app', () => {
   })
 
   it('deletes a table, hides it from the list and keeps logged days', async () => {
-    await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, name: 'Doomed', tableId: 'del' }, { name: 'del.csv', text: 'Name,kcal,Protein\nGamma stew,200,20\n' }) })
+    await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, name: 'Doomed', tableId: 'del', license: 'L'.repeat(120), attribution: 'A'.repeat(240) }, { name: 'del.csv', text: 'Name,kcal,Protein\nGamma stew,200,20\n' }) })
     const found = await call(search, 'GET', '/api/v1/foods?q=gamma', { cookie: admin.cookie })
     const id = found.json.items[0].id
     const logged = await call(addEntry, 'POST', '/api/v1/diary/entries', {

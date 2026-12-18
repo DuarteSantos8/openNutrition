@@ -17,8 +17,8 @@ export type RecipeIngredient = typeof recipeIngredients.$inferSelect
 
 /** A kept snapshot, for an ingredient whose catalogue food was deleted (e.g. with a CSV table). */
 const snapshotSchema = z.object({
-  name: z.string().trim().min(1).max(200),
-  brand: z.string().max(120).nullish(),
+  name: z.string().trim().min(1).max(500),
+  brand: z.string().max(300).nullish(),
   source: z.string().max(40).default('user'),
   sourceId: z.string().max(120).nullish(),
   basisUnit: z.enum(['g', 'ml', 'serving']),
@@ -26,13 +26,14 @@ const snapshotSchema = z.object({
   flags: z.record(z.string(), z.string()).default({}),
   density: z.number().nullish(),
   servings: z
-    .array(z.object({ id: z.string().max(40), label: z.string().max(80), quantity: z.number().positive(), unit: z.enum(['g', 'ml', 'serving']) }))
+    .array(z.object({ id: z.string().max(40), label: z.string().max(200), quantity: z.number().positive(), unit: z.enum(['g', 'ml', 'serving']) }))
     .max(20)
     .default([]),
   defaultServingId: z.string().max(40).nullish(),
   packageQuantity: z.object({ quantity: z.number(), unit: z.enum(['g', 'ml']) }).nullish(),
-  license: z.string().max(80).nullish(),
-  attribution: z.string().max(300).nullish(),
+  // as long as the CSV importer accepts them (name + ": " + attribution can reach 362 characters)
+  license: z.string().max(120).nullish(),
+  attribution: z.string().max(400).nullish(),
   capturedFrom: z.string().max(60).nullish(),
 })
 

@@ -40,6 +40,8 @@ describe('CSV text for the in-app import', () => {
   it('makes a stable, valid table id from any table name', () => {
     const latin = csvTableId('Indian Food Composition Tables 2017')
     expect(latin).toMatch(/^[a-z0-9-]{1,24}$/)
+    // the command-line importer's old default for this name, so existing tables re-import in place
+    expect(latin).toBe('indian-food-composition-')
     expect(csvTableId('Indian Food Composition Tables 2017')).toBe(latin)
     const zh1 = csvTableId('中国食物成分表')
     const zh2 = csvTableId('台湾食品营养资料库')

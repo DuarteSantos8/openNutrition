@@ -114,9 +114,11 @@ const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCa
 export const CSV_TABLE_ID = /^[a-z0-9-]{1,24}$/
 
 /** A valid table id (same shape as `import:csv --id`) from any name, with a short hash when the
- * name has no Latin letters to slug. Stable, so a preview and its import name the same table. */
+ * name has no Latin letters to slug. A name that slugs to something keeps the same default id as
+ * the command-line importer always produced (trailing dash included), so re-imports update the
+ * same foods instead of duplicating them. Stable, so a preview and its import name the same table. */
 export function csvTableId(name: string): string {
-  const id = slug(name).slice(0, 24).replace(/-+$/, '')
+  const id = slug(name).slice(0, 24)
   if (id) return id
   let h = 2166136261
   for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619)
