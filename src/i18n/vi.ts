@@ -808,6 +808,7 @@ const vi: Record<MessageKey, string> = {
   'fooddata.err.too_large': 'Tệp đó lớn hơn 10 MB.',
   'fooddata.err.bad_url': 'Đó không phải liên kết web mà máy chủ có thể tải.',
   'fooddata.err.fetch_failed': 'Không thể tải liên kết đó. Kiểm tra địa chỉ hoặc tải tệp CSV lên.',
+  'fooddata.err.preview_expired': 'Lần kiểm tra đó đã hết hạn. Hãy kiểm tra bảng lại.',
 
   'nutrient.energy': 'Năng lượng',
   'nutrient.protein': 'Đạm',

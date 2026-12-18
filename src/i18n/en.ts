@@ -833,6 +833,7 @@ const en = {
   'fooddata.err.too_large': 'That file is larger than 10 MB.',
   'fooddata.err.bad_url': 'That is not a web link the server can fetch.',
   'fooddata.err.fetch_failed': 'Could not download that link. Check the address, or upload the CSV file instead.',
+  'fooddata.err.preview_expired': 'That check has expired. Check the table again.',
 
   'nutrient.energy': 'Energy',
   'nutrient.protein': 'Protein',

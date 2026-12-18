@@ -837,6 +837,7 @@ const zh: Record<MessageKey, string> = {
   'fooddata.err.too_large': '该文件超过 10 MB。',
   'fooddata.err.bad_url': '这不是服务器可以抓取的网页链接。',
   'fooddata.err.fetch_failed': '无法下载该链接。请检查地址，或改为上传 CSV 文件。',
+  'fooddata.err.preview_expired': '检查已过期，请重新检查表格。',
 
   'nutrient.energy': '能量',
   'nutrient.protein': '蛋白质',

@@ -146,6 +146,10 @@ export async function upsertFoods(db: Db, list: NormalizedFood[], importRunId: n
     if (!id) continue
     for (const b of new Set([f.barcode, ...f.barcodeAliases].filter(Boolean) as string[])) codes.push({ barcode: b, foodId: id })
   }
+  // a CSV re-import replaces its foods' barcodes: a code that moved to another row must stop
+  // resolving to the old food. CSV rows carry no provider aliases, so all their codes are its own.
+  const csvIds = out.filter((r) => r.source === 'csv').map((r) => r.id)
+  if (csvIds.length) await db.delete(foodBarcodes).where(inArray(foodBarcodes.foodId, csvIds))
   if (codes.length) await db.insert(foodBarcodes).values(codes).onConflictDoNothing()
   return out.map((r) => ({ id: r.id, sourceId: r.sourceId }))
 }

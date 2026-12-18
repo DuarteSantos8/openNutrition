@@ -816,6 +816,7 @@ const zhHant: Record<MessageKey, string> = {
   'fooddata.err.too_large': '該檔案超過 10 MB。',
   'fooddata.err.bad_url': '這不是伺服器可以擷取的網頁連結。',
   'fooddata.err.fetch_failed': '無法下載該連結。請檢查網址，或改為上傳 CSV 檔案。',
+  'fooddata.err.preview_expired': '檢查已過期，請重新檢查表格。',
   'nutrient.energy': '熱量',
   'nutrient.protein': '蛋白質',
   'nutrient.carbohydrate': '碳水化合物',

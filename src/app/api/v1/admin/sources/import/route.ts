@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { CSV_TABLE_ID, csvTableId, CsvError, type CsvDataset } from '@/modules/sources/csv'
 import { importCsvTable, previewCsvImport } from '@/modules/sources/csv-import'
+import { rememberCsvPreview, takeCsvPreview } from '@/modules/sources/preview-tokens'
 import { withAdmin } from '@/server/api'
 import { fetchPublicText } from '@/server/publicFetch'
 import { HttpError, json, limit, route } from '@/server/http'
@@ -17,6 +18,7 @@ const importSchema = z.object({
   per: z.enum(['g', 'ml', 'serving']).default('g'),
   language: z.string().trim().max(20).optional(),
   csvUrl: z.string().trim().max(500).optional(),
+  previewToken: z.string().trim().max(100).optional(),
   dryRun: z.enum(['1', 'true']).optional(),
 })
 
@@ -45,6 +47,7 @@ export const POST = route(async (req) => {
     per: textOf(form, 'per') ?? 'g',
     language: textOf(form, 'language'),
     csvUrl: textOf(form, 'csvUrl'),
+    previewToken: textOf(form, 'previewToken'),
     dryRun: textOf(form, 'dryRun'),
   })
   const raw = form.get('file')
@@ -69,10 +72,16 @@ export const POST = route(async (req) => {
     if (file.size > MAX_CSV_BYTES) throw new HttpError(413, 'too_large', 'The CSV file is larger than 10 MB')
     text = await file.text()
     sourceName = file.name || 'upload.csv'
-  } else {
+  } else if (input.dryRun) {
     const fetched = await fetchPublicText(input.csvUrl!, { maxBytes: MAX_CSV_BYTES, timeoutMs: 20_000, accept: 'text/csv,text/plain,*/*' })
     text = fetched.text
     sourceName = fetched.url.slice(0, 300)
+  } else {
+    // import the exact bytes the preview checked, not a second download of a link that may have changed
+    const checked = takeCsvPreview(input.previewToken, user.id, input.csvUrl!)
+    if (!checked) throw new HttpError(400, 'preview_expired', 'Check the table again before importing')
+    text = checked.text
+    sourceName = checked.sourceName
   }
   const ds: CsvDataset = {
     id,
@@ -84,7 +93,11 @@ export const POST = route(async (req) => {
     language: input.language || null,
   }
   try {
-    if (input.dryRun) return json({ dryRun: true, ...(await previewCsvImport(db, ds, text)) })
+    if (input.dryRun) {
+      const preview = await previewCsvImport(db, ds, text)
+      const previewToken = file ? undefined : rememberCsvPreview(user.id, input.csvUrl!, text, sourceName)
+      return json({ dryRun: true, ...preview, ...(previewToken ? { previewToken } : {}) })
+    }
     return json({ dryRun: false, ...(await importCsvTable(db, ds, text, sourceName)) }, { status: 201 })
   } catch (e) {
     if (e instanceof CsvError) throw new HttpError(400, e.code, e.message)

@@ -110,6 +110,13 @@ function num(raw: string | undefined, decimalComma: boolean): number | 'trace' |
 
 const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
 
+/** A short stable hash (FNV-1a, base 36) for names with no Latin letters to slug. */
+function hash36(s: string): string {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+  return (h >>> 0).toString(36)
+}
+
 /** A table id is the start of every food's source id (`<id>:<food>`): lower-case letters, digits, dashes. */
 export const CSV_TABLE_ID = /^[a-z0-9-]{1,24}$/
 
@@ -120,9 +127,7 @@ export const CSV_TABLE_ID = /^[a-z0-9-]{1,24}$/
 export function csvTableId(name: string): string {
   const id = slug(name).slice(0, 24)
   if (id) return id
-  let h = 2166136261
-  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619)
-  return `table-${(h >>> 0).toString(36)}`
+  return `table-${hash36(name)}`
 }
 
 /** One row into a food, or null when it has no name or not a single number. */
@@ -167,9 +172,12 @@ export function normalizeCsvRow(cells: string[], map: Map<number, Field>, ds: Cs
   const serving = Number(text.servingG)
   const servings = serving > 0 && ds.per !== 'serving' ? [{ id: 'csv', label: text.servingName ?? `1 ${ds.per === 'ml' ? 'portion' : 'serving'}`, quantity: serving, unit: ds.per === 'ml' ? ('ml' as const) : ('g' as const) }] : []
   const barcode = text.barcode && /^\d{8,14}$/.test(text.barcode) ? text.barcode : null
+  const key = `${name} ${text.brand ?? ''}`
+  // a non-Latin name has no slug: hash the whole name and brand so every food keeps its own id
+  const localId = text.id ?? (slug(key) || `h-${hash36(key)}`)
   return {
     source: 'csv',
-    sourceId: `${ds.id}:${text.id ?? slug(`${name} ${text.brand ?? ''}`)}`,
+    sourceId: `${ds.id}:${localId}`,
     name,
     brand: text.brand ?? null,
     category: text.category ?? null,

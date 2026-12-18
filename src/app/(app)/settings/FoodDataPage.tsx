@@ -29,6 +29,8 @@ interface Preview {
   updated: number
   columns: string[]
   sample: string[]
+  /** a checked link: the import sends this back so it uses the bytes that were previewed */
+  previewToken?: string
 }
 
 interface Imported {
@@ -40,7 +42,7 @@ interface Imported {
   updated: number
 }
 
-const KNOWN_ERRORS = new Set(['choose_source', 'csv_empty', 'csv_no_name', 'csv_no_rows', 'invalid_table_id', 'too_large', 'bad_url', 'fetch_failed'])
+const KNOWN_ERRORS = new Set(['choose_source', 'csv_empty', 'csv_no_name', 'csv_no_rows', 'invalid_table_id', 'too_large', 'bad_url', 'fetch_failed', 'preview_expired'])
 
 export function FoodDataPage() {
   const { t, user } = useApp()
@@ -83,7 +85,10 @@ export function FoodDataPage() {
     f.append('per', per)
     if (dryRun) f.append('dryRun', '1')
     if (mode === 'file' && file) f.append('file', file)
-    if (mode === 'link') f.append('csvUrl', link.trim())
+    if (mode === 'link') {
+      f.append('csvUrl', link.trim())
+      if (!dryRun && preview?.previewToken) f.append('previewToken', preview.previewToken)
+    }
     return f
   }
 

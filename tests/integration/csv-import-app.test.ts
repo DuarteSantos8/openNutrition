@@ -12,9 +12,12 @@ import { POST as addEntry } from '@/app/api/v1/diary/entries/route'
 import { POST as createRecipe } from '@/app/api/v1/recipes/route'
 import { GET as getRecipe, PUT as putRecipe } from '@/app/api/v1/recipes/[id]/route'
 import { resetSourceSettingsCache } from '@/modules/sources/settings'
+import { clearCsvPreviews } from '@/modules/sources/preview-tokens'
+import { clearBarcodeCaches, lookupBarcode } from '@/modules/foods/service'
 import { resetRateLimits } from '@/server/ratelimit'
 
 const URL_CSV = 'Name,kcal,Protein,Carbs,Fat\nTofu,144,15,3,8\nEdamame,121,12,9,5\n'
+const fetchCalls = vi.hoisted(() => ({ n: 0 }))
 
 // the page fetch is replaced here; the fetcher's own address checks have unit tests (recipe-import.test.ts)
 vi.mock('@/server/publicFetch', async (orig) => {
@@ -22,6 +25,7 @@ vi.mock('@/server/publicFetch', async (orig) => {
   return {
     ...real,
     fetchPublicText: async (url: string) => {
+      fetchCalls.n++
       if (url.includes('broken')) {
         const { HttpError } = await import('@/server/http')
         throw new HttpError(502, 'fetch_failed', 'Could not reach that page')
@@ -59,6 +63,9 @@ beforeAll(async () => {
 afterAll(() => h.close())
 beforeEach(async () => {
   resetRateLimits()
+  fetchCalls.n = 0
+  clearBarcodeCaches()
+  clearCsvPreviews()
   await h.db.delete(appConfig).where(eq(appConfig.key, 'sources'))
   resetSourceSettingsCache()
 })
@@ -99,28 +106,73 @@ describe('importing a CSV table from the app', () => {
     expect(again.json).toMatchObject({ added: 0, updated: 2 })
   })
 
-  it('imports from a link through the page fetcher, and reports a link that cannot be fetched', async () => {
+  it('checks a link once, imports the checked bytes with its token, and reports links that fail', async () => {
+    const checked = await call(importCsv, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: form({ ...FIELDS, name: 'Web Table', tableId: 'web', csvUrl: 'https://example.test/foods.csv', dryRun: '1' }),
+    })
+    expect(checked.status, JSON.stringify(checked.json)).toBe(200)
+    expect(checked.json).toMatchObject({ dryRun: true, id: 'web', foods: 2, added: 2 })
+    const token = checked.json.previewToken
+    expect(typeof token).toBe('string')
+    expect(fetchCalls.n).toBe(1)
+
     const r = await call(importCsv, 'POST', '/x', {
       cookie: admin.cookie,
-      body: form({ ...FIELDS, name: 'Web Table', tableId: 'web', csvUrl: 'https://example.test/foods.csv' }),
+      body: form({ ...FIELDS, name: 'Web Table', tableId: 'web', csvUrl: 'https://example.test/foods.csv', previewToken: token }),
     })
     expect(r.status, JSON.stringify(r.json)).toBe(201)
     expect(r.json).toMatchObject({ id: 'web', imported: 2 })
     expect(await findNames('tofu')).toContain('Tofu')
+    expect(fetchCalls.n).toBe(1)
+
+    // the token is one-time and tied to the URL: importing again needs a fresh check
+    const reused = await call(importCsv, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: form({ ...FIELDS, name: 'Web Table', tableId: 'web', csvUrl: 'https://example.test/foods.csv', previewToken: token }),
+    })
+    expect(reused.status).toBe(400)
+    expect(reused.json.error.code).toBe('preview_expired')
 
     const broken = await call(importCsv, 'POST', '/x', {
       cookie: admin.cookie,
-      body: form({ ...FIELDS, name: 'Broken', tableId: 'broken', csvUrl: 'https://example.test/broken.csv' }),
+      body: form({ ...FIELDS, name: 'Broken', tableId: 'broken', csvUrl: 'https://example.test/broken.csv', dryRun: '1' }),
     })
     expect(broken.status).toBe(502)
     expect(broken.json.error.code).toBe('fetch_failed')
 
     const huge = await call(importCsv, 'POST', '/x', {
       cookie: admin.cookie,
-      body: form({ ...FIELDS, name: 'Huge', tableId: 'huge', csvUrl: 'https://example.test/huge.csv' }),
+      body: form({ ...FIELDS, name: 'Huge', tableId: 'huge', csvUrl: 'https://example.test/huge.csv', dryRun: '1' }),
     })
     expect(huge.status).toBe(413)
     expect(huge.json.error.code).toBe('too_large')
+  })
+
+  it('keeps non-Latin foods apart when the CSV has no id column', async () => {
+    const fields = { name: '中文食物表', license: 'CC-BY-4.0', per: 'g' }
+    const csv = 'name,kcal\n米饭,130\n鸡蛋,155\n'
+    const preview = await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...fields, dryRun: '1' }, { name: 'zh.csv', text: csv }) })
+    expect(preview.status, JSON.stringify(preview.json)).toBe(200)
+    expect(preview.json).toMatchObject({ foods: 2, added: 2, sample: ['米饭', '鸡蛋'] })
+    const imported = await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form(fields, { name: 'zh.csv', text: csv }) })
+    expect(imported.status, JSON.stringify(imported.json)).toBe(201)
+    expect(imported.json).toMatchObject({ imported: 2 })
+    const list = await (await sources()).json()
+    expect(list.sources.find((s: { name: string }) => s.name === '中文食物表')).toMatchObject({ count: 2 })
+  })
+
+  it('removes a barcode moved away from a food on re-import', async () => {
+    const x = '3017620422003'
+    const y = '5449000000996'
+    const header = 'Name,kcal,Protein,Carbs,Fat,Barcode\n'
+    const first = header + `Move A,200,20,10,5,${x}\nMove B,100,1,,,${y}\n`
+    const second = header + `Move A,200,20,10,5,${y}\nMove B,100,1,,,${x}\n`
+    expect((await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, name: 'Moving', tableId: 'move' }, { name: 'move.csv', text: first }) })).status).toBe(201)
+    expect((await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, name: 'Moving', tableId: 'move' }, { name: 'move.csv', text: second }) })).status).toBe(201)
+    const found = await lookupBarcode(h.db, admin.id, x)
+    expect(found.status).toBe('found')
+    if (found.status === 'found') expect(found.food.name).toBe('Move B')
   })
 
   it('refuses non-admins and bad uploads with 4xx', async () => {

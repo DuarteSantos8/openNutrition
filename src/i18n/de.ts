@@ -834,6 +834,7 @@ const de: Record<MessageKey, string> = {
   'fooddata.err.too_large': 'Diese Datei ist größer als 10 MB.',
   'fooddata.err.bad_url': 'Das ist kein Weblink, den der Server abrufen kann.',
   'fooddata.err.fetch_failed': 'Dieser Link konnte nicht geladen werden. Prüfe die Adresse oder lade die CSV-Datei hoch.',
+  'fooddata.err.preview_expired': 'Diese Prüfung ist abgelaufen. Prüfe die Tabelle noch einmal.',
 
   'nutrient.energy': 'Energie',
   'nutrient.protein': 'Protein',
