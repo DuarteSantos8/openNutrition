@@ -5,9 +5,9 @@ import { body, json, limit, route } from '@/server/http'
 import { offCountryTag } from '@/lib/offCountry'
 import { LIMITS } from '@/server/ratelimit'
 
-/** Search a live provider on explicit request (a button, never per keystroke). */
+/** Search a live provider on explicit request (a button, never per keystroke). A session, or a token with the foods:read scope. Results are cached locally so they get stable ids. */
 export const POST = route(async (req) => {
-  const { db, user } = await withUser(req)
+  const { db, user } = await withUser(req, 'foods:read')
   const input = await body(req, z.object({ provider: z.enum(['off', 'usda']), q: z.string().trim().min(2).max(120), inCountry: z.boolean().optional() }))
   limit('external-search', user.id, LIMITS.externalSearch)
   // the country comes from the account, never from the request (Open Food Facts only)

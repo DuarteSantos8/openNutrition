@@ -699,6 +699,8 @@ const en = {
   'settings.scopeSummarySub': 'Calories, macros, fibre, body weight and fasting timer. No foods.',
   'settings.scopeCoach': 'Coach view',
   'settings.scopeCoachSub': 'Totals plus the foods you ate, day notes, weight, measurements and check-ins. Read only.',
+  'settings.scopeFoods': 'Food search',
+  'settings.scopeFoodsSub': 'Search foods and read full nutrient data. No diary or personal data.',
   'pair.row': 'Link openGym',
   'pair.rowSub': 'A code instead of copying a token',
   'pair.localOnly': 'Needs openNutrition on your own server: openGym cannot reach an app that runs on this phone only.',

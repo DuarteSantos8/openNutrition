@@ -2,11 +2,12 @@ import { contributeFood, contributionSchema, foodDto, rememberSearch, searchFood
 import { withUser } from '@/server/api'
 import { body, json, query, route } from '@/server/http'
 
+/** Catalogue search. A session, or a token with the foods:read scope. */
 export const GET = route(async (req) => {
-  const { db, user } = await withUser(req)
+  const { db, user, auth } = await withUser(req, 'foods:read')
   const input = query(req, searchSchema)
   const r = await searchFoods(db, user.id, input, user.locale)
-  if (input.q && input.page === 1 && new URL(req.url).searchParams.get('remember') === '1') await rememberSearch(db, user.id, input.q)
+  if (auth.via === 'session' && input.q && input.page === 1 && new URL(req.url).searchParams.get('remember') === '1') await rememberSearch(db, user.id, input.q)
   return json({ items: r.items.map(foodDto), hasMore: r.hasMore, page: input.page })
 })
 

@@ -700,6 +700,8 @@ const de: Record<MessageKey, string> = {
   'settings.scopeSummarySub': 'Kalorien, Makros, Ballaststoffe, Gewicht und Fasten-Timer. Keine Lebensmittel.',
   'settings.scopeCoach': 'Coach-Ansicht',
   'settings.scopeCoachSub': 'Summen plus deine Lebensmittel, Tagesnotizen, Gewicht, Messungen und Check-ins. Nur lesen.',
+  'settings.scopeFoods': 'Lebensmittelsuche',
+  'settings.scopeFoodsSub': 'Lebensmittel suchen und vollständige Nährwerte lesen. Kein Tagebuch, keine persönlichen Daten.',
   'pair.row': 'openGym verbinden',
   'pair.rowSub': 'Ein Code statt Token kopieren',
   'pair.localOnly': 'Braucht openNutrition auf deinem eigenen Server: openGym erreicht keine App, die nur auf diesem Handy läuft.',

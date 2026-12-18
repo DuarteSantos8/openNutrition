@@ -169,4 +169,23 @@ describe('one account never reaches another', () => {
       }
     }
   })
+
+  it('a foods:read token searches foods and nothing else', async () => {
+    const tk = await call((await C('me/tokens')).POST, 'POST', '/x', { cookie: alice.cookie, body: { name: 'foods', scopes: ['foods:read'] } })
+    expect(tk.status).toBe(201)
+    expect(tk.json.record.scopes).toEqual(['foods:read'])
+    const auth = { authorization: `Bearer ${tk.json.token}` }
+    const local = await call((await C('foods')).GET, 'GET', '/x?q=bar', { headers: auth })
+    expect(local.status).toBe(200)
+    expect(Array.isArray(local.json.items)).toBe(true)
+    // live-provider search is allowed past the scope check (fetch is stubbed off in this
+    // suite, so the provider itself may answer an error, but never insufficient_scope)
+    const external = await call((await C('foods/external-search')).POST, 'POST', '/x', { headers: auth, body: { provider: 'usda', q: 'chicken breast' } })
+    expect(external.status).not.toBe(403)
+    // contributing a food and reading personal data stay session-only
+    const contribute = await call((await C('foods')).POST, 'POST', '/x', { headers: auth, body: { name: 'Nope', basisUnit: 'g', nutrients: { energy: 1 } } })
+    expect(contribute.status).toBe(403)
+    const summary = await call((await C('integration/summary')).GET, 'GET', '/x?from=2026-09-01&to=2026-10-31', { headers: auth })
+    expect(summary.status).toBe(403)
+  })
 })

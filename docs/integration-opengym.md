@@ -8,12 +8,20 @@ the other's database. They may talk later through documented, versioned HTTP API
 - **Stable identifiers**: users and all records use UUIDs that never change.
 - **Versioned API**: everything lives under `/api/v1`. Additive changes stay in v1; breaking changes get v2.
 - **Scoped personal access tokens**: Settings → Connected apps creates a token. The person picks its scopes:
-  `summary:read` (the default: daily totals, body weight, fasting timer, no foods) and/or `coach:read` (the
-  coach view at `GET /api/v1/share`: totals, foods eaten, day notes, weight, measurements, check-ins). It is
+  `summary:read` (the default: daily totals, body weight, fasting timer, no foods), `coach:read` (the
+  coach view at `GET /api/v1/share`: totals, foods eaten, day notes, weight, measurements, check-ins) and/or
+  `foods:read` (food catalogue and live-provider search, below; no diary or personal data). It is
   shown once, stored as SHA-256, revocable, and refused everywhere its scopes do not reach.
   `POST /api/v1/me/tokens` (session only) takes `{ "name": "…", "scopes": ["summary:read"] }`. Only the
-  self-grantable scopes `summary:read` and `coach:read` are accepted; anything else (unknown, empty list)
+  self-grantable scopes `summary:read`, `coach:read` and `foods:read` are accepted; anything else (unknown, empty list)
   answers **400**. Duplicates collapse. `GET /api/v1/me/tokens` lists each token with its `scopes`.
+- **Food search** (`foods:read`): `GET /api/v1/foods?q=chicken` searches the local catalogue (seeded USDA
+  foods included) and `POST /api/v1/foods/external-search` with `{ "provider": "usda" | "off", "q": "…" }`
+  searches a live provider. Both answer `{ items: [...] }` with each food's stable `id` and full nutrient
+  map, sub-nutrients included (saturated fat, cholesterol, sodium, potassium, vitamins, minerals), so a
+  linked app can match ingredients one by one. External results are cached locally so their ids stay
+  stable. The scope reaches nothing else: contributing a food, the diary and every personal route stay
+  session-only, and a `foods:read` token cannot record a recent search.
 - **Shareable summary** (`GET /api/v1/integration/summary?from=YYYY-MM-DD&to=YYYY-MM-DD`,
   `Authorization: Bearer on_…`):
 

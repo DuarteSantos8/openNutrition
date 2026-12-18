@@ -700,6 +700,8 @@ const pt: Record<MessageKey, string> = {
   'settings.scopeSummarySub': 'Calorias, macros, fibra, peso e temporizador de jejum. Sem alimentos.',
   'settings.scopeCoach': 'Vista de coach',
   'settings.scopeCoachSub': 'Totais mais os alimentos que comeste, notas do dia, peso, medidas e check-ins. Só leitura.',
+  'settings.scopeFoods': 'Pesquisa de alimentos',
+  'settings.scopeFoodsSub': 'Pesquisar alimentos e ler todos os nutrientes. Sem diário nem dados pessoais.',
   'pair.row': 'Ligar o openGym',
   'pair.rowSub': 'Um código em vez de copiar um token',
   'pair.localOnly': 'Precisa do openNutrition no teu próprio servidor: o openGym não consegue chegar a uma app que só corre neste telefone.',
