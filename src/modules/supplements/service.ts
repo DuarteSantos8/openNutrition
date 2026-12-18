@@ -11,6 +11,7 @@ import { HttpError, notFound } from '@/server/http'
 import type { User } from '@/server/session'
 import { searchKey } from '../foods/text'
 import { LICENSES } from '../sources/licenses'
+import { isSourceEnabled, loadSourceSettings } from '../sources/settings'
 import type { NormalizedSupplement } from '../sources/dsld'
 import { normalizeIngredient, supplementContribution } from './normalize'
 
@@ -82,7 +83,9 @@ export const supplementSearchSchema = z.object({
 
 export async function searchSupplements(db: Db, userId: string, input: z.infer<typeof supplementSearchSchema>) {
   const key = searchKey(input.q)
+  const settings = await loadSourceSettings(db)
   const where: SQL[] = [visibleTo(userId)]
+  if (!isSourceEnabled(settings, 'dsld')) where.push(sql`${supplements.source} <> 'dsld'`)
   if (input.category) where.push(eq(supplements.category, input.category as Supplement['category']))
   if (key) where.push(sql`(${supplements.searchText} like ${'%' + key.replace(/[\\%_]/g, (c) => '\\' + c) + '%'} or word_similarity(${key}, ${supplements.searchText}) >= 0.45)`)
   const rows = await db
@@ -103,7 +106,10 @@ export async function searchSupplements(db: Db, userId: string, input: z.infer<t
 export async function supplementByBarcode(db: Db, userId: string, raw: string) {
   const n = normalizeBarcode(raw)
   if (!n) throw new HttpError(400, 'invalid_barcode', 'Not a valid EAN/UPC code')
-  const [s] = await db.select().from(supplements).where(and(inArray(supplements.barcode, allBarcodeKeys(n)), visibleTo(userId))).limit(1)
+  const settings = await loadSourceSettings(db)
+  const where: SQL[] = [inArray(supplements.barcode, allBarcodeKeys(n)), visibleTo(userId)]
+  if (!isSourceEnabled(settings, 'dsld')) where.push(sql`${supplements.source} <> 'dsld'`)
+  const [s] = await db.select().from(supplements).where(and(...where)).limit(1)
   if (!s) return null
   return getSupplement(db, userId, s.id)
 }

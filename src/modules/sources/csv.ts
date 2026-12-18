@@ -110,6 +110,26 @@ function num(raw: string | undefined, decimalComma: boolean): number | 'trace' |
 
 const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
 
+/** A short stable hash (FNV-1a, base 36) for names with no Latin letters to slug. */
+function hash36(s: string): string {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+  return (h >>> 0).toString(36)
+}
+
+/** A table id is the start of every food's source id (`<id>:<food>`): lower-case letters, digits, dashes. */
+export const CSV_TABLE_ID = /^[a-z0-9-]{1,24}$/
+
+/** A valid table id (same shape as `import:csv --id`) from any name, with a short hash when the
+ * name has no Latin letters to slug. A name that slugs to something keeps the same default id as
+ * the command-line importer always produced (trailing dash included), so re-imports update the
+ * same foods instead of duplicating them. Stable, so a preview and its import name the same table. */
+export function csvTableId(name: string): string {
+  const id = slug(name).slice(0, 24)
+  if (id) return id
+  return `table-${hash36(name)}`
+}
+
 /** One row into a food, or null when it has no name or not a single number. */
 export function normalizeCsvRow(cells: string[], map: Map<number, Field>, ds: CsvDataset, decimalComma: boolean): NormalizedFood | null {
   const text: Partial<Record<Field, string>> = {}
@@ -152,9 +172,12 @@ export function normalizeCsvRow(cells: string[], map: Map<number, Field>, ds: Cs
   const serving = Number(text.servingG)
   const servings = serving > 0 && ds.per !== 'serving' ? [{ id: 'csv', label: text.servingName ?? `1 ${ds.per === 'ml' ? 'portion' : 'serving'}`, quantity: serving, unit: ds.per === 'ml' ? ('ml' as const) : ('g' as const) }] : []
   const barcode = text.barcode && /^\d{8,14}$/.test(text.barcode) ? text.barcode : null
+  const key = `${name} ${text.brand ?? ''}`
+  // a non-Latin name has no slug: hash the whole name and brand so every food keeps its own id
+  const localId = text.id ?? (slug(key) || `h-${hash36(key)}`)
   return {
     source: 'csv',
-    sourceId: `${ds.id}:${text.id ?? slug(`${name} ${text.brand ?? ''}`)}`,
+    sourceId: `${ds.id}:${localId}`,
     name,
     brand: text.brand ?? null,
     category: text.category ?? null,
@@ -182,3 +205,92 @@ export function normalizeCsvRow(cells: string[], map: Map<number, Field>, ds: Cs
 
 /** The unit a column's numbers are read in, for the help text of the import script. */
 export const unitOf = (code: NutrientCode) => NUTRIENT_BY_CODE[code].unit
+
+/** A CSV file the app cannot read, with a code the page can translate. */
+export class CsvError extends Error {
+  constructor(
+    public code: 'csv_empty' | 'csv_no_name',
+    message: string,
+  ) {
+    super(message)
+    this.name = 'CsvError'
+  }
+}
+
+export interface ParsedCsv {
+  foods: NormalizedFood[]
+  /** data rows left out because they had no name or not a single number */
+  skipped: number
+  columns: string[]
+}
+
+/** Split CSV text into records, keeping line breaks that sit inside a quoted field. */
+function csvRecords(text: string): string[] {
+  const out: string[] = []
+  let record = ''
+  let quoted = false
+  let atFieldStart = true
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quoted) {
+      if (c === '"') {
+        if (text[i + 1] === '"') {
+          record += '""'
+          i++
+        } else {
+          quoted = false
+          record += c
+        }
+      } else record += c
+      continue
+    }
+    if (c === '"' && atFieldStart) {
+      quoted = true
+      atFieldStart = false
+      record += c
+      continue
+    }
+    if (c === ',' || c === ';' || c === '\t') {
+      atFieldStart = true
+      record += c
+      continue
+    }
+    if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++
+      out.push(record)
+      record = ''
+      atFieldStart = true
+      continue
+    }
+    if (c !== ' ') atFieldStart = false
+    record += c
+  }
+  if (record) out.push(record)
+  return out
+}
+
+/** Read a whole CSV table from text: the first non-empty record is the header. */
+export function parseCsvText(text: string, ds: CsvDataset): ParsedCsv {
+  const records = csvRecords(text.replace(/^\uFEFF/, ''))
+  let map: Map<number, Field> | null = null
+  let sep: ',' | ';' | '\t' = ','
+  const foods: NormalizedFood[] = []
+  let skipped = 0
+  for (const record of records) {
+    if (!record.trim()) continue
+    if (!map) {
+      sep = delimiterOf(record)
+      try {
+        map = mapHeader(splitLine(record, sep))
+      } catch (e) {
+        throw new CsvError('csv_no_name', (e as Error).message)
+      }
+      continue
+    }
+    const f = normalizeCsvRow(splitLine(record, sep), map, ds, sep !== ',')
+    if (f) foods.push(f)
+    else skipped++
+  }
+  if (!map) throw new CsvError('csv_empty', 'The CSV file is empty')
+  return { foods, skipped, columns: [...new Set(map.values())] }
+}
