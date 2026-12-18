@@ -13,7 +13,8 @@ import { POST as createRecipe } from '@/app/api/v1/recipes/route'
 import { GET as getRecipe, PUT as putRecipe } from '@/app/api/v1/recipes/[id]/route'
 import { resetSourceSettingsCache } from '@/modules/sources/settings'
 import { clearCsvPreviews } from '@/modules/sources/preview-tokens'
-import { clearBarcodeCaches, lookupBarcode } from '@/modules/foods/service'
+import { clearBarcodeCaches, lookupBarcode, upsertFoods } from '@/modules/foods/service'
+import { delimiterOf, mapHeader, normalizeCsvRow, splitLine } from '@/modules/sources/csv'
 import { resetRateLimits } from '@/server/ratelimit'
 
 const URL_CSV = 'Name,kcal,Protein,Carbs,Fat\nTofu,144,15,3,8\nEdamame,121,12,9,5\n'
@@ -160,6 +161,20 @@ describe('importing a CSV table from the app', () => {
     expect(imported.json).toMatchObject({ imported: 2 })
     const list = await (await sources()).json()
     expect(list.sources.find((s: { name: string }) => s.name === '中文食物表')).toMatchObject({ count: 2 })
+  })
+
+  it('replaces a legacy empty-slug row when a table is re-imported', async () => {
+    const head = 'name,kcal'
+    const map = mapHeader(splitLine(head, delimiterOf(head)))
+    const old = normalizeCsvRow(splitLine('旧菜,50', ','), map, { id: 'zh', name: 'Old Table', license: 'CC-BY-4.0', attribution: '', per: 'g' }, false)!
+    await upsertFoods(h.db, [{ ...old, sourceId: 'zh:' }])
+    const imported = await call(importCsv, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: form({ ...FIELDS, name: 'Old Table', tableId: 'zh' }, { name: 'zh.csv', text: 'name,kcal\n米饭,130\n鸡蛋,155\n' }),
+    })
+    expect(imported.status, JSON.stringify(imported.json)).toBe(201)
+    const list = await (await sources()).json()
+    expect(list.sources.find((s: { tableId?: string }) => s.tableId === 'zh')).toMatchObject({ count: 2 })
   })
 
   it('removes a barcode moved away from a food on re-import', async () => {

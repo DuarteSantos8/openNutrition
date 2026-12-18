@@ -5,7 +5,7 @@ import { and, eq, like, sql } from 'drizzle-orm'
 import type { Db } from '@/db'
 import { foods, importRuns } from '@/db/schema'
 import { HttpError } from '@/server/http'
-import { upsertFoods } from '../foods/service'
+import { upsertFoodsIn } from '../foods/service'
 import { parseCsvText, CSV_TABLE_ID, type CsvDataset } from './csv'
 
 export interface CsvTable extends CsvDataset {
@@ -107,33 +107,29 @@ export async function previewCsvImport(db: Db, ds: CsvDataset, text: string): Pr
   }
 }
 
-/** Import (or update) one CSV table, recorded as an import run like the command-line importer. */
+/** Import (or update) one CSV table, recorded as an import run like the command-line importer.
+ *  The whole table commits in one transaction: a failure leaves neither rows nor a run behind. */
 export async function importCsvTable(db: Db, ds: CsvDataset, text: string, sourceName = 'upload.csv'): Promise<CsvImportResult> {
   const parsed = parseCsvText(text, ds)
   const unique = [...new Map(parsed.foods.map((f) => [f.sourceId, f])).values()]
   if (!unique.length) throw new HttpError(400, 'csv_no_rows', 'No rows with a food name and nutrients were found')
-  const existing = await existingSourceIds(db, ds.id)
-  const updated = unique.filter((f) => existing.has(f.sourceId)).length
   const totalRows = parsed.foods.length + parsed.skipped
-  const [run] = await db
-    .insert(importRuns)
-    .values({ source: 'csv', sourceVersion: ds.id, fileName: sourceName, status: 'running' })
-    .returning({ id: importRuns.id })
-  let written = 0
-  try {
-    for (let i = 0; i < unique.length; i += 500) written += (await upsertFoods(db, unique.slice(i, i + 500), run.id)).length
-    await db
+  return db.transaction(async (tx) => {
+    const t = tx as unknown as Db
+    const existing = await existingSourceIds(t, ds.id)
+    const updated = unique.filter((f) => existing.has(f.sourceId)).length
+    const [run] = await t
+      .insert(importRuns)
+      .values({ source: 'csv', sourceVersion: ds.id, fileName: sourceName, status: 'running' })
+      .returning({ id: importRuns.id })
+    let written = 0
+    for (let i = 0; i < unique.length; i += 500) written += (await upsertFoodsIn(t, unique.slice(i, i + 500), run.id)).length
+    await t
       .update(importRuns)
       .set({ status: 'done', stats: { read: totalRows, written, skipped: parsed.skipped }, finishedAt: new Date() })
       .where(eq(importRuns.id, run.id))
-  } catch (e) {
-    await db
-      .update(importRuns)
-      .set({ status: 'failed', stats: { read: totalRows, written, skipped: parsed.skipped }, error: (e as Error).message, finishedAt: new Date() })
-      .where(eq(importRuns.id, run.id))
-    throw e
-  }
-  return { id: ds.id, name: ds.name, rows: totalRows, imported: written, skipped: parsed.skipped, updated }
+    return { id: ds.id, name: ds.name, rows: totalRows, imported: written, skipped: parsed.skipped, updated }
+  })
 }
 
 /** Remove every food of one CSV table. Diary entries keep their snapshots. */

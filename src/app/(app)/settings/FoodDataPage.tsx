@@ -112,25 +112,31 @@ export function FoodDataPage() {
   }
 
   async function runImport() {
+    const rev = revision.current
     setImporting(true)
     try {
       const r = await api<Imported>('/api/v1/admin/sources/import', { form: uploadForm(false) })
       invalidate('/api/v1/sources', '/api/v1/foods', '/api/v1/foods/categories', '/api/v1/supplements')
       toast(t('fooddata.imported', { n: r.imported, name: r.name }))
-      touch()
-      setName('')
-      setLicense('')
-      setAttribution('')
-      setSourceUrl('')
-      setTableId('')
-      setLanguage('')
-      setPer('g')
-      setFile(null)
-      setLink('')
-      if (fileInput.current) fileInput.current.value = ''
+      // keep anything the admin typed while the request was on its way
+      if (revision.current === rev) {
+        touch()
+        setName('')
+        setLicense('')
+        setAttribution('')
+        setSourceUrl('')
+        setTableId('')
+        setLanguage('')
+        setPer('g')
+        setFile(null)
+        setLink('')
+        if (fileInput.current) fileInput.current.value = ''
+      }
     } catch (e) {
-      // a link's token may already be consumed by a failed import: check again rather than retrying it
-      if (mode === 'link') touch()
+      // a failure can still have written rows (e.g. the reply was lost): refresh what is shown
+      invalidate('/api/v1/sources', '/api/v1/foods', '/api/v1/foods/categories', '/api/v1/supplements')
+      // a consumed or expired token needs a fresh check; other failures keep the checked bytes for a retry
+      if (e instanceof ApiError && e.code === 'preview_expired') touch()
       showError(e)
     } finally {
       setImporting(false)

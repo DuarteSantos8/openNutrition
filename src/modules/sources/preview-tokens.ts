@@ -37,8 +37,8 @@ export function rememberCsvPreview(adminId: string, url: string, text: string, s
   return token
 }
 
-/** One preview authorises one import; a token from another admin or URL is not used. */
-export function takeCsvPreview(token: string | undefined, adminId: string, url: string): CsvPreview | null {
+/** A token from another admin or URL is not used; it stays available for its own import. */
+export function checkedCsvPreview(token: string | undefined, adminId: string, url: string): CsvPreview | null {
   if (!token) return null
   const hit = tokens.get(token)
   if (!hit) return null
@@ -47,8 +47,12 @@ export function takeCsvPreview(token: string | undefined, adminId: string, url: 
     return null
   }
   if (hit.adminId !== adminId || hit.url !== url) return null
-  drop(token)
   return hit
+}
+
+/** Called once the import committed: a failed import keeps the checked bytes for a retry. */
+export function consumeCsvPreview(token: string | undefined) {
+  if (token) drop(token)
 }
 
 export function clearCsvPreviews() {

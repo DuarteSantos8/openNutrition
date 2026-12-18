@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { CSV_TABLE_ID, csvTableId, CsvError, type CsvDataset } from '@/modules/sources/csv'
 import { importCsvTable, previewCsvImport } from '@/modules/sources/csv-import'
-import { rememberCsvPreview, takeCsvPreview } from '@/modules/sources/preview-tokens'
+import { checkedCsvPreview, consumeCsvPreview, rememberCsvPreview } from '@/modules/sources/preview-tokens'
 import { withAdmin } from '@/server/api'
 import { fetchPublicText } from '@/server/publicFetch'
 import { HttpError, json, limit, route } from '@/server/http'
@@ -78,7 +78,7 @@ export const POST = route(async (req) => {
     sourceName = fetched.url.slice(0, 300)
   } else {
     // import the exact bytes the preview checked, not a second download of a link that may have changed
-    const checked = takeCsvPreview(input.previewToken, user.id, input.csvUrl!)
+    const checked = checkedCsvPreview(input.previewToken, user.id, input.csvUrl!)
     if (!checked) throw new HttpError(400, 'preview_expired', 'Check the table again before importing')
     text = checked.text
     sourceName = checked.sourceName
@@ -98,7 +98,9 @@ export const POST = route(async (req) => {
       const previewToken = file ? undefined : rememberCsvPreview(user.id, input.csvUrl!, text, sourceName)
       return json({ dryRun: true, ...preview, ...(previewToken ? { previewToken } : {}) })
     }
-    return json({ dryRun: false, ...(await importCsvTable(db, ds, text, sourceName)) }, { status: 201 })
+    const result = await importCsvTable(db, ds, text, sourceName)
+    if (!file) consumeCsvPreview(input.previewToken)
+    return json({ dryRun: false, ...result }, { status: 201 })
   } catch (e) {
     if (e instanceof CsvError) throw new HttpError(400, e.code, e.message)
     throw e

@@ -90,73 +90,85 @@ export async function upsertFoods(db: Db, list: NormalizedFood[], importRunId: n
   if (list.length === 0) return []
   // the rows and their barcode rows commit together, so an overlapping import cannot leave a
   // food holding barcode Y with the mappings of an older import (which would not find it by Y)
-  return db.transaction(async (tx) => {
-    const t = tx as unknown as Db
-    // de-duplicate within the batch: ON CONFLICT cannot touch the same row twice
-    const byKey = new Map<string, NormalizedFood>()
-    for (const f of list) byKey.set(`${f.source}:${f.sourceId}`, f)
-    const rows = [...byKey.values()].map((f) => toRow(f, importRunId))
-    const excluded = (col: string) => sql.raw(`excluded."${col}"`)
-    // a record that comes back without energy never replaces one that has it, with everything that
-    // belongs to those numbers (#89: a bulk import wiped a milk's macros a barcode lookup had stored)
-    const lostEnergy = sql`(${foods.nutrients} ? 'energy' and not (excluded.nutrients ? 'energy'))`
-    const nutrition = (col: string, current: unknown) => sql`case when ${lostEnergy} then ${current} else ${excluded(col)} end`
-    const out = await t
-      .insert(foods)
-      .values(rows)
-      .onConflictDoUpdate({
-        target: [foods.source, foods.sourceId],
-        set: {
-          name: excluded('name'),
-          brand: excluded('brand'),
-          category: excluded('category'),
-          barcode: excluded('barcode'),
-          basisUnit: nutrition('basis_unit', foods.basisUnit),
-          nutrients: nutrition('nutrients', foods.nutrients),
-          nutrientFlags: nutrition('nutrient_flags', foods.nutrientFlags),
-          density: excluded('density'),
-          servings: excluded('servings'),
-          defaultServingId: excluded('default_serving_id'),
-          packageQuantity: excluded('package_quantity'),
-          packageUnit: excluded('package_unit'),
-          ingredientsText: excluded('ingredients_text'),
-          imageUrl: excluded('image_url'),
-          imageLicense: excluded('image_license'),
-          scores: excluded('scores'),
-          // names merge: a re-import adds languages, never drops the ones another import gave it
-          names: sql`${foods.names} || excluded.names`,
-          license: excluded('license'),
-          attribution: excluded('attribution'),
-          sourceUrl: excluded('source_url'),
-          language: excluded('language'),
-          completeness: nutrition('completeness', foods.completeness),
-          qualityFlags: nutrition('quality_flags', foods.qualityFlags),
-          // words added later (French/Italian/English names of Swiss foods) survive a re-import of the
-          // Swiss record (other sources always take the new text);
-          // same record; a renamed record starts over and the names import adds them back
-          searchText: sql`case when ${foods.source} = 'swiss' and left(${foods.searchText}, length(excluded.search_text) + 1) = excluded.search_text || ' ' then ${foods.searchText} else excluded.search_text end`,
-          importRunId: excluded('import_run_id'),
-          importedAt: excluded('imported_at'),
-          sourceUpdatedAt: excluded('source_updated_at'),
-          updatedAt: excluded('updated_at'),
-        },
-      })
-      .returning({ id: foods.id, sourceId: foods.sourceId, source: foods.source })
+  return db.transaction((tx) => upsertFoodsIn(tx as unknown as Db, list, importRunId))
+}
 
-    const idByKey = new Map(out.map((r) => [`${r.source}:${r.sourceId}`, r.id]))
-    const codes: { barcode: string; foodId: string }[] = []
-    for (const f of byKey.values()) {
-      const id = idByKey.get(`${f.source}:${f.sourceId}`)
-      if (!id) continue
-      for (const b of new Set([f.barcode, ...f.barcodeAliases].filter(Boolean) as string[])) codes.push({ barcode: b, foodId: id })
-    }
-    // a CSV re-import replaces its foods' barcodes: a code that moved to another row must stop
-    // resolving to the old food. CSV rows carry no provider aliases, so all their codes are its own.
-    const csvIds = out.filter((r) => r.source === 'csv').map((r) => r.id)
-    if (csvIds.length) await t.delete(foodBarcodes).where(inArray(foodBarcodes.foodId, csvIds))
-    if (codes.length) await t.insert(foodBarcodes).values(codes).onConflictDoNothing()
-    return out.map((r) => ({ id: r.id, sourceId: r.sourceId }))
-  })
+/** Same, on a transaction the caller already holds (so a whole CSV table import can be one transaction). */
+export async function upsertFoodsIn(t: Db, list: NormalizedFood[], importRunId: number | null = null): Promise<{ id: string; sourceId: string }[]> {
+  if (list.length === 0) return []
+  // de-duplicate within the batch: ON CONFLICT cannot touch the same row twice
+  const byKey = new Map<string, NormalizedFood>()
+  for (const f of list) byKey.set(`${f.source}:${f.sourceId}`, f)
+  const rows = [...byKey.values()].map((f) => toRow(f, importRunId))
+  const excluded = (col: string) => sql.raw(`excluded."${col}"`)
+  // older builds keyed a non-Latin row without an id column as `<table>:` (empty slug, each row
+  // overwriting the last). A re-import with hashed ids replaces that stale row instead of leaving it.
+  const legacyCsv = new Set<string>()
+  for (const f of byKey.values()) {
+    if (f.source !== 'csv') continue
+    const sep = f.sourceId.indexOf(':')
+    if (sep > 0 && f.sourceId.slice(sep + 1).startsWith('h-')) legacyCsv.add(f.sourceId.slice(0, sep + 1))
+  }
+  for (const legacy of legacyCsv) await t.delete(foods).where(and(eq(foods.source, 'csv'), eq(foods.sourceId, legacy)))
+  // a record that comes back without energy never replaces one that has it, with everything that
+  // belongs to those numbers (#89: a bulk import wiped a milk's macros a barcode lookup had stored)
+  const lostEnergy = sql`(${foods.nutrients} ? 'energy' and not (excluded.nutrients ? 'energy'))`
+  const nutrition = (col: string, current: unknown) => sql`case when ${lostEnergy} then ${current} else ${excluded(col)} end`
+  const out = await t
+    .insert(foods)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: [foods.source, foods.sourceId],
+      set: {
+        name: excluded('name'),
+        brand: excluded('brand'),
+        category: excluded('category'),
+        barcode: excluded('barcode'),
+        basisUnit: nutrition('basis_unit', foods.basisUnit),
+        nutrients: nutrition('nutrients', foods.nutrients),
+        nutrientFlags: nutrition('nutrient_flags', foods.nutrientFlags),
+        density: excluded('density'),
+        servings: excluded('servings'),
+        defaultServingId: excluded('default_serving_id'),
+        packageQuantity: excluded('package_quantity'),
+        packageUnit: excluded('package_unit'),
+        ingredientsText: excluded('ingredients_text'),
+        imageUrl: excluded('image_url'),
+        imageLicense: excluded('image_license'),
+        scores: excluded('scores'),
+        // names merge: a re-import adds languages, never drops the ones another import gave it
+        names: sql`${foods.names} || excluded.names`,
+        license: excluded('license'),
+        attribution: excluded('attribution'),
+        sourceUrl: excluded('source_url'),
+        language: excluded('language'),
+        completeness: nutrition('completeness', foods.completeness),
+        qualityFlags: nutrition('quality_flags', foods.qualityFlags),
+        // words added later (French/Italian/English names of Swiss foods) survive a re-import of the
+        // Swiss record (other sources always take the new text);
+        // same record; a renamed record starts over and the names import adds them back
+        searchText: sql`case when ${foods.source} = 'swiss' and left(${foods.searchText}, length(excluded.search_text) + 1) = excluded.search_text || ' ' then ${foods.searchText} else excluded.search_text end`,
+        importRunId: excluded('import_run_id'),
+        importedAt: excluded('imported_at'),
+        sourceUpdatedAt: excluded('source_updated_at'),
+        updatedAt: excluded('updated_at'),
+      },
+    })
+    .returning({ id: foods.id, sourceId: foods.sourceId, source: foods.source })
+
+  const idByKey = new Map(out.map((r) => [`${r.source}:${r.sourceId}`, r.id]))
+  const codes: { barcode: string; foodId: string }[] = []
+  for (const f of byKey.values()) {
+    const id = idByKey.get(`${f.source}:${f.sourceId}`)
+    if (!id) continue
+    for (const b of new Set([f.barcode, ...f.barcodeAliases].filter(Boolean) as string[])) codes.push({ barcode: b, foodId: id })
+  }
+  // a CSV re-import replaces its foods' barcodes: a code that moved to another row must stop
+  // resolving to the old food. CSV rows carry no provider aliases, so all their codes are its own.
+  const csvIds = out.filter((r) => r.source === 'csv').map((r) => r.id)
+  if (csvIds.length) await t.delete(foodBarcodes).where(inArray(foodBarcodes.foodId, csvIds))
+  if (codes.length) await t.insert(foodBarcodes).values(codes).onConflictDoNothing()
+  return out.map((r) => ({ id: r.id, sourceId: r.sourceId }))
 }
 
 /** A food the user may see: public and active, or their own contribution. */
