@@ -265,4 +265,30 @@ describe('importing a CSV table from the app', () => {
     expect(relisted.sources.find((s: { tableId?: string }) => s.tableId === 'del')).toMatchObject({ enabled: true })
     expect(await findNames('gamma')).toContain('Gamma stew')
   })
+
+  it('keeps long CSV fields in a recipe snapshot after the table is deleted', async () => {
+    const longId = 'id-' + 'x'.repeat(150)
+    const longName = 'Long ' + '名'.repeat(598)
+    const longBrand = 'B'.repeat(400)
+    const longServing = 'S'.repeat(250)
+    const csv = `id,name,brand,serving,serving_name,kcal\n${longId},${longName},${longBrand},10,${longServing},100\n`
+    const imported = await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, name: 'Long Table', tableId: 'long' }, { name: 'long.csv', text: csv }) })
+    expect(imported.status, JSON.stringify(imported.json)).toBe(201)
+    const [food] = (await call(search, 'GET', '/api/v1/foods?q=Long', { cookie: admin.cookie })).json.items
+    const rec = await call(createRecipe, 'POST', '/x', { cookie: admin.cookie, body: { name: 'Long bowl', servings: 1, ingredients: [{ foodId: food.id, amount: 100, unit: 'g' }] } })
+    expect(rec.status, JSON.stringify(rec.json)).toBe(201)
+    const recipeId = rec.json.recipe.id
+    expect((await call(deleteTable, 'DELETE', '/x', { cookie: admin.cookie, params: { id: 'long' } })).status).toBe(200)
+    const saved = (await call(getRecipe, 'GET', '/x', { cookie: admin.cookie, params: { id: recipeId } })).json.recipe
+    const ing = saved.ingredients[0]
+    expect(ing.snapshot).toMatchObject({ name: longName, brand: longBrand, sourceId: 'long:' + longId })
+    expect(ing.snapshot.servings[0].label).toBe(longServing)
+    const put = await call(putRecipe, 'PUT', '/x', {
+      cookie: admin.cookie,
+      params: { id: recipeId },
+      body: { name: 'Long bowl renamed', servings: 1, ingredients: [{ foodId: null, amount: 100, unit: 'g', snapshot: ing.snapshot }] },
+    })
+    expect(put.status, JSON.stringify(put.json).slice(0, 500)).toBe(200)
+    expect(put.json.recipe.ingredients[0].snapshot.name).toBe(longName)
+  })
 })

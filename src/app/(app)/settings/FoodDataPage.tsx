@@ -129,6 +129,8 @@ export function FoodDataPage() {
       setLink('')
       if (fileInput.current) fileInput.current.value = ''
     } catch (e) {
+      // a link's token may already be consumed by a failed import: check again rather than retrying it
+      if (mode === 'link') touch()
       showError(e)
     } finally {
       setImporting(false)
