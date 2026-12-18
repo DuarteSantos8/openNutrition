@@ -282,6 +282,8 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
     return () => clearTimeout(id)
   }, [q])
   const r = useApi<{ items: Supplement[] }>(open ? `/api/v1/supplements?q=${encodeURIComponent(dq)}&pageSize=20` : null)
+  const src = useApi<{ sources: { id: string; live: boolean }[] }>(open ? '/api/v1/sources' : null)
+  const dsldLive = !!src.data?.sources.find((s) => s.id === 'dsld' && s.live)
   async function searchDsld() {
     setDsldBusy(true)
     setDsldErr(null)
@@ -315,7 +317,7 @@ function FindSheet({ open, onClose, onOpen }: { open: boolean; onClose: () => vo
           ))}
         </section>
       )}
-      {dq.length >= 2 && (
+      {dq.length >= 2 && dsldLive && (
         <button className="btn mb-3" onClick={searchDsld} disabled={dsldBusy}><Icon name="globe" /> {dsldBusy ? t('common.loading') : t('supp.searchDsld')}</button>
       )}
       {dsldErr && <ErrorBox error={dsldErr} t={t} />}

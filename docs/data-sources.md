@@ -70,7 +70,11 @@ energy within 10 %) are listed for a moderator, who can link them (`duplicate_of
 ## Your own food tables (CSV)
 
 For foods no other source has (regional dishes, a national composition table under an open licence), a
-server admin imports a CSV: one food per row and a header row.
+server admin imports a CSV: one food per row and a header row. In the app (Settings, Food data, admin
+only and the single user of the on-phone build) the same table can be uploaded from a file or fetched
+from a CSV link, checked first (how many rows, foods and updates), and deleted again; the page also has
+a switch for each database, which hides its foods from search and the food pickers without deleting
+anything already stored or logged.
 
 ```sh
 npm run import:csv -- ./foods.csv --name="Indian Food Composition Tables 2017" --license=CC-BY-4.0 \
