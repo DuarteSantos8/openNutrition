@@ -110,6 +110,19 @@ function num(raw: string | undefined, decimalComma: boolean): number | 'trace' |
 
 const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
 
+/** A table id is the start of every food's source id (`<id>:<food>`): lower-case letters, digits, dashes. */
+export const CSV_TABLE_ID = /^[a-z0-9-]{1,24}$/
+
+/** A valid table id (same shape as `import:csv --id`) from any name, with a short hash when the
+ * name has no Latin letters to slug. Stable, so a preview and its import name the same table. */
+export function csvTableId(name: string): string {
+  const id = slug(name).slice(0, 24).replace(/-+$/, '')
+  if (id) return id
+  let h = 2166136261
+  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619)
+  return `table-${(h >>> 0).toString(36)}`
+}
+
 /** One row into a food, or null when it has no name or not a single number. */
 export function normalizeCsvRow(cells: string[], map: Map<number, Field>, ds: CsvDataset, decimalComma: boolean): NormalizedFood | null {
   const text: Partial<Record<Field, string>> = {}
@@ -182,3 +195,47 @@ export function normalizeCsvRow(cells: string[], map: Map<number, Field>, ds: Cs
 
 /** The unit a column's numbers are read in, for the help text of the import script. */
 export const unitOf = (code: NutrientCode) => NUTRIENT_BY_CODE[code].unit
+
+/** A CSV file the app cannot read, with a code the page can translate. */
+export class CsvError extends Error {
+  constructor(
+    public code: 'csv_empty' | 'csv_no_name',
+    message: string,
+  ) {
+    super(message)
+    this.name = 'CsvError'
+  }
+}
+
+export interface ParsedCsv {
+  foods: NormalizedFood[]
+  /** data rows left out because they had no name or not a single number */
+  skipped: number
+  columns: string[]
+}
+
+/** Read a whole CSV table from text: the first non-empty line is the header. */
+export function parseCsvText(text: string, ds: CsvDataset): ParsedCsv {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/)
+  let map: Map<number, Field> | null = null
+  let sep: ',' | ';' | '\t' = ','
+  const foods: NormalizedFood[] = []
+  let skipped = 0
+  for (const line of lines) {
+    if (!line.trim()) continue
+    if (!map) {
+      sep = delimiterOf(line)
+      try {
+        map = mapHeader(splitLine(line, sep))
+      } catch (e) {
+        throw new CsvError('csv_no_name', (e as Error).message)
+      }
+      continue
+    }
+    const f = normalizeCsvRow(splitLine(line, sep), map, ds, sep !== ',')
+    if (f) foods.push(f)
+    else skipped++
+  }
+  if (!map) throw new CsvError('csv_empty', 'The CSV file is empty')
+  return { foods, skipped, columns: [...new Set(map.values())] }
+}

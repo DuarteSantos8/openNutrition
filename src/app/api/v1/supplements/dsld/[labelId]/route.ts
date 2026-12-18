@@ -1,4 +1,5 @@
 import { dsldLabel } from '@/modules/sources/dsld'
+import { isSourceEnabled, loadSourceSettings } from '@/modules/sources/settings'
 import { ProviderError } from '@/modules/sources/types'
 import { getSupplement, supplementDto, upsertSupplements } from '@/modules/supplements/service'
 import { withUser, type Params } from '@/server/api'
@@ -8,6 +9,7 @@ import { LIMITS } from '@/server/ratelimit'
 /** Import one DSLD label into the shared catalogue (public-domain data). */
 export const POST = route<Params<{ labelId: string }>>(async (req, { params }) => {
   const { db, user } = await withUser(req)
+  if (!isSourceEnabled(await loadSourceSettings(db), 'dsld')) throw new HttpError(400, 'provider_unavailable', 'The NIH label database is switched off')
   limit('dsld-import', user.id, LIMITS.externalLookup)
   let label
   try {

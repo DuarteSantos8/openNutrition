@@ -1,0 +1,167 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { eq } from 'drizzle-orm'
+import { appConfig } from '@/db/schema'
+import { call, freshDb, signUp } from '../helpers'
+import { POST as importCsv } from '@/app/api/v1/admin/sources/import/route'
+import { DELETE as deleteTable } from '@/app/api/v1/admin/sources/tables/[id]/route'
+import { PATCH as toggle } from '@/app/api/v1/admin/sources/route'
+import { GET as search } from '@/app/api/v1/foods/route'
+import { GET as sources } from '@/app/api/v1/sources/route'
+import { GET as day } from '@/app/api/v1/diary/[date]/route'
+import { POST as addEntry } from '@/app/api/v1/diary/entries/route'
+import { resetSourceSettingsCache } from '@/modules/sources/settings'
+import { resetRateLimits } from '@/server/ratelimit'
+
+const URL_CSV = 'Name,kcal,Protein,Carbs,Fat\nTofu,144,15,3,8\nEdamame,121,12,9,5\n'
+
+// the page fetch is replaced here; the fetcher's own address checks have unit tests (recipe-import.test.ts)
+vi.mock('@/server/publicFetch', async (orig) => {
+  const real = await orig<typeof import('@/server/publicFetch')>()
+  return {
+    ...real,
+    fetchPublicText: async (url: string) => {
+      if (url.includes('broken')) {
+        const { HttpError } = await import('@/server/http')
+        throw new HttpError(502, 'fetch_failed', 'Could not reach that page')
+      }
+      return { url, text: URL_CSV }
+    },
+  }
+})
+
+let h: Awaited<ReturnType<typeof freshDb>>
+let admin: Awaited<ReturnType<typeof signUp>>
+let alice: Awaited<ReturnType<typeof signUp>>
+
+const FIELDS = { name: 'Test Table', license: 'CC-BY-4.0', attribution: 'Me', sourceUrl: 'https://example.test/table', per: 'g' }
+const CSV = 'Name,kcal,Protein,Carbs,Fat\nIdli,132,4.5,27,0.4\nCoconut chutney,250,3,8,23\n'
+
+function form(fields: Record<string, string>, file?: { name: string; text: string }) {
+  const f = new FormData()
+  for (const [k, v] of Object.entries(fields)) f.append(k, v)
+  if (file) f.append('file', new File([file.text], file.name, { type: 'text/csv' }))
+  return f
+}
+
+const findNames = async (q: string) => (await call(search, 'GET', `/api/v1/foods?q=${encodeURIComponent(q)}`, { cookie: admin.cookie })).json.items.map((f: { name: string }) => f.name)
+
+beforeAll(async () => {
+  h = await freshDb()
+  admin = await signUp('admin')
+  alice = await signUp('alice')
+})
+afterAll(() => h.close())
+beforeEach(async () => {
+  resetRateLimits()
+  await h.db.delete(appConfig).where(eq(appConfig.key, 'sources'))
+  resetSourceSettingsCache()
+})
+
+describe('importing a CSV table from the app', () => {
+  it('previews an uploaded file, then imports it and lists the table', async () => {
+    const preview = await call(importCsv, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: form({ ...FIELDS, tableId: 'ifct', dryRun: '1' }, { name: 'ifct.csv', text: CSV }),
+    })
+    expect(preview.status, JSON.stringify(preview.json)).toBe(200)
+    expect(preview.json).toMatchObject({ dryRun: true, id: 'ifct', name: 'Test Table', rows: 2, foods: 2, skipped: 0, added: 2, updated: 0, sample: ['Idli', 'Coconut chutney'] })
+    expect(await findNames('idli')).toHaveLength(0)
+
+    const imported = await call(importCsv, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: form({ ...FIELDS, tableId: 'ifct' }, { name: 'ifct.csv', text: CSV }),
+    })
+    expect(imported.status, JSON.stringify(imported.json)).toBe(201)
+    expect(imported.json).toMatchObject({ dryRun: false, id: 'ifct', name: 'Test Table', rows: 2, imported: 2, skipped: 0, updated: 0 })
+    expect(await findNames('idli')).toContain('Idli')
+
+    const list = await (await sources()).json()
+    expect(list.sources.find((s: { tableId?: string }) => s.tableId === 'ifct')).toEqual({
+      id: 'csv:ifct',
+      tableId: 'ifct',
+      name: 'Test Table',
+      live: false,
+      enabled: true,
+      count: 2,
+      license: { id: 'CC-BY-4.0', name: 'CC-BY-4.0', url: 'https://example.test/table', attribution: 'Test Table: Me', redistributable: true },
+    })
+
+    const again = await call(importCsv, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: form({ ...FIELDS, tableId: 'ifct', dryRun: '1' }, { name: 'ifct.csv', text: CSV }),
+    })
+    expect(again.json).toMatchObject({ added: 0, updated: 2 })
+  })
+
+  it('imports from a link through the page fetcher, and reports a link that cannot be fetched', async () => {
+    const r = await call(importCsv, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: form({ ...FIELDS, name: 'Web Table', tableId: 'web', csvUrl: 'https://example.test/foods.csv' }),
+    })
+    expect(r.status, JSON.stringify(r.json)).toBe(201)
+    expect(r.json).toMatchObject({ id: 'web', imported: 2 })
+    expect(await findNames('tofu')).toContain('Tofu')
+
+    const broken = await call(importCsv, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: form({ ...FIELDS, name: 'Broken', tableId: 'broken', csvUrl: 'https://example.test/broken.csv' }),
+    })
+    expect(broken.status).toBe(502)
+    expect(broken.json.error.code).toBe('fetch_failed')
+  })
+
+  it('refuses non-admins and bad uploads with 4xx', async () => {
+    const denied = await call(importCsv, 'POST', '/x', { cookie: alice.cookie, body: form({ ...FIELDS }, { name: 'a.csv', text: CSV }) })
+    expect(denied.status).toBe(403)
+
+    const neither = await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, tableId: 'x1' }) })
+    expect(neither.status).toBe(400)
+    expect(neither.json.error.code).toBe('choose_source')
+
+    const noName = await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, tableId: 'x2' }, { name: 'a.csv', text: 'kcal,Protein\n10,2\n' }) })
+    expect(noName.status).toBe(400)
+    expect(noName.json.error.code).toBe('csv_no_name')
+
+    const badId = await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, tableId: 'Bad_ID' }, { name: 'a.csv', text: CSV }) })
+    expect(badId.status).toBe(400)
+    expect(badId.json.error.code).toBe('invalid_table_id')
+  })
+
+  it('switches one imported table off and on without touching another', async () => {
+    await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, name: 'One', tableId: 't1' }, { name: 't1.csv', text: 'Name,kcal\nAlpha bar,100\n' }) })
+    await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, name: 'Two', tableId: 't2' }, { name: 't2.csv', text: 'Name,kcal\nBeta bar,120\n' }) })
+    expect(await findNames('alpha')).toContain('Alpha bar')
+
+    const off = await call(toggle, 'PATCH', '/api/v1/admin/sources', { cookie: admin.cookie, body: { id: 'csv:t1', enabled: false } })
+    expect(off.status).toBe(200)
+    expect(await findNames('alpha')).not.toContain('Alpha bar')
+    expect(await findNames('beta')).toContain('Beta bar')
+    const list = await (await sources()).json()
+    expect(list.sources.find((s: { tableId?: string }) => s.tableId === 't1')).toMatchObject({ enabled: false })
+
+    const on = await call(toggle, 'PATCH', '/api/v1/admin/sources', { cookie: admin.cookie, body: { id: 'csv:t1', enabled: true } })
+    expect(on.status).toBe(200)
+    expect(await findNames('alpha')).toContain('Alpha bar')
+  })
+
+  it('deletes a table, hides it from the list and keeps logged days', async () => {
+    await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, name: 'Doomed', tableId: 'del' }, { name: 'del.csv', text: 'Name,kcal,Protein\nGamma stew,200,20\n' }) })
+    const found = await call(search, 'GET', '/api/v1/foods?q=gamma', { cookie: admin.cookie })
+    const id = found.json.items[0].id
+    const logged = await call(addEntry, 'POST', '/api/v1/diary/entries', {
+      cookie: admin.cookie,
+      body: { date: '2026-10-02', mealSlot: 'dinner', foodId: id, amount: 100, unit: 'g' },
+    })
+    expect(logged.status).toBe(201)
+
+    const del = await call(deleteTable, 'DELETE', '/x', { cookie: admin.cookie, params: { id: 'del' } })
+    expect(del.status).toBe(200)
+    expect(del.json).toEqual({ id: 'del', deleted: 1 })
+    expect(await findNames('gamma')).not.toContain('Gamma stew')
+    const list = await (await sources()).json()
+    expect(list.sources.some((s: { tableId?: string }) => s.tableId === 'del')).toBe(false)
+    const d = await call(day, 'GET', '/api/v1/diary/2026-10-02', { cookie: admin.cookie, params: { date: '2026-10-02' } })
+    const dayNames = (d.json.meals as { entries: { name: string }[] }[]).flatMap((m) => m.entries.map((e) => e.name))
+    expect(dayNames).toContain('Gamma stew')
+  })
+})

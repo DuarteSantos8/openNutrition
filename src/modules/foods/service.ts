@@ -11,9 +11,11 @@ import { HttpError, notFound } from '@/server/http'
 import type { User } from '@/server/session'
 import { LICENSES } from '../sources/licenses'
 import { barcodeProviders, searchProvider } from '../sources/registry'
+import { loadSourceSettings } from '../sources/settings'
 import { ProviderError, type NormalizedFood } from '../sources/types'
 import { englishFor, vietnameseTokens } from './terms'
 import { dedupeKey, searchKey } from './text'
+import { foodSourceFilter } from './visibility'
 
 export type Food = typeof foods.$inferSelect
 
@@ -193,10 +195,11 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => '\\' + c)
 
 /** Catalogue categories with how many foods each holds, largest first (for browsing). */
 export async function foodCategories(db: Db, userId: string) {
+  const settings = await loadSourceSettings(db)
   const rows = await db
     .select({ category: foods.category, n: sql<number>`count(*)::int` })
     .from(foods)
-    .where(and(visibleTo(userId), isNull(foods.duplicateOf), sql`${foods.category} is not null`))
+    .where(and(visibleTo(userId), isNull(foods.duplicateOf), foodSourceFilter(settings, userId), sql`${foods.category} is not null`))
     .groupBy(foods.category)
     .orderBy(sql`count(*) desc`)
     .limit(40)
@@ -222,7 +225,8 @@ const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** `locale`: the person's language, so a record named in that language (Swiss database) ranks by that name. */
 export async function searchFoods(db: Db, userId: string, input: SearchInput, locale?: string): Promise<{ items: Food[]; hasMore: boolean }> {
   const key = searchKey(input.q)
-  const where: SQL[] = [visibleTo(userId), isNull(foods.duplicateOf)]
+  const settings = await loadSourceSettings(db)
+  const where: SQL[] = [visibleTo(userId), isNull(foods.duplicateOf), foodSourceFilter(settings, userId)]
   if (input.source?.length) where.push(inArray(foods.source, input.source as Food['source'][]))
   if (input.hasBarcode !== undefined) where.push(input.hasBarcode ? sql`${foods.barcode} is not null` : isNull(foods.barcode))
   if (input.complete) where.push(sql`${foods.completeness} >= 0.75`)
@@ -336,7 +340,8 @@ export async function recentSearchList(db: Db, userId: string): Promise<string[]
 
 /** Explicit search of a live provider (never per keystroke). Results are stored locally so they get stable ids. */
 export async function searchExternal(db: Db, userId: string, providerId: string, q: string, opts: { countryTag?: string } = {}): Promise<Food[]> {
-  const p = searchProvider(providerId)
+  const settings = await loadSourceSettings(db)
+  const p = searchProvider(providerId, settings.disabled)
   if (!p?.search) throw new HttpError(400, 'provider_unavailable', 'This provider is not enabled on this server')
   if (q.trim().length < 2) return []
   let found: NormalizedFood[]
@@ -347,7 +352,7 @@ export async function searchExternal(db: Db, userId: string, providerId: string,
   }
   if (!p.persistable || found.length === 0) return []
   const ids = await upsertFoods(db, found)
-  const rows = await db.select().from(foods).where(and(inArray(foods.id, ids.map((i) => i.id)), visibleTo(userId)))
+  const rows = await db.select().from(foods).where(and(inArray(foods.id, ids.map((i) => i.id)), visibleTo(userId), foodSourceFilter(settings, userId)))
   const order = new Map(ids.map((r, i) => [r.id, i]))
   return rows.sort((a, b) => order.get(a.id)! - order.get(b.id)!)
 }
@@ -377,12 +382,14 @@ export function clearBarcodeCaches() {
   inflight.clear()
 }
 
-async function localBarcode(db: Db, userId: string, keys: string[]): Promise<Food | null> {
+async function localBarcode(db: Db, userId: string, keys: string[], sourceFilter?: SQL): Promise<Food | null> {
+  const where: SQL[] = [inArray(foodBarcodes.barcode, keys), visibleTo(userId)]
+  if (sourceFilter) where.push(sourceFilter)
   const rows = await db
     .select({ food: foods })
     .from(foodBarcodes)
     .innerJoin(foods, eq(foods.id, foodBarcodes.foodId))
-    .where(and(inArray(foodBarcodes.barcode, keys), visibleTo(userId)))
+    .where(and(...where))
     // your own product first (a copy you filled in wins over the catalogue's gaps), then originals, then the most complete
     .orderBy(sql`(case when ${foods.createdBy} = ${userId} then 0 else 1 end)`, sql`(case when ${foods.duplicateOf} is null then 0 else 1 end)`, desc(foods.completeness))
     .limit(1)
@@ -398,7 +405,9 @@ export async function lookupBarcode(db: Db, userId: string, raw: string, format?
   const n = normalizeBarcode(raw, format)
   if (!n) return { status: 'invalid' }
   const keys = allBarcodeKeys(n)
-  const local = await localBarcode(db, userId, keys)
+  const settings = await loadSourceSettings(db)
+  const sourceFilter = foodSourceFilter(settings, userId)
+  const local = await localBarcode(db, userId, keys, sourceFilter)
   if (local) return { status: 'found', origin: 'local', food: local }
 
   const neg = negativeCache.get(n.canonical)
@@ -408,7 +417,7 @@ export async function lookupBarcode(db: Db, userId: string, raw: string, format?
   if (pending) return pending
   const p = (async (): Promise<BarcodeResult> => {
     const errors: string[] = []
-    for (const provider of barcodeProviders()) {
+    for (const provider of barcodeProviders(settings.disabled)) {
       if (!provider.lookupBarcode) continue
       try {
         const found = await provider.lookupBarcode(n.canonical)
@@ -417,7 +426,7 @@ export async function lookupBarcode(db: Db, userId: string, raw: string, format?
         if (!found.barcode) found.barcode = n.canonical
         found.barcodeAliases = [...new Set([...found.barcodeAliases, ...keys])]
         await upsertFoods(db, [found])
-        const stored = await localBarcode(db, userId, keys)
+        const stored = await localBarcode(db, userId, keys, sourceFilter)
         if (stored) return { status: 'found', origin: 'provider', provider: provider.name, food: stored }
       } catch (e) {
         errors.push(e instanceof ProviderError ? `${e.provider}: ${e.message}` : String((e as Error).message))

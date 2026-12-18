@@ -24,7 +24,7 @@ describe('an imported CSV table', () => {
   })
   it('is listed with its licence on the about page', async () => {
     const r = await call(sources, 'GET', '/x', {})
-    const t = r.json.sources.filter((s: { id: string }) => s.id === 'csv')
-    expect(t).toEqual([{ id: 'csv', name: 'Indian Food Composition Tables', live: false, license: { id: 'CC-BY-4.0', name: 'CC-BY-4.0', url: 'https://example.test/ifct', attribution: 'Indian Food Composition Tables: NIN Hyderabad', redistributable: true } }])
+    const t = r.json.sources.filter((s: { tableId?: string }) => s.tableId === 'ifct')
+    expect(t).toEqual([{ id: 'csv:ifct', tableId: 'ifct', name: 'Indian Food Composition Tables', live: false, enabled: true, count: 2, license: { id: 'CC-BY-4.0', name: 'CC-BY-4.0', url: 'https://example.test/ifct', attribution: 'Indian Food Composition Tables: NIN Hyderabad', redistributable: true } }])
   })
 })
