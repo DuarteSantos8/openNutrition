@@ -21,7 +21,9 @@ the other's database. They may talk later through documented, versioned HTTP API
   map, sub-nutrients included (saturated fat, cholesterol, sodium, potassium, vitamins, minerals), so a
   linked app can match ingredients one by one. External results are cached locally so their ids stay
   stable. The scope reaches nothing else: contributing a food, the diary and every personal route stay
-  session-only, and a `foods:read` token cannot record a recent search.
+  session-only, and a `foods:read` token cannot record a recent search. Token searches see public
+  catalogue foods only (never the owner's private contributions or recipes, and `mine=true` matches
+  nothing) and are ranked without diary history, so eating habits cannot be inferred from ordering.
 - **Shareable summary** (`GET /api/v1/integration/summary?from=YYYY-MM-DD&to=YYYY-MM-DD`,
   `Authorization: Bearer on_…`):
 

@@ -178,6 +178,11 @@ describe('one account never reaches another', () => {
     const local = await call((await C('foods')).GET, 'GET', '/x?q=bar', { headers: auth })
     expect(local.status).toBe(200)
     expect(Array.isArray(local.json.items)).toBe(true)
+    // the owner's private foods stay private: neither by name nor via mine=true
+    const secret = await call((await C('foods')).GET, 'GET', '/x?q=Alice%20secret', { headers: auth })
+    expect(JSON.stringify(secret.json)).not.toMatch(/Alice secret/)
+    const mine = await call((await C('foods')).GET, 'GET', '/x?mine=true', { headers: auth })
+    expect(mine.json.items).toEqual([])
     // live-provider search is allowed past the scope check (fetch is stubbed off in this
     // suite, so the provider itself may answer an error, but never insufficient_scope)
     const external = await call((await C('foods/external-search')).POST, 'POST', '/x', { headers: auth, body: { provider: 'usda', q: 'chicken breast' } })
