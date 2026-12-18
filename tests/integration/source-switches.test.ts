@@ -202,4 +202,15 @@ describe('database switches', () => {
     await setSource('tfda', false)
     expect(await names('radish', alice.cookie)).not.toContain('Taiwanese radish')
   })
+
+  it('keeps two different switches when they are toggled one after another', async () => {
+    await setSource('off', false)
+    await setSource('usda', false)
+    const off = (await (await sources()).json()).sources.filter((s: { enabled: boolean }) => !s.enabled).map((s: { id: string }) => s.id)
+    expect(off.sort()).toEqual(['off', 'usda'])
+    await setSource('off', true)
+    const after = (await (await sources()).json()).sources
+    expect(after.find((s: { id: string }) => s.id === 'off')).toMatchObject({ enabled: true })
+    expect(after.find((s: { id: string }) => s.id === 'usda')).toMatchObject({ enabled: false })
+  })
 })

@@ -30,6 +30,13 @@ describe('CSV text for the in-app import', () => {
     }
   })
 
+  it('keeps a line break that sits inside a quoted field', () => {
+    const r = parseCsvText('name,kcal\n"Rice\ncooked",130\n', ds)
+    expect(r.foods).toHaveLength(1)
+    expect(r.foods[0].name).toBe('Rice\ncooked')
+    expect(r.foods[0].nutrients.energy).toBe(130)
+  })
+
   it('makes a stable, valid table id from any table name', () => {
     const latin = csvTableId('Indian Food Composition Tables 2017')
     expect(latin).toMatch(/^[a-z0-9-]{1,24}$/)

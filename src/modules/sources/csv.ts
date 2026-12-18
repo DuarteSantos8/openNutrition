@@ -214,25 +214,70 @@ export interface ParsedCsv {
   columns: string[]
 }
 
-/** Read a whole CSV table from text: the first non-empty line is the header. */
+/** Split CSV text into records, keeping line breaks that sit inside a quoted field. */
+function csvRecords(text: string): string[] {
+  const out: string[] = []
+  let record = ''
+  let quoted = false
+  let atFieldStart = true
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quoted) {
+      if (c === '"') {
+        if (text[i + 1] === '"') {
+          record += '""'
+          i++
+        } else {
+          quoted = false
+          record += c
+        }
+      } else record += c
+      continue
+    }
+    if (c === '"' && atFieldStart) {
+      quoted = true
+      atFieldStart = false
+      record += c
+      continue
+    }
+    if (c === ',' || c === ';' || c === '\t') {
+      atFieldStart = true
+      record += c
+      continue
+    }
+    if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++
+      out.push(record)
+      record = ''
+      atFieldStart = true
+      continue
+    }
+    if (c !== ' ') atFieldStart = false
+    record += c
+  }
+  if (record) out.push(record)
+  return out
+}
+
+/** Read a whole CSV table from text: the first non-empty record is the header. */
 export function parseCsvText(text: string, ds: CsvDataset): ParsedCsv {
-  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/)
+  const records = csvRecords(text.replace(/^\uFEFF/, ''))
   let map: Map<number, Field> | null = null
   let sep: ',' | ';' | '\t' = ','
   const foods: NormalizedFood[] = []
   let skipped = 0
-  for (const line of lines) {
-    if (!line.trim()) continue
+  for (const record of records) {
+    if (!record.trim()) continue
     if (!map) {
-      sep = delimiterOf(line)
+      sep = delimiterOf(record)
       try {
-        map = mapHeader(splitLine(line, sep))
+        map = mapHeader(splitLine(record, sep))
       } catch (e) {
         throw new CsvError('csv_no_name', (e as Error).message)
       }
       continue
     }
-    const f = normalizeCsvRow(splitLine(line, sep), map, ds, sep !== ',')
+    const f = normalizeCsvRow(splitLine(record, sep), map, ds, sep !== ',')
     if (f) foods.push(f)
     else skipped++
   }

@@ -9,6 +9,8 @@ import { GET as search } from '@/app/api/v1/foods/route'
 import { GET as sources } from '@/app/api/v1/sources/route'
 import { GET as day } from '@/app/api/v1/diary/[date]/route'
 import { POST as addEntry } from '@/app/api/v1/diary/entries/route'
+import { POST as createRecipe } from '@/app/api/v1/recipes/route'
+import { GET as getRecipe, PUT as putRecipe } from '@/app/api/v1/recipes/[id]/route'
 import { resetSourceSettingsCache } from '@/modules/sources/settings'
 import { resetRateLimits } from '@/server/ratelimit'
 
@@ -172,6 +174,12 @@ describe('importing a CSV table from the app', () => {
       body: { date: '2026-10-02', mealSlot: 'dinner', foodId: id, amount: 100, unit: 'g' },
     })
     expect(logged.status).toBe(201)
+    const rec = await call(createRecipe, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: { name: 'Stew bowl', servings: 1, ingredients: [{ foodId: id, amount: 100, unit: 'g' }] },
+    })
+    expect(rec.status, JSON.stringify(rec.json)).toBe(201)
+    const recipeId = rec.json.recipe.id
     const switchedOff = await call(toggle, 'PATCH', '/api/v1/admin/sources', { cookie: admin.cookie, body: { id: 'csv:del', enabled: false } })
     expect(switchedOff.status).toBe(200)
 
@@ -184,6 +192,19 @@ describe('importing a CSV table from the app', () => {
     const d = await call(day, 'GET', '/api/v1/diary/2026-10-02', { cookie: admin.cookie, params: { date: '2026-10-02' } })
     const dayNames = (d.json.meals as { entries: { name: string }[] }[]).flatMap((m) => m.entries.map((e) => e.name))
     expect(dayNames).toContain('Gamma stew')
+
+    // a recipe keeps the deleted food's snapshot when it is edited and saved again
+    const saved = (await call(getRecipe, 'GET', '/x', { cookie: admin.cookie, params: { id: recipeId } })).json.recipe
+    expect(saved.ingredients[0].foodId).toBeNull()
+    expect(saved.ingredients[0].name).toBe('Gamma stew')
+    const renamed = await call(putRecipe, 'PUT', '/x', {
+      cookie: admin.cookie,
+      params: { id: recipeId },
+      body: { name: 'Stew bowl renamed', servings: 1, ingredients: [{ foodId: null, amount: 100, unit: 'g', snapshot: saved.ingredients[0].snapshot }] },
+    })
+    expect(renamed.status, JSON.stringify(renamed.json)).toBe(200)
+    expect(renamed.json.recipe.ingredients).toHaveLength(1)
+    expect(renamed.json.recipe.ingredients[0].name).toBe('Gamma stew')
 
     // deleting a switched-off table forgets its switch, so importing it again starts switched on
     const again = await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, name: 'Doomed', tableId: 'del' }, { name: 'del.csv', text: 'Name,kcal,Protein\nGamma stew,200,20\n' }) })

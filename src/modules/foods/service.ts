@@ -410,10 +410,12 @@ export async function lookupBarcode(db: Db, userId: string, raw: string, format?
   const local = await localBarcode(db, userId, keys, sourceFilter)
   if (local) return { status: 'found', origin: 'local', food: local }
 
-  const neg = negativeCache.get(n.canonical)
+  // a lookup that started under another source policy must not share or seed this policy's answer
+  const cacheKey = `${[...settings.disabled].sort().join(',')}|${n.canonical}`
+  const neg = negativeCache.get(cacheKey)
   if (neg && neg > Date.now()) return { status: 'not_found', barcode: n.canonical, providerErrors: [] }
 
-  const pending = inflight.get(n.canonical)
+  const pending = inflight.get(cacheKey)
   if (pending) return pending
   const p = (async (): Promise<BarcodeResult> => {
     const errors: string[] = []
@@ -433,14 +435,14 @@ export async function lookupBarcode(db: Db, userId: string, raw: string, format?
       }
     }
     // only cache a clean miss; a provider error should be retried
-    if (errors.length === 0) negativeCache.set(n.canonical, Date.now() + NEGATIVE_TTL)
+    if (errors.length === 0) negativeCache.set(cacheKey, Date.now() + NEGATIVE_TTL)
     return { status: 'not_found', barcode: n.canonical, providerErrors: errors }
   })()
-  inflight.set(n.canonical, p)
+  inflight.set(cacheKey, p)
   try {
     return await p
   } finally {
-    inflight.delete(n.canonical)
+    inflight.delete(cacheKey)
   }
 }
 

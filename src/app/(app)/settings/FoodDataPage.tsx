@@ -60,6 +60,12 @@ export function FoodDataPage() {
   const [link, setLink] = useState('')
   const [preview, setPreview] = useState<Preview | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const revision = useRef(0)
+  // every edit makes an earlier preview stale: clear it and discard a check still on its way
+  const touch = () => {
+    revision.current += 1
+    setPreview(null)
+  }
 
   if (user.role !== 'admin') return <Empty icon="lock" title={t('common.notFound')} />
 
@@ -87,12 +93,14 @@ export function FoodDataPage() {
   }
 
   async function check() {
+    const rev = revision.current
     setChecking(true)
     setPreview(null)
     try {
-      setPreview(await api<Preview>('/api/v1/admin/sources/import', { form: uploadForm(true) }))
+      const next = await api<Preview>('/api/v1/admin/sources/import', { form: uploadForm(true) })
+      if (revision.current === rev) setPreview(next)
     } catch (e) {
-      showError(e)
+      if (revision.current === rev) showError(e)
     } finally {
       setChecking(false)
     }
@@ -104,7 +112,7 @@ export function FoodDataPage() {
       const r = await api<Imported>('/api/v1/admin/sources/import', { form: uploadForm(false) })
       invalidate('/api/v1/sources', '/api/v1/foods', '/api/v1/foods/categories', '/api/v1/supplements')
       toast(t('fooddata.imported', { n: r.imported, name: r.name }))
-      setPreview(null)
+      touch()
       setName('')
       setLicense('')
       setAttribution('')
@@ -141,7 +149,7 @@ export function FoodDataPage() {
     try {
       const r = await api<{ deleted: number }>(`/api/v1/admin/sources/tables/${encodeURIComponent(id)}`, { method: 'DELETE' })
       invalidate('/api/v1/sources', '/api/v1/foods', '/api/v1/foods/categories')
-      setPreview(null)
+      touch()
       toast(t('fooddata.deleted', { n: r.deleted }))
     } catch (e) {
       toast(errorText(e, t), true)
@@ -194,7 +202,7 @@ export function FoodDataPage() {
         <h2 className="h-ic"><Icon name="download" />{t('fooddata.import')}</h2>
         <p className="small muted mb-3">{t('fooddata.importHint')}</p>
         <div className="mb-3">
-          <Segmented value={mode} onChange={(v) => { setMode(v); setPreview(null) }} label={t('fooddata.import')} options={[{ value: 'file', label: t('fooddata.fromFile') }, { value: 'link', label: t('fooddata.fromLink') }]} />
+          <Segmented value={mode} onChange={(v) => { setMode(v); touch() }} label={t('fooddata.import')} options={[{ value: 'file', label: t('fooddata.fromFile') }, { value: 'link', label: t('fooddata.fromLink') }]} />
         </div>
         {mode === 'file' ? (
           <label className="lrow tap">
@@ -202,35 +210,35 @@ export function FoodDataPage() {
             <span className="lrow-m">
               <span className="lrow-t text-acc-ink">{file ? file.name : t('fooddata.chooseFile')}</span>
             </span>
-            <input ref={fileInput} type="file" accept=".csv,text/csv,text/plain" className="sr-only" aria-label={t('fooddata.chooseFile')} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setPreview(null) }} />
+            <input ref={fileInput} type="file" accept=".csv,text/csv,text/plain" className="sr-only" aria-label={t('fooddata.chooseFile')} onChange={(e) => { setFile(e.target.files?.[0] ?? null); touch() }} />
           </label>
         ) : (
           <Field label={t('fooddata.link')} hint={t('fooddata.linkHint')}>
-            {(id) => <input id={id} className="field on2" type="url" inputMode="url" value={link} maxLength={500} placeholder="https://…" onChange={(e) => { setLink(e.target.value); setPreview(null) }} />}
+            {(id) => <input id={id} className="field on2" type="url" inputMode="url" value={link} maxLength={500} placeholder="https://…" onChange={(e) => { setLink(e.target.value); touch() }} />}
           </Field>
         )}
         <div className="mt-3">
           <Field label={t('fooddata.name')}>
-            {(id) => <input id={id} className="field on2" value={name} maxLength={120} onChange={(e) => { setName(e.target.value); setPreview(null) }} />}
+            {(id) => <input id={id} className="field on2" value={name} maxLength={120} onChange={(e) => { setName(e.target.value); touch() }} />}
           </Field>
           <Field label={t('common.licence')}>
-            {(id) => <input id={id} className="field on2" value={license} maxLength={120} placeholder="CC-BY-4.0" onChange={(e) => { setLicense(e.target.value); setPreview(null) }} />}
+            {(id) => <input id={id} className="field on2" value={license} maxLength={120} placeholder="CC-BY-4.0" onChange={(e) => { setLicense(e.target.value); touch() }} />}
           </Field>
           <Field label={t('fooddata.attribution')}>
-            {(id) => <input id={id} className="field on2" value={attribution} maxLength={240} onChange={(e) => { setAttribution(e.target.value); setPreview(null) }} />}
+            {(id) => <input id={id} className="field on2" value={attribution} maxLength={240} onChange={(e) => { setAttribution(e.target.value); touch() }} />}
           </Field>
           <Field label={t('fooddata.sourceUrl')}>
-            {(id) => <input id={id} className="field on2" type="url" value={sourceUrl} maxLength={300} placeholder="https://…" onChange={(e) => { setSourceUrl(e.target.value); setPreview(null) }} />}
+            {(id) => <input id={id} className="field on2" type="url" value={sourceUrl} maxLength={300} placeholder="https://…" onChange={(e) => { setSourceUrl(e.target.value); touch() }} />}
           </Field>
           <Field label={t('fooddata.tableId')} hint={t('fooddata.tableIdHint')}>
-            {(id) => <input id={id} className="field on2" value={tableId} maxLength={24} placeholder="ifct" onChange={(e) => { setTableId(e.target.value); setPreview(null) }} />}
+            {(id) => <input id={id} className="field on2" value={tableId} maxLength={24} placeholder="ifct" onChange={(e) => { setTableId(e.target.value); touch() }} />}
           </Field>
           <Field label={t('fooddata.language')} hint={t('fooddata.languageHint')}>
-            {(id) => <input id={id} className="field on2" value={language} maxLength={20} placeholder="en" onChange={(e) => { setLanguage(e.target.value); setPreview(null) }} />}
+            {(id) => <input id={id} className="field on2" value={language} maxLength={20} placeholder="en" onChange={(e) => { setLanguage(e.target.value); touch() }} />}
           </Field>
           <div style={{ marginBottom: 12 }}>
             <div className="lbl">{t('contribute.basis')}</div>
-            <Segmented value={per} onChange={(v) => { setPer(v); setPreview(null) }} label={t('contribute.basis')} options={[{ value: 'g', label: t('common.per100g') }, { value: 'ml', label: t('common.per100ml') }, { value: 'serving', label: t('common.perServing') }]} />
+            <Segmented value={per} onChange={(v) => { setPer(v); touch() }} label={t('contribute.basis')} options={[{ value: 'g', label: t('common.per100g') }, { value: 'ml', label: t('common.per100ml') }, { value: 'serving', label: t('common.perServing') }]} />
           </div>
           <button type="button" className="btn primary" disabled={checking || importing || !canCheck} onClick={() => void check()}>
             {checking ? t('common.loading') : t('fooddata.check')}
