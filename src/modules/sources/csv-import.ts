@@ -6,8 +6,7 @@ import type { Db } from '@/db'
 import { foods, importRuns } from '@/db/schema'
 import { HttpError } from '@/server/http'
 import { upsertFoods } from '../foods/service'
-import { parseCsvText, type CsvDataset } from './csv'
-import { CSV_TABLE_ID } from './settings'
+import { parseCsvText, CSV_TABLE_ID, type CsvDataset } from './csv'
 
 export interface CsvTable extends CsvDataset {
   count: number
@@ -92,6 +91,7 @@ async function existingSourceIds(db: Db, tableId: string): Promise<Set<string>> 
 export async function previewCsvImport(db: Db, ds: CsvDataset, text: string): Promise<CsvImportPreview> {
   const parsed = parseCsvText(text, ds)
   const unique = new Map(parsed.foods.map((f) => [f.sourceId, f]))
+  if (!unique.size) throw new HttpError(400, 'csv_no_rows', 'No rows with a food name and nutrients were found')
   const existing = await existingSourceIds(db, ds.id)
   const updated = [...unique.keys()].filter((id) => existing.has(id)).length
   return {

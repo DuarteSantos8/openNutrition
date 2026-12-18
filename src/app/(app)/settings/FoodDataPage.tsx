@@ -111,6 +111,7 @@ export function FoodDataPage() {
       setSourceUrl('')
       setTableId('')
       setLanguage('')
+      setPer('g')
       setFile(null)
       setLink('')
       if (fileInput.current) fileInput.current.value = ''
@@ -140,6 +141,7 @@ export function FoodDataPage() {
     try {
       const r = await api<{ deleted: number }>(`/api/v1/admin/sources/tables/${encodeURIComponent(id)}`, { method: 'DELETE' })
       invalidate('/api/v1/sources', '/api/v1/foods', '/api/v1/foods/categories')
+      setPreview(null)
       toast(t('fooddata.deleted', { n: r.deleted }))
     } catch (e) {
       toast(errorText(e, t), true)
@@ -230,7 +232,7 @@ export function FoodDataPage() {
             <div className="lbl">{t('contribute.basis')}</div>
             <Segmented value={per} onChange={(v) => { setPer(v); setPreview(null) }} label={t('contribute.basis')} options={[{ value: 'g', label: t('common.per100g') }, { value: 'ml', label: t('common.per100ml') }, { value: 'serving', label: t('common.perServing') }]} />
           </div>
-          <button type="button" className="btn primary" disabled={checking || !canCheck} onClick={() => void check()}>
+          <button type="button" className="btn primary" disabled={checking || importing || !canCheck} onClick={() => void check()}>
             {checking ? t('common.loading') : t('fooddata.check')}
           </button>
         </div>
@@ -240,6 +242,7 @@ export function FoodDataPage() {
         <section className="card" aria-labelledby="csv-preview-h">
           <h2 id="csv-preview-h" className="h-ic"><Icon name="checkCircle" />{t('fooddata.previewTitle')}</h2>
           <p className="mt-1">{t('fooddata.previewCount', { rows: preview.rows, foods: preview.foods, skipped: preview.skipped })}</p>
+          <p className="small muted mt-1">{t('fooddata.previewId', { id: preview.id })}</p>
           {preview.added > 0 && <p className="small mt-1">{t('fooddata.previewNew', { n: preview.added })}</p>}
           {preview.updated > 0 && <p className="small mt-1">{t('fooddata.previewReplace', { n: preview.updated })}</p>}
           {preview.sample.length > 0 && <p className="small muted mt-1">{t('fooddata.previewSample', { names: preview.sample.join(', ') })}</p>}

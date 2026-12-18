@@ -24,6 +24,10 @@ vi.mock('@/server/publicFetch', async (orig) => {
         const { HttpError } = await import('@/server/http')
         throw new HttpError(502, 'fetch_failed', 'Could not reach that page')
       }
+      if (url.includes('huge')) {
+        const { HttpError } = await import('@/server/http')
+        throw new HttpError(413, 'too_large', 'That page is too large')
+      }
       return { url, text: URL_CSV }
     },
   }
@@ -108,6 +112,13 @@ describe('importing a CSV table from the app', () => {
     })
     expect(broken.status).toBe(502)
     expect(broken.json.error.code).toBe('fetch_failed')
+
+    const huge = await call(importCsv, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: form({ ...FIELDS, name: 'Huge', tableId: 'huge', csvUrl: 'https://example.test/huge.csv' }),
+    })
+    expect(huge.status).toBe(413)
+    expect(huge.json.error.code).toBe('too_large')
   })
 
   it('refuses non-admins and bad uploads with 4xx', async () => {
@@ -122,9 +133,17 @@ describe('importing a CSV table from the app', () => {
     expect(noName.status).toBe(400)
     expect(noName.json.error.code).toBe('csv_no_name')
 
+    const noRows = await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, tableId: 'x3', dryRun: '1' }, { name: 'a.csv', text: 'Name,kcal,Protein\n' }) })
+    expect(noRows.status).toBe(400)
+    expect(noRows.json.error.code).toBe('csv_no_rows')
+
     const badId = await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, tableId: 'Bad_ID' }, { name: 'a.csv', text: CSV }) })
     expect(badId.status).toBe(400)
     expect(badId.json.error.code).toBe('invalid_table_id')
+
+    const badSource = await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, tableId: 'x4', sourceUrl: 'javascript:alert(1)' }, { name: 'a.csv', text: CSV }) })
+    expect(badSource.status).toBe(400)
+    expect(badSource.json.error.code).toBe('bad_url')
   })
 
   it('switches one imported table off and on without touching another', async () => {
@@ -153,6 +172,8 @@ describe('importing a CSV table from the app', () => {
       body: { date: '2026-10-02', mealSlot: 'dinner', foodId: id, amount: 100, unit: 'g' },
     })
     expect(logged.status).toBe(201)
+    const switchedOff = await call(toggle, 'PATCH', '/api/v1/admin/sources', { cookie: admin.cookie, body: { id: 'csv:del', enabled: false } })
+    expect(switchedOff.status).toBe(200)
 
     const del = await call(deleteTable, 'DELETE', '/x', { cookie: admin.cookie, params: { id: 'del' } })
     expect(del.status).toBe(200)
@@ -163,5 +184,12 @@ describe('importing a CSV table from the app', () => {
     const d = await call(day, 'GET', '/api/v1/diary/2026-10-02', { cookie: admin.cookie, params: { date: '2026-10-02' } })
     const dayNames = (d.json.meals as { entries: { name: string }[] }[]).flatMap((m) => m.entries.map((e) => e.name))
     expect(dayNames).toContain('Gamma stew')
+
+    // deleting a switched-off table forgets its switch, so importing it again starts switched on
+    const again = await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, name: 'Doomed', tableId: 'del' }, { name: 'del.csv', text: 'Name,kcal,Protein\nGamma stew,200,20\n' }) })
+    expect(again.status).toBe(201)
+    const relisted = await (await sources()).json()
+    expect(relisted.sources.find((s: { tableId?: string }) => s.tableId === 'del')).toMatchObject({ enabled: true })
+    expect(await findNames('gamma')).toContain('Gamma stew')
   })
 })

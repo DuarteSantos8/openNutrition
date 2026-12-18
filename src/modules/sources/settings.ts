@@ -5,13 +5,13 @@ import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
 import { appConfig } from '@/db/schema'
+import { CSV_TABLE_ID } from './csv'
 
 /** The fixed entries of the About page that can be switched off. Each CSV table adds `csv:<id>`. */
 export const SWITCHABLE_SOURCES = ['off', 'usda', 'swiss', 'tfda', 'dsld', 'user'] as const
 export type SwitchableSource = (typeof SWITCHABLE_SOURCES)[number]
 
 export const CSV_SOURCE_PREFIX = 'csv:'
-export const CSV_TABLE_ID = /^[a-z0-9-]{1,24}$/
 export const csvSourceId = (tableId: string) => `${CSV_SOURCE_PREFIX}${tableId}`
 export const isCsvSourceId = (id: string) => id.startsWith(CSV_SOURCE_PREFIX) && CSV_TABLE_ID.test(id.slice(CSV_SOURCE_PREFIX.length))
 export const isSwitchableSourceId = (id: string) => (SWITCHABLE_SOURCES as readonly string[]).includes(id) || isCsvSourceId(id)

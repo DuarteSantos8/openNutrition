@@ -11,8 +11,10 @@ import { POST as externalSearch } from '@/app/api/v1/foods/external-search/route
 import { GET as day } from '@/app/api/v1/diary/[date]/route'
 import { POST as addEntry } from '@/app/api/v1/diary/entries/route'
 import { GET as supplementsList } from '@/app/api/v1/supplements/route'
+import { GET as supplementBarcode } from '@/app/api/v1/supplements/barcode/[code]/route'
 import { GET as dsldSearch } from '@/app/api/v1/supplements/dsld/route'
-import { clearBarcodeCaches, upsertFoods } from '@/modules/foods/service'
+import { POST as dsldImport } from '@/app/api/v1/supplements/dsld/[labelId]/route'
+import { clearBarcodeCaches, lookupBarcode, upsertFoods } from '@/modules/foods/service'
 import { resetSourceSettingsCache } from '@/modules/sources/settings'
 import { resetRateLimits } from '@/server/ratelimit'
 import type { NormalizedFood } from '@/modules/sources/types'
@@ -65,7 +67,8 @@ beforeAll(async () => {
     base({ sourceId: '100', name: 'Oats, rolled', category: 'Cereal Grains', nutrients: { energy: 379 } }),
     base({ source: 'swiss', sourceId: 'g1', name: 'Haferflocken', category: 'Getreide', nutrients: { energy: 370 }, license: 'FSVO', attribution: 'FSVO' }),
     base({ source: 'swiss', sourceId: 'g2', name: 'Haferflocken kernig', category: 'Getreide', nutrients: { energy: 365 }, license: 'FSVO', attribution: 'FSVO' }),
-    base({ source: 'off', sourceId: 'o1', name: 'Nutella', nutrients: { energy: 539 }, license: 'ODbL-1.0', attribution: 'Open Food Facts' }),
+    base({ source: 'off', sourceId: 'o1', name: 'Nutella', barcode: '3017620422003', nutrients: { energy: 539 }, license: 'ODbL-1.0', attribution: 'Open Food Facts' }),
+    base({ source: 'tfda', sourceId: 't1', name: 'Taiwanese radish', nutrients: { energy: 20 }, license: 'OGDL-1.0', attribution: 'TFDA' }),
     base({ source: 'user', sourceId: 'community-1', name: 'Community soup', nutrients: { energy: 100 }, license: 'AGPL', attribution: 'Community' }),
   ])
   await h.db.insert(supplements).values({
@@ -73,6 +76,7 @@ beforeAll(async () => {
     sourceId: 'd1',
     brand: 'Now',
     name: 'Magnesium Glycinate',
+    barcode: '3017620422003',
     license: 'Public domain',
     attribution: 'NIH DSLD',
     searchText: 'magnesium glycinate now',
@@ -158,12 +162,44 @@ describe('database switches', () => {
   it('hides DSLD supplements and stops live label lookups when switched off', async () => {
     const before = await call(supplementsList, 'GET', '/api/v1/supplements?q=magnesium', { cookie: alice.cookie })
     expect(before.json.items.map((s: { name: string }) => s.name)).toContain('Magnesium Glycinate')
+    const byBarcode = await call(supplementBarcode, 'GET', '/api/v1/supplements/barcode/3017620422003', { cookie: alice.cookie, params: { code: '3017620422003' } })
+    expect(byBarcode.status).toBe(200)
 
     await setSource('dsld', false)
     const after = await call(supplementsList, 'GET', '/api/v1/supplements?q=magnesium', { cookie: alice.cookie })
     expect(after.json.items.map((s: { name: string }) => s.name)).not.toContain('Magnesium Glycinate')
+    const hiddenBarcode = await call(supplementBarcode, 'GET', '/api/v1/supplements/barcode/3017620422003', { cookie: alice.cookie, params: { code: '3017620422003' } })
+    expect(hiddenBarcode.status).toBe(404)
     const live = await call(dsldSearch, 'GET', '/api/v1/supplements/dsld?q=magnesium', { cookie: alice.cookie })
     expect(live.status).toBe(400)
     expect(live.json.error.code).toBe('provider_unavailable')
+    const label = await call(dsldImport, 'POST', '/api/v1/supplements/dsld/abc', { cookie: alice.cookie, params: { labelId: 'abc' } })
+    expect(label.status).toBe(400)
+    expect(label.json.error.code).toBe('provider_unavailable')
+  })
+
+  it('hides barcode lookups and lets you add your own product with that barcode', async () => {
+    expect((await lookupBarcode(h.db, alice.id, '3017620422003')).status).toBe('found')
+    await setSource('off', false)
+    expect((await lookupBarcode(h.db, alice.id, '3017620422003')).status).toBe('not_found')
+
+    const own = await call(contribute, 'POST', '/api/v1/foods', {
+      cookie: alice.cookie,
+      body: { name: 'Alice copy bar', basisUnit: 'g', barcode: '3017620422003', nutrients: { energy: 500 } },
+    })
+    expect(own.status, JSON.stringify(own.json)).toBe(201)
+
+    await setSource('off', true)
+    expect((await lookupBarcode(h.db, alice.id, '3017620422003')).status).toBe('found')
+  })
+
+  it('hides USDA and TFDA foods when switched off', async () => {
+    expect(await names('oats', alice.cookie)).toContain('Oats, rolled')
+    await setSource('usda', false)
+    expect(await names('oats', alice.cookie)).not.toContain('Oats, rolled')
+    await setSource('usda', true)
+    expect(await names('radish', alice.cookie)).toContain('Taiwanese radish')
+    await setSource('tfda', false)
+    expect(await names('radish', alice.cookie)).not.toContain('Taiwanese radish')
   })
 })

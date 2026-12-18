@@ -797,6 +797,7 @@ const vi: Record<MessageKey, string> = {
   'fooddata.previewNew': '{n} thực phẩm mới.',
   'fooddata.previewReplace': '{n} thực phẩm hiện có sẽ được cập nhật.',
   'fooddata.previewSample': 'Thực phẩm đầu tiên: {names}',
+  'fooddata.previewId': 'Mã bảng: {id}',
   'fooddata.importButton': 'Nhập bảng',
   'fooddata.imported': 'Đã nhập {n} thực phẩm vào "{name}".',
   'fooddata.err.choose_source': 'Hãy chọn tệp CSV hoặc dán liên kết tới tệp CSV.',

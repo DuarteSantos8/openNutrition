@@ -76,10 +76,10 @@ function checkUrl(raw: string | URL): URL {
   return url
 }
 
-function getOnce(url: URL, maxBytes: number, signal: AbortSignal): Promise<{ status: number; location: string | null; body: string }> {
+function getOnce(url: URL, maxBytes: number, signal: AbortSignal, accept: string): Promise<{ status: number; location: string | null; body: string; tooLarge?: boolean }> {
   return new Promise((resolve, reject) => {
     const mod = url.protocol === 'https:' ? https : http
-    const req = mod.get(url, { lookup: safeLookup, signal, headers: { 'user-agent': 'openNutrition recipe import (self-hosted)', accept: 'text/html,application/xhtml+xml' } }, (res) => {
+    const req = mod.get(url, { lookup: safeLookup, signal, headers: { 'user-agent': 'openNutrition recipe import (self-hosted)', accept } }, (res) => {
       const status = res.statusCode ?? 0
       if (status >= 300 && status < 400) {
         res.resume()
@@ -91,7 +91,7 @@ function getOnce(url: URL, maxBytes: number, signal: AbortSignal): Promise<{ sta
         size += c.length
         if (size > maxBytes) {
           res.destroy()
-          return resolve({ status, location: null, body: Buffer.concat(chunks).toString('utf8') })
+          return resolve({ status, location: null, body: '', tooLarge: true })
         }
         chunks.push(c)
       })
@@ -103,19 +103,20 @@ function getOnce(url: URL, maxBytes: number, signal: AbortSignal): Promise<{ sta
 }
 
 /** GET a public page as text, at most `maxBytes`, following up to 3 redirects. */
-export async function fetchPublicText(raw: string, { maxBytes = 2_000_000, timeoutMs = 10_000 } = {}): Promise<{ url: string; text: string }> {
+export async function fetchPublicText(raw: string, { maxBytes = 2_000_000, timeoutMs = 10_000, accept = 'text/html,application/xhtml+xml' } = {}): Promise<{ url: string; text: string }> {
   let url = checkUrl(raw)
   const signal = AbortSignal.timeout(timeoutMs)
   for (let hop = 0; hop < 4; hop++) {
     let r
     try {
-      r = await getOnce(url, maxBytes, signal)
+      r = await getOnce(url, maxBytes, signal, accept)
     } catch (e) {
       const code = (e as { code?: string }).code
       if (code === 'EPRIVATE') throw new HttpError(400, 'bad_url', 'Links into private networks are not fetched')
       if (code === 'ENOTFOUND') throw new HttpError(400, 'bad_url', 'That address does not exist')
       throw new HttpError(502, 'fetch_failed', 'Could not reach that page')
     }
+    if (r.tooLarge) throw new HttpError(413, 'too_large', 'That page is too large')
     if (r.status >= 300 && r.status < 400 && r.location) {
       url = checkUrl(new URL(r.location, url))
       continue

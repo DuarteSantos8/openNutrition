@@ -13,12 +13,11 @@
 import { and, eq, like, sql } from 'drizzle-orm'
 import path from 'node:path'
 import { foods } from '../../src/db/schema'
-import { delimiterOf, mapHeader, normalizeCsvRow, splitLine, type CsvDataset } from '../../src/modules/sources/csv'
+import { csvTableId, delimiterOf, mapHeader, normalizeCsvRow, splitLine, type CsvDataset } from '../../src/modules/sources/csv'
 import { args, FoodBatcher, finishRun, openDb, readLines, startRun } from './lib'
 
 const { positional, flags } = args()
 const dry = flags['dry-run'] === 'true'
-const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24)
 
 function usage(msg: string): never {
   console.error(`${msg}\n\nusage: npm run import:csv -- <file.csv> --name="Table name" --license=<licence> [--id=short-id] [--attribution=...] [--url=...] [--per=g|ml|serving] [--lang=en] [--dry-run]\n       npm run import:csv -- --delete --id=<short-id> [--dry-run]`)
@@ -47,7 +46,7 @@ if (!flags.license) usage('--license is required: under which licence the table 
 const per = (flags.per ?? 'g') as CsvDataset['per']
 if (!['g', 'ml', 'serving'].includes(per)) usage('--per is g, ml or serving')
 const ds: CsvDataset = {
-  id: flags.id ?? slug(flags.name),
+  id: flags.id ?? csvTableId(flags.name),
   name: flags.name,
   license: flags.license,
   attribution: flags.attribution ?? '',

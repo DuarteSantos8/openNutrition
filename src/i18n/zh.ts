@@ -826,6 +826,7 @@ const zh: Record<MessageKey, string> = {
   'fooddata.previewNew': '{n} 种新食物。',
   'fooddata.previewReplace': '{n} 种已有食物将被更新。',
   'fooddata.previewSample': '前几种食物：{names}',
+  'fooddata.previewId': '表格 id：{id}',
   'fooddata.importButton': '导入表格',
   'fooddata.imported': '已将 {n} 种食物导入“{name}”。',
   'fooddata.err.choose_source': '请选择一个 CSV 文件或粘贴文件链接。',

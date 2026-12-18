@@ -52,6 +52,16 @@ export const POST = route(async (req) => {
   if (!!file === !!input.csvUrl) throw new HttpError(400, 'choose_source', 'Choose a CSV file or paste a link to one')
   const id = input.tableId || csvTableId(input.name)
   if (!CSV_TABLE_ID.test(id)) throw new HttpError(400, 'invalid_table_id', 'The table id must be up to 24 lower-case letters, digits or dashes')
+  let sourceUrl: string | null = null
+  if (input.sourceUrl) {
+    try {
+      const u = new URL(input.sourceUrl)
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('scheme')
+      sourceUrl = input.sourceUrl
+    } catch {
+      throw new HttpError(400, 'bad_url', 'The source link must be an http or https address')
+    }
+  }
 
   let text: string
   let sourceName: string
@@ -60,7 +70,7 @@ export const POST = route(async (req) => {
     text = await file.text()
     sourceName = file.name || 'upload.csv'
   } else {
-    const fetched = await fetchPublicText(input.csvUrl!, { maxBytes: MAX_CSV_BYTES, timeoutMs: 20_000 })
+    const fetched = await fetchPublicText(input.csvUrl!, { maxBytes: MAX_CSV_BYTES, timeoutMs: 20_000, accept: 'text/csv,text/plain,*/*' })
     text = fetched.text
     sourceName = fetched.url.slice(0, 300)
   }
@@ -69,7 +79,7 @@ export const POST = route(async (req) => {
     name: input.name,
     license: input.license,
     attribution: input.attribution ?? '',
-    url: input.sourceUrl || null,
+    url: sourceUrl,
     per: input.per,
     language: input.language || null,
   }

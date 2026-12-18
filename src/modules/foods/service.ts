@@ -515,7 +515,8 @@ export async function contributeFood(db: Db, user: User, input: z.infer<typeof c
   if (input.barcode) {
     bc = normalizeBarcode(input.barcode)
     if (!bc) throw new HttpError(400, 'invalid_barcode', 'That barcode is not a valid EAN/UPC code')
-    const existing = await localBarcode(db, user.id, allBarcodeKeys(bc))
+    const settings = await loadSourceSettings(db)
+    const existing = await localBarcode(db, user.id, allBarcodeKeys(bc), foodSourceFilter(settings, user.id))
     // a copy may keep the barcode of the food it copies; your own product with it stays one of a kind
     if (existing && !(input.copyOf && existing.createdBy !== user.id))
       throw new HttpError(409, 'barcode_exists', 'A product with this barcode already exists', { foodId: existing.id })
@@ -569,7 +570,8 @@ export async function updateContribution(db: Db, user: User, id: string, input: 
   if (input.barcode) {
     bc = normalizeBarcode(input.barcode)
     if (!bc) throw new HttpError(400, 'invalid_barcode', 'That barcode is not a valid EAN/UPC code')
-    const existing = await localBarcode(db, user.id, allBarcodeKeys(bc))
+    const settings = await loadSourceSettings(db)
+    const existing = await localBarcode(db, user.id, allBarcodeKeys(bc), foodSourceFilter(settings, user.id))
     if (existing && existing.id !== id) throw new HttpError(409, 'barcode_exists', 'A product with this barcode already exists', { foodId: existing.id })
   }
   const nutrients = cleanNutrients(input.nutrients)

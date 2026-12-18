@@ -822,6 +822,7 @@ const en = {
   'fooddata.previewNew': '{n} new foods.',
   'fooddata.previewReplace': '{n} existing foods will be updated.',
   'fooddata.previewSample': 'First foods: {names}',
+  'fooddata.previewId': 'Table id: {id}',
   'fooddata.importButton': 'Import table',
   'fooddata.imported': 'Imported {n} foods into "{name}".',
   'fooddata.err.choose_source': 'Choose a CSV file or paste a link to one.',

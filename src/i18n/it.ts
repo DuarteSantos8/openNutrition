@@ -823,6 +823,7 @@ const it: Record<MessageKey, string> = {
   'fooddata.previewNew': '{n} nuovi alimenti.',
   'fooddata.previewReplace': '{n} alimenti esistenti saranno aggiornati.',
   'fooddata.previewSample': 'Primi alimenti: {names}',
+  'fooddata.previewId': 'ID tabella: {id}',
   'fooddata.importButton': 'Importa tabella',
   'fooddata.imported': 'Importati {n} alimenti in "{name}".',
   'fooddata.err.choose_source': 'Scegli un file CSV o incolla un link a uno.',
