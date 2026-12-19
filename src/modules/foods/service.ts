@@ -3,8 +3,9 @@
 import { and, desc, eq, getTableColumns, inArray, isNull, notLike, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { foodBarcodes, foods, recentSearches } from '@/db/schema'
+import { foodBarcodes, foods, recentSearches, users } from '@/db/schema'
 import { allBarcodeKeys, normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
+import { offRefreshDays } from '@/lib/offRefresh'
 import { cleanNutrients, completeness } from '@/lib/nutrients/registry'
 import { energyLooksInconsistent } from '@/lib/nutrients/calc'
 import { HttpError, notFound } from '@/server/http'
@@ -368,13 +369,22 @@ export type BarcodeResult =
   | { status: 'not_found'; barcode: string; providerErrors: string[] }
   | { status: 'invalid' }
 
+type RefreshResult = { food: Food; provider?: string }
+
 const negativeCache = new Map<string, number>()
 const inflight = new Map<string, Promise<BarcodeResult>>()
 const NEGATIVE_TTL = 10 * 60_000
+const DAY_MS = 24 * 60 * 60 * 1000
+/** A failed refresh is not attempted again on every scan for this long. */
+const REFRESH_RETRY_MS = 10 * 60_000
+const refreshHold = new Map<string, number>()
+const refreshing = new Map<string, Promise<RefreshResult>>()
 
 export function clearBarcodeCaches() {
   negativeCache.clear()
   inflight.clear()
+  refreshHold.clear()
+  refreshing.clear()
 }
 
 async function localBarcode(db: Db, userId: string, keys: string[]): Promise<Food | null> {
@@ -389,17 +399,75 @@ async function localBarcode(db: Db, userId: string, keys: string[]): Promise<Foo
   return rows[0]?.food ?? null
 }
 
+async function offRefreshDaysFor(db: Db, userId: string): Promise<number> {
+  const [u] = await db.select({ settings: users.settings }).from(users).where(eq(users.id, userId)).limit(1)
+  return offRefreshDays(u?.settings)
+}
+
 /**
- * Local catalogue first; then each configured provider once. Concurrent scans of the same
- * code share one request, and misses are remembered for ten minutes so a product that is
- * not in Open Food Facts is not re-queried on every scan.
+ * A product cached from a live Open Food Facts lookup is checked against Open Food Facts
+ * again once it is older than the person's refresh interval (offRefreshDays; 0 = never).
+ * Bulk-imported records (import_run_id set) and the person's own foods are never refreshed.
+ * A failed check keeps the cached values; Open Food Facts no longer having the product keeps
+ * them too and records the check so it is not repeated on every scan.
+ */
+async function refreshStale(db: Db, userId: string, local: Food, canonical: string, keys: string[]): Promise<RefreshResult> {
+  if (local.source !== 'off' || local.importRunId !== null) return { food: local }
+  const provider = barcodeProviders().find((p) => p.id === local.source && p.lookupBarcode)
+  if (!provider?.lookupBarcode) return { food: local }
+  const days = await offRefreshDaysFor(db, userId)
+  if (days <= 0 || Date.now() - local.importedAt.getTime() < days * DAY_MS) return { food: local }
+  const hold = refreshHold.get(canonical)
+  if (hold && hold > Date.now()) return { food: local }
+  const pending = refreshing.get(canonical)
+  if (pending) return pending
+  const lookup = provider.lookupBarcode
+  const p = (async (): Promise<RefreshResult> => {
+    let found: NormalizedFood | null
+    try {
+      found = await lookup(local.barcode ?? canonical)
+    } catch {
+      refreshHold.set(canonical, Date.now() + REFRESH_RETRY_MS)
+      return { food: local }
+    }
+    if (!found) {
+      await db.update(foods).set({ importedAt: new Date() }).where(eq(foods.id, local.id))
+      return { food: local }
+    }
+    if (!found.barcode) found.barcode = local.barcode ?? canonical
+    found.barcodeAliases = [...new Set([...found.barcodeAliases, ...keys])]
+    const [upserted] = await upsertFoods(db, [found])
+    refreshHold.delete(canonical)
+    // the row just written, not localBarcode(): that prefers the person's own copy, and the
+    // shared promise must never hand one person's private food to another
+    const [stored] = upserted
+      ? await db.select().from(foods).where(and(eq(foods.id, upserted.id), visibleTo(userId))).limit(1)
+      : []
+    return stored ? { food: stored, provider: provider.name } : { food: local }
+  })()
+  refreshing.set(canonical, p)
+  try {
+    return await p
+  } finally {
+    refreshing.delete(canonical)
+  }
+}
+
+/**
+ * Local catalogue first; then each configured provider once. A cached Open Food Facts
+ * product is checked against the provider again once it is older than the person's refresh
+ * interval. Concurrent scans of the same code share one request, and misses are remembered
+ * for ten minutes so a product that is not in Open Food Facts is not re-queried on every scan.
  */
 export async function lookupBarcode(db: Db, userId: string, raw: string, format?: BarcodeFormat): Promise<BarcodeResult> {
   const n = normalizeBarcode(raw, format)
   if (!n) return { status: 'invalid' }
   const keys = allBarcodeKeys(n)
   const local = await localBarcode(db, userId, keys)
-  if (local) return { status: 'found', origin: 'local', food: local }
+  if (local) {
+    const r = await refreshStale(db, userId, local, n.canonical, keys)
+    return r.provider ? { status: 'found', origin: 'provider', provider: r.provider, food: r.food } : { status: 'found', origin: 'local', food: r.food }
+  }
 
   const neg = negativeCache.get(n.canonical)
   if (neg && neg > Date.now()) return { status: 'not_found', barcode: n.canonical, providerErrors: [] }

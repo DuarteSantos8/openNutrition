@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { inArray, sql } from 'drizzle-orm'
-import { foods } from '@/db/schema'
+import { and, eq, inArray, sql } from 'drizzle-orm'
+import { foods, importRuns } from '@/db/schema'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { call, freshDb, runMigration, signUp } from '../helpers'
 import { GET as search, POST as contribute } from '@/app/api/v1/foods/route'
@@ -10,6 +10,7 @@ import { GET as recent } from '@/app/api/v1/foods/recent-searches/route'
 import { GET as duplicates } from '@/app/api/v1/foods/[id]/duplicates/route'
 import { GET as pending } from '@/app/api/v1/admin/contributions/route'
 import { POST as review } from '@/app/api/v1/admin/contributions/[id]/route'
+import { PATCH as patchMe } from '@/app/api/v1/me/route'
 import { clearBarcodeCaches, searchFoods, upsertFoods, type SearchInput } from '@/modules/foods/service'
 import { normalizeOffProduct } from '@/modules/sources/off'
 import { englishFor, vietnameseTokens } from '@/modules/foods/terms'
@@ -28,6 +29,21 @@ const base = (o: Partial<NormalizedFood>): NormalizedFood => ({
   ingredientsText: null, imageUrl: null, imageLicense: null, license: 'CC0-1.0', attribution: 'USDA', sourceUrl: null, language: 'en',
   qualityFlags: [], sourceUpdatedAt: null, ...o,
 })
+
+/** A valid EAN-13 for a 12-digit body: the check digit is worked out. */
+function ean13(body12: string): string {
+  const sum = [...body12].reduce((s, ch, i) => s + Number(ch) * (i % 2 === 0 ? 1 : 3), 0)
+  return body12 + String((10 - (sum % 10)) % 10)
+}
+
+/** An Open Food Facts product answer with `energy` kcal per 100 g. */
+function offAnswer(code: string, energy: number) {
+  return {
+    status: 1,
+    code,
+    product: { ...nutella.product, code, product_name: `Product ${code}`, nutriments: { ...nutella.product.nutriments, 'energy-kcal_100g': energy } },
+  }
+}
 
 beforeAll(async () => {
   h = await freshDb()
@@ -251,6 +267,208 @@ describe('barcode lookup', () => {
     const [a, b] = await Promise.all([p1, p2])
     expect(a.json.status).toBe('found')
     expect(b.json.status).toBe('found')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('barcode cache refresh', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  // Stored through the normal live-lookup path (import_run_id stays null), like a first scan.
+  async function scanIntoCache(code: string, energy: number) {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(offAnswer(code, energy)), { status: 200 })))
+    const r = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    expect(r.status).toBe(200)
+    return r.json.food.id as string
+  }
+  async function age(id: string, days: number, patch: Partial<typeof foods.$inferInsert> = {}) {
+    await h.db
+      .update(foods)
+      .set({ importedAt: new Date(Date.now() - days * DAY), ...patch })
+      .where(eq(foods.id, id))
+  }
+  async function setRefreshDays(days: number) {
+    const r = await call(patchMe, 'PATCH', '/x', { cookie: alice.cookie, body: { settings: { offRefreshDays: days } } })
+    expect(r.status).toBe(200)
+  }
+  /** A person's own pending copy of a product, visible to them only, like a contribution from scanning. */
+  async function ownCopy(code: string, userId: string, sourceId: string, energy: number) {
+    const [row] = await upsertFoods(h.db, [
+      base({ source: 'user', sourceId, name: 'My own copy', barcode: code, barcodeAliases: [code], nutrients: { energy }, license: 'own', attribution: 'me' }),
+    ])
+    await h.db.update(foods).set({ createdBy: userId, status: 'pending' }).where(eq(foods.id, row.id))
+    return row.id
+  }
+  afterEach(async () => setRefreshDays(30))
+
+  it('refreshes a stale cached product and replaces its values (the 110 kcal case)', async () => {
+    const code = ean13('590000000001')
+    const id = await scanIntoCache(code, 539)
+    // the issue's repro: the cached row was changed to 110 kcal, Open Food Facts says 495
+    await age(id, 31, { nutrients: { energy: 110 } })
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(offAnswer(code, 495)), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const r = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    expect(r.status).toBe(200)
+    expect(r.json).toMatchObject({ status: 'found', origin: 'provider', provider: 'Open Food Facts' })
+    expect(r.json.food.nutrients.energy).toBe(495)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [row] = await h.db.select().from(foods).where(eq(foods.id, id))
+    expect(row.nutrients.energy).toBe(495)
+    expect(Date.now() - row.importedAt.getTime()).toBeLessThan(60_000)
+    // fresh again: the next scan answers from the cache without asking Open Food Facts
+    const again = await call(barcode, 'GET', '/x', { cookie: bob.cookie, params: { code } })
+    expect(again.json).toMatchObject({ status: 'found', origin: 'local' })
+    expect(again.json.food.nutrients.energy).toBe(495)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps using a cached product younger than the refresh interval', async () => {
+    const code = ean13('590000000002')
+    const id = await scanIntoCache(code, 400)
+    await age(id, 29)
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(offAnswer(code, 999)), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const r = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    expect(r.json).toMatchObject({ status: 'found', origin: 'local' })
+    expect(r.json.food.nutrients.energy).toBe(400)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("follows the person's own interval: 7 days refreshes sooner, 0 never checks again", async () => {
+    await setRefreshDays(7)
+    const early = ean13('590000000003')
+    const earlyId = await scanIntoCache(early, 300)
+    await age(earlyId, 8)
+    const fetchEarly = vi.fn(async () => new Response(JSON.stringify(offAnswer(early, 310)), { status: 200 }))
+    vi.stubGlobal('fetch', fetchEarly)
+    const r1 = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code: early } })
+    expect(r1.json.food.nutrients.energy).toBe(310)
+    expect(fetchEarly).toHaveBeenCalledTimes(1)
+
+    await setRefreshDays(0)
+    const never = ean13('590000000004')
+    const neverId = await scanIntoCache(never, 300)
+    await age(neverId, 400)
+    const fetchNever = vi.fn(async () => new Response(JSON.stringify(offAnswer(never, 999)), { status: 200 }))
+    vi.stubGlobal('fetch', fetchNever)
+    const r2 = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code: never } })
+    expect(r2.json.food.nutrients.energy).toBe(300)
+    expect(fetchNever).not.toHaveBeenCalled()
+  })
+
+  it('rejects a refresh interval outside 0 to 365 days and fractions', async () => {
+    const tooLong = await call(patchMe, 'PATCH', '/x', { cookie: alice.cookie, body: { settings: { offRefreshDays: 366 } } })
+    expect(tooLong.status).toBe(400)
+    const negative = await call(patchMe, 'PATCH', '/x', { cookie: alice.cookie, body: { settings: { offRefreshDays: -1 } } })
+    expect(negative.status).toBe(400)
+    const fraction = await call(patchMe, 'PATCH', '/x', { cookie: alice.cookie, body: { settings: { offRefreshDays: 7.5 } } })
+    expect(fraction.status).toBe(400)
+  })
+
+  it('does not refresh bulk-imported Open Food Facts records', async () => {
+    const code = ean13('590000000005')
+    const [run] = await h.db.insert(importRuns).values({ source: 'off', status: 'done' }).returning()
+    await upsertFoods(h.db, [normalizeOffProduct(offAnswer(code, 250).product)!], run.id)
+    const [row] = await h.db.select().from(foods).where(and(eq(foods.source, 'off'), eq(foods.sourceId, code)))
+    await age(row.id, 90)
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(offAnswer(code, 999)), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const r = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    expect(r.json).toMatchObject({ status: 'found', origin: 'local' })
+    expect(r.json.food.nutrients.energy).toBe(250)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("does not refresh the person's own foods, even with a barcode", async () => {
+    const code = ean13('590000000006')
+    const mine = await ownCopy(code, alice.id, 'own-refresh-1', 123)
+    await age(mine, 90)
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(offAnswer(code, 999)), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const r = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    expect(r.json).toMatchObject({ status: 'found', origin: 'local' })
+    expect(r.json.food.id).toBe(mine)
+    expect(r.json.food.nutrients.energy).toBe(123)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("never hands one person's own copy to another through the shared refresh", async () => {
+    const code = ean13('590000000010')
+    const offId = await scanIntoCache(code, 539)
+    await age(offId, 31)
+    let resolve!: (r: Response) => void
+    const fetchMock = vi.fn(() => new Promise<Response>((r) => (resolve = r)))
+    vi.stubGlobal('fetch', fetchMock)
+    // Bob's scan starts the shared refresh; meanwhile he copies the product as his own pending food
+    const bobScan = call(barcode, 'GET', '/x', { cookie: bob.cookie, params: { code } })
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    const copyId = await ownCopy(code, bob.id, 'own-copy-shared', 111)
+    // Alice scans the same code while the refresh is in flight
+    const aliceScan = call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    await new Promise((r) => setTimeout(r, 20))
+    resolve(new Response(JSON.stringify(offAnswer(code, 495)), { status: 200 }))
+    const [bobRes, aliceRes] = await Promise.all([bobScan, aliceScan])
+    expect(bobRes.json).toMatchObject({ status: 'found', origin: 'provider', provider: 'Open Food Facts' })
+    expect(aliceRes.json).toMatchObject({ status: 'found', origin: 'provider', provider: 'Open Food Facts' })
+    expect(bobRes.json.food.id).toBe(offId)
+    expect(aliceRes.json.food.id).toBe(offId)
+    expect(aliceRes.json.food.id).not.toBe(copyId)
+    expect(aliceRes.json.food.nutrients.energy).toBe(495)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the cached values when Open Food Facts no longer has the product, and remembers the check', async () => {
+    const code = ean13('590000000007')
+    const id = await scanIntoCache(code, 320)
+    await age(id, 31)
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ status: 0, status_verbose: 'product not found' }), { status: 404 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const r = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    expect(r.status).toBe(200)
+    expect(r.json).toMatchObject({ status: 'found', origin: 'local' })
+    expect(r.json.food.nutrients.energy).toBe(320)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [row] = await h.db.select().from(foods).where(eq(foods.id, id))
+    expect(Date.now() - row.importedAt.getTime()).toBeLessThan(60_000)
+    const again = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    expect(again.json.food.nutrients.energy).toBe(320)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('serves the cached row when the refresh fails and does not retry on every scan', async () => {
+    const code = ean13('590000000008')
+    const id = await scanIntoCache(code, 330)
+    await age(id, 31)
+    const fetchMock = vi.fn(async () => {
+      throw new TypeError('fetch failed')
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const r = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    expect(r.status).toBe(200)
+    expect(r.json).toMatchObject({ status: 'found', origin: 'local' })
+    expect(r.json.food.nutrients.energy).toBe(330)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [row] = await h.db.select().from(foods).where(eq(foods.id, id))
+    expect(Date.now() - row.importedAt.getTime()).toBeGreaterThan(30 * DAY)
+    const again = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    expect(again.json.food.nutrients.energy).toBe(330)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('shares one refresh request between concurrent scans of a stale product', async () => {
+    const code = ean13('590000000009')
+    const id = await scanIntoCache(code, 340)
+    await age(id, 31)
+    let resolve!: (r: Response) => void
+    const fetchMock = vi.fn(() => new Promise<Response>((r) => (resolve = r)))
+    vi.stubGlobal('fetch', fetchMock)
+    const p1 = call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    const p2 = call(barcode, 'GET', '/x', { cookie: bob.cookie, params: { code } })
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    resolve(new Response(JSON.stringify(offAnswer(code, 350)), { status: 200 }))
+    const [a, b] = await Promise.all([p1, p2])
+    expect(a.json.food.nutrients.energy).toBe(350)
+    expect(b.json.food.nutrients.energy).toBe(350)
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })

@@ -3,6 +3,7 @@ import { ACCENT_IDS } from '@/lib/accent'
 import { cleanToday } from '@/lib/todayLayout'
 import { cleanPlan, MAX_PLAN } from '@/lib/mealPlan'
 import { offCountryTag } from '@/lib/offCountry'
+import { OFF_REFRESH_DAYS_MAX } from '@/lib/offRefresh'
 import { cleanStats } from '@/lib/statsLayout'
 import { cleanOverview } from '@/lib/overviewLayout'
 import path from 'node:path'
@@ -172,6 +173,7 @@ export const updateMeSchema = z.object({
     .object({
       mealSlots: z.array(mealSlot).min(1).max(10).optional(),
       photoRetentionDays: z.number().int().min(0).max(365).optional(),
+      offRefreshDays: z.number().int().min(0).max(OFF_REFRESH_DAYS_MAX).optional(),
       aiPhotoConsent: z.boolean().optional(),
       showMicronutrients: z.array(z.string().max(40)).max(20).optional(),
       onboarded: z.boolean().optional(),

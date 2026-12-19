@@ -17,6 +17,7 @@ import { LookPage, NotificationsPage, TodaySettingsPage, StatsSettingsPage } fro
 import { usePatchMe } from './usePatchMe'
 import { PlanPage } from './plan'
 import { countryCodes } from '@/lib/offCountry'
+import { OFF_REFRESH_DAYS_MAX, offRefreshDays } from '@/lib/offRefresh'
 import { NumberInput, Row, Section, Segmented, SelectRow, Sheet, Stepper, Switch, toast, errorText } from '@/components/ui'
 import { LOCALES } from '@/i18n'
 import { MEAL_TINT, mealIcon, nutrientIcon } from '@/lib/client/icons'
@@ -657,6 +658,23 @@ function GeneralPage() {
             <option value="">{t('offc.everywhere')}</option>
             {countryOptions(user.locale).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
           </select>
+        </div>
+        <div className="lrow">
+          <span className="lrow-i" style={{ '--tint': 'var(--orange)' } as React.CSSProperties}><Icon name="clock" /></span>
+          <span className="lrow-m"><span className="lrow-t">{t('offc.refresh')}</span><span className="lrow-s">{t('offc.refreshHint')}</span></span>
+          <div style={{ width: 150 }}>
+            <Stepper
+              value={offRefreshDays(user.settings)}
+              onChange={(v) => {
+                if (v !== null) void patch({ settings: { offRefreshDays: Math.max(0, Math.min(OFF_REFRESH_DAYS_MAX, Math.round(v))) } })
+              }}
+              step={1}
+              min={0}
+              max={OFF_REFRESH_DAYS_MAX}
+              unit={t('offc.days')}
+              ariaLabel={t('offc.refresh')}
+            />
+          </div>
         </div>
       </Section>
       <Section title={t('settings.units')}>
