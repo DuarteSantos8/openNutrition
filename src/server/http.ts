@@ -145,7 +145,17 @@ export function fromOwnOrigin(req: Request): boolean {
  */
 function checkOrigin(req: Request) {
   if (req.headers.get('authorization')?.startsWith('Bearer ')) return
-  if (!fromOwnOrigin(req)) throw new HttpError(403, 'bad_origin', 'Cross-origin request rejected')
+  const origin = req.headers.get('origin')
+  if (!origin) return // non-browser clients (curl, tests) send no Origin and carry no ambient cookie risk
+  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host')
+  let ok = false
+  try {
+    const o = new URL(origin)
+    ok = o.host === host || origin === new URL(config().APP_URL).origin
+  } catch {
+    ok = false
+  }
+  if (!ok) throw new HttpError(403, 'bad_origin', 'Cross-origin request rejected')
 }
 
 export async function body<T>(req: Request, schema: ZodType<T>): Promise<T> {

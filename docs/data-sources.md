@@ -24,9 +24,9 @@ energy within 10 %) are listed for a moderator, who can link them (`duplicate_of
   minute (enforced client side), time out after `OFF_TIMEOUT_MS`, and misses are cached for 10 minutes.
   Found products are stored in the catalogue with their attribution. Products stored from a live
   barcode lookup or live search are checked against Open Food Facts again on a later barcode lookup
-  once they are older than the person's refresh interval (Settings, General; default 30 days,
-  0 = never). Ordinary catalogue search returns the cached row without checking it, and
-  bulk-imported rows are left to the importer.
+  from the app (or another non-browser client) once they are older than the person's refresh
+  interval (Settings, General; default 30 days, 0 = never). Ordinary catalogue search returns the
+  cached row without checking it, and bulk-imported rows are left to the importer.
 - **Bulk**: download `openfoodfacts-products.jsonl.gz` from https://world.openfoodfacts.org/data and filter:
   `npm run import:off -- ./imports/openfoodfacts-products.jsonl.gz --country=switzerland`.
 - **Licence duties**: ODbL requires attribution (shown on every product) and that a *publicly distributed*

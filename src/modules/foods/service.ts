@@ -141,7 +141,8 @@ export async function upsertFoods(
           // Swiss record (other sources always take the new text);
           // same record; a renamed record starts over and the names import adds them back
           searchText: sql`case when ${foods.source} = 'swiss' and left(${foods.searchText}, length(excluded.search_text) + 1) = excluded.search_text || ' ' then ${foods.searchText} else excluded.search_text end`,
-          importRunId: excluded('import_run_id'),
+          // an online write (importRunId null) never takes a row away from the bulk importer that owns it
+          importRunId: sql`coalesce(${excluded('import_run_id')}, ${foods.importRunId})`,
           importedAt: excluded('imported_at'),
           sourceUpdatedAt: excluded('source_updated_at'),
           updatedAt: excluded('updated_at'),
@@ -423,9 +424,14 @@ async function localBarcode(db: Db, userId: string, keys: string[]): Promise<Foo
   return rows[0]?.food ?? null
 }
 
-async function offRefreshDaysFor(db: Db, userId: string): Promise<number> {
-  const [u] = await db.select({ settings: users.settings }).from(users).where(eq(users.id, userId)).limit(1)
-  return offRefreshDays(u?.settings)
+async function offRefreshDaysFor(db: Db, userId: string): Promise<number | null> {
+  try {
+    const [u] = await db.select({ settings: users.settings }).from(users).where(eq(users.id, userId)).limit(1)
+    return offRefreshDays(u?.settings)
+  } catch {
+    // the interval could not be read (an opt-out may be hidden there): skip the refresh, keep the cached row
+    return null
+  }
 }
 
 /**
@@ -440,6 +446,7 @@ async function refreshStale(db: Db, userId: string, local: Food, canonical: stri
   const provider = barcodeProviders().find((p) => p.id === local.source && p.lookupBarcode)
   if (!provider?.lookupBarcode) return { food: local }
   const days = await offRefreshDaysFor(db, userId)
+  if (days === null) return { food: local }
   if (days <= 0 || Date.now() - local.importedAt.getTime() < days * DAY_MS) return { food: local }
   const hold = refreshHold.get(canonical)
   if (hold !== undefined) {
@@ -448,12 +455,18 @@ async function refreshStale(db: Db, userId: string, local: Food, canonical: stri
   }
   const pending = refreshing.get(canonical)
   if (pending) return pending
+  // another scan or a bulk import may have finished while this one waited on the settings read
+  const [current] = await db.select().from(foods).where(and(eq(foods.id, local.id), visibleTo(userId))).limit(1)
+  if (!current) return { food: local }
+  if (current.importRunId !== null || Date.now() - current.importedAt.getTime() < days * DAY_MS) return { food: current }
+  const pendingAgain = refreshing.get(canonical)
+  if (pendingAgain) return pendingAgain
   const lookup = provider.lookupBarcode
   const p = (async (): Promise<RefreshResult> => {
     try {
       const found = await lookup(local.barcode ?? canonical)
       if (!found) {
-        // Open Food Facts no longer has it: remember the check, keep the cached values
+        // Open Food Facts confirmed it does not have it: remember the check, keep the cached values
         await db.update(foods).set({ importedAt: new Date() }).where(and(eq(foods.id, local.id), isNull(foods.importRunId)))
         return { food: local }
       }

@@ -140,6 +140,7 @@ export function NumberInput({
   placeholder,
   className = 'field',
   min = 0,
+  normalize,
   ariaLabel,
   autoFocus,
 }: {
@@ -149,6 +150,8 @@ export function NumberInput({
   placeholder?: string
   className?: string
   min?: number
+  /** fits a typed number to its bounds: the field shows the fitted number, even when it equals `value` */
+  normalize?: (v: number) => number
   ariaLabel?: string
   autoFocus?: boolean
 }) {
@@ -201,9 +204,11 @@ export function NumberInput({
       onChange={(e) => {
         const s = e.target.value.replace(',', '.')
         if (!/^\d*\.?\d*$/.test(s)) return
-        setText(e.target.value)
         const n = s === '' || s === '.' ? null : Number(s)
-        const v = n !== null && n >= min ? n : n === null ? null : min
+        const raw = n !== null && n >= min ? n : n === null ? null : min
+        const v = raw !== null && normalize ? normalize(raw) : raw
+        // show the fitted number when a bound changed what was typed, even if it equals `value`
+        setText(v !== null && v !== raw ? String(v) : e.target.value)
         last.current = v
         onChange(v)
       }}
@@ -549,7 +554,7 @@ export function DatePill({ value, onChange, label, max, format }: { value: strin
  * openGym's stepper (components/ui.jsx Stepper): minus, a typed value, plus. Holding a button
  * repeats the step and speeds up after a while; the click that follows a held press adds nothing.
  */
-export function Stepper({ value, onChange, step = 1, min = 0, max = Infinity, unit, label, ariaLabel }: { value: number | null; onChange: (v: number | null) => void; step?: number; min?: number; max?: number; unit?: string; label?: string; ariaLabel?: string }) {
+export function Stepper({ value, onChange, step = 1, min = 0, max = Infinity, unit, label, ariaLabel, normalize }: { value: number | null; onChange: (v: number | null) => void; step?: number; min?: number; max?: number; unit?: string; label?: string; ariaLabel?: string; normalize?: (v: number) => number }) {
   const live = useRef({ value, step, onChange })
   useEffect(() => {
     live.current = { value, step, onChange }
@@ -607,7 +612,7 @@ export function Stepper({ value, onChange, step = 1, min = 0, max = Infinity, un
     <div className="stp">
       {btn(-1)}
       <span className="val">
-        <NumberInput className="num" value={value} onChange={onChange} ariaLabel={ariaLabel ?? label} />
+        <NumberInput className="num" value={value} onChange={onChange} normalize={normalize} ariaLabel={ariaLabel ?? label} />
         {unit && <i>{unit}</i>}
       </span>
       {btn(1)}

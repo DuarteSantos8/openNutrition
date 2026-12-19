@@ -712,13 +712,20 @@ function OffRefreshRow() {
     try {
       while (latest.current !== sent.current) {
         const next = latest.current
-        await patch({ settings: { offRefreshDays: next } })
+        const ok = await patch({ settings: { offRefreshDays: next } })
+        if (!ok) {
+          // not stored (the toast already said so): show the value the server last confirmed
+          latest.current = sent.current
+          setDays(sent.current)
+          return
+        }
         sent.current = next
       }
     } finally {
       saving.current = false
     }
   }
+  const clamp = (v: number) => Math.max(0, Math.min(OFF_REFRESH_DAYS_MAX, Math.round(v)))
   return (
     <div className="lrow">
       <span className="lrow-i" style={{ '--tint': 'var(--orange)' } as React.CSSProperties}><Icon name="clock" /></span>
@@ -726,11 +733,11 @@ function OffRefreshRow() {
       <div style={{ width: 150 }}>
         <Stepper
           value={days}
+          normalize={clamp}
           onChange={(v) => {
             if (v === null) return
-            const next = Math.max(0, Math.min(OFF_REFRESH_DAYS_MAX, Math.round(v)))
-            latest.current = next
-            setDays(next)
+            latest.current = v
+            setDays(v)
             void flush()
           }}
           step={1}

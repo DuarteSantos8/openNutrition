@@ -7,12 +7,14 @@ import type { User } from '@/lib/client/types'
 
 export function usePatchMe() {
   const { setUser, t } = useApp()
-  return async (body: Record<string, unknown>) => {
+  return async (body: Record<string, unknown>): Promise<boolean> => {
     try {
       const r = await api<{ user: User }>('/api/v1/me', { method: 'PATCH', body })
       setUser(r.user)
+      return true
     } catch (e) {
       toast(errorText(e, t), true)
+      return false
     }
   }
 }

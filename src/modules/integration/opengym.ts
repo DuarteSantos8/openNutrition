@@ -275,13 +275,15 @@ async function runSync(db: Db, userId: string) {
  * clearing it there clears a goal that came from openGym (a goal set here stays).
  */
 async function syncGoal(db: Db, userId: string, goalKg: number | null) {
-  const [u] = await db.select({ settings: users.settings }).from(users).where(eq(users.id, userId))
-  if (!u) return
-  const s = u.settings
-  if (goalKg !== null && (s.targetWeightKg !== goalKg || s.targetWeightSource !== 'opengym'))
-    await db.update(users).set({ settings: { ...s, targetWeightKg: goalKg, targetWeightSource: 'opengym' } }).where(eq(users.id, userId))
-  else if (goalKg === null && s.targetWeightSource === 'opengym')
-    await db.update(users).set({ settings: { ...s, targetWeightKg: null, targetWeightSource: undefined } }).where(eq(users.id, userId))
+  await db.transaction(async (tx) => {
+    const [u] = await tx.select({ settings: users.settings }).from(users).where(eq(users.id, userId)).for('update')
+    if (!u) return
+    const s = u.settings
+    if (goalKg !== null && (s.targetWeightKg !== goalKg || s.targetWeightSource !== 'opengym'))
+      await tx.update(users).set({ settings: { ...s, targetWeightKg: goalKg, targetWeightSource: 'opengym' } }).where(eq(users.id, userId))
+    else if (goalKg === null && s.targetWeightSource === 'opengym')
+      await tx.update(users).set({ settings: { ...s, targetWeightKg: null, targetWeightSource: undefined } }).where(eq(users.id, userId))
+  })
 }
 
 /** Training days for the diary: completed workouts in a range and the plan from today on. */
