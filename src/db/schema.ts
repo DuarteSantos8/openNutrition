@@ -80,6 +80,8 @@ export interface UserSettings {
   stats?: { order: string[]; hidden: string[] } | null
   /** Open Food Facts country (ISO code) a search can stay in */
   offCountry?: string | null
+  /** how many days a cached Open Food Facts product is reused before it is checked again (0 = never); absent = 30 */
+  offRefreshDays?: number
   /** saved meals on certain weekdays (lib/mealPlan.ts) */
   mealPlan?: { id: string; mealId: string; slot: string; days: number[] }[]
   /** no push is sent between `from` and `to` (local time, may run over midnight) */
