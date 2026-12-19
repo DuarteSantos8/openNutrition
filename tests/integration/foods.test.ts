@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import { foods, importRuns } from '@/db/schema'
+import { foods, importRuns, users } from '@/db/schema'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { call, freshDb, runMigration, signUp } from '../helpers'
 import { GET as search, POST as contribute } from '@/app/api/v1/foods/route'
@@ -11,6 +11,7 @@ import { GET as duplicates } from '@/app/api/v1/foods/[id]/duplicates/route'
 import { GET as pending } from '@/app/api/v1/admin/contributions/route'
 import { POST as review } from '@/app/api/v1/admin/contributions/[id]/route'
 import { PATCH as patchMe } from '@/app/api/v1/me/route'
+import { updateMe } from '@/modules/account/service'
 import { clearBarcodeCaches, searchFoods, upsertFoods, type SearchInput } from '@/modules/foods/service'
 import { normalizeOffProduct } from '@/modules/sources/off'
 import { englishFor, vietnameseTokens } from '@/modules/foods/terms'
@@ -470,6 +471,115 @@ describe('barcode cache refresh', () => {
     expect(a.json.food.nutrients.energy).toBe(350)
     expect(b.json.food.nutrients.energy).toBe(350)
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the serving fields when a refreshed product comes back without nutrition', async () => {
+    const code = ean13('590000000011')
+    const perServing = {
+      status: 1,
+      code,
+      product: { code, product_name: 'Per serving only', nutriments: { 'energy-kcal_serving': 100 }, serving_size: '1 serving' },
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(perServing), { status: 200 })))
+    const first = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    expect(first.json.food).toMatchObject({ basisUnit: 'serving', defaultServingId: 'serving' })
+    expect(first.json.food.servings).toHaveLength(1)
+    const id = first.json.food.id as string
+    await age(id, 31)
+    const bare = { status: 1, code, product: { code, product_name: 'Name only' } }
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(bare), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const r = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    expect(r.status).toBe(200)
+    expect(r.json.food.basisUnit).toBe('serving')
+    expect(r.json.food.nutrients.energy).toBe(100)
+    expect(r.json.food.servings).toHaveLength(1)
+    expect(r.json.food.defaultServingId).toBe('serving')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('still serves the cached row when storing the refreshed values fails', async () => {
+    const code = ean13('590000000012')
+    const id = await scanIntoCache(code, 370)
+    await age(id, 31)
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(offAnswer(code, 495)), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const spy = vi.spyOn(h.db, 'transaction').mockImplementationOnce(() => {
+      throw new Error('database down')
+    })
+    try {
+      const r = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+      expect(r.status).toBe(200)
+      expect(r.json).toMatchObject({ status: 'found', origin: 'local' })
+      expect(r.json.food.nutrients.energy).toBe(370)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('does not overwrite a row a bulk import takes over while the refresh is in flight', async () => {
+    const code = ean13('590000000013')
+    const id = await scanIntoCache(code, 380)
+    await age(id, 31)
+    const [run] = await h.db.insert(importRuns).values({ source: 'off', status: 'done' }).returning()
+    let resolve!: (r: Response) => void
+    const fetchMock = vi.fn(() => new Promise<Response>((r) => (resolve = r)))
+    vi.stubGlobal('fetch', fetchMock)
+    const scan = call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    await h.db.update(foods).set({ importRunId: run.id, nutrients: { energy: 222 } }).where(eq(foods.id, id))
+    resolve(new Response(JSON.stringify(offAnswer(code, 495)), { status: 200 }))
+    const r = await scan
+    expect(r.status).toBe(200)
+    expect(r.json).toMatchObject({ status: 'found', origin: 'local' })
+    const [row] = await h.db.select().from(foods).where(eq(foods.id, id))
+    expect(row.importRunId).toBe(run.id)
+    expect(row.nutrients.energy).toBe(222)
+  })
+
+  it('does not advance the check time of a row a bulk import takes over before a provider miss', async () => {
+    const code = ean13('590000000014')
+    const id = await scanIntoCache(code, 390)
+    await age(id, 31)
+    const [run] = await h.db.insert(importRuns).values({ source: 'off', status: 'done' }).returning()
+    let resolve!: (r: Response) => void
+    const fetchMock = vi.fn(() => new Promise<Response>((r) => (resolve = r)))
+    vi.stubGlobal('fetch', fetchMock)
+    const scan = call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    await h.db.update(foods).set({ importRunId: run.id }).where(eq(foods.id, id))
+    const before = (await h.db.select().from(foods).where(eq(foods.id, id)))[0].importedAt.getTime()
+    resolve(new Response(JSON.stringify({ status: 0, status_verbose: 'product not found' }), { status: 404 }))
+    const r = await scan
+    expect(r.status).toBe(200)
+    const [row] = await h.db.select().from(foods).where(eq(foods.id, id))
+    expect(row.importedAt.getTime()).toBe(before)
+  })
+
+  it('does not refresh on a cross-site request, only from the app origin or a non-browser client', async () => {
+    const code = ean13('590000000015')
+    const id = await scanIntoCache(code, 360)
+    await age(id, 31)
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(offAnswer(code, 999)), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const cross = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code }, headers: { 'sec-fetch-site': 'cross-site' } })
+    expect(cross.json).toMatchObject({ status: 'found', origin: 'local' })
+    expect(cross.json.food.nutrients.energy).toBe(360)
+    expect(fetchMock).not.toHaveBeenCalled()
+    const own = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code }, headers: { 'sec-fetch-site': 'same-origin' } })
+    expect(own.json).toMatchObject({ status: 'found', origin: 'provider', provider: 'Open Food Facts' })
+    expect(own.json.food.nutrients.energy).toBe(999)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a refresh opt-out when another settings write commits from an older copy', async () => {
+    const racer = await signUp('racer')
+    const [stale] = await h.db.select().from(users).where(eq(users.id, racer.id))
+    await updateMe(h.db, stale, { settings: { offRefreshDays: 0 } })
+    await updateMe(h.db, stale, { settings: { dayStartHour: 2 } })
+    const [row] = await h.db.select().from(users).where(eq(users.id, racer.id))
+    expect(row.settings.offRefreshDays).toBe(0)
+    expect(row.settings.dayStartHour).toBe(2)
   })
 })
 

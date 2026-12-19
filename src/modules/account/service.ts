@@ -268,16 +268,23 @@ export const updateMeSchema = z.object({
 export async function updateMe(db: Db, user: User, input: z.infer<typeof updateMeSchema>): Promise<User> {
   const ids = input.settings?.mealSlots?.map((s) => s.id)
   if (ids && new Set(ids).size !== ids.length) throw new HttpError(400, 'duplicate_slot', 'Meal slot ids must be unique')
-  let settings = input.settings ? { ...user.settings, ...input.settings } : user.settings
-  if (input.locale && input.locale !== user.locale && !input.settings?.mealSlots)
-    settings = { ...settings, mealSlots: localizeSlots(settings.mealSlots, user.locale, input.locale) }
-  const { settings: _s, ...rest } = input
-  const [u] = await db
-    .update(users)
-    .set({ ...rest, settings, updatedAt: new Date() })
-    .where(eq(users.id, user.id))
-    .returning()
-  return u
+  const { settings: patch, ...rest } = input
+  // merge into the settings as they are now, under a row lock: two requests changing different
+  // settings must not overwrite each other with an older copy (a refresh opt-out could come back)
+  return db.transaction(async (tx) => {
+    const [cur] = await tx.select({ settings: users.settings, locale: users.locale }).from(users).where(eq(users.id, user.id)).for('update')
+    const base = cur?.settings ?? user.settings
+    const fromLocale = cur?.locale ?? user.locale
+    let settings = patch ? { ...base, ...patch } : base
+    if (input.locale && input.locale !== fromLocale && !patch?.mealSlots)
+      settings = { ...settings, mealSlots: localizeSlots(settings.mealSlots, fromLocale, input.locale) }
+    const [u] = await tx
+      .update(users)
+      .set({ ...rest, settings, updatedAt: new Date() })
+      .where(eq(users.id, user.id))
+      .returning()
+    return u
+  })
 }
 
 export const changePasswordSchema = z.object({ current: z.string().max(256).default(''), next: z.string().min(10).max(256) })

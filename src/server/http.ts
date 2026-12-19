@@ -120,23 +120,32 @@ export function corsRoute<C = unknown>(fn: Handler<C>): Handler<C> {
 export const corsPreflight = corsRoute(async () => new Response(null, { status: 204 }))
 
 /**
+ * Whether a request that writes as a GET side effect (a stale barcode refresh) comes from our own
+ * origin or a non-browser client. A cross-site top-level navigation can carry the SameSite=Lax
+ * session cookie; browsers mark it in Sec-Fetch-Site, while curl, API clients and the tests send
+ * no such header. An Origin header, when a browser sends one, must be our host or APP_URL.
+ */
+export function fromOwnOrigin(req: Request): boolean {
+  const site = req.headers.get('sec-fetch-site')
+  if (site && site !== 'same-origin' && site !== 'none') return false
+  const origin = req.headers.get('origin')
+  if (!origin) return true
+  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host')
+  try {
+    return new URL(origin).host === host || origin === new URL(config().APP_URL).origin
+  } catch {
+    return false
+  }
+}
+
+/**
  * Cookie-authenticated writes must come from our own origin. SameSite=Lax already stops most
  * cross-site POSTs; this closes the rest. Requests with a bearer token are exempt because they
  * do not ride on ambient cookies.
  */
 function checkOrigin(req: Request) {
   if (req.headers.get('authorization')?.startsWith('Bearer ')) return
-  const origin = req.headers.get('origin')
-  if (!origin) return // non-browser clients (curl, tests) send no Origin and carry no ambient cookie risk
-  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host')
-  let ok = false
-  try {
-    const o = new URL(origin)
-    ok = o.host === host || origin === new URL(config().APP_URL).origin
-  } catch {
-    ok = false
-  }
-  if (!ok) throw new HttpError(403, 'bad_origin', 'Cross-origin request rejected')
+  if (!fromOwnOrigin(req)) throw new HttpError(403, 'bad_origin', 'Cross-origin request rejected')
 }
 
 export async function body<T>(req: Request, schema: ZodType<T>): Promise<T> {

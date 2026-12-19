@@ -659,23 +659,7 @@ function GeneralPage() {
             {countryOptions(user.locale).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
           </select>
         </div>
-        <div className="lrow">
-          <span className="lrow-i" style={{ '--tint': 'var(--orange)' } as React.CSSProperties}><Icon name="clock" /></span>
-          <span className="lrow-m"><span className="lrow-t">{t('offc.refresh')}</span><span className="lrow-s">{t('offc.refreshHint')}</span></span>
-          <div style={{ width: 150 }}>
-            <Stepper
-              value={offRefreshDays(user.settings)}
-              onChange={(v) => {
-                if (v !== null) void patch({ settings: { offRefreshDays: Math.max(0, Math.min(OFF_REFRESH_DAYS_MAX, Math.round(v))) } })
-              }}
-              step={1}
-              min={0}
-              max={OFF_REFRESH_DAYS_MAX}
-              unit={t('offc.days')}
-              ariaLabel={t('offc.refresh')}
-            />
-          </div>
-        </div>
+        <OffRefreshRow />
       </Section>
       <Section title={t('settings.units')}>
         <div className="lrow">
@@ -700,6 +684,63 @@ function GeneralPage() {
         />
       </Section>
     </>
+  )
+}
+
+/**
+ * The refresh interval stepper: the shown value moves at once (a second quick tap adds to the
+ * first), and saves run one after another so the last value typed is the one stored.
+ */
+function OffRefreshRow() {
+  const { t, user } = useApp()
+  const patch = usePatchMe()
+  const saved = offRefreshDays(user.settings)
+  const [days, setDays] = useState(saved)
+  const latest = useRef(saved)
+  const sent = useRef(saved)
+  const saving = useRef(false)
+  useEffect(() => {
+    if (!saving.current && latest.current === sent.current) {
+      latest.current = saved
+      sent.current = saved
+      setDays(saved)
+    }
+  }, [saved])
+  async function flush() {
+    if (saving.current) return
+    saving.current = true
+    try {
+      while (latest.current !== sent.current) {
+        const next = latest.current
+        await patch({ settings: { offRefreshDays: next } })
+        sent.current = next
+      }
+    } finally {
+      saving.current = false
+    }
+  }
+  return (
+    <div className="lrow">
+      <span className="lrow-i" style={{ '--tint': 'var(--orange)' } as React.CSSProperties}><Icon name="clock" /></span>
+      <span className="lrow-m"><span className="lrow-t">{t('offc.refresh')}</span><span className="lrow-s">{t('offc.refreshHint')}</span></span>
+      <div style={{ width: 150 }}>
+        <Stepper
+          value={days}
+          onChange={(v) => {
+            if (v === null) return
+            const next = Math.max(0, Math.min(OFF_REFRESH_DAYS_MAX, Math.round(v)))
+            latest.current = next
+            setDays(next)
+            void flush()
+          }}
+          step={1}
+          min={0}
+          max={OFF_REFRESH_DAYS_MAX}
+          unit={t('offc.days')}
+          ariaLabel={t('offc.refresh')}
+        />
+      </div>
+    </div>
   )
 }
 
