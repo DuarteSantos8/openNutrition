@@ -169,4 +169,43 @@ describe('one account never reaches another', () => {
       }
     }
   })
+
+  it('a foods:read token searches foods and nothing else', async () => {
+    const tk = await call((await C('me/tokens')).POST, 'POST', '/x', { cookie: alice.cookie, body: { name: 'foods', scopes: ['foods:read'] } })
+    expect(tk.status).toBe(201)
+    expect(tk.json.record.scopes).toEqual(['foods:read'])
+    const auth = { authorization: `Bearer ${tk.json.token}` }
+    const local = await call((await C('foods')).GET, 'GET', '/x?q=bar', { headers: auth })
+    expect(local.status).toBe(200)
+    expect(Array.isArray(local.json.items)).toBe(true)
+    // the owner's private foods stay private: neither by name nor via mine=true
+    const secret = await call((await C('foods')).GET, 'GET', '/x?q=Alice%20secret', { headers: auth })
+    expect(JSON.stringify(secret.json)).not.toMatch(/Alice secret/)
+    const mine = await call((await C('foods')).GET, 'GET', '/x?mine=true', { headers: auth })
+    expect(mine.json.items).toEqual([])
+    // live-provider search is allowed past the scope check (fetch is stubbed off in this
+    // suite, so the provider itself may answer an error, but never insufficient_scope)
+    const external = await call((await C('foods/external-search')).POST, 'POST', '/x', { headers: auth, body: { provider: 'usda', q: 'chicken breast' } })
+    expect(external.status).not.toBe(403)
+    // contributing a food and reading personal data stay session-only
+    const contribute = await call((await C('foods')).POST, 'POST', '/x', { headers: auth, body: { name: 'Nope', basisUnit: 'g', nutrients: { energy: 1 } } })
+    expect(contribute.status).toBe(403)
+    const summary = await call((await C('integration/summary')).GET, 'GET', '/x?from=2026-09-01&to=2026-10-31', { headers: auth })
+    expect(summary.status).toBe(403)
+    // the separate private-foods toggle: it implies foods:read, and only then do the
+    // owner's own foods appear, by name and via mine=true
+    const pk = await call((await C('me/tokens')).POST, 'POST', '/x', { cookie: alice.cookie, body: { name: 'private foods', scopes: ['foods:private:read'] } })
+    expect(pk.status).toBe(201)
+    expect(pk.json.record.scopes).toEqual(['foods:read', 'foods:private:read'])
+    const pauth = { authorization: `Bearer ${pk.json.token}` }
+    const pSecret = await call((await C('foods')).GET, 'GET', '/x?q=Alice%20secret', { headers: pauth })
+    expect(JSON.stringify(pSecret.json)).toMatch(/Alice secret/)
+    const pMine = await call((await C('foods')).GET, 'GET', '/x?mine=true', { headers: pauth })
+    expect(JSON.stringify(pMine.json)).toMatch(/Alice secret/)
+    // still read-only and still no diary/summary access
+    const pContribute = await call((await C('foods')).POST, 'POST', '/x', { headers: pauth, body: { name: 'Nope', basisUnit: 'g', nutrients: { energy: 1 } } })
+    expect(pContribute.status).toBe(403)
+    const pSummary = await call((await C('integration/summary')).GET, 'GET', '/x?from=2026-09-01&to=2026-10-31', { headers: pauth })
+    expect(pSummary.status).toBe(403)
+  })
 })

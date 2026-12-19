@@ -219,15 +219,21 @@ const STAPLE = ['raw', 'whole', 'plain', 'fresh', 'breast', 'rolled', 'ripe', 's
 const STAPLE_FOR: Record<string, string[]> = { rice: ['white'], reis: ['poliert'], egg: ['whole'], eggs: ['whole'], ei: ['whole'] }
 const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** `locale`: the person's language, so a record named in that language (Swiss database) ranks by that name. */
-export async function searchFoods(db: Db, userId: string, input: SearchInput, locale?: string): Promise<{ items: Food[]; hasMore: boolean }> {
+/**
+ * `locale`: the person's language, so a record named in that language (Swiss database) ranks by that name.
+ * `publicOnly` (foods:read token searches): active catalogue foods only — never the owner's
+ * private contributions or recipes, and `mine` matches nothing. A token that also carries
+ * foods:private:read searches like the owner, but `diaryRanking` stays session-only, so diary
+ * history never ranks token results.
+ */
+export async function searchFoods(db: Db, userId: string, input: SearchInput, locale?: string, opts: { publicOnly?: boolean; diaryRanking?: boolean } = {}): Promise<{ items: Food[]; hasMore: boolean }> {
   const key = searchKey(input.q)
-  const where: SQL[] = [visibleTo(userId), isNull(foods.duplicateOf)]
+  const where: SQL[] = [opts.publicOnly ? eq(foods.status, 'active') : visibleTo(userId), isNull(foods.duplicateOf)]
   if (input.source?.length) where.push(inArray(foods.source, input.source as Food['source'][]))
   if (input.hasBarcode !== undefined) where.push(input.hasBarcode ? sql`${foods.barcode} is not null` : isNull(foods.barcode))
   if (input.complete) where.push(sql`${foods.completeness} >= 0.75`)
   if (input.category) where.push(sql`${foods.category} ilike ${'%' + escapeLike(input.category) + '%'}`)
-  if (input.mine) where.push(eq(foods.createdBy, userId))
+  if (input.mine) where.push(opts.publicOnly ? sql`false` : eq(foods.createdBy, userId))
 
   // protein per kcal; rows with almost no energy (broken records, water) do not get to win
   const energyCol = sql`(${foods.nutrients} ->> 'energy')::float`
@@ -264,8 +270,9 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
       sql`(case when ${allTokens} then 1 else 0 end) desc`,
       // lifters ask "which of these gives me the most protein for the calories?"
       ...(input.sort === 'protein' ? [proteinDensity] : []),
-      // what this person actually eats beats any catalogue guess
-      sql`(select count(*) from diary_entries de where de.user_id = ${userId} and de.food_id = ${foods.id} and de.date > current_date - 120) desc`,
+      // what this person actually eats beats any catalogue guess (sessions only:
+      // diary-based ordering would leak eating history to a foods:read token)
+      ...((opts.diaryRanking ?? !opts.publicOnly) ? [sql`(select count(*) from diary_entries de where de.user_id = ${userId} and de.food_id = ${foods.id} and de.date > current_date - 120) desc`] : []),
       // the plain food first: "chicken breast" means the meat, not fried coated breast or a salad, unless asked for
       ...(unusual.length ? [sql`(case when ${foods.searchText} ~ ${'\\m(' + unusual.join('|') + ')(s|es|d|ed)?\\M'} then 1 else 0 end) asc`] : []),
       // what was typed beats its translation: "Haferflocken" lists the Swiss record before "Oats";
