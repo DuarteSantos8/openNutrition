@@ -688,6 +688,42 @@ function GeneralPage() {
 }
 
 /**
+ * Saves of the refresh interval run through one queue shared by every OffRefreshRow mount. A
+ * row that unmounts while its PATCH is in flight cannot send older queued values over a newer
+ * row's choice: the newest wanted value is sent next, and a failure goes back to the last value
+ * the server confirmed.
+ */
+const intervalSave = {
+  want: Number.NaN,
+  done: Number.NaN,
+  running: false,
+  patch: null as ((body: Record<string, unknown>) => Promise<boolean>) | null,
+  changed: null as ((v: number) => void) | null,
+}
+
+async function runIntervalSaves() {
+  if (intervalSave.running) return
+  intervalSave.running = true
+  try {
+    while (intervalSave.want !== intervalSave.done) {
+      const next = intervalSave.want
+      const patch = intervalSave.patch
+      if (!patch) return
+      const ok = await patch({ settings: { offRefreshDays: next } })
+      if (!ok) {
+        intervalSave.want = intervalSave.done
+        intervalSave.changed?.(intervalSave.done)
+        return
+      }
+      intervalSave.done = next
+      intervalSave.changed?.(intervalSave.want)
+    }
+  } finally {
+    intervalSave.running = false
+  }
+}
+
+/**
  * The refresh interval stepper: the shown value moves at once (a second quick tap adds to the
  * first), and saves run one after another so the last value typed is the one stored.
  */
@@ -695,36 +731,24 @@ function OffRefreshRow() {
   const { t, user } = useApp()
   const patch = usePatchMe()
   const saved = offRefreshDays(user.settings)
-  const [days, setDays] = useState(saved)
-  const latest = useRef(saved)
-  const sent = useRef(saved)
-  const saving = useRef(false)
+  const [draft, setDraft] = useState<number | null>(null)
+  const patchRef = useRef(patch)
   useEffect(() => {
-    if (!saving.current && latest.current === sent.current) {
-      latest.current = saved
-      sent.current = saved
-      setDays(saved)
+    patchRef.current = patch
+  })
+  useEffect(() => {
+    intervalSave.patch = (body) => patchRef.current(body)
+    intervalSave.changed = setDraft
+    if (!intervalSave.running) {
+      intervalSave.want = saved
+      intervalSave.done = saved
+    }
+    return () => {
+      intervalSave.patch = null
+      intervalSave.changed = null
     }
   }, [saved])
-  async function flush() {
-    if (saving.current) return
-    saving.current = true
-    try {
-      while (latest.current !== sent.current) {
-        const next = latest.current
-        const ok = await patch({ settings: { offRefreshDays: next } })
-        if (!ok) {
-          // not stored (the toast already said so): show the value the server last confirmed
-          latest.current = sent.current
-          setDays(sent.current)
-          return
-        }
-        sent.current = next
-      }
-    } finally {
-      saving.current = false
-    }
-  }
+  const days = draft ?? (intervalSave.running ? intervalSave.want : saved)
   const clamp = (v: number) => Math.max(0, Math.min(OFF_REFRESH_DAYS_MAX, Math.round(v)))
   return (
     <div className="lrow">
@@ -736,9 +760,9 @@ function OffRefreshRow() {
           normalize={clamp}
           onChange={(v) => {
             if (v === null) return
-            latest.current = v
-            setDays(v)
-            void flush()
+            intervalSave.want = v
+            setDraft(v)
+            void runIntervalSaves()
           }}
           step={1}
           min={0}

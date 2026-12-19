@@ -1,7 +1,7 @@
 // Server side of training-day targets: one resolver per request that knows which days are training
 // days (weekdays, or openGym's done workouts and plan, then any day swapped by hand) and adjusts
 // that day's targets.
-import { eq, sql } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
 import { opengymLinks, users, type MacroTargets } from '@/db/schema'
@@ -41,9 +41,15 @@ export async function swapDay(db: Db, user: User, input: z.infer<typeof daySwapS
   const conf = user.settings.dayTargets
   if (!conf?.enabled || conf.source === 'custom') throw new HttpError(409, 'no_schedule', 'Training days are off or follow your own week')
   const scheduled = isTrainingDay(conf, input.date, await openGymDays(db, user.id, conf)) === true
-  const daySwaps = setDaySwap(user.settings.daySwaps, input.date, input.kind, scheduled)
-  // merge only this key into the stored settings, so a concurrent settings request keeps its changes
-  await db.update(users).set({ settings: sql`${users.settings} || ${JSON.stringify({ daySwaps })}::jsonb`, updatedAt: new Date() }).where(eq(users.id, user.id))
+  // merge the swap into the stored row under its lock: two concurrent swaps on different dates
+  // both stick, and a concurrent settings write (the refresh opt-out) is kept
+  const daySwaps = await db.transaction(async (tx) => {
+    const [cur] = await tx.select({ settings: users.settings }).from(users).where(eq(users.id, user.id)).for('update')
+    const settings = cur?.settings ?? user.settings
+    const swaps = setDaySwap(settings.daySwaps, input.date, input.kind, scheduled)
+    await tx.update(users).set({ settings: { ...settings, daySwaps: swaps }, updatedAt: new Date() }).where(eq(users.id, user.id))
+    return swaps
+  })
   const training = swappedDay(scheduled, daySwaps[input.date]) === true
   return { training, swapped: training !== scheduled }
 }

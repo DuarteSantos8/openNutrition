@@ -12,6 +12,8 @@ import { GET as pending } from '@/app/api/v1/admin/contributions/route'
 import { POST as review } from '@/app/api/v1/admin/contributions/[id]/route'
 import { PATCH as patchMe } from '@/app/api/v1/me/route'
 import { updateMe } from '@/modules/account/service'
+import { swapDay } from '@/modules/account/dayTargets'
+import { subscribe } from '@/modules/push/service'
 import { clearBarcodeCaches, searchFoods, upsertFoods, type SearchInput } from '@/modules/foods/service'
 import { normalizeOffProduct } from '@/modules/sources/off'
 import { englishFor, vietnameseTokens } from '@/modules/foods/terms'
@@ -680,6 +682,45 @@ describe('barcode cache refresh', () => {
     const [row] = await h.db.select().from(users).where(eq(users.id, racer.id))
     expect(row.settings.offRefreshDays).toBe(0)
     expect(row.settings.dayStartHour).toBe(2)
+  })
+
+  it('keeps a refresh opt-out when a day swap or the push timezone save comes from an older copy', async () => {
+    const person = await signUp('settings-writer')
+    const [first] = await h.db.select().from(users).where(eq(users.id, person.id))
+    await updateMe(h.db, first, { settings: { dayTargets: { enabled: true, source: 'weekdays', weekdays: [1, 3, 5], extraKcal: 100 } } })
+    // a request read the account before the opt-out, then commits after it
+    const [beforeOptOut] = await h.db.select().from(users).where(eq(users.id, person.id))
+    await updateMe(h.db, beforeOptOut, { settings: { offRefreshDays: 0 } })
+    const date = '2026-12-22'
+    const scheduled = [1, 3, 5].includes(new Date(`${date}T12:00:00Z`).getUTCDay())
+    await swapDay(h.db, beforeOptOut, { date, kind: scheduled ? 'rest' : 'train' })
+    await subscribe(
+      h.db,
+      beforeOptOut,
+      { subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/test', keys: { p256dh: 'key', auth: 'auth' } }, timezone: 'Europe/Zurich' },
+      null,
+    )
+    const [row] = await h.db.select().from(users).where(eq(users.id, person.id))
+    expect(row.settings.offRefreshDays).toBe(0)
+    expect(row.settings.daySwaps?.[date]).toBe(scheduled ? 'rest' : 'train')
+    expect(row.settings.timezone).toBe('Europe/Zurich')
+  })
+
+  it('does not write a provider reply for a different catalogue identity', async () => {
+    const code = ean13('590000000018')
+    const id = await scanIntoCache(code, 430)
+    await age(id, 31)
+    const other = ean13('590000000019')
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(offAnswer(other, 999)), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const r = await call(barcode, 'GET', '/x', { cookie: alice.cookie, params: { code } })
+    expect(r.status).toBe(200)
+    expect(r.json).toMatchObject({ status: 'found', origin: 'local' })
+    expect(r.json.food.nutrients.energy).toBe(430)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [original] = await h.db.select().from(foods).where(eq(foods.id, id))
+    expect(original.nutrients.energy).toBe(430)
+    expect(await h.db.select().from(foods).where(eq(foods.sourceId, other))).toHaveLength(0)
   })
 })
 

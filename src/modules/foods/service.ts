@@ -455,30 +455,38 @@ async function refreshStale(db: Db, userId: string, local: Food, canonical: stri
   }
   const pending = refreshing.get(canonical)
   if (pending) return pending
-  // another scan or a bulk import may have finished while this one waited on the settings read
-  const [current] = await db.select().from(foods).where(and(eq(foods.id, local.id), visibleTo(userId))).limit(1)
-  if (!current) return { food: local }
-  if (current.importRunId !== null || Date.now() - current.importedAt.getTime() < days * DAY_MS) return { food: current }
-  const pendingAgain = refreshing.get(canonical)
-  if (pendingAgain) return pendingAgain
   const lookup = provider.lookupBarcode
   const p = (async (): Promise<RefreshResult> => {
     try {
-      const found = await lookup(local.barcode ?? canonical)
+      // another scan or a bulk import may have finished while this one waited on the settings read
+      const [current] = await db.select().from(foods).where(and(eq(foods.id, local.id), visibleTo(userId))).limit(1)
+      if (!current) return { food: local }
+      if (current.importRunId !== null) return { food: current }
+      // re-read the interval at dispatch: a 0 saved while this scan waited stops the provider request
+      const daysNow = await offRefreshDaysFor(db, userId)
+      if (daysNow === null || daysNow <= 0) return { food: current }
+      if (Date.now() - current.importedAt.getTime() < daysNow * DAY_MS) return { food: current }
+      const found = await lookup(current.barcode ?? local.barcode ?? canonical)
       if (!found) {
         // Open Food Facts confirmed it does not have it: remember the check, keep the cached values
         await db.update(foods).set({ importedAt: new Date() }).where(and(eq(foods.id, local.id), isNull(foods.importRunId)))
-        return { food: local }
+        return { food: current }
       }
-      if (!found.barcode) found.barcode = local.barcode ?? canonical
+      // the reply must be for the checked record: the upsert keys on (source, sourceId), so a
+      // different identity or code spelling would write another row instead of this one
+      if (found.source !== local.source || found.sourceId !== local.sourceId) {
+        holdRefresh(canonical, Date.now() + REFRESH_RETRY_MS)
+        return { food: current }
+      }
+      if (!found.barcode) found.barcode = current.barcode ?? local.barcode ?? canonical
       found.barcodeAliases = [...new Set([...found.barcodeAliases, ...keys])]
       const [upserted] = await upsertFoods(db, [found], null, { onlyUnimported: true })
-      if (!upserted) return { food: local }
+      if (!upserted) return { food: current }
       refreshHold.delete(canonical)
       // the row just written, not localBarcode(): that prefers the person's own copy, and the
       // shared promise must never hand one person's private food to another
       const [stored] = await db.select().from(foods).where(and(eq(foods.id, upserted.id), visibleTo(userId))).limit(1)
-      return stored ? { food: stored, provider: provider.name } : { food: local }
+      return stored ? { food: stored, provider: provider.name } : { food: current }
     } catch {
       // a failed check or write never costs the cached row already read; retry after the hold
       holdRefresh(canonical, Date.now() + REFRESH_RETRY_MS)
