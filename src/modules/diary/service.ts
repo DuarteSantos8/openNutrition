@@ -439,11 +439,14 @@ export async function deleteSavedMeal(db: Db, userId: string, id: string) {
   if (!z.uuid().safeParse(id).success) throw notFound('saved meal')
   const r = await db.delete(savedMeals).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, userId))).returning({ id: savedMeals.id })
   if (!r.length) throw notFound('saved meal')
-  // a deleted meal leaves the meal plan too
-  const [u] = await db.select({ settings: users.settings }).from(users).where(eq(users.id, userId)).limit(1)
-  const plan = u?.settings.mealPlan
-  if (plan?.some((p) => p.mealId === id))
-    await db.update(users).set({ settings: { ...u.settings, mealPlan: plan.filter((p) => p.mealId !== id) } }).where(eq(users.id, userId))
+  // a deleted meal leaves the meal plan too; take the row lock so a concurrent settings write is kept
+  await db.transaction(async (tx) => {
+    const [u] = await tx.select({ settings: users.settings }).from(users).where(eq(users.id, userId)).for('update')
+    if (!u) return
+    const plan = u.settings.mealPlan
+    if (plan?.some((p) => p.mealId === id))
+      await tx.update(users).set({ settings: { ...u.settings, mealPlan: plan.filter((p) => p.mealId !== id) } }).where(eq(users.id, userId))
+  })
 }
 
 export async function logSavedMeal(db: Db, user: User, id: string, date: string, slot: string) {

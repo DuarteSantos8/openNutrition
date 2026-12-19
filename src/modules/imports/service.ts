@@ -242,7 +242,7 @@ export async function runImport(db: Db, user: User, files: ImportFile[]) {
         })),
       )
     }
-    if (goal !== null) await tx.update(users).set({ settings: { ...user.settings, targetWeightKg: goal, targetWeightSource: 'manual' } }).where(eq(users.id, user.id))
+    if (goal !== null) await tx.update(users).set({ settings: sql`${users.settings} || ${JSON.stringify({ targetWeightKg: goal, targetWeightSource: 'manual' })}::jsonb` }).where(eq(users.id, user.id))
     return run
   })
 }

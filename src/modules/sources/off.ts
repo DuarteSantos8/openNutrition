@@ -283,8 +283,13 @@ export function offAdapter(): FoodSourceAdapter {
       const url = `${c.OFF_BASE_URL}/api/v2/product/${encodeURIComponent(gtin)}.json?fields=${OFF_FIELDS}`
       const r = await fetchJson('Open Food Facts', url, { headers, signal, timeoutMs: c.OFF_TIMEOUT_MS })
       const data = r.data as any
-      if (r.status === 404 || !data || data.status === 0 || !data.product) return null
-      return normalizeOffProduct({ ...data.product, code: data.product.code ?? data.code ?? gtin })
+      // 404 / status 0 is Open Food Facts' confirmed "no such product"; any other reply without a
+      // usable product is a failed response, not a miss, so it must not be remembered as one
+      if (r.status === 404 || (data && data.status === 0)) return null
+      if (!data || !data.product) throw new ProviderError('Open Food Facts', 'invalid_response', 'Unexpected product response')
+      const found = normalizeOffProduct({ ...data.product, code: data.product.code ?? data.code ?? gtin })
+      if (!found) throw new ProviderError('Open Food Facts', 'invalid_response', 'Unexpected product data')
+      return found
     },
     async search(query, opts = {}) {
       searchThrottle.take()

@@ -61,7 +61,7 @@ export async function subscribe(db: Db, user: User, input: z.infer<typeof subscr
     .values({ userId: user.id, endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth, userAgent: userAgent?.slice(0, 300) ?? null })
     .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: user.id, p256dh: s.keys.p256dh, auth: s.keys.auth } })
   if (input.timezone && isTimeZone(input.timezone) && input.timezone !== user.settings.timezone)
-    await db.update(users).set({ settings: { ...user.settings, timezone: input.timezone } }).where(eq(users.id, user.id))
+    await db.update(users).set({ settings: sql`${users.settings} || ${JSON.stringify({ timezone: input.timezone })}::jsonb` }).where(eq(users.id, user.id))
 }
 
 export async function unsubscribe(db: Db, userId: string, endpoint: string) {

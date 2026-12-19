@@ -3,8 +3,9 @@
 import { and, desc, eq, getTableColumns, inArray, isNull, notLike, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { foodBarcodes, foods, recentSearches } from '@/db/schema'
+import { foodBarcodes, foods, recentSearches, users } from '@/db/schema'
 import { allBarcodeKeys, normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
+import { offRefreshDays } from '@/lib/offRefresh'
 import { cleanNutrients, completeness } from '@/lib/nutrients/registry'
 import { energyLooksInconsistent } from '@/lib/nutrients/calc'
 import { HttpError, notFound } from '@/server/http'
@@ -84,7 +85,12 @@ function toRow(input: NormalizedFood, importRunId: number | null) {
  * rewritten with the same values, a changed one is updated, nothing is duplicated.
  * Diary entries keep their own snapshots, so updates never alter history.
  */
-export async function upsertFoods(db: Db, list: NormalizedFood[], importRunId: number | null = null): Promise<{ id: string; sourceId: string }[]> {
+export async function upsertFoods(
+  db: Db,
+  list: NormalizedFood[],
+  importRunId: number | null = null,
+  opts: { onlyUnimported?: boolean } = {},
+): Promise<{ id: string; sourceId: string }[]> {
   if (list.length === 0) return []
   // de-duplicate within the batch: ON CONFLICT cannot touch the same row twice
   const byKey = new Map<string, NormalizedFood>()
@@ -92,60 +98,68 @@ export async function upsertFoods(db: Db, list: NormalizedFood[], importRunId: n
   const rows = [...byKey.values()].map((f) => toRow(f, importRunId))
   const excluded = (col: string) => sql.raw(`excluded."${col}"`)
   // a record that comes back without energy never replaces one that has it, with everything that
-  // belongs to those numbers (#89: a bulk import wiped a milk's macros a barcode lookup had stored)
+  // belongs to those numbers (#89: a bulk import wiped a milk's macros a barcode lookup had stored).
+  // The serving and conversion fields go with them, or a serving-only product can no longer be logged.
   const lostEnergy = sql`(${foods.nutrients} ? 'energy' and not (excluded.nutrients ? 'energy'))`
   const nutrition = (col: string, current: unknown) => sql`case when ${lostEnergy} then ${current} else ${excluded(col)} end`
-  const out = await db
-    .insert(foods)
-    .values(rows)
-    .onConflictDoUpdate({
-      target: [foods.source, foods.sourceId],
-      set: {
-        name: excluded('name'),
-        brand: excluded('brand'),
-        category: excluded('category'),
-        barcode: excluded('barcode'),
-        basisUnit: nutrition('basis_unit', foods.basisUnit),
-        nutrients: nutrition('nutrients', foods.nutrients),
-        nutrientFlags: nutrition('nutrient_flags', foods.nutrientFlags),
-        density: excluded('density'),
-        servings: excluded('servings'),
-        defaultServingId: excluded('default_serving_id'),
-        packageQuantity: excluded('package_quantity'),
-        packageUnit: excluded('package_unit'),
-        ingredientsText: excluded('ingredients_text'),
-        imageUrl: excluded('image_url'),
-        imageLicense: excluded('image_license'),
-        scores: excluded('scores'),
-        // names merge: a re-import adds languages, never drops the ones another import gave it
-        names: sql`${foods.names} || excluded.names`,
-        license: excluded('license'),
-        attribution: excluded('attribution'),
-        sourceUrl: excluded('source_url'),
-        language: excluded('language'),
-        completeness: nutrition('completeness', foods.completeness),
-        qualityFlags: nutrition('quality_flags', foods.qualityFlags),
-        // words added later (French/Italian/English names of Swiss foods) survive a re-import of the
-        // Swiss record (other sources always take the new text);
-        // same record; a renamed record starts over and the names import adds them back
-        searchText: sql`case when ${foods.source} = 'swiss' and left(${foods.searchText}, length(excluded.search_text) + 1) = excluded.search_text || ' ' then ${foods.searchText} else excluded.search_text end`,
-        importRunId: excluded('import_run_id'),
-        importedAt: excluded('imported_at'),
-        sourceUpdatedAt: excluded('source_updated_at'),
-        updatedAt: excluded('updated_at'),
-      },
-    })
-    .returning({ id: foods.id, sourceId: foods.sourceId, source: foods.source })
+  // the food row and its barcode aliases commit together: a failed alias insert must not leave
+  // new values or a freshness time that a later scan then treats as complete
+  return db.transaction(async (tx) => {
+    const out = await tx
+      .insert(foods)
+      .values(rows)
+      .onConflictDoUpdate({
+        target: [foods.source, foods.sourceId],
+        // a live refresh must not overwrite a row a bulk import took over while it was in flight
+        ...(opts.onlyUnimported ? { setWhere: isNull(foods.importRunId) } : {}),
+        set: {
+          name: excluded('name'),
+          brand: excluded('brand'),
+          category: excluded('category'),
+          barcode: excluded('barcode'),
+          basisUnit: nutrition('basis_unit', foods.basisUnit),
+          nutrients: nutrition('nutrients', foods.nutrients),
+          nutrientFlags: nutrition('nutrient_flags', foods.nutrientFlags),
+          density: nutrition('density', foods.density),
+          servings: nutrition('servings', foods.servings),
+          defaultServingId: nutrition('default_serving_id', foods.defaultServingId),
+          packageQuantity: nutrition('package_quantity', foods.packageQuantity),
+          packageUnit: nutrition('package_unit', foods.packageUnit),
+          ingredientsText: excluded('ingredients_text'),
+          imageUrl: excluded('image_url'),
+          imageLicense: excluded('image_license'),
+          scores: excluded('scores'),
+          // names merge: a re-import adds languages, never drops the ones another import gave it
+          names: sql`${foods.names} || excluded.names`,
+          license: excluded('license'),
+          attribution: excluded('attribution'),
+          sourceUrl: excluded('source_url'),
+          language: excluded('language'),
+          completeness: nutrition('completeness', foods.completeness),
+          qualityFlags: nutrition('quality_flags', foods.qualityFlags),
+          // words added later (French/Italian/English names of Swiss foods) survive a re-import of the
+          // Swiss record (other sources always take the new text);
+          // same record; a renamed record starts over and the names import adds them back
+          searchText: sql`case when ${foods.source} = 'swiss' and left(${foods.searchText}, length(excluded.search_text) + 1) = excluded.search_text || ' ' then ${foods.searchText} else excluded.search_text end`,
+          // an online write (importRunId null) never takes a row away from the bulk importer that owns it
+          importRunId: sql`coalesce(${excluded('import_run_id')}, ${foods.importRunId})`,
+          importedAt: excluded('imported_at'),
+          sourceUpdatedAt: excluded('source_updated_at'),
+          updatedAt: excluded('updated_at'),
+        },
+      })
+      .returning({ id: foods.id, sourceId: foods.sourceId, source: foods.source })
 
-  const idByKey = new Map(out.map((r) => [`${r.source}:${r.sourceId}`, r.id]))
-  const codes: { barcode: string; foodId: string }[] = []
-  for (const f of byKey.values()) {
-    const id = idByKey.get(`${f.source}:${f.sourceId}`)
-    if (!id) continue
-    for (const b of new Set([f.barcode, ...f.barcodeAliases].filter(Boolean) as string[])) codes.push({ barcode: b, foodId: id })
-  }
-  if (codes.length) await db.insert(foodBarcodes).values(codes).onConflictDoNothing()
-  return out.map((r) => ({ id: r.id, sourceId: r.sourceId }))
+    const idByKey = new Map(out.map((r) => [`${r.source}:${r.sourceId}`, r.id]))
+    const codes: { barcode: string; foodId: string }[] = []
+    for (const f of byKey.values()) {
+      const id = idByKey.get(`${f.source}:${f.sourceId}`)
+      if (!id) continue
+      for (const b of new Set([f.barcode, ...f.barcodeAliases].filter(Boolean) as string[])) codes.push({ barcode: b, foodId: id })
+    }
+    if (codes.length) await tx.insert(foodBarcodes).values(codes).onConflictDoNothing()
+    return out.map((r) => ({ id: r.id, sourceId: r.sourceId }))
+  })
 }
 
 /** A food the user may see: public and active, or their own contribution. */
@@ -368,13 +382,34 @@ export type BarcodeResult =
   | { status: 'not_found'; barcode: string; providerErrors: string[] }
   | { status: 'invalid' }
 
+type RefreshResult = { food: Food; provider?: string }
+
 const negativeCache = new Map<string, number>()
 const inflight = new Map<string, Promise<BarcodeResult>>()
 const NEGATIVE_TTL = 10 * 60_000
+const DAY_MS = 24 * 60 * 60 * 1000
+/** A failed refresh is not attempted again on every scan for this long. */
+const REFRESH_RETRY_MS = 10 * 60_000
+const REFRESH_HOLD_MAX = 500
+const refreshHold = new Map<string, number>()
+const refreshing = new Map<string, Promise<RefreshResult>>()
+
+/** Remember a failed refresh for a while; expired entries are dropped so a long outage cannot grow the map. */
+function holdRefresh(canonical: string, until: number) {
+  const now = Date.now()
+  for (const [key, expires] of refreshHold) if (expires <= now) refreshHold.delete(key)
+  if (refreshHold.size >= REFRESH_HOLD_MAX) {
+    const oldest = refreshHold.keys().next().value
+    if (oldest !== undefined) refreshHold.delete(oldest)
+  }
+  refreshHold.set(canonical, until)
+}
 
 export function clearBarcodeCaches() {
   negativeCache.clear()
   inflight.clear()
+  refreshHold.clear()
+  refreshing.clear()
 }
 
 async function localBarcode(db: Db, userId: string, keys: string[]): Promise<Food | null> {
@@ -389,17 +424,99 @@ async function localBarcode(db: Db, userId: string, keys: string[]): Promise<Foo
   return rows[0]?.food ?? null
 }
 
+async function offRefreshDaysFor(db: Db, userId: string): Promise<number | null> {
+  try {
+    const [u] = await db.select({ settings: users.settings }).from(users).where(eq(users.id, userId)).limit(1)
+    return offRefreshDays(u?.settings)
+  } catch {
+    // the interval could not be read (an opt-out may be hidden there): skip the refresh, keep the cached row
+    return null
+  }
+}
+
 /**
- * Local catalogue first; then each configured provider once. Concurrent scans of the same
- * code share one request, and misses are remembered for ten minutes so a product that is
- * not in Open Food Facts is not re-queried on every scan.
+ * A product cached from a live Open Food Facts lookup is checked against Open Food Facts
+ * again once it is older than the person's refresh interval (offRefreshDays; 0 = never).
+ * Bulk-imported records (import_run_id set) and the person's own foods are never refreshed.
+ * A failed check keeps the cached values; Open Food Facts no longer having the product keeps
+ * them too and records the check so it is not repeated on every scan.
  */
-export async function lookupBarcode(db: Db, userId: string, raw: string, format?: BarcodeFormat): Promise<BarcodeResult> {
+async function refreshStale(db: Db, userId: string, local: Food, canonical: string, keys: string[], allow: boolean): Promise<RefreshResult> {
+  if (!allow || local.source !== 'off' || local.importRunId !== null) return { food: local }
+  const provider = barcodeProviders().find((p) => p.id === local.source && p.lookupBarcode)
+  if (!provider?.lookupBarcode) return { food: local }
+  const days = await offRefreshDaysFor(db, userId)
+  if (days === null) return { food: local }
+  if (days <= 0 || Date.now() - local.importedAt.getTime() < days * DAY_MS) return { food: local }
+  const hold = refreshHold.get(canonical)
+  if (hold !== undefined) {
+    if (hold > Date.now()) return { food: local }
+    refreshHold.delete(canonical)
+  }
+  const pending = refreshing.get(canonical)
+  if (pending) return pending
+  const lookup = provider.lookupBarcode
+  const p = (async (): Promise<RefreshResult> => {
+    try {
+      // another scan or a bulk import may have finished while this one waited on the settings read
+      const [current] = await db.select().from(foods).where(and(eq(foods.id, local.id), visibleTo(userId))).limit(1)
+      if (!current) return { food: local }
+      if (current.importRunId !== null) return { food: current }
+      // re-read the interval at dispatch: a 0 saved while this scan waited stops the provider request
+      const daysNow = await offRefreshDaysFor(db, userId)
+      if (daysNow === null || daysNow <= 0) return { food: current }
+      if (Date.now() - current.importedAt.getTime() < daysNow * DAY_MS) return { food: current }
+      const found = await lookup(current.barcode ?? local.barcode ?? canonical)
+      if (!found) {
+        // Open Food Facts confirmed it does not have it: remember the check, keep the cached values
+        await db.update(foods).set({ importedAt: new Date() }).where(and(eq(foods.id, local.id), isNull(foods.importRunId)))
+        return { food: current }
+      }
+      // the reply must be for the checked record: the upsert keys on (source, sourceId), so a
+      // different identity or code spelling would write another row instead of this one
+      if (found.source !== local.source || found.sourceId !== local.sourceId) {
+        holdRefresh(canonical, Date.now() + REFRESH_RETRY_MS)
+        return { food: current }
+      }
+      if (!found.barcode) found.barcode = current.barcode ?? local.barcode ?? canonical
+      found.barcodeAliases = [...new Set([...found.barcodeAliases, ...keys])]
+      const [upserted] = await upsertFoods(db, [found], null, { onlyUnimported: true })
+      if (!upserted) return { food: current }
+      refreshHold.delete(canonical)
+      // the row just written, not localBarcode(): that prefers the person's own copy, and the
+      // shared promise must never hand one person's private food to another
+      const [stored] = await db.select().from(foods).where(and(eq(foods.id, upserted.id), visibleTo(userId))).limit(1)
+      return stored ? { food: stored, provider: provider.name } : { food: current }
+    } catch {
+      // a failed check or write never costs the cached row already read; retry after the hold
+      holdRefresh(canonical, Date.now() + REFRESH_RETRY_MS)
+      return { food: local }
+    }
+  })()
+  refreshing.set(canonical, p)
+  try {
+    return await p
+  } finally {
+    refreshing.delete(canonical)
+  }
+}
+
+/**
+ * Local catalogue first; then each configured provider once. A cached Open Food Facts
+ * product is checked against the provider again once it is older than the person's refresh
+ * interval (unless the caller says not to, e.g. a cross-site page). Concurrent scans of the
+ * same code share one request, and misses are remembered for ten minutes so a product that
+ * is not in Open Food Facts is not re-queried on every scan.
+ */
+export async function lookupBarcode(db: Db, userId: string, raw: string, format?: BarcodeFormat, opts: { refresh?: boolean } = {}): Promise<BarcodeResult> {
   const n = normalizeBarcode(raw, format)
   if (!n) return { status: 'invalid' }
   const keys = allBarcodeKeys(n)
   const local = await localBarcode(db, userId, keys)
-  if (local) return { status: 'found', origin: 'local', food: local }
+  if (local) {
+    const r = await refreshStale(db, userId, local, n.canonical, keys, opts.refresh !== false)
+    return r.provider ? { status: 'found', origin: 'provider', provider: r.provider, food: r.food } : { status: 'found', origin: 'local', food: r.food }
+  }
 
   const neg = negativeCache.get(n.canonical)
   if (neg && neg > Date.now()) return { status: 'not_found', barcode: n.canonical, providerErrors: [] }

@@ -28,6 +28,7 @@ export interface User {
     overview?: { tiles: string[]; more?: string[]; compact?: false } | null
     stats?: { order: string[]; hidden: string[] } | null
     offCountry?: string | null
+    offRefreshDays?: number
     mealPlan?: { id: string; mealId: string; slot: string; days: number[] }[]
     quietHours?: { enabled: boolean; from: string; to: string }
     proteinNudge?: { enabled: boolean; time: string }
