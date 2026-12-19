@@ -10,10 +10,12 @@ the other's database. They may talk later through documented, versioned HTTP API
 - **Scoped personal access tokens**: Settings → Connected apps creates a token. The person picks its scopes:
   `summary:read` (the default: daily totals, body weight, fasting timer, no foods), `coach:read` (the
   coach view at `GET /api/v1/share`: totals, foods eaten, day notes, weight, measurements, check-ins) and/or
-  `foods:read` (food catalogue and live-provider search, below; no diary or personal data). It is
+  `foods:read` (public food catalogue and live-provider search, below; no diary or personal
+  data) and/or `foods:private:read` (an add-on toggle: also search the owner's own private
+  foods and recipes; it implies `foods:read`, which is added automatically). It is
   shown once, stored as SHA-256, revocable, and refused everywhere its scopes do not reach.
   `POST /api/v1/me/tokens` (session only) takes `{ "name": "…", "scopes": ["summary:read"] }`. Only the
-  self-grantable scopes `summary:read`, `coach:read` and `foods:read` are accepted; anything else (unknown, empty list)
+  self-grantable scopes `summary:read`, `coach:read`, `foods:read` and `foods:private:read` are accepted; anything else (unknown, empty list)
   answers **400**. Duplicates collapse. `GET /api/v1/me/tokens` lists each token with its `scopes`.
 - **Food search** (`foods:read`): `GET /api/v1/foods?q=chicken` searches the local catalogue (seeded USDA
   foods included) and `POST /api/v1/foods/external-search` with `{ "provider": "usda" | "off", "q": "…" }`
@@ -21,9 +23,11 @@ the other's database. They may talk later through documented, versioned HTTP API
   map, sub-nutrients included (saturated fat, cholesterol, sodium, potassium, vitamins, minerals), so a
   linked app can match ingredients one by one. External results are cached locally so their ids stay
   stable. The scope reaches nothing else: contributing a food, the diary and every personal route stay
-  session-only, and a `foods:read` token cannot record a recent search. Token searches see public
-  catalogue foods only (never the owner's private contributions or recipes, and `mine=true` matches
-  nothing) and are ranked without diary history, so eating habits cannot be inferred from ordering.
+  session-only, and a food-search token cannot record a recent search. A `foods:read`-only token
+  sees public catalogue foods only (never the owner's private contributions or recipes, and
+  `mine=true` matches nothing). Adding the separate `foods:private:read` toggle lets the same
+  search include the owner's own private foods and recipes (`mine=true` then works). Either way,
+  token results are ranked without diary history, so eating habits cannot be inferred from ordering.
 - **Shareable summary** (`GET /api/v1/integration/summary?from=YYYY-MM-DD&to=YYYY-MM-DD`,
   `Authorization: Bearer on_…`):
 

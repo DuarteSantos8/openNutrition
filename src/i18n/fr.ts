@@ -702,6 +702,8 @@ const fr: Record<MessageKey, string> = {
   'settings.scopeCoachSub': 'Totaux plus les aliments mangés, notes du jour, poids, mesures et bilans. Lecture seule.',
   'settings.scopeFoods': "Recherche d'aliments",
   'settings.scopeFoodsSub': 'Rechercher des aliments et lire tous leurs nutriments. Aucun journal ni donnée personnelle.',
+  'settings.scopePrivateFoods': 'Mes aliments',
+  'settings.scopePrivateFoodsSub': 'Inclure aussi les aliments et recettes que tu as ajoutés. Toujours sans journal.',
   'pair.row': 'Relier openGym',
   'pair.rowSub': 'Un code au lieu de copier un jeton',
   'pair.localOnly': 'Nécessite openNutrition sur ton propre serveur : openGym ne peut pas joindre une app qui tourne seulement sur ce téléphone.',

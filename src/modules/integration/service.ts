@@ -18,7 +18,8 @@ import { DEVICE_SCOPE, isDeviceCode } from '../account/deviceCode'
 export const SCOPES = {
   'summary:read': 'Daily nutrition totals, protein meals per day, body weight and your fasting timer (start and goal only; no individual foods, no photos)',
   'coach:read': 'A coach\'s read-only view: daily totals, the foods eaten, day notes, body weight, measurements, check-ins and openGym sessions with lift trends (no photos, nothing can be changed)',
-  'foods:read': 'Search the food catalogue and live food providers (USDA, Open Food Facts) and read full nutrient data, including sub-nutrients. No diary, no personal data, nothing can be changed',
+  'foods:read': 'Search the public food catalogue and live food providers (USDA, Open Food Facts) and read full nutrient data, including sub-nutrients. No diary, no personal data, nothing can be changed',
+  'foods:private:read': 'Also search your own private foods and recipes, on top of foods:read. Still no diary, and results are never ranked by what you ate',
 } as const
 export type Scope = keyof typeof SCOPES
 
@@ -27,7 +28,7 @@ export type Scope = keyof typeof SCOPES
  * An explicit list, not "every key of SCOPES": a scope added later for some other flow is not
  * self-grantable until it is listed here. All are read-only; nothing here can change data.
  */
-export const SELF_GRANTABLE_SCOPES = ['summary:read', 'coach:read', 'foods:read'] as const satisfies readonly Scope[]
+export const SELF_GRANTABLE_SCOPES = ['summary:read', 'coach:read', 'foods:read', 'foods:private:read'] as const satisfies readonly Scope[]
 
 export const tokenSchema = z.object({
   name: z.string().trim().min(1).max(60),
@@ -36,7 +37,12 @@ export const tokenSchema = z.object({
     .array(z.enum(SELF_GRANTABLE_SCOPES))
     .min(1)
     .max(SELF_GRANTABLE_SCOPES.length * 2)
-    .transform((s) => SELF_GRANTABLE_SCOPES.filter((x) => s.includes(x)) as Scope[]),
+    .transform((s) => {
+      const picked = new Set(s)
+      // private foods are an add-on to food search, never a way around it
+      if (picked.has('foods:private:read')) picked.add('foods:read')
+      return SELF_GRANTABLE_SCOPES.filter((x) => picked.has(x)) as Scope[]
+    }),
 })
 
 export async function createToken(db: Db, userId: string, input: { name: string; scopes: Scope[] }) {

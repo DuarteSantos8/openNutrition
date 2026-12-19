@@ -690,6 +690,8 @@ const zhHant: Record<MessageKey, string> = {
   'settings.scopeCoachSub': '總量，外加你吃過的食物、每日備註、體重、身體圍度與打卡紀錄。唯讀。',
   'settings.scopeFoods': '食物搜尋',
   'settings.scopeFoodsSub': '搜尋食物並讀取完整營養資料。不含日記或個人資料。',
+  'settings.scopePrivateFoods': '我的食物',
+  'settings.scopePrivateFoodsSub': '也包含你新增的食物與食譜。仍不含日記。',
   'pair.row': '連結 openGym',
   'pair.rowSub': '用代碼取代複製權杖',
   'pair.localOnly': '需要 openNutrition 架在你自己的伺服器上：openGym 連不到只在這支手機上執行的 App。',

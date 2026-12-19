@@ -693,6 +693,8 @@ const vi: Record<MessageKey, string> = {
   'settings.scopeCoachSub': 'Các tổng, kèm món bạn đã ăn, ghi chú ngày, cân nặng, số đo và check-in. Chỉ đọc.',
   'settings.scopeFoods': 'Tìm thực phẩm',
   'settings.scopeFoodsSub': 'Tìm thực phẩm và đọc đầy đủ chất dinh dưỡng. Không có nhật ký hay dữ liệu cá nhân.',
+  'settings.scopePrivateFoods': 'Thực phẩm của tôi',
+  'settings.scopePrivateFoodsSub': 'Bao gồm cả thực phẩm và công thức bạn đã thêm. Vẫn không có nhật ký.',
   'pair.row': 'Liên kết openGym',
   'pair.rowSub': 'Dùng mã thay vì sao chép token',
   'pair.steps': 'Trong openGym, mở Cài đặt, Tích hợp, Ứng dụng anh em, openNutrition. Nhập địa chỉ này và mã.',

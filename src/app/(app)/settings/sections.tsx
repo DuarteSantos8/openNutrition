@@ -983,11 +983,12 @@ const EXPORTS: { path: string; title: MessageKey; tint: string }[] = [
 ]
 
 /** What a personal token may read, as the server allows it (SELF_GRANTABLE_SCOPES). Daily totals is the default. */
-type TokenScope = 'summary:read' | 'coach:read' | 'foods:read'
+type TokenScope = 'summary:read' | 'coach:read' | 'foods:read' | 'foods:private:read'
 const TOKEN_SCOPES: { scope: TokenScope; title: MessageKey; sub: MessageKey }[] = [
   { scope: 'summary:read', title: 'settings.scopeSummary', sub: 'settings.scopeSummarySub' },
   { scope: 'coach:read', title: 'settings.scopeCoach', sub: 'settings.scopeCoachSub' },
   { scope: 'foods:read', title: 'settings.scopeFoods', sub: 'settings.scopeFoodsSub' },
+  { scope: 'foods:private:read', title: 'settings.scopePrivateFoods', sub: 'settings.scopePrivateFoodsSub' },
 ]
 
 function DataPage() {
@@ -996,7 +997,16 @@ function DataPage() {
   const [tokOpen, setTokOpen] = useState(false)
   const [tokName, setTokName] = useState('openGym')
   const [tokScopes, setTokScopes] = useState<TokenScope[]>(['summary:read'])
-  const toggleScope = (s: TokenScope, on: boolean) => setTokScopes((cur) => TOKEN_SCOPES.map((x) => x.scope).filter((x) => (x === s ? on : cur.includes(x))))
+  const toggleScope = (s: TokenScope, on: boolean) =>
+    setTokScopes((cur) => {
+      const next = new Set(cur)
+      if (on) next.add(s)
+      else next.delete(s)
+      // private foods sit on top of food search: turning one on/off moves the other with it
+      if (s === 'foods:private:read' && on) next.add('foods:read')
+      if (s === 'foods:read' && !on) next.delete('foods:private:read')
+      return TOKEN_SCOPES.map((x) => x.scope).filter((x) => next.has(x))
+    })
   const scopeNames = (list: string[]) => TOKEN_SCOPES.filter((x) => list.includes(x.scope)).map((x) => t(x.title)).join(', ')
   const [newToken, setNewToken] = useState<string | null>(null)
   return (
