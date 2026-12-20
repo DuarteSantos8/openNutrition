@@ -198,6 +198,11 @@ export function TodaySettingsPage() {
           <span className="lrow-m"><span className="lrow-t">{name('pmeals')}</span><span className="lrow-s">{t('today.custom.pmealsHint')}</span></span>
           <Switch checked={!hidden.has('pmeals')} onChange={(v) => show('pmeals', v)} label={t('today.custom.show', { name: name('pmeals') })} />
         </div>
+        <div className="lrow">
+          <span className="lrow-i" style={{ '--tint': 'var(--teal)' } as React.CSSProperties}><Icon name="plusCircle" /></span>
+          <span className="lrow-m"><span className="lrow-t">{name('companions')}</span><span className="lrow-s">{t('today.custom.companionsHint')}</span></span>
+          <Switch checked={!hidden.has('companions')} onChange={(v) => show('companions', v)} label={t('today.custom.show', { name: name('companions') })} />
+        </div>
         {og.data?.linked && (
           <div className="lrow">
             <span className="lrow-i" style={{ '--tint': 'var(--grey)' } as React.CSSProperties}><Icon name="dumbbell" /></span>

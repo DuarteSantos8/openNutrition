@@ -1491,6 +1491,8 @@ const it: Record<MessageKey, string> = {
   'today.custom.count': "{n} di {of} visibili",
   'today.custom.card.pmeals': "Pasti proteici",
   'today.custom.pmealsHint': "I puntini nella panoramica che contano i pasti con abbastanza proteine.",
+  'today.custom.card.companions': 'Di solito con',
+  'today.custom.companionsHint': 'Gli alimenti che di solito mangi insieme, proposti sotto un pasto: un tocco e li aggiungi.',
   'ovs.layout': "Riepilogo",
   'ovs.compact': "Riepilogo compatto",
   'ovs.compactHint': "I tuoi obiettivi stanno accanto agli anelli invece che sotto. Meno scorrere, stessi numeri.",

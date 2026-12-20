@@ -125,7 +125,8 @@ export default function TodayPage() {
   const planned = date > today
   const [planOpen, setPlanOpen] = useState(false)
   // "usually with": the coffee that always comes with the toast, one tap away
-  const hasFood = !!day.data?.meals.some((m) => m.entries.some((e) => e.foodId))
+  // (switched off in Settings, Today screen: nothing is asked of the server then)
+  const hasFood = !todayHidden(user.settings.today).has('companions') && !!day.data?.meals.some((m) => m.entries.some((e) => e.foodId))
   const comp = useApi<{ meals: Record<string, { foodId: string; name: string; amount: number; unit: string; energy: number | null; with: string }[]> }>(hasFood ? `/api/v1/diary/companions?date=${date}` : null)
   async function addCompanion(slot: string, c: { foodId: string; name: string; amount: number; unit: string }) {
     try {

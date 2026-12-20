@@ -1497,6 +1497,8 @@ const zh: Record<MessageKey, string> = {
   'today.custom.count': '已显示 {n} / 共 {of} 个',
   'today.custom.card.pmeals': "蛋白质餐",
   'today.custom.pmealsHint': "概览里的小圆点，数一数哪几餐蛋白质够了。",
+  'today.custom.card.companions': '常搭配',
+  'today.custom.companionsHint': '在餐次下方推荐你经常一起吃的食物,点一下即可添加。',
   'ovs.layout': "概览卡片",
   'ovs.compact': "紧凑概览",
   'ovs.compactHint': "目标显示在圆环旁边，而不是下面。少滚动，数字不变。",

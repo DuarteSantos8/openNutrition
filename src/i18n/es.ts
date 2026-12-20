@@ -1491,6 +1491,8 @@ const es: Record<MessageKey, string> = {
   'today.custom.count': "{n} de {of} visibles",
   'today.custom.card.pmeals': "Comidas con proteína",
   'today.custom.pmealsHint': "Los puntos del resumen que cuentan las comidas con suficiente proteína.",
+  'today.custom.card.companions': 'Suele ir con',
+  'today.custom.companionsHint': 'Alimentos que sueles tomar juntos, ofrecidos bajo una comida: un toque y se añaden.',
   'ovs.layout': "Tarjeta de resumen",
   'ovs.compact': "Resumen compacto",
   'ovs.compactHint': "Tus objetivos van junto a los anillos, no debajo. Menos scroll, mismos números.",

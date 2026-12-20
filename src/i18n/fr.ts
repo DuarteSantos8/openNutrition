@@ -1491,6 +1491,8 @@ const fr: Record<MessageKey, string> = {
   'today.custom.count': "{n} sur {of} affichés",
   'today.custom.card.pmeals': "Repas protéinés",
   'today.custom.pmealsHint': "Les points de l'aperçu qui comptent les repas avec assez de protéines.",
+  'today.custom.card.companions': "D'habitude avec",
+  'today.custom.companionsHint': "Les aliments que tu manges d'habitude ensemble, proposés sous un repas : un appui les ajoute.",
   'ovs.layout': "Carte d'aperçu",
   'ovs.compact': "Aperçu compact",
   'ovs.compactHint': "Tes objectifs se placent à côté des anneaux plutôt qu'en dessous. Moins de défilement, mêmes chiffres.",

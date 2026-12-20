@@ -34,6 +34,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { href: '/settings/today', key: 'ovs.tiles', page: 'today.custom.title' },
   { href: '/settings/today', key: 'ovs.more', page: 'today.custom.title' },
   { href: '/settings/today', key: 'today.custom.card.pmeals', page: 'today.custom.title' },
+  { href: '/settings/today', key: 'today.custom.card.companions', page: 'today.custom.title' },
   { href: '/settings/stats', key: 'stats.custom.title', page: 'look.title' },
   ...page('photos', 'settings.ai', ['settings.aiProvider', 'settings.aiConsent', 'settings.retention', ['ai.setup', { admin: true }], ['ai.cost.title', { admin: true }], ['ai.cc.title', { admin: true, local: 'never' }]]),
   ...page('data', 'settings.data', ['settings.export', 'settings.privacy', 'settings.tokens', 'share.settingsTitle', 'pair.row', ['local.backupTitle', { local: 'only' }]]),

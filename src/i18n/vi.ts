@@ -1450,6 +1450,8 @@ const vi: Record<MessageKey, string> = {
   'today.custom.count': "Đang hiện {n} trên {of}",
   'today.custom.card.pmeals': "Bữa ăn giàu đạm",
   'today.custom.pmealsHint': "Các chấm trong phần tổng quan đếm số bữa có đủ đạm.",
+  'today.custom.card.companions': 'Thường đi kèm',
+  'today.custom.companionsHint': 'Những món bạn hay ăn cùng nhau, gợi ý dưới mỗi bữa: chạm một lần để thêm.',
   'ovs.layout': "Thẻ tổng quan",
   'ovs.compact': "Tổng quan gọn",
   'ovs.compactHint': "Mục tiêu nằm cạnh các vòng thay vì bên dưới. Ít cuộn hơn, số vẫn vậy.",

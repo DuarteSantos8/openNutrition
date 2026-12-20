@@ -1490,6 +1490,8 @@ const en = {
   'today.custom.count': "{n} of {of} shown",
   'today.custom.card.pmeals': "Protein meals",
   'today.custom.pmealsHint': "The dots in the overview that count meals with enough protein.",
+  'today.custom.card.companions': 'Usually with',
+  'today.custom.companionsHint': 'Foods you usually have together, offered under a meal: one tap adds them.',
   'ovs.layout': "Overview card",
   'ovs.compact': "Compact overview",
   'ovs.compactHint': "Your goals sit next to the rings instead of under them. Less scrolling, same numbers.",

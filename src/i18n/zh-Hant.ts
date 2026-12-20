@@ -1468,6 +1468,8 @@ const zhHant: Record<MessageKey, string> = {
   'today.custom.count': "顯示 {n} / {of}",
   'today.custom.card.pmeals': "蛋白質餐",
   'today.custom.pmealsHint': "概覽裡的小圓點，數一數哪幾餐蛋白質夠了。",
+  'today.custom.card.companions': '常搭配',
+  'today.custom.companionsHint': '在餐次下方推薦你經常一起吃的食物,點一下即可加入。',
   'ovs.layout': "概覽卡片",
   'ovs.compact': "精簡概覽",
   'ovs.compactHint': "目標顯示在圓環旁邊，而不是下面。少捲動，數字不變。",

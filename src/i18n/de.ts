@@ -1491,6 +1491,8 @@ const de: Record<MessageKey, string> = {
   'today.custom.count': "{n} von {of} sichtbar",
   'today.custom.card.pmeals': "Protein-Mahlzeiten",
   'today.custom.pmealsHint': "Die Punkte in der Übersicht, die Mahlzeiten mit genug Protein zählen.",
+  'today.custom.card.companions': 'Meist dazu',
+  'today.custom.companionsHint': 'Lebensmittel, die du meist zusammen isst, unter einer Mahlzeit angeboten: ein Tipp fügt sie hinzu.',
   'ovs.layout': "Übersicht",
   'ovs.compact': "Kompakte Übersicht",
   'ovs.compactHint': "Deine Ziele stehen neben den Ringen statt darunter. Weniger scrollen, gleiche Zahlen.",

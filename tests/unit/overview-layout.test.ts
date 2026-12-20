@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { isCompact, MAX_MORE, MAX_TILES, cleanOverview, defaultMore, isDefaultOverview, moreNutrients, moveItem, overviewColumns, overviewTiles } from '@/lib/overviewLayout'
 import { DEFAULT_SETTINGS, updateMeSchema } from '@/modules/account/service'
-import { todayHidden } from '@/lib/todayLayout'
+import { cleanToday, todayHidden } from '@/lib/todayLayout'
 
 const MICROS = DEFAULT_SETTINGS.showMicronutrients
 
@@ -25,6 +25,11 @@ describe('overview defaults', () => {
   it('the protein-meals dots are on unless switched off', () => {
     expect(todayHidden(null).has('pmeals')).toBe(false)
     expect(todayHidden({ hidden: ['pmeals'] }).has('pmeals')).toBe(true)
+  })
+  it('the "usually with" suggestions are on unless switched off, and the setting survives cleaning', () => {
+    expect(todayHidden(null).has('companions')).toBe(false)
+    const saved = cleanToday({ order: [], hidden: ['companions'] })
+    expect(todayHidden(saved).has('companions')).toBe(true)
   })
 })
 
