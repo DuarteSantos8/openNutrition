@@ -63,6 +63,16 @@ describe('history', () => {
     expect(week.average.energy).toBeCloseTo((2500 + 1800 + 2200) / 3)
     expect(r.json.months[0].period).toBe('2026-10')
   })
+  it('shows the first week and month whole when the range starts in the middle of them', async () => {
+    // a Wednesday: the week started on the Monday before, the month on the 1st
+    const r = await call(historyRoute, 'GET', '/api/v1/analytics/history?from=2026-10-07&to=2026-10-11', { cookie: alice.cookie })
+    expect(r.json.days.map((d: { date: string }) => d.date)).toEqual(['2026-10-07', '2026-10-08', '2026-10-09', '2026-10-10', '2026-10-11'])
+    expect(r.json.consistency.days).toBe(5)
+    const week = r.json.weeks.find((w: { period: string }) => w.period === '2026-W41')
+    expect(week).toMatchObject({ days: 7, loggedDays: 3 })
+    expect(week.average.energy).toBeCloseTo((2500 + 1800 + 2200) / 3)
+    expect(r.json.months[0]).toMatchObject({ period: '2026-10', days: 11, loggedDays: 3 })
+  })
   it('isolates users and validates ranges', async () => {
     const r = await call(historyRoute, 'GET', '/api/v1/analytics/history?from=2026-10-05&to=2026-10-05', { cookie: bob.cookie })
     expect(r.json.days[0].food.energy).toBe(9999)

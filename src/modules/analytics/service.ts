@@ -42,6 +42,13 @@ export function isoWeek(date: string): string {
   return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`
 }
 
+/** The Monday of the week a date is in. */
+function weekStart(date: string): string {
+  const d = new Date(date + 'T00:00:00Z')
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
+  return d.toISOString().slice(0, 10)
+}
+
 function pick(n: NutrientMap): NutrientMap {
   const out: NutrientMap = {}
   for (const c of TRACKED) if (n[c] !== undefined) out[c] = n[c]
@@ -94,20 +101,25 @@ function byDate<T extends { date: string }>(rows: T[]) {
 }
 
 export async function history(db: Db, user: User, from: string, to: string) {
+  // the first week and month of the range are shown whole, not cut where the range starts (a range that
+  // begins on a Wednesday would otherwise average that week over two days): they are read from their start
+  const wFrom = weekStart(from)
+  const mFrom = from.slice(0, 8) + '01'
+  const lo = wFrom < mFrom ? wFrom : mFrom
   const entries = await db
     .select({ date: diaryEntries.date, name: diaryEntries.name, servingLabels: SERVING_LABELS, mealSlot: diaryEntries.mealSlot, nutrients: diaryEntries.nutrients, flags: diaryEntries.nutrientFlags, estimated: diaryEntries.estimated, amount: diaryEntries.amount, unit: diaryEntries.unit, equivalentQuantity: diaryEntries.equivalentQuantity, equivalentUnit: diaryEntries.equivalentUnit })
     .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, from), lte(diaryEntries.date, to)))
+    .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, lo), lte(diaryEntries.date, to)))
   const intakes = await db
     .select()
     .from(supplementIntakes)
-    .where(and(eq(supplementIntakes.userId, user.id), gte(supplementIntakes.date, from), lte(supplementIntakes.date, to)))
+    .where(and(eq(supplementIntakes.userId, user.id), gte(supplementIntakes.date, lo), lte(supplementIntakes.date, to)))
   const targets = await targetHistory(db, user.id)
   const forDay = await dayTargetsResolver(db, user)
 
   const entriesBy = byDate(entries)
   const intakesBy = byDate(intakes)
-  const days: DayRow[] = eachDate(from, to).map((date) => {
+  const dayRows: DayRow[] = eachDate(lo, to).map((date) => {
     const list = entriesBy.get(date) ?? []
     const t = sumNutrients(list.map((e) => ({ nutrients: e.nutrients, flags: e.flags })))
     const supp = sumNutrients((intakesBy.get(date) ?? []).filter((i) => i.countsTowardTotals).map((i) => ({ nutrients: i.nutrients })))
@@ -127,9 +139,12 @@ export async function history(db: Db, user: User, from: string, to: string) {
     }
   })
 
+  const days = dayRows.filter((d) => d.date >= from)
+
   // supplement intake per ingredient per day (e.g. creatine 5 g), from the label snapshots
   const suppSeries = new Map<string, { unit: string; byDate: Record<string, number> }>()
   for (const i of intakes) {
+    if (i.date < from) continue
     for (const ing of i.snapshot.ingredients) {
       if (ing.amount === null || !ing.unit || ing.amountBasis === 'nutrient' && ['energy', 'carbohydrate', 'fat', 'sugars', 'cholesterol'].includes(ing.nutrientCode ?? '')) continue
       const key = `${ing.name}|${ing.unit}`
@@ -155,8 +170,8 @@ export async function history(db: Db, user: User, from: string, to: string) {
     from,
     to,
     days,
-    weeks: averages(days, (d) => isoWeek(d.date)),
-    months: averages(days, (d) => d.date.slice(0, 7)),
+    weeks: averages(dayRows.filter((d) => d.date >= wFrom), (d) => isoWeek(d.date)),
+    months: averages(dayRows.filter((d) => d.date >= mFrom), (d) => d.date.slice(0, 7)),
     consistency: {
       days: days.length,
       loggedDays: logged.length,
