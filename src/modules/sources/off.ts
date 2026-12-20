@@ -16,6 +16,9 @@ import { allergensFromTags } from '@/lib/allergens'
 import type { FoodScores } from '@/db/schema'
 import { SODIUM_TO_SALT } from '@/lib/nutrients/units'
 
+/** grams of ethanol in a millilitre */
+const ETHANOL_G_PER_ML = 0.789
+
 /** OFF nutriment key -> [our code, factor from OFF's stored unit]. OFF stores _100g values in grams (energy in kcal/kJ). */
 const OFF_MAP: Record<string, [NutrientCode, number]> = {
   proteins: ['protein', 1],
@@ -166,6 +169,18 @@ export function nutrimentsFromInputSets(p: any): Record<string, number> | null {
   return Object.keys(out).length ? out : null
 }
 
+/**
+ * Grams of alcohol in 100 ml of a drink. Open Food Facts keeps the strength, in % vol, under `alcohol`
+ * (`alcohol_unit` says so) and repeats the same figure on the per-serving key, so it is read from the
+ * 100 g key only; a drink of 40 % vol holds 31.6 g in 100 ml.
+ */
+export function offAlcohol(nm: Record<string, any>): number | null {
+  const vol = num(nm.alcohol_100g) ?? num(nm.alcohol_value) ?? num(nm.alcohol)
+  if (vol === null || vol <= 0 || vol > 100) return null
+  if (!String(nm.alcohol_unit ?? '% vol').includes('%')) return null
+  return Math.round(vol * ETHANOL_G_PER_ML * 100) / 100
+}
+
 function isLiquid(p: any): boolean {
   const u = String(p.product_quantity_unit ?? '').toLowerCase()
   if (u === 'ml' || u === 'l' || u === 'cl') return true
@@ -227,6 +242,11 @@ export function normalizeOffProduct(p: any): NormalizedFood | null {
   // kJ typed as kcal, or a pack's values typed as per 100 g: nothing has more than 900 kcal or 100 g protein in 100 g
   if (basisUnit !== 'serving' && ((nutrients.energy ?? 0) > 900 || (nutrients.protein ?? 0) > 100 || (nutrients.fat ?? 0) > 100 || (nutrients.carbohydrate ?? 0) > 100)) quality.push('implausible')
 
+  // a drink's strength becomes grams of alcohol per 100 ml (not for foods in grams: OFF gives % vol there too)
+  if (basisUnit === 'ml' && nutrients.alcohol === undefined) {
+    const alcohol = offAlcohol(nm)
+    if (alcohol !== null) nutrients = { ...nutrients, alcohol }
+  }
   const pq = num(p.product_quantity)
   const brand = String(p.brands ?? '').split(',')[0]?.trim() || null
   const category = Array.isArray(p.categories_tags) && p.categories_tags.length ? String(p.categories_tags.at(-1)).replace(/^[a-z]{2}:/, '').replace(/-/g, ' ') : null
