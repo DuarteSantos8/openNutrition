@@ -81,15 +81,19 @@ export function defaultSettingsFor(locale: string): UserSettings {
 
 /**
  * The language the account's default meal names are really in. Normally the one it was in; but when
- * every default meal it still has (two at least) carries exactly another language's names, the names
- * and the language have drifted apart, as an older release that did not know a language leaves them
- * after a rollback. One renamed meal ("Frühstück" in English) is a choice and does not count.
+ * the default meals it still has (three at least) carry exactly another language's names, and at least
+ * two of them differ from the account language's, the names and the language have drifted apart, as an
+ * older release that did not know a language leaves them after a rollback. One renamed meal is a choice
+ * and does not count, even when the two languages share their other names (pt and pt-BR share Almoço,
+ * Jantar and Lanches: a Portuguese "Café da manhã" stays).
  */
 function namesLocale(slots: UserSettings['mealSlots'], from: string): string {
   const defaults = slots.filter((s) => DEFAULT_MEAL_NAMES.en[s.id])
-  const all = (l: string) => defaults.every((s) => DEFAULT_MEAL_NAMES[l]?.[s.id] === s.name)
-  if (defaults.length < 2 || all(from)) return from
-  return Object.keys(DEFAULT_MEAL_NAMES).find(all) ?? from
+  const was = DEFAULT_MEAL_NAMES[from] ?? DEFAULT_MEAL_NAMES.en
+  if (defaults.length < 3 || defaults.every((s) => was[s.id] === s.name)) return from
+  const drifted = (l: string) =>
+    defaults.every((s) => DEFAULT_MEAL_NAMES[l]?.[s.id] === s.name) && defaults.filter((s) => was[s.id] !== s.name).length >= 2
+  return Object.keys(DEFAULT_MEAL_NAMES).find(drifted) ?? from
 }
 
 /** Default meal names follow the language as long as the user has not renamed them. */

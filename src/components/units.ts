@@ -76,7 +76,7 @@ const PT_NOUN_RE = new RegExp(`\\b(${PT_FORMS.map((x) => escapeRe(x.f)).join('|'
 // Whole numbers, decimals, fractions and mixed numbers: 2, 1,5, 3/2, 1 1/2, 1½, 1 ½
 const PT_VULGAR: Record<string, number> = { '½': 1 / 2, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 1 / 4, '¾': 3 / 4, '⅕': 1 / 5, '⅖': 2 / 5, '⅗': 3 / 5, '⅘': 4 / 5, '⅙': 1 / 6, '⅚': 5 / 6, '⅐': 1 / 7, '⅛': 1 / 8, '⅜': 3 / 8, '⅝': 5 / 8, '⅞': 7 / 8, '⅑': 1 / 9, '⅒': 1 / 10 }
 const V = `[${Object.keys(PT_VULGAR).join('')}]`
-const PT_AMOUNT = String.raw`\d+\s+\d+\/\d+|\d+\/\d+|\d+\s*${V}|\d+(?:[.,]\d+)?|${V}`
+const PT_AMOUNT = String.raw`\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?\s*${V}|\d+(?:[.,]\d+)?|${V}`
 const PT_SIZE_NOUN_RE = new RegExp(`(?:(?<![\\d/.,])(${PT_AMOUNT})\\s+)?\\b(${Object.keys(PT_SIZES).join('|')})\\s+(${PT_FORMS.map((x) => escapeRe(x.f)).join('|')})\\b`, 'gi')
 /** The value of an amount as PT_AMOUNT reads it: "1 1/2", "3/2", "1½", "1 ½" and "1,5" are all 1.5. */
 function amountValue(a: string): number {

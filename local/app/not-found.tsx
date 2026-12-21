@@ -1,11 +1,11 @@
 'use client'
 import Link from 'next/link'
 import { translator } from '@/i18n'
-import { pickLocale } from '@/i18n/locales'
+import { browserLocale } from '@/i18n/locales'
 
 // The 404 page of the on-phone build: no request headers to read, so the phone's language.
 export default function NotFound() {
-  const t = translator(pickLocale(typeof navigator === 'undefined' ? null : navigator.language))
+  const t = translator(browserLocale())
   return (
     <main className="app">
       <div className="empty" style={{ marginTop: '28vh' }}>

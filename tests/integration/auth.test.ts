@@ -145,6 +145,30 @@ describe('profile, targets, export and deletion', () => {
     expect(es.json.user.settings.mealSlots.map((s: { name: string }) => s.name)).toEqual(['Frühstück', 'Almuerzo', 'Cena', 'Tentempiés'])
   })
 
+  it('keeps one renamed meal even when the two languages share the others (pt and pt-BR, zh-Hans and zh-Hant)', async () => {
+    const u = await signUp('lang-shared')
+    await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'pt' } })
+    const pt = [{ id: 'breakfast', name: 'Café da manhã' }, { id: 'lunch', name: 'Almoço' }, { id: 'dinner', name: 'Jantar' }, { id: 'snacks', name: 'Lanches' }]
+    await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { settings: { mealSlots: pt } } })
+    const en = await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'en' } })
+    expect(en.json.user.settings.mealSlots.map((s: { name: string }) => s.name)).toEqual(['Café da manhã', 'Lunch', 'Dinner', 'Snacks'])
+
+    const v = await signUp('lang-shared-zh')
+    await call(patchMe, 'PATCH', '/api/v1/me', { cookie: v.cookie, body: { locale: 'zh-Hans' } })
+    const zh = [{ id: 'breakfast', name: '早餐' }, { id: 'lunch', name: '午餐' }, { id: 'dinner', name: '晚餐' }, { id: 'snacks', name: '點心' }]
+    await call(patchMe, 'PATCH', '/api/v1/me', { cookie: v.cookie, body: { settings: { mealSlots: zh } } })
+    const en2 = await call(patchMe, 'PATCH', '/api/v1/me', { cookie: v.cookie, body: { locale: 'en' } })
+    expect(en2.json.user.settings.mealSlots.map((s: { name: string }) => s.name)).toEqual(['Breakfast', 'Lunch', 'Dinner', '點心'])
+  })
+
+  it('keeps two meals renamed into another language when only those two are left', async () => {
+    const u = await signUp('lang-two')
+    const slots = [{ id: 'breakfast', name: 'Desayuno' }, { id: 'lunch', name: 'Almuerzo' }]
+    await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { settings: { mealSlots: slots } } })
+    const de = await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'de' } })
+    expect(de.json.user.settings.mealSlots.map((s: { name: string }) => s.name)).toEqual(['Desayuno', 'Almuerzo'])
+  })
+
   it('localises default meal names into Simplified Chinese', async () => {
     const u = await signUp('lang-zh')
     const zh = await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'zh-Hans' } })
