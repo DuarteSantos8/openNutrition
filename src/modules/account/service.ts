@@ -72,11 +72,16 @@ const DEFAULT_MEAL_NAMES: Record<string, Record<string, string>> = {
   'zh-Hant': { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snacks: '點心' },
 }
 
-/** Default meal names follow the language as long as the user has not renamed them. */
+/**
+ * Default meal names follow the language as long as the user has not renamed them. A name counts as
+ * untouched when it is that meal's default in the previous language or in any other: an older release
+ * that did not know a language (after a rollback) can leave "Café da manhã" under an English account,
+ * and the next language change still translates it.
+ */
 function localizeSlots(slots: UserSettings['mealSlots'], from: string, to: string): UserSettings['mealSlots'] {
-  const a = DEFAULT_MEAL_NAMES[from] ?? DEFAULT_MEAL_NAMES.en
   const b = DEFAULT_MEAL_NAMES[to] ?? DEFAULT_MEAL_NAMES.en
-  return slots.map((s) => (a[s.id] && a[s.id] === s.name && b[s.id] ? { ...s, name: b[s.id] } : s))
+  const isDefault = (id: string, name: string) => (DEFAULT_MEAL_NAMES[from] ?? DEFAULT_MEAL_NAMES.en)[id] === name || Object.values(DEFAULT_MEAL_NAMES).some((d) => d[id] === name)
+  return slots.map((s) => (b[s.id] && isDefault(s.id, s.name) ? { ...s, name: b[s.id] } : s))
 }
 
 export const registerSchema = z.object({

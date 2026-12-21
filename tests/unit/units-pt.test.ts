@@ -79,4 +79,17 @@ describe('portion words in Portuguese', () => {
     expect(unitWord('1 small container', ptBR)).toBe('1 pote pequeno')
     expect(unitWord('1 small container', ptPT)).toBe('1 embalagem pequena')
   })
+
+  it('takes the number of tbsp and tsp from the amount, as English writes them alike for one and for two', () => {
+    expect(unitWord('2 large tbsp', ptBR)).toBe('2 col. sopa grandes')
+    expect(unitWord('2 large tbsp', ptPT)).toBe('2 c. sopa grandes')
+    expect(unitWord('3 small tsp', ptBR)).toBe('3 col. chá pequenas')
+    expect(unitWord('1,5 large tbsp', ptBR)).toBe('1,5 col. sopa grandes')
+    expect(unitWord('1 large tbsp', ptBR)).toBe('1 col. sopa grande')
+    expect(unitWord('1/2 large tbsp', ptBR)).toBe('1/2 col. sopa grande')
+    expect(unitWord('large tbsp', ptBR)).toBe('col. sopa grande')
+    // spelled out, the English noun carries its number
+    expect(unitWord('2 large tablespoons', ptBR)).toBe('2 col. sopa grandes')
+    expect(unitWord('2 large eggs', ptBR)).toBe('2 ovos grandes')
+  })
 })

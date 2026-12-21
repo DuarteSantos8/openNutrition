@@ -111,6 +111,23 @@ describe('profile, targets, export and deletion', () => {
     expect(en.json.user.settings.mealSlots[0].name).toBe('Zmorge')
   })
 
+  it('localises default meal names into Brazilian Portuguese, and back out of it', async () => {
+    const u = await signUp('lang-ptbr')
+    const br = await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'pt-BR' } })
+    expect(br.json.user.settings.mealSlots.map((s: { name: string }) => s.name)).toEqual(['Café da manhã', 'Almoço', 'Jantar', 'Lanches'])
+    const pt = await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'pt' } })
+    expect(pt.json.user.settings.mealSlots[0].name).toBe('Pequeno-almoço')
+  })
+
+  it('still translates a default name an older release left in another language (a rollback)', async () => {
+    const u = await signUp('lang-rollback')
+    // an older release, not knowing pt-BR, saved English as the language but kept the Brazilian names
+    const brSlots = [{ id: 'breakfast', name: 'Café da manhã' }, { id: 'lunch', name: 'Almoço' }, { id: 'dinner', name: 'Jantar' }, { id: 'snacks', name: 'Lanches' }]
+    await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { settings: { mealSlots: brSlots } } })
+    const de = await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'de' } })
+    expect(de.json.user.settings.mealSlots.map((s: { name: string }) => s.name)).toEqual(['Frühstück', 'Mittagessen', 'Abendessen', 'Snacks'])
+  })
+
   it('localises default meal names into Simplified Chinese', async () => {
     const u = await signUp('lang-zh')
     const zh = await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'zh-Hans' } })
