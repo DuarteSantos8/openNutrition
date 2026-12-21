@@ -187,6 +187,17 @@ function authHeaders(c: AiConfig): Record<string, string> {
   return /anthropic\.com/.test(c.baseUrl) ? { authorization: `Bearer ${c.apiKey}`, 'x-api-key': c.apiKey, 'anthropic-version': '2023-06-01' } : { authorization: `Bearer ${c.apiKey}` }
 }
 
+/**
+ * The answer's text. Most servers send a string; some send a list of parts instead (Mistral's
+ * reasoning models: a "thinking" part, then the answer as a "text" part). Only the text parts are
+ * the answer.
+ */
+export function messageText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content.map((p) => (p && typeof p === 'object' && (p as { type?: unknown }).type === 'text' && typeof (p as { text?: unknown }).text === 'string' ? (p as { text: string }).text : '')).join('')
+}
+
 function openaiCompatible(c: AiConfig): VisionProvider {
   const base = c.baseUrl.replace(/\/$/, '')
   const headers = authHeaders(c)
@@ -207,9 +218,10 @@ function openaiCompatible(c: AiConfig): VisionProvider {
         signal,
         headers,
       )
-      const choice = (r.choices as { message?: { content?: string } }[] | undefined)?.[0]
-      if (!choice?.message?.content) throw new AiProviderError('bad_response', 'The provider returned no message')
-      return choice.message.content
+      const choice = (r.choices as { message?: { content?: unknown } }[] | undefined)?.[0]
+      const text = messageText(choice?.message?.content)
+      if (!text) throw new AiProviderError('bad_response', 'The provider returned no message')
+      return text
     },
     async ping(signal) {
       if (!base) return false
