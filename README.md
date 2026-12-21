@@ -207,7 +207,7 @@ read) and the two apps start talking about the same person:
 | **Android** | The APK from the [latest release](https://github.com/DuarteSantos8/openNutrition/releases/latest) or [opennutrition.ch](https://opennutrition.ch/#download). It updates itself from inside the app, and it can run on the phone alone: no server, no account, 13,600 foods built in. |
 | **Google Play beta** | Join [the tester group](https://groups.google.com/g/opengym-testers), then [become a tester](https://play.google.com/apps/testing/ch.duartesantos.opennutrition). |
 | **iPhone** | [The TestFlight beta](https://testflight.apple.com/join/M3fKS4Z7): install Apple's TestFlight app, then open the link. It connects to your own server; the on-phone mode comes with its next build. |
-| **Your own server** | Docker Compose, four commands. Every phone and browser then shares one diary. |
+| **Your own server** | Docker Compose, four commands. Every phone and browser then shares one diary. On NixOS: the flake and NixOS module in `contrib/nix` — no Docker at all. |
 
 More in [Phone apps](docs/MOBILE.md).
 
@@ -222,6 +222,9 @@ docker compose --profile tools run --rm tools npm run db:seed   # bundled USDA f
 
 Open the app and create the first account; it becomes the admin. HTTPS, who gets in, more foods, updates
 and troubleshooting: [Self-hosting](docs/SELF_HOSTING.md). Every setting: [Configuration](docs/CONFIGURATION.md).
+
+On NixOS, skip Docker: the repo ships a flake and a NixOS module
+(`contrib/nix`, `services.opennutrition`). See [openNutrition on NixOS](docs/NIX.md).
 
 ## How it works
 
