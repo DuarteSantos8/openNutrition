@@ -8,7 +8,7 @@ export interface UnitOption {
 }
 
 // USDA and Open Food Facts describe portions in English ("1 cup", "1 reference serving"); in a
-// German UI these words read as noise. Whole words only, so brand names stay as they are.
+// German or Portuguese UI these words read as noise. Whole words only, so brand names stay as they are.
 const DE_WORDS: [RegExp, string][] = [
   [/\breference serving\b/gi, 'Referenzportion'], [/\bservings?\b/gi, 'Portion'], [/\bcups?\b/gi, 'Tasse'], [/\btbsp\b|\btablespoons?\b/gi, 'EL'],
   [/\btsp\b|\bteaspoons?\b/gi, 'TL'], [/\bfl oz\b/gi, 'fl oz'], [/\bslices?\b/gi, 'Scheibe'], [/\bpieces?\b|\bpcs?\b/gi, 'Stück'], [/\bextra large\b/gi, 'sehr gross'], [/\blarge\b/gi, 'gross'],
@@ -18,12 +18,57 @@ const DE_WORDS: [RegExp, string][] = [
   [/\bclove\b/gi, 'Zehe'], [/\bfruit\b/gi, 'Frucht'], [/\begg\b/gi, 'Ei'], [/\bchopped\b/gi, 'gehackt'], [/\bsliced\b/gi, 'geschnitten'], [/\bdiced\b/gi, 'gewürfelt'], [/\bcooked\b/gi, 'gekocht'],
 ]
 
-/** A portion label in the user's language: "1 cup" -> "1 Tasse" in German. */
+// Portuguese, both variants. Plurals before singulars, so "slices" is not read as "slice" + s. Cup,
+// tablespoon and teaspoon take each country's recipe words (xíc., col. sopa in Brazil; chávena, c. sopa in Portugal); they are the
+// same 240, 15 and 5 ml as in the USDA data, so only the words change. Where Brazil and Portugal say it
+// differently (xícara/chávena, tigela/taça, pote/embalagem), each gets its own word.
+function portugueseWords(w: { cup: [string, string]; tbsp: string; tsp: string; container: string; pkg: string; bowl: [string, string]; softgel: [string, string] }): [RegExp, string][] {
+  return [
+    [/\breference servings?\b/gi, 'porção de referência'], [/\bservings\b/gi, 'porções'], [/\bserving\b/gi, 'porção'],
+    [/\bcups\b/gi, w.cup[1]], [/\bcup\b/gi, w.cup[0]], [/\btbsp\b|\btablespoons?\b/gi, w.tbsp], [/\btsp\b|\bteaspoons?\b/gi, w.tsp], [/\bfl oz\b/gi, 'fl oz'],
+    [/\bslices\b/gi, 'fatias'], [/\bslice\b/gi, 'fatia'], [/\bpieces\b|\bpcs\b/gi, 'pedaços'], [/\bpiece\b|\bpc\b/gi, 'pedaço'],
+    [/\bcontainers?\b/gi, w.container], [/\bpackages?\b|\bpackets?\b/gi, w.pkg], [/\bbars\b/gi, 'barras'], [/\bbar\b/gi, 'barra'],
+    [/\bscoops\b/gi, 'medidas'], [/\bscoop\b/gi, 'medida'], [/\bcapsules\b/gi, 'cápsulas'], [/\bcapsule\b/gi, 'cápsula'],
+    [/\bsoftgels\b/gi, w.softgel[1]], [/\bsoftgel\b/gi, w.softgel[0]], [/\btablets\b/gi, 'comprimidos'], [/\btablet\b/gi, 'comprimido'],
+    [/\bgummies\b/gi, 'gomas'], [/\bgummy\b/gi, 'goma'], [/\bcans\b/gi, 'latas'], [/\bcan\b/gi, 'lata'], [/\bbottles\b/gi, 'garrafas'], [/\bbottle\b/gi, 'garrafa'],
+    [/\bglasses\b/gi, 'copos'], [/\bglass\b/gi, 'copo'], [/\bbowls\b/gi, w.bowl[1]], [/\bbowl\b/gi, w.bowl[0]], [/\bstalks\b/gi, 'talos'], [/\bstalk\b/gi, 'talo'],
+    [/\bleaves\b/gi, 'folhas'], [/\bleaf\b/gi, 'folha'], [/\bcloves?\b/gi, 'dente'], [/\bfruit\b/gi, 'fruta'], [/\beggs\b/gi, 'ovos'], [/\begg\b/gi, 'ovo'],
+    [/\bextra large\b/gi, 'muito grande'], [/\blarge\b/gi, 'grande'], [/\bmedium\b/gi, 'médio'], [/\bsmall\b/gi, 'pequeno'], [/\bwhole\b/gi, 'inteiro'],
+    [/\bchopped\b/gi, 'picado'], [/\bsliced\b/gi, 'fatiado'], [/\bdiced\b/gi, 'em cubos'], [/\bcooked\b/gi, 'cozido'],
+  ]
+}
+const PT_BR_WORDS = portugueseWords({ cup: ['xíc.', 'xíc.'], tbsp: 'col. sopa', tsp: 'col. chá', container: 'pote', pkg: 'pacote', bowl: ['tigela', 'tigelas'], softgel: ['cápsula gelatinosa', 'cápsulas gelatinosas'] })
+const PT_PT_WORDS = portugueseWords({ cup: ['chávena', 'chávenas'], tbsp: 'c. sopa', tsp: 'c. chá', container: 'embalagem', pkg: 'embalagem', bowl: ['taça', 'taças'], softgel: ['cápsula mole', 'cápsulas moles'] })
+// English puts the size first ("1 large egg"), Portuguese after the noun, in its gender ("1 ovo grande", "1 fatia média")
+const PT_FEMININE = new Set(['chávena', 'chávenas', 'embalagem', 'taça', 'taças', 'fatia', 'fatias', 'barra', 'barras', 'medida', 'medidas', 'cápsula', 'cápsulas', 'goma', 'gomas', 'lata', 'latas', 'garrafa', 'garrafas', 'tigela', 'tigelas', 'folha', 'folhas', 'fruta'])
+const PT_SIZE: Record<string, [string, string]> = { 'muito grande': ['muito grande', 'muito grande'], grande: ['grande', 'grande'], 'médio': ['médio', 'média'], pequeno: ['pequeno', 'pequena'], inteiro: ['inteiro', 'inteira'] }
+const PT_NOUNS = new Set([...PT_FEMININE, 'porção', 'porções', 'pedaço', 'pedaços', 'pote', 'pacote', 'comprimido', 'comprimidos', 'copo', 'copos', 'talo', 'talos', 'dente', 'ovo', 'ovos'])
+const PT_SIZE_NOUN = /(muito grande|grande|médio|pequeno|inteiro) (\p{L}+)/giu
+
+function ptSizeAfterNoun(label: string): string {
+  return label.replace(PT_SIZE_NOUN, (all, size: string, noun: string) => {
+    const forms = PT_SIZE[size.toLowerCase()]
+    if (!forms || !PT_NOUNS.has(noun.toLowerCase())) return all
+    const word = PT_FEMININE.has(noun.toLowerCase()) ? forms[1] : forms[0]
+    return `${noun} ${noun.endsWith('s') ? word + 's' : word}`
+  })
+}
+
+const WORDS: Partial<Record<string, [RegExp, string][]>> = { de: DE_WORDS, pt: PT_PT_WORDS, 'pt-BR': PT_BR_WORDS }
+const UNIT_NAMES: Partial<Record<string, Record<string, string>>> = {
+  de: { fl_oz: 'fl oz', tbsp: 'EL', tsp: 'TL', cup: 'Tasse' },
+  pt: { fl_oz: 'fl oz', tbsp: 'c. sopa', tsp: 'c. chá', cup: 'chávena' },
+  'pt-BR': { fl_oz: 'fl oz', tbsp: 'col. sopa', tsp: 'col. chá', cup: 'xíc.' },
+}
+
+/** A portion label in the user's language: "1 cup" -> "1 Tasse" in German, "1 large egg" -> "1 ovo grande" in Portuguese. */
 export function unitWord(label: string, t: T): string {
-  if (t('meta.locale') !== 'de') return label
+  const locale = t('meta.locale')
+  const words = WORDS[locale]
+  if (!words) return label
   let out = label
-  for (const [re, de] of DE_WORDS) out = out.replace(re, de)
-  return out
+  for (const [re, w] of words) out = out.replace(re, w)
+  return locale === 'pt' || locale === 'pt-BR' ? ptSizeAfterNoun(out) : out
 }
 
 export function unitOptions(b: NutritionBasis, t: T, imperial: boolean): UnitOption[] {
@@ -37,8 +82,7 @@ export function unitOptions(b: NutritionBasis, t: T, imperial: boolean): UnitOpt
   const vol = b.basisUnit === 'ml' || (b.basisUnit === 'g' && b.density) || (b.basisUnit === 'serving' && b.servings?.some((s) => s.unit === 'ml'))
   const massUnits = imperial ? ['oz', 'lb', 'g'] : ['g', 'kg', 'oz']
   const volUnits = imperial ? ['fl_oz', 'cup', 'tbsp', 'tsp', 'ml'] : ['ml', 'l', 'cup', 'tbsp', 'tsp', 'fl_oz']
-  const de = t('meta.locale') === 'de'
-  const names: Record<string, string> = de ? { fl_oz: 'fl oz', tbsp: 'EL', tsp: 'TL', cup: 'Tasse' } : { fl_oz: 'fl oz', tbsp: 'tbsp', tsp: 'tsp' }
+  const names: Record<string, string> = UNIT_NAMES[t('meta.locale')] ?? { fl_oz: 'fl oz', tbsp: 'tbsp', tsp: 'tsp' }
   const first: UnitOption[] = []
   if (b.basisUnit !== 'ml' && mass) massUnits.forEach((u) => first.push({ value: u, label: names[u] ?? u }))
   if (vol) volUnits.forEach((u) => first.push({ value: u, label: names[u] ?? u }))
