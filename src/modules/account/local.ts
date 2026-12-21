@@ -1,18 +1,21 @@
 // LOGIN_REQUIRED=false: a server without sign-in. There is exactly one user, the "local user":
 // the admin that already exists (the oldest one), or a fresh account made on the first request.
-// It has no password, so nobody can sign in to it from outside by guessing one.
+// It has no password, so nobody can sign in to it from outside by guessing one. It is made in the
+// language of the browser or phone that opens the server first (Accept-Language); after that the
+// language is the user's to change, and nothing here touches it again.
 import { asc, eq, sql } from 'drizzle-orm'
 import type { Db } from '@/db'
 import { users } from '@/db/schema'
 import type { User } from '@/server/session'
-import { DEFAULT_SETTINGS } from './service'
+import { pickLocale } from '@/i18n/locales'
+import { defaultSettingsFor } from './service'
 
 /** Not a real address: `.invalid` never resolves (RFC 2606). */
 export const LOCAL_EMAIL = 'local@opennutrition.invalid'
 
 let cachedId: string | null = null
 
-export async function localUser(db: Db): Promise<User> {
+export async function localUser(db: Db, acceptLanguage?: string | null): Promise<User> {
   if (cachedId) {
     const [u] = await db.select().from(users).where(eq(users.id, cachedId)).limit(1)
     if (u) return u
@@ -27,9 +30,10 @@ export async function localUser(db: Db): Promise<User> {
       .limit(1)
   let [u] = await pick()
   if (!u) {
+    const locale = pickLocale(acceptLanguage)
     await db
       .insert(users)
-      .values({ email: LOCAL_EMAIL, passwordHash: null, displayName: 'You', role: 'admin', locale: 'en', settings: { ...DEFAULT_SETTINGS } })
+      .values({ email: LOCAL_EMAIL, passwordHash: null, displayName: 'You', role: 'admin', locale, settings: defaultSettingsFor(locale) })
       .onConflictDoNothing()
     ;[u] = await pick()
   }

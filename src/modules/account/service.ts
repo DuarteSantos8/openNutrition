@@ -72,6 +72,11 @@ const DEFAULT_MEAL_NAMES: Record<string, Record<string, string>> = {
   'zh-Hant': { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snacks: '點心' },
 }
 
+/** A new account's settings, with the meal names in its language. */
+export function defaultSettingsFor(locale: string): UserSettings {
+  return { ...DEFAULT_SETTINGS, mealSlots: localizeSlots(DEFAULT_SETTINGS.mealSlots, 'en', locale) }
+}
+
 /** Default meal names follow the language as long as the user has not renamed them. */
 function localizeSlots(slots: UserSettings['mealSlots'], from: string, to: string): UserSettings['mealSlots'] {
   const a = DEFAULT_MEAL_NAMES[from] ?? DEFAULT_MEAL_NAMES.en
@@ -143,7 +148,7 @@ export async function createAccount(db: Db, input: { id?: string; email: string;
         // the first account on a fresh server administers it (moderation of contributions)
         role: gate.first ? 'admin' : 'user',
         locale: input.locale ?? 'en',
-        settings: { ...DEFAULT_SETTINGS, mealSlots: localizeSlots(DEFAULT_SETTINGS.mealSlots, 'en', input.locale ?? 'en') },
+        settings: defaultSettingsFor(input.locale ?? 'en'),
       })
       .returning()
     if (inviteId) await tx.update(invites).set({ usedBy: u.id }).where(eq(invites.id, inviteId))
