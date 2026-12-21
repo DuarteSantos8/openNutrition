@@ -1,11 +1,14 @@
 // Bringing a history over from another app: parse, show what would happen, then write diary entries,
 // weigh-ins and own foods tagged with the import, so one tap takes the whole import back out again.
-import { and, desc, eq, gte, isNotNull, like, lte } from 'drizzle-orm'
+import { and, desc, eq, exists, gte, isNotNull, like, lte, ne, notExists, or, sql } from 'drizzle-orm'
 import type { Db } from '@/db'
-import { bodyWeights, diaryEntries, foods, userImports, users, type FoodSnapshot } from '@/db/schema'
+import { bodyWeights, diaryEntries, favouriteFoods, foods, recipeIngredients, userImports, users, type FoodSnapshot } from '@/db/schema'
+import { deriveFoods, type DerivedFood } from '@/lib/import/derive-foods'
 import { appName, mapMeal, readExport, type FoodRow, type ImportApp, type OwnFoodRow, type Parsed, type WeightRow } from '@/lib/import/parse'
 import { energyLooksInconsistent } from '@/lib/nutrients/calc'
 import { completeness } from '@/lib/nutrients/registry'
+import { snapshotFromFood } from '@/modules/diary/snapshot'
+import type { Food } from '@/modules/foods/service'
 import { searchKey } from '@/modules/foods/text'
 import { LICENSES } from '@/modules/sources/licenses'
 import { HttpError } from '@/server/http'
@@ -52,6 +55,7 @@ const goalToSet = (user: User, goalKg: number | null) => (goalKg !== null && !us
 export async function previewImport(db: Db, user: User, files: ImportFile[]) {
   const { parsed, unreadable, foods: foodRows, weights, ownFoods, app, goalKg } = parseAll(files)
   const { newFoods, newWeights, newOwn } = await notYetThere(db, user.id, foodRows, weights, ownFoods)
+  const derived = await plan(db, user.id, newFoods, app)
   return {
     app,
     appName: appName(app),
@@ -59,13 +63,43 @@ export async function previewImport(db: Db, user: User, files: ImportFile[]) {
     unreadable,
     entries: newFoods.length,
     weights: newWeights.length,
-    foods: newOwn.length,
+    foods: newOwn.length + derived.create.length,
+    linked: derived.linked,
     goalKg: goalToSet(user, goalKg),
     duplicates: foodRows.length - newFoods.length + weights.length - newWeights.length + ownFoods.length - newOwn.length,
     days: new Set(newFoods.map((f) => f.date)).size,
     ...range([...newFoods.map((f) => f.date), ...newWeights.map((w) => w.date)]),
     sample: newFoods.slice(0, 5).map((f) => ({ date: f.date, meal: mapMeal(f.meal, user.settings.mealSlots), name: f.name, energy: f.nutrients.energy })),
   }
+}
+
+/**
+ * The foods behind the new rows (see deriveFoods): one of the person's own foods with the same name and basis when there
+ * is one (the brand does not matter), else a new one. `link[i]` is, for row i, the amount in the food's unit and either
+ * the existing food or the index into `create`.
+ */
+async function plan(db: Db, userId: string, rows: FoodRow[], app: ImportApp) {
+  const derived = deriveFoods(rows, app)
+  const keys = derived.foods.map((f) => searchKey(f.name))
+  // searchText starts with the name (the brand follows), which narrows the foods to read; the names are then compared
+  const esc = (k: string) => k.replace(/[\\%_]/g, '\\$&')
+  const own: Food[] = []
+  for (let i = 0; i < keys.length; i += 100) {
+    own.push(
+      ...(await db
+        .select()
+        .from(foods)
+        .where(and(eq(foods.createdBy, userId), eq(foods.source, 'user'), ne(foods.status, 'rejected'), or(...keys.slice(i, i + 100).map((k) => like(foods.searchText, `${esc(k)}%`)))))),
+    )
+  }
+  const existing = derived.foods.map((f, i) => {
+    const same = own.filter((o) => o.basisUnit === f.basisUnit && searchKey(o.name) === keys[i])
+    return same.find((o) => !o.brand) ?? same[0] ?? null
+  })
+  const create: DerivedFood[] = []
+  const slot = derived.foods.map((f, i) => (existing[i] ? null : create.push(f) - 1))
+  const link = derived.foodOf.map((k, i) => (k === null ? null : existing[k] ? { food: existing[k]!, qty: derived.qtyOf[i]! } : { create: slot[k]!, qty: derived.qtyOf[i]! }))
+  return { create, link, linked: link.filter(Boolean).length }
 }
 
 /**
@@ -119,10 +153,12 @@ export async function runImport(db: Db, user: User, files: ImportFile[]) {
   if (!parsed.length) throw new HttpError(400, 'unreadable', 'None of these files looks like a food or weight export')
   const { newFoods, newWeights, newOwn } = await notYetThere(db, user.id, foodRows, weights, ownFoods)
   const goal = goalToSet(user, goalKg)
+  const derived = await plan(db, user.id, newFoods, app)
   const stats = {
     entries: newFoods.length,
     weights: newWeights.length,
-    foods: newOwn.length,
+    foods: newOwn.length + derived.create.length,
+    linked: derived.linked,
     goalKg: goal,
     days: new Set(newFoods.map((f) => f.date)).size,
     skipped: parsed.reduce((a, p) => a + p.skipped, 0),
@@ -134,15 +170,49 @@ export async function runImport(db: Db, user: User, files: ImportFile[]) {
   return db.transaction(async (txRaw) => {
     const tx = txRaw as unknown as Db
     const [run] = await tx.insert(userImports).values({ userId: user.id, app, fileNames: parsed.map((p) => p.file.slice(0, 120)), stats }).returning()
+    // the foods the rows are linked to are made first; the same marker as the own foods below takes them out again on undo
+    const made: Food[] = []
+    for (let i = 0; i < derived.create.length; i += 500) {
+      const rows = await tx
+        .insert(foods)
+        .values(
+          derived.create.slice(i, i + 500).map((f, j) => ({
+            source: 'user' as const,
+            sourceId: `${importedFoodPrefix(run.id)}d${i + j}`,
+            name: f.name,
+            brand: null,
+            basisUnit: f.basisUnit,
+            nutrients: f.nutrients,
+            nutrientFlags: {},
+            servings: [{ id: 's1', label: `${f.portion} ${f.basisUnit}`, quantity: f.portion, unit: f.basisUnit }],
+            defaultServingId: 's1',
+            license: LICENSES.user.id,
+            attribution,
+            completeness: completeness(f.nutrients),
+            qualityFlags: energyLooksInconsistent(f.nutrients) ? ['energy_inconsistent'] : [],
+            status: 'pending' as const,
+            createdBy: user.id,
+            searchText: searchKey(f.name),
+          })),
+        )
+        .returning()
+      for (const r of rows) made[Number(r.sourceId.slice(importedFoodPrefix(run.id).length + 1))] = r
+    }
     for (let i = 0; i < newFoods.length; i += 500) {
       const chunk = newFoods.slice(i, i + 500)
       await tx.insert(diaryEntries).values(
-        chunk.map((f) => {
-          const snapshot: FoodSnapshot = {
-            foodId: null, recipeId: null, source: `import:${app}`, sourceId: null, name: f.name, brand: null, basisUnit: 'serving', nutrients: f.nutrients, flags: {}, density: null,
-            servings: [{ id: 'entry', label: f.amount ?? 'entry', quantity: 1, unit: 'serving' }], defaultServingId: 'entry', packageQuantity: null, license: null, attribution, capturedFrom: null,
-          }
-          return { userId: user.id, date: f.date, mealSlot: mapMeal(f.meal, user.settings.mealSlots), sourceKind: 'import' as const, name: f.name, amount: 1, unit: 'serving:entry', nutrients: f.nutrients, nutrientFlags: {}, snapshot, note: f.amount, importId: run.id }
+        chunk.map((f, j) => {
+          const l = derived.link[i + j]
+          const food = l ? ('food' in l ? l.food : made[l.create]) : null
+          // a row linked to a food is an amount of that food, like any entry; the numbers stay the ones of the export
+          const snapshot: FoodSnapshot = food
+            ? snapshotFromFood(food)
+            : {
+                foodId: null, recipeId: null, source: `import:${app}`, sourceId: null, name: f.name, brand: null, basisUnit: 'serving', nutrients: f.nutrients, flags: {}, density: null,
+                servings: [{ id: 'entry', label: f.amount ?? 'entry', quantity: 1, unit: 'serving' }], defaultServingId: 'entry', packageQuantity: null, license: null, attribution, capturedFrom: null,
+              }
+          const linked = food && l ? { foodId: food.id, amount: l.qty, unit: food.basisUnit } : { foodId: null, amount: 1, unit: 'serving:entry' }
+          return { userId: user.id, ...linked, date: f.date, mealSlot: mapMeal(f.meal, user.settings.mealSlots), sourceKind: 'import' as const, name: f.name, nutrients: f.nutrients, nutrientFlags: {}, snapshot, note: f.amount, importId: run.id }
         }),
       )
     }
@@ -189,10 +259,31 @@ export async function undoImport(db: Db, userId: string, id: string) {
   if (run.undoneAt) return { entries: 0, weights: 0, foods: 0 }
   return db.transaction(async (txRaw) => {
     const tx = txRaw as unknown as Db
+    await tx.update(userImports).set({ undoneAt: new Date() }).where(eq(userImports.id, id))
     const e = await tx.delete(diaryEntries).where(and(eq(diaryEntries.userId, userId), eq(diaryEntries.importId, id))).returning({ id: diaryEntries.id })
     const w = await tx.delete(bodyWeights).where(and(eq(bodyWeights.userId, userId), eq(bodyWeights.importId, id))).returning({ id: bodyWeights.id })
-    const fo = await tx.delete(foods).where(and(eq(foods.createdBy, userId), eq(foods.source, 'user'), like(foods.sourceId, `${importedFoodPrefix(id)}%`))).returning({ id: foods.id })
-    await tx.update(userImports).set({ undoneAt: new Date() }).where(eq(userImports.id, id))
+    // the foods this import made go, unless entries of another import still use them. Foods an earlier undo had to leave
+    // for that reason go now that nothing uses them any more (not those a recipe or the favourites have taken in since)
+    const used = (table: typeof diaryEntries | typeof recipeIngredients | typeof favouriteFoods) => tx.select({ one: sql`1` }).from(table).where(eq(table.foodId, foods.id))
+    const fo = await tx
+      .delete(foods)
+      .where(
+        and(
+          eq(foods.createdBy, userId),
+          eq(foods.source, 'user'),
+          like(foods.sourceId, 'import:%'),
+          notExists(used(diaryEntries)),
+          or(
+            like(foods.sourceId, `${importedFoodPrefix(id)}%`),
+            and(
+              exists(tx.select({ one: sql`1` }).from(userImports).where(and(eq(userImports.userId, userId), isNotNull(userImports.undoneAt), sql`${foods.sourceId} like 'import:' || ${userImports.id}::text || ':%'`))),
+              notExists(used(recipeIngredients)),
+              notExists(used(favouriteFoods)),
+            ),
+          ),
+        ),
+      )
+      .returning({ id: foods.id })
     return { entries: e.length, weights: w.length, foods: fo.length }
   })
 }

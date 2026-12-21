@@ -10,6 +10,7 @@
 
 import { sql } from 'drizzle-orm'
 import {
+  type AnyPgColumn,
   boolean,
   date,
   index,
@@ -53,6 +54,8 @@ export interface UserSettings {
   supplementReminders?: boolean
   /** more food on training days, less on rest days, same weekly total */
   dayTargets?: import('@/lib/dayTargets').DayTargetsConf
+  /** single days swapped by hand to training or rest, over the schedule (#91) */
+  daySwaps?: import('@/lib/dayTargets').DaySwaps
   /** intermittent fasting: the goal, the running fast and the last few */
   fasting?: { enabled: boolean; goalHours: number; startedAt: string | null; past: { start: string; end: string }[] }
   /** an evening push at `time` when nothing was logged that day */
@@ -71,6 +74,14 @@ export interface UserSettings {
   accent?: string
   /** Today's cards (lib/todayLayout.ts): the order and what is switched off; absent or null = the default */
   today?: { order: string[]; hidden: string[] } | null
+  /** Today's overview card (lib/overviewLayout.ts): extra tiles and the "More nutrients" list; absent or null = the default */
+  overview?: { tiles: string[]; more?: string[]; compact?: false } | null
+  /** Stats cards (lib/statsLayout.ts), like today */
+  stats?: { order: string[]; hidden: string[] } | null
+  /** Open Food Facts country (ISO code) a search can stay in */
+  offCountry?: string | null
+  /** saved meals on certain weekdays (lib/mealPlan.ts) */
+  mealPlan?: { id: string; mealId: string; slot: string; days: number[] }[]
   /** no push is sent between `from` and `to` (local time, may run over midnight) */
   quietHours?: { enabled: boolean; from: string; to: string }
   /** allergens to warn about on a food */
@@ -260,7 +271,7 @@ export const checkIns = pgTable(
 
 // ----------------------------------------------------------------- catalogue --
 
-export type FoodSource = 'usda' | 'off' | 'swiss' | 'user'
+export type FoodSource = 'usda' | 'off' | 'swiss' | 'tfda' | 'csv' | 'user'
 
 export const importRuns = pgTable('import_runs', {
   id: serial('id').primaryKey(),
@@ -466,6 +477,8 @@ export const diaryEntries = pgTable(
     note: text('note'),
     /** set on entries that came from another app's export, so that import can be undone */
     importId: uuid('import_id').references(() => userImports.id, { onDelete: 'set null' }),
+    /** the saved meal this came from, so a planned meal shows as eaten */
+    savedMealId: uuid('saved_meal_id').references((): AnyPgColumn => savedMeals.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

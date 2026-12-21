@@ -2,7 +2,7 @@
 // Recipe editor. Nutrition is computed from the ingredients (live here with the same engine
 // the server uses), never typed in.
 import { uuid } from '@/lib/client/uuid'
-import { useParams, usePathname, useRouter } from 'next/navigation'
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { useApp } from '@/components/AppProvider'
 import { FoodPicker } from '@/components/FoodPicker'
@@ -14,7 +14,8 @@ import { sheetFoodFromFood } from '@/components/FoodSheet'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { computeRecipe, type NutritionBasis } from '@/lib/nutrients/calc'
 import { CORE_CODES } from '@/lib/nutrients/registry'
-import type { Food } from '@/lib/client/types'
+import type { Day, Food } from '@/lib/client/types'
+import { Switch } from '@/components/ui'
 
 interface Ing {
   key: string
@@ -26,6 +27,16 @@ interface Ing {
   unit: string
   /** the recipe page's own words for it, when imported from a link */
   line?: string
+  /** the diary entry it came from, when made from a meal */
+  entryId?: string
+}
+
+/** A line still without a food. One from a copy also remembers how much of it there was. */
+interface Unplaced {
+  line: string
+  query: string
+  amount?: number
+  unit?: string
 }
 
 interface RecipeDto {
@@ -45,31 +56,54 @@ export default function RecipePage() {
   const isNew = id === 'new'
   const { t } = useApp()
   const r = useApi<{ recipe: RecipeDto }>(isNew ? null : `/api/v1/recipes/${id}`)
+  // "Make a recipe" from a meal (#53): /recipes/new?from=<date>&meal=<slot> starts with its foods
+  const sp = useSearchParams()
+  const from = isNew && /^\d{4}-\d{2}-\d{2}$/.test(sp.get('from') ?? '') ? { date: sp.get('from')!, meal: sp.get('meal') ?? '' } : null
+  const day = useApi<Day>(from ? `/api/v1/diary/${from.date}` : null)
+  // "Duplicate" on a recipe: /recipes/new?copy=<id> starts as a copy of it, saved only when saved
+  const copyId = isNew && /^[0-9a-f-]{36}$/i.test(sp.get('copy') ?? '') ? sp.get('copy') : null
+  const orig = useApi<{ recipe: RecipeDto }>(copyId ? `/api/v1/recipes/${copyId}` : null)
   if (!isNew && r.error) return <ErrorBox error={r.error} onRetry={r.reload} t={t} />
   if (!isNew && !r.data) return <Skeleton h={300} />
-  return <Editor key={id} recipe={r.data?.recipe ?? null} />
+  if (copyId && orig.error) return <ErrorBox error={orig.error} onRetry={orig.reload} t={t} />
+  if (copyId && !orig.data) return <Skeleton h={300} />
+  if (from && day.error) return <ErrorBox error={day.error} onRetry={day.reload} t={t} />
+  if (from && !day.data) return <Skeleton h={300} />
+  const meal = from ? day.data?.meals.find((m) => m.id === from.meal) : undefined
+  return <Editor key={id + (meal ? meal.id : '') + (copyId ?? '')} recipe={r.data?.recipe ?? null} copyOf={orig.data?.recipe ?? null} meal={meal && from ? { date: from.date, id: meal.id, name: meal.name, entries: meal.entries.filter((e) => !e.pending) } : null} />
 }
 
-function Editor({ recipe }: { recipe: RecipeDto | null }) {
+type FromMeal = { date: string; id: string; name: string; entries: Day['meals'][number]['entries'] }
+
+function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; copyOf?: RecipeDto | null; meal?: FromMeal | null }) {
   const { t, fmt, user } = useApp()
   const router = useRouter()
   const imperial = user.unitSystem === 'imperial'
-  const [name, setName] = useState(recipe?.name ?? '')
-  const [servings, setServings] = useState<number | null>(recipe?.servings ?? 2)
-  const [cooked, setCooked] = useState<number | null>(recipe?.cookedWeightG ?? null)
+  // from a meal: its foods (a quick entry or a recipe has no food behind it and stays out), one portion
+  const fromFoods = meal?.entries.filter((e) => e.foodId) ?? []
+  const [replace, setReplace] = useState(true)
+  // a copy starts from the recipe it copies; the original is not touched until then, and not after
+  const base = recipe ?? copyOf
+  const [name, setName] = useState(recipe ? recipe.name : copyOf ? t('recipe.copyName', { name: copyOf.name.slice(0, 120 - t('recipe.copyName', { name: '' }).length).replace(/[\uD800-\uDBFF]$/, '') }) : (meal?.name ?? ''))
+  const [servings, setServings] = useState<number | null>(base?.servings ?? (meal ? 1 : 2))
+  const [cooked, setCooked] = useState<number | null>(base?.cookedWeightG ?? null)
   const [ings, setIngs] = useState<Ing[]>(
     () =>
-      recipe?.ingredients
+      base?.ingredients
         .filter((i) => i.foodId)
-        .map((i) => ({ key: i.id, foodId: i.foodId!, name: i.name, brand: i.brand, basis: { ...i.snapshot }, amount: i.amount, unit: i.unit })) ?? [],
+        .map((i) => ({ key: copyOf ? uuid() : i.id, foodId: i.foodId!, name: i.name, brand: i.brand, basis: { ...i.snapshot }, amount: i.amount, unit: i.unit })) ??
+      fromFoods.map((e) => ({ key: e.id, foodId: e.foodId!, name: e.name, brand: e.brand, basis: { ...e.snapshot, flags: e.snapshot.flags }, amount: e.amount, unit: e.unit, entryId: e.id })),
   )
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   // a recipe link: lines we could not match wait here until a food is picked for them
   const [link, setLink] = useState('')
-  const [unplaced, setUnplaced] = useState<{ line: string; query: string }[]>([])
-  const [placing, setPlacing] = useState<{ line: string; query: string } | null>(null)
-  const [source, setSource] = useState<string | null>(null)
+  // in a copy, an ingredient whose food has since been deleted waits there too: it must not drop out unseen
+  const [unplaced, setUnplaced] = useState<Unplaced[]>(() =>
+    (copyOf?.ingredients ?? []).filter((i) => !i.foodId).map((i) => ({ line: `${i.amount} ${unitOptions({ ...i.snapshot }, t, imperial).find((u) => u.value === i.unit)?.label ?? i.unit} ${i.name}`, query: i.name, amount: i.amount, unit: i.unit })),
+  )
+  const [placing, setPlacing] = useState<Unplaced | null>(null)
+  const [source, setSource] = useState<string | null>(copyOf?.notes ?? null)
 
   async function importLink() {
     setBusy(true)
@@ -103,7 +137,10 @@ function Editor({ recipe }: { recipe: RecipeDto | null }) {
   function add(f: Food) {
     const basis = sheetFoodFromFood(f).basis
     const d = defaultAmount(basis, imperial)
-    setIngs((s) => [...s, { key: uuid(), foodId: f.id, name: f.name, brand: f.brand, basis, amount: d.unit.startsWith('serving') ? 1 : d.amount, unit: d.unit, line: placing?.line }])
+    let q: { amount: number | null; unit: string } = { amount: d.unit.startsWith('serving') ? 1 : d.amount, unit: d.unit }
+    // the replacement takes the old quantity; if it has no such unit, the amount is asked for rather than guessed
+    if (placing?.amount) q = unitOptions(basis, t, imperial).some((u) => u.value === placing.unit) ? { amount: placing.amount, unit: placing.unit! } : { amount: null, unit: d.unit }
+    setIngs((s) => [...s, { key: uuid(), foodId: f.id, name: f.name, brand: f.brand, basis, ...q, line: placing?.line }])
     if (placing) setUnplaced((u) => u.filter((x) => x !== placing))
     setPicking(false)
     setPlacing(null)
@@ -112,12 +149,15 @@ function Editor({ recipe }: { recipe: RecipeDto | null }) {
   async function save() {
     if (!servings) return
     setBusy(true)
-    const body = { name: name.trim(), servings, cookedWeightG: cooked, ...(source && !recipe ? { notes: source } : {}), ingredients: ings.filter((i) => i.amount).map((i) => ({ foodId: i.foodId, amount: i.amount!, unit: i.unit })) }
+    // made from a meal, the recipe takes the place of the foods still in it (one removed here keeps its entry)
+    const swap = meal && replace ? ings.filter((i) => i.amount && i.entryId).map((i) => i.entryId!) : []
+    const body = { name: name.trim(), servings, cookedWeightG: cooked, ...(source && !recipe ? { notes: source } : {}), ingredients: ings.filter((i) => i.amount).map((i) => ({ foodId: i.foodId, amount: i.amount!, unit: i.unit })), ...(meal && swap.length ? { replace: { date: meal.date, mealSlot: meal.id, entryIds: swap } } : {}) }
     try {
       if (recipe) await api(`/api/v1/recipes/${recipe.id}`, { method: 'PUT', body })
       else await api('/api/v1/recipes', { body })
       invalidate('/api/v1/recipes')
-      toast(t('common.saved'))
+      if (swap.length) invalidate('/api/v1/diary', '/api/v1/analytics/')
+      toast(swap.length ? t('recipe.fromMealDone', { meal: meal!.name }) : t('common.saved'))
       router.back()
     } catch (e) {
       toast(errorText(e, t), true)
@@ -139,8 +179,8 @@ function Editor({ recipe }: { recipe: RecipeDto | null }) {
       <Header title={recipe ? recipe.name : t('recipe.new')} back={{ label: t('common.back'), to: '/' }} />
       <div className="card">
         <label className="lbl" htmlFor="r-name">{t('recipe.name')}</label>
-        <input id="r-name" className="field on2 mb-3" value={name} onChange={(e) => setName(e.target.value)} />
-        <div className="form-grid">
+        <input id="r-name" data-tour="recipe-name" className="field on2 mb-3" value={name} onChange={(e) => setName(e.target.value)} />
+        <div className="form-grid" data-tour="recipe-servings">
           <div>
             <label className="lbl" htmlFor="r-serv">{t('recipe.servings')}</label>
             <NumberInput id="r-serv" className="field on2" value={servings} onChange={setServings} />
@@ -153,8 +193,20 @@ function Editor({ recipe }: { recipe: RecipeDto | null }) {
         <p className="small muted mt-2">{t('recipe.cookedWeightHint')}</p>
       </div>
 
-      {!recipe && (
-        <section className="card">
+      {meal && (
+        <section className="sect">
+          <div className="sect-b">
+            <div className="lrow">
+              <span className="lrow-m"><span className="lrow-t">{t('recipe.fromMealSwap', { meal: meal.name })}</span><span className="lrow-s">{t(replace ? 'recipe.fromMealSwapOn' : 'recipe.fromMealSwapOff')}</span></span>
+              <Switch checked={replace} onChange={setReplace} label={t('recipe.fromMealSwap', { meal: meal.name })} />
+            </div>
+          </div>
+          {meal.entries.length > fromFoods.length && <div className="sect-f">{t('recipe.fromMealLeft')}</div>}
+        </section>
+      )}
+
+      {!recipe && !meal && (
+        <section className="card" data-tour="recipe-link">
           <label className="lbl" htmlFor="r-link">{t('recipe.fromLink')}</label>
           <div className="flex gap-2">
             <textarea id="r-link" className="field on2 flex-1 min-w-0" rows={link.includes('\n') ? 5 : 1} placeholder={t('recipe.linkOrList')} value={link} onChange={(e) => setLink(e.target.value)} />
@@ -182,7 +234,7 @@ function Editor({ recipe }: { recipe: RecipeDto | null }) {
             </div>
           </div>
         ))}
-        <button className="lrow tap text-acc-ink" onClick={() => setPicking(true)}><Icon name="plusCircle" /> <span className="lrow-t">{t('recipe.addIngredient')}</span></button>
+        <button className="lrow tap text-acc-ink" data-tour="recipe-add" onClick={() => setPicking(true)}><Icon name="plusCircle" /> <span className="lrow-t">{t('recipe.addIngredient')}</span></button>
       </section>
       {unplaced.length > 0 && (
         <>
@@ -212,7 +264,8 @@ function Editor({ recipe }: { recipe: RecipeDto | null }) {
       )}
       {!ings.length && <p className="small muted mb-3">{t('recipe.empty')}</p>}
 
-      <button className="btn primary mb-2" onClick={save} disabled={busy || !name.trim() || !servings || !ings.some((i) => i.amount)}>{t('common.save')}</button>
+      <button className="btn primary mb-2" data-tour="recipe-save" onClick={save} disabled={busy || !name.trim() || !servings || !ings.some((i) => i.amount)}>{t('common.save')}</button>
+      {recipe && <button className="btn mb-2" onClick={() => router.push(`/recipes/new?copy=${recipe.id}`)}><Icon name="copy" /> {t('common.duplicate')}</button>}
       {recipe && <button className="btn danger" onClick={remove}><Icon name="trash" /> {t('common.delete')}</button>}
       <FoodPicker open={picking} onClose={() => { setPicking(false); setPlacing(null) }} onPick={add} initialQuery={placing?.query ?? ''} scan />
     </>

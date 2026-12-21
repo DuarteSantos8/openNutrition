@@ -85,6 +85,7 @@ export const OFF_FIELDS = [
   'product_name_es',
   'product_name_pt',
   'product_name_vi',
+  'product_name_zh',
   'generic_name',
   'brands',
   'categories_tags',
@@ -139,24 +140,28 @@ function readNutrients(nm: Record<string, any>, suffix: '_100g' | '_serving'): {
 /**
  * The bulk export since 2026 keeps the label values in `nutrition.input_sets` and leaves
  * `nutriments` empty (#34; the live API still fills `nutriments`). This rebuilds the old shape from
- * the label set: source "packaging", as sold, per 100 g, else per 100 ml, else per serving. OFF's
- * own estimates (source "estimate", and `aggregated_set`, which mixes them in) are not label values
- * and stay out.
+ * the label sets: source "packaging", as sold. The per 100 g set (else per 100 ml) gives the
+ * `_100g` values and the per serving set the `_serving` ones, both when a label has both: some list
+ * one value per 100 g and everything else per serving (#89), and normalizeOffProduct fills the gaps
+ * from the serving. OFF's own estimates (source "estimate", and `aggregated_set`, which mixes them
+ * in) are not label values and stay out.
  */
 export function nutrimentsFromInputSets(p: any): Record<string, number> | null {
   const sets: any[] = Array.isArray(p?.nutrition?.input_sets) ? p.nutrition.input_sets : []
   const label = sets.filter((x) => x && x.source === 'packaging' && (x.preparation ?? 'as_sold') === 'as_sold' && x.nutrients && typeof x.nutrients === 'object')
-  const set = label.find((x) => x.per === '100g') ?? label.find((x) => x.per === '100ml') ?? label.find((x) => x.per === 'serving')
-  if (!set) return null
-  const suffix = set.per === 'serving' ? '_serving' : '_100g'
+  const base = label.find((x) => x.per === '100g') ?? label.find((x) => x.per === '100ml')
+  const serving = label.find((x) => x.per === 'serving')
   const out: Record<string, number> = {}
-  for (const [name, raw] of Object.entries(set.nutrients as Record<string, any>)) {
-    const v = num(raw?.value)
-    if (v === null) continue
-    const unit = String(raw?.unit ?? 'g').toLowerCase()
-    if (name === 'energy-kcal' || unit === 'kcal') out['energy-kcal' + suffix] = v
-    else if (name === 'energy-kj' || name === 'energy' || unit === 'kj') out['energy-kj' + suffix] = v
-    else out[name + suffix] = unit === 'mg' ? v / 1000 : unit === 'µg' || unit === 'mcg' || unit === 'ug' ? v / 1e6 : v
+  for (const [set, suffix] of [[base, '_100g'], [serving, '_serving']] as const) {
+    if (!set) continue
+    for (const [name, raw] of Object.entries(set.nutrients as Record<string, any>)) {
+      const v = num(raw?.value)
+      if (v === null) continue
+      const unit = String(raw?.unit ?? 'g').toLowerCase()
+      if (name === 'energy-kcal' || unit === 'kcal') out['energy-kcal' + suffix] = v
+      else if (name === 'energy-kj' || name === 'energy' || unit === 'kj') out['energy-kj' + suffix] = v
+      else out[name + suffix] = unit === 'mg' ? v / 1000 : unit === 'µg' || unit === 'mcg' || unit === 'ug' ? v / 1e6 : v
+    }
   }
   return Object.keys(out).length ? out : null
 }
@@ -188,8 +193,22 @@ export function normalizeOffProduct(p: any): NormalizedFood | null {
     servings.push({ id: 'serving', label: String(p.serving_size || `${servingQty} ${baseUnit}`).slice(0, 80), quantity: servingQty, unit: baseUnit })
   }
 
+  const perServing = readNutrients(nm, '_serving')
+  if (Object.keys(nutrients).length > 0 && servingQty && servingQty > 0) {
+    // a label with one or two values per 100 g and the rest per serving (#89: a milk with only
+    // calcium per 100 g lost its energy and macros): the serving fills what the 100 g column lacks
+    const f = 100 / servingQty
+    let filled = false
+    for (const [k, v] of Object.entries(perServing.nutrients)) {
+      if (nutrients[k as keyof NutrientMap] !== undefined) continue
+      nutrients = { ...nutrients, [k]: (v as number) * f }
+      const flag = perServing.flags[k as keyof NutrientFlags]
+      if (flag) flags = { ...flags, [k]: flag }
+      filled = true
+    }
+    if (filled) quality.push('filled_from_serving')
+  }
   if (Object.keys(nutrients).length === 0) {
-    const perServing = readNutrients(nm, '_serving')
     if (Object.keys(perServing.nutrients).length > 0) {
       quality.push('per_serving_only')
       if (servingQty) {
@@ -217,8 +236,10 @@ export function normalizeOffProduct(p: any): NormalizedFood | null {
     name: name.slice(0, 200),
     // the label's name in each app language, when Open Food Facts has it
     names: Object.fromEntries(
-      ['en', 'de', 'fr', 'it', 'es', 'pt', 'vi']
-        .map((l) => [l, String(p[`product_name_${l}`] ?? '').trim().slice(0, 200)])
+      // Open Food Facts has no zh-Hans or zh-Hant field; product_name_zh is the one Chinese label name it
+      // has, in whichever script the label is printed, so both Chinese languages get it
+      ([['en', 'en'], ['de', 'de'], ['fr', 'fr'], ['it', 'it'], ['es', 'es'], ['pt', 'pt'], ['vi', 'vi'], ['zh-Hans', 'zh'], ['zh-Hant', 'zh']] as [string, string][])
+        .map(([l, off]) => [l, String(p[`product_name_${off}`] ?? '').trim().slice(0, 200)])
         .filter(([, v]) => v),
     ),
     brand: brand?.slice(0, 120) ?? null,
@@ -275,6 +296,11 @@ export function offAdapter(): FoodSourceAdapter {
       u.searchParams.set('page', String(opts.page ?? 1))
       u.searchParams.set('page_size', String(Math.min(opts.pageSize ?? 20, 50)))
       u.searchParams.set('fields', OFF_FIELDS)
+      if (opts.countryTag) {
+        u.searchParams.set('tagtype_0', 'countries')
+        u.searchParams.set('tag_contains_0', 'contains')
+        u.searchParams.set('tag_0', opts.countryTag)
+      }
       const r = await fetchJson('Open Food Facts', u.toString(), { headers, signal: opts.signal, timeoutMs: c.OFF_TIMEOUT_MS * 2 })
       const data = r.data as any
       if (!data || !Array.isArray(data.products)) throw new ProviderError('Open Food Facts', 'invalid_response', 'Unexpected search response')

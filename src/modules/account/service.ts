@@ -1,8 +1,12 @@
 import { rm } from 'node:fs/promises'
 import { ACCENT_IDS } from '@/lib/accent'
 import { cleanToday } from '@/lib/todayLayout'
+import { cleanPlan, MAX_PLAN } from '@/lib/mealPlan'
+import { offCountryTag } from '@/lib/offCountry'
+import { cleanStats } from '@/lib/statsLayout'
+import { cleanOverview } from '@/lib/overviewLayout'
 import path from 'node:path'
-import { count, eq, inArray } from 'drizzle-orm'
+import { and, count, eq, gt, inArray, lte } from 'drizzle-orm'
 import { z } from 'zod'
 import { DRI_CODES } from '@/lib/nutrients/dri'
 import { ALLERGENS } from '@/lib/allergens'
@@ -63,6 +67,8 @@ const DEFAULT_MEAL_NAMES: Record<string, Record<string, string>> = {
   es: { breakfast: 'Desayuno', lunch: 'Almuerzo', dinner: 'Cena', snacks: 'Tentempiés' },
   pt: { breakfast: 'Pequeno-almoço', lunch: 'Almoço', dinner: 'Jantar', snacks: 'Lanches' },
   vi: { breakfast: 'Bữa sáng', lunch: 'Bữa trưa', dinner: 'Bữa tối', snacks: 'Ăn vặt' },
+  'zh-Hans': { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snacks: '加餐' },
+  'zh-Hant': { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snacks: '點心' },
 }
 
 /** Default meal names follow the language as long as the user has not renamed them. */
@@ -201,6 +207,26 @@ export const updateMeSchema = z.object({
         .transform((v) => cleanToday(v))
         .nullable()
         .optional(),
+      /** Today's overview card (#100): extra tiles and the "More nutrients" list; junk dropped, null (or nothing changed) = the default */
+      overview: z
+        .object({ tiles: z.array(z.string().max(40)).max(24), more: z.array(z.string().max(40)).max(120).optional(), compact: z.boolean().optional() })
+        .transform((v) => cleanOverview(v))
+        .nullable()
+        .optional(),
+      /** Stats cards (#47): same shape and rules as today */
+      stats: z
+        .object({ order: z.array(z.string().max(24)).max(24), hidden: z.array(z.string().max(24)).max(24) })
+        .transform((v) => cleanStats(v))
+        .nullable()
+        .optional(),
+      /** Open Food Facts searches can ask for products sold in this country (ISO code), null = everywhere */
+      offCountry: z.string().regex(/^[A-Z]{2}$/).refine((c) => offCountryTag(c) !== null, 'Unknown country').nullable().optional(),
+      /** saved meals on certain weekdays, shown on Today until eaten (lib/mealPlan.ts) */
+      mealPlan: z
+        .array(z.object({ id: z.string().regex(/^[a-z0-9]{1,12}$/), mealId: z.uuid(), slot: z.string().regex(/^[a-z0-9_-]{1,32}$/), days: z.array(z.number().int().min(0).max(6)).max(7) }))
+        .max(MAX_PLAN * 2)
+        .transform((p) => cleanPlan(p))
+        .optional(),
       /** no push inside this window, in the person's own time zone */
       quietHours: z.object({ enabled: z.boolean(), from: z.string().regex(CLOCK), to: z.string().regex(CLOCK) }).optional(),
       mealSplit: z.object({ enabled: z.boolean(), pct: z.record(z.string().max(32), z.number().int().min(0).max(100)).refine((p) => Object.keys(p).length <= 12, 'At most 12 meals') }).optional(),
@@ -275,15 +301,27 @@ export const targetsSchema = z.object({
     sodium: z.number().min(0).max(20000).optional(),
     water: z.number().min(0).max(10000).optional(),
   }),
+  /**
+   * The client's today, when targets start in the past: the rows after effectiveFrom up to this
+   * date go, so the new targets really cover every day from then on (#94: Dec 6 and Dec 9 kept
+   * their older targets). Rows after it (targets planned for later) stay.
+   */
+  replaceUntil: z.iso.date().optional(),
 })
 
 export async function setTargets(db: Db, userId: string, input: z.infer<typeof targetsSchema>) {
-  const [row] = await db
-    .insert(nutritionTargets)
-    .values({ userId, effectiveFrom: input.effectiveFrom, targets: input.targets })
-    .onConflictDoUpdate({ target: [nutritionTargets.userId, nutritionTargets.effectiveFrom], set: { targets: input.targets } })
-    .returning()
-  return row
+  return db.transaction(async (tx) => {
+    if (input.replaceUntil && input.replaceUntil > input.effectiveFrom)
+      await tx
+        .delete(nutritionTargets)
+        .where(and(eq(nutritionTargets.userId, userId), gt(nutritionTargets.effectiveFrom, input.effectiveFrom), lte(nutritionTargets.effectiveFrom, input.replaceUntil)))
+    const [row] = await tx
+      .insert(nutritionTargets)
+      .values({ userId, effectiveFrom: input.effectiveFrom, targets: input.targets })
+      .onConflictDoUpdate({ target: [nutritionTargets.userId, nutritionTargets.effectiveFrom], set: { targets: input.targets } })
+      .returning()
+    return row
+  })
 }
 
 export async function targetHistory(db: Db, userId: string) {

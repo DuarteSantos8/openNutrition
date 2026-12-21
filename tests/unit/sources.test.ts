@@ -53,6 +53,12 @@ describe('Open Food Facts normalisation', () => {
     expect(f.nutrients.energy).toBeCloseTo(400)
     expect(f.qualityFlags).toContain('per_serving_only')
   })
+  it('keeps the Chinese label name for the Simplified interface', () => {
+    const f = normalizeOffProduct({ code: '4006381333931', product_name: 'Oat flakes', product_name_zh: '燕麦片', nutriments: { 'energy-kcal_100g': 380 } })!
+    expect(f.names?.['zh-Hans']).toBe('燕麦片')
+    // one Chinese label name, in whichever script it is printed: both Chinese languages show it
+    expect(f.names?.['zh-Hant']).toBe('燕麦片')
+  })
 })
 
 describe('USDA FoodData Central normalisation', () => {
@@ -76,6 +82,15 @@ describe('USDA FoodData Central normalisation', () => {
     expect(milk.density).toBeCloseTo(1.031, 2)
     const bread = normalizeFdcFood({ fdcId: 3, description: 'Bread', foodNutrients: [], foodPortions: [{ id: 1, amount: 1, measureUnit: { name: 'slice' }, gramWeight: 30 }] })!
     expect(bread.density).toBeNull()
+  })
+  it('survey portions read their words, not the code in modifier (Egg, whole, raw showed "60710")', () => {
+    const egg = normalizeFdcFood({ fdcId: 4, description: 'Egg, whole, raw', foodNutrients: [], foodPortions: [
+      { id: 297263, modifier: '60710', portionDescription: '1 large', gramWeight: 50, measureUnit: { name: 'undetermined' } },
+      { id: 297265, modifier: '90000', portionDescription: 'Quantity not specified', gramWeight: 50, measureUnit: { name: 'undetermined' } },
+      { id: 297264, modifier: '10205', portionDescription: '1 cup', gramWeight: 245, measureUnit: { name: 'undetermined' } },
+      { id: 9, amount: 1, modifier: 'egg whole without shell', gramWeight: 50.3, measureUnit: { name: 'undetermined' } },
+    ] })!
+    expect(egg.servings.map((s) => s.label)).toEqual(['1 large', '1 cup', '1 egg whole without shell'])
   })
   it('reads the flattened API search shape', () => {
     const f = normalizeFdcFood({ fdcId: 1, description: 'X', foodNutrients: [{ nutrientId: 1008, unitName: 'KCAL', value: 50 }, { nutrientId: 1087, unitName: 'MG', value: 12 }, { nutrientId: 1114, unitName: 'UG', value: 2 }] })!
@@ -174,6 +189,34 @@ describe('Open Food Facts bulk export with nutrition.input_sets (#34)', () => {
   it('without a label set it still says there is no nutrition data', () => {
     const f = normalizeOffProduct({ ...base, nutrition: { input_sets: [{ source: 'estimate', per: '100g', nutrients: { 'energy-kcal': { value: 50, unit: 'kcal' } } }] } })!
     expect(f.qualityFlags).toContain('no_nutrition_data')
+  })
+  it('fills what the 100 g column lacks from the serving column (#89)', () => {
+    const f = normalizeOffProduct({
+      ...base,
+      serving_quantity: 200,
+      serving_size: '200 ml',
+      nutrition: {
+        input_sets: [
+          { source: 'packaging', preparation: 'as_sold', per: '100g', nutrients: { calcium: { value: 120, unit: 'mg' } } },
+          { source: 'packaging', preparation: 'as_sold', per: 'serving', nutrients: { 'energy-kcal': { value: 92, unit: 'kcal' }, proteins: { value: 6.2, unit: 'g' }, calcium: { value: 999, unit: 'mg' } } },
+        ],
+      },
+    })!
+    expect(f.nutrients.energy).toBeCloseTo(46)
+    expect(f.nutrients.protein).toBeCloseTo(3.1)
+    expect(Math.round(f.nutrients.calcium!)).toBe(120) // the 100 g value wins where both have one
+    expect(f.qualityFlags).toContain('filled_from_serving')
+    expect(f.basisUnit).toBe('g')
+  })
+  it('the legacy nutriments shape fills the same gaps', () => {
+    const f = normalizeOffProduct({ ...base, serving_quantity: 50, nutriments: { calcium_100g: 0.1, 'energy-kcal_serving': 100, fat_serving: 5 } })!
+    expect(f.nutrients.energy).toBe(200)
+    expect(f.nutrients.fat).toBe(10)
+  })
+  it('without a serving size a sparse 100 g column stays as it is', () => {
+    const f = normalizeOffProduct({ ...base, nutriments: { calcium_100g: 0.1, 'energy-kcal_serving': 100 } })!
+    expect(f.nutrients.energy).toBeUndefined()
+    expect(f.qualityFlags).not.toContain('filled_from_serving')
   })
   it('flags impossible values per 100 g', () => {
     const f = normalizeOffProduct({ ...base, nutriments: { 'energy-kcal_100g': 1650, proteins_100g: 12 } })!

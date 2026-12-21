@@ -1,18 +1,18 @@
 {
   "android": {
-    "version": "0.3.1",
-    "build": 9,
-    "url": "https://opennutrition.ch/app/openNutrition-0.3.1.apk",
-    "sha256": "054e12cf894468271a8b5ecefb649a83d47ecc26dd3e297bee95cf9eb0bf27c5",
-    "size": 26188077,
+    "version": "0.3.3",
+    "build": 11,
+    "url": "https://opennutrition.ch/app/openNutrition-0.3.3.apk",
+    "sha256": "5d90f8ff91a925038fc26163670ad9c0ad9d4cf0307029c9dc06af94be3204e6",
+    "size": 29270901,
     "minSdk": 24,
     "notes": {
-      "en": "Saving works on a home server over plain http.\nEdit and delete your own products and supplements.\nSign in on another device with a one-time code.\nProducts per serving, recipe ingredients by barcode, eggs start at one piece.\nImports from FatSecret and Lifesum, and Vietnamese.",
-      "de": "Speichern klappt auf dem Heimserver auch über http.\nEigene Produkte und Supplements bearbeiten und löschen.\nAuf einem anderen Gerät mit Einmalcode anmelden.\nProdukte pro Portion, Rezept-Zutaten per Barcode, Eier starten bei einem Stück.\nImport aus FatSecret und Lifesum, dazu Vietnamesisch.",
-      "fr": "L'enregistrement fonctionne sur un serveur maison en http.\nModifie et supprime tes propres produits et compléments.\nConnecte-toi sur un autre appareil avec un code à usage unique.\nProduits par portion, ingrédients de recette par code-barres, les œufs démarrent à une pièce.\nImports depuis FatSecret et Lifesum, et le vietnamien.",
-      "it": "Il salvataggio funziona su un server di casa anche in http.\nModifica ed elimina i tuoi prodotti e integratori.\nAccedi su un altro dispositivo con un codice monouso.\nProdotti per porzione, ingredienti delle ricette con il codice a barre, le uova partono da un pezzo.\nImport da FatSecret e Lifesum, e il vietnamita.",
-      "es": "Guardar funciona en un servidor de casa por http.\nEdita y borra tus propios productos y suplementos.\nInicia sesión en otro dispositivo con un código de un solo uso.\nProductos por ración, ingredientes de recetas por código de barras, los huevos empiezan en una pieza.\nImportación desde FatSecret y Lifesum, y vietnamita.",
-      "pt": "Guardar funciona num servidor em casa por http.\nEdita e apaga os teus próprios produtos e suplementos.\nInicia sessão noutro dispositivo com um código de uso único.\nProdutos por porção, ingredientes de receitas por código de barras, os ovos começam numa unidade.\nImportação do FatSecret e do Lifesum, e vietnamita."
+      "en": "A short tour and three tutorials (Settings, Tutorials).\nToday is shorter: goals next to the rings, pick your own tiles.\nAdd food shows what's left of the day. Swap a single training or rest day.\nBetter starting targets, duplicate recipes, faster start.\nFixes for openGym training days, imports and the iPhone zoom.",
+      "de": "Eine kurze Tour und drei Anleitungen (Einstellungen, Anleitungen).\nHeute ist kürzer: Ziele neben den Ringen, eigene Kacheln.\nEssen hinzufügen zeigt, was vom Tag übrig ist. Einzelnen Trainings- oder Ruhetag tauschen.\nBessere Startziele, Rezepte duplizieren, schnellerer Start.\nKorrekturen für openGym-Trainingstage, Importe und den iPhone-Zoom.",
+      "fr": "Une courte visite et trois tutoriels (Réglages, Tutoriels).\nAujourd'hui est plus court : objectifs à côté des anneaux, tuiles au choix.\nAjouter un aliment montre ce qu'il reste. Échange un seul jour d'entraînement ou de repos.\nMeilleurs objectifs de départ, recettes à dupliquer, démarrage plus rapide.\nCorrections pour les jours d'entraînement openGym, les imports et le zoom iPhone.",
+      "it": "Un breve tour e tre tutorial (Impostazioni, Tutorial).\nOggi è più corto: obiettivi accanto agli anelli, riquadri a scelta.\nAggiungi cibo mostra quanto resta. Scambia un singolo giorno di allenamento o riposo.\nObiettivi iniziali migliori, ricette da duplicare, avvio più veloce.\nCorrezioni per i giorni di allenamento openGym, le importazioni e lo zoom su iPhone.",
+      "es": "Un recorrido corto y tres tutoriales (Ajustes, Tutoriales).\nHoy es más corto: objetivos junto a los anillos, casillas a tu gusto.\nAñadir comida muestra lo que queda. Cambia un solo día de entreno o descanso.\nMejores objetivos iniciales, duplicar recetas, arranque más rápido.\nArreglos para días de entreno de openGym, importaciones y el zoom del iPhone.",
+      "pt": "Um tour curto e três tutoriais (Definições, Tutoriais).\nHoje é mais curto: metas ao lado dos anéis, mosaicos à escolha.\nAdicionar comida mostra o que falta. Troca um só dia de treino ou descanso.\nMelhores metas iniciais, duplicar receitas, arranque mais rápido.\nCorreções para dias de treino do openGym, importações e o zoom do iPhone."
     }
   }
 }

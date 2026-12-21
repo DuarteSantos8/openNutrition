@@ -134,6 +134,27 @@
       "when": 1796556074062,
       "tag": "0018_search_text_fold_d",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796610044000,
+      "tag": "0019_search_text_han",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796675262746,
+      "tag": "0020_saved_meal_entry",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796712708367,
+      "tag": "0021_search_text_han_ext",
+      "breakpoints": true
     }
   ]
 }

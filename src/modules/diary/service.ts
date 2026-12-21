@@ -9,10 +9,11 @@ import { z } from 'zod'
 import { listMyServings, withMyServings } from '@/modules/foods/servings'
 import { VOLUME_UNITS } from '@/lib/nutrients/units'
 import type { Db } from '@/db'
-import { dayNotes, diaryEntries, favouriteFoods, foods, savedMeals, supplementIntakes, type EntrySourceKind, type FoodSnapshot, type SavedMealItem } from '@/db/schema'
+import { dayNotes, diaryEntries, favouriteFoods, foods, savedMeals, supplementIntakes, users, type EntrySourceKind, type FoodSnapshot, type SavedMealItem } from '@/db/schema'
 import { nutrientsFor, sumNutrients } from '@/lib/nutrients/calc'
 import { cleanNutrients, type NutrientMap } from '@/lib/nutrients/registry'
 import { HttpError, notFound } from '@/server/http'
+import { localName } from '@/i18n/locales'
 import type { User } from '@/server/session'
 import { foodDto, getFood } from '../foods/service'
 import { getOwnRecipe, snapshotFromRecipe } from '../recipes/service'
@@ -120,7 +121,7 @@ async function resolveSnapshot(db: Db, user: User, input: AddEntryInput): Promis
     const food = await getFood(db, user.id, input.foodId)
     const snap = withMyServings(snapshotFromFood(food), await listMyServings(db, user.id, input.foodId))
     // the diary shows the food in the person's language when the source has that name
-    const local = food.names?.[user.locale]
+    const local = localName(food.names, user.locale)
     return local ? { ...snap, name: local } : snap
   }
   if (input.recipeId) {
@@ -346,6 +347,45 @@ export async function recentFoods(db: Db, userId: string, limit = 20) {
     return f ? [{ ...foodDto(f), last: { amount: Number(r.amount), unit: r.unit, mealSlot: r.meal_slot } }] : []
   })
 }
+/** How far back "Most often" counts. */
+export const FREQUENT_DAYS = 90
+
+/**
+ * The foods logged most often in the last 90 days up to `today` (days planned ahead do not count
+ * yet), at least twice, with how many times and the amount used last. With a meal, that meal only
+ * (#61, idea by @Borgna02).
+ */
+export async function frequentFoods(db: Db, userId: string, opts: { today: string; meal?: string; limit?: number }) {
+  const from = new Date(Date.parse(opts.today + 'T12:00:00Z') - FREQUENT_DAYS * 86_400_000).toISOString().slice(0, 10)
+  const inMeal = opts.meal ? sql`and meal_slot = ${opts.meal}` : sql``
+  const res = (await db.execute(sql`
+    with counted as (
+      select food_id, count(*)::int as times, max(created_at) as latest
+      from diary_entries
+      where user_id = ${userId} and food_id is not null and date >= ${from} and date <= ${opts.today} ${inMeal}
+      group by food_id having count(*) >= 2
+      order by times desc, latest desc limit ${opts.limit ?? 20}
+    ), last as (
+      select distinct on (food_id) food_id, amount, unit, meal_slot
+      from diary_entries
+      where user_id = ${userId} and food_id in (select food_id from counted) and date <= ${opts.today} ${inMeal}
+      order by food_id, created_at desc
+    )
+    select c.food_id, c.times, l.amount, l.unit, l.meal_slot
+    from counted c join last l using (food_id)
+    order by c.times desc, c.latest desc`)) as unknown as { rows?: FrequentRow[] } | FrequentRow[]
+  const top = Array.isArray(res) ? res : (res.rows ?? [])
+  if (!top.length) return []
+  const rows = await db.select().from(foods).where(inArray(foods.id, top.map((r) => r.food_id)))
+  const byId = new Map(rows.map((f) => [f.id, f]))
+  return top.flatMap((r) => {
+    const f = byId.get(r.food_id)
+    return f ? [{ ...foodDto(f), times: Number(r.times), last: { amount: Number(r.amount), unit: r.unit, mealSlot: r.meal_slot } }] : []
+  })
+}
+interface FrequentRow extends LastRow {
+  times: number | string
+}
 interface LastRow {
   food_id: string
   amount: number | string
@@ -382,6 +422,8 @@ export async function createSavedMeal(db: Db, userId: string, input: z.infer<typ
   if (entries.length !== new Set(input.entryIds).size) throw notFound('entry')
   const items: SavedMealItem[] = entries.map((e) => ({ foodId: e.foodId, recipeId: e.recipeId, name: e.name, amount: e.amount, unit: e.unit, snapshot: e.snapshot }))
   const [row] = await db.insert(savedMeals).values({ userId, name: input.name, items }).returning()
+  // the entries it was made from are that meal: planned on their own day, it shows as eaten
+  await db.update(diaryEntries).set({ savedMealId: row.id }).where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.id, input.entryIds)))
   return row
 }
 
@@ -397,6 +439,11 @@ export async function deleteSavedMeal(db: Db, userId: string, id: string) {
   if (!z.uuid().safeParse(id).success) throw notFound('saved meal')
   const r = await db.delete(savedMeals).where(and(eq(savedMeals.id, id), eq(savedMeals.userId, userId))).returning({ id: savedMeals.id })
   if (!r.length) throw notFound('saved meal')
+  // a deleted meal leaves the meal plan too
+  const [u] = await db.select({ settings: users.settings }).from(users).where(eq(users.id, userId)).limit(1)
+  const plan = u?.settings.mealPlan
+  if (plan?.some((p) => p.mealId === id))
+    await db.update(users).set({ settings: { ...u.settings, mealPlan: plan.filter((p) => p.mealId !== id) } }).where(eq(users.id, userId))
 }
 
 export async function logSavedMeal(db: Db, user: User, id: string, date: string, slot: string) {
@@ -411,7 +458,7 @@ export async function logSavedMeal(db: Db, user: User, id: string, date: string,
       .insert(diaryEntries)
       .values({
         userId: user.id, date, mealSlot: slot, position: await nextPosition(db, user.id, date, slot),
-        foodId: i.foodId, recipeId: i.recipeId, sourceKind: 'saved_meal', name: i.name, brand: i.snapshot.brand,
+        foodId: i.foodId, recipeId: i.recipeId, savedMealId: m.id, sourceKind: 'saved_meal', name: i.name, brand: i.snapshot.brand,
         amount: i.amount, unit: i.unit, ...computed, snapshot: i.snapshot,
       })
       .returning()
