@@ -101,5 +101,8 @@ describe('portion words in Portuguese', () => {
     expect(unitWord('½ small tsp', ptBR)).toBe('½ col. chá pequena')
     expect(unitWord('1/2 large tbsp', ptPT)).toBe('1/2 c. sopa grande')
     expect(unitWord('2/2 large tbsp', ptBR)).toBe('2/2 col. sopa grande')
+    expect(unitWord('1 ½ large tbsp', ptBR)).toBe('1 ½ col. sopa grandes')
+    expect(unitWord('1⅛ small tsp', ptBR)).toBe('1⅛ col. chá pequenas')
+    expect(unitWord('⅞ small tsp', ptPT)).toBe('⅞ c. chá pequena')
   })
 })

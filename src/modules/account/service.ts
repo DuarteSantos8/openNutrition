@@ -74,7 +74,9 @@ const DEFAULT_MEAL_NAMES: Record<string, Record<string, string>> = {
 
 /** A new account's settings, with the meal names in its language. */
 export function defaultSettingsFor(locale: string): UserSettings {
-  return { ...DEFAULT_SETTINGS, mealSlots: localizeSlots(DEFAULT_SETTINGS.mealSlots, 'en', locale) }
+  // a deep copy: an account's settings must never share arrays with the module's defaults
+  const settings = structuredClone(DEFAULT_SETTINGS)
+  return { ...settings, mealSlots: localizeSlots(settings.mealSlots, 'en', locale) }
 }
 
 /** Default meal names follow the language as long as the user has not renamed them. */

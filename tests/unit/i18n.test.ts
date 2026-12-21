@@ -55,6 +55,11 @@ describe('translations', () => {
     expect(pickLocale(['pt-PT'])).toBe('pt')
     expect(pickLocale(['pt'])).toBe('pt')
     expect(pickLocale(['pt-AO'])).toBe('pt')
+    // Accept-Language weights: highest first, q=0 never
+    expect(pickLocale('fr;q=0, de;q=0.9')).toBe('de')
+    expect(pickLocale('fr-CH;q=0.1, pt-BR;q=0.9')).toBe('pt-BR')
+    expect(pickLocale('ja, it;q=0.5, es;q=0.5')).toBe('it')
+    expect(pickLocale('de;q=0')).toBe('en')
     expect(intlLocale('pt-BR')).toBe('pt-BR')
     // food sources store one Portuguese name, under pt
     expect(localName({ pt: 'Aveia' }, 'pt-BR')).toBe('Aveia')

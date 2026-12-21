@@ -41,9 +41,27 @@ export function localName(names: Partial<Record<string, string>> | null | undefi
   return names?.[locale] ?? (locale === 'zh-Hant' ? names?.['zh-TW'] : locale === 'pt-BR' ? names?.pt : undefined)
 }
 
+/**
+ * Accept-Language's tags, most wanted first: by q-value, ties in the order given; q=0 means "not this
+ * one" (RFC 9110). The result can be saved as an account's language, so the weights count.
+ */
+function acceptedTags(header: string): string[] {
+  return header
+    .split(',')
+    .map((part, i) => {
+      const [tag, ...params] = part.split(';').map((x) => x.trim())
+      const q = params.find((p) => /^q=/i.test(p))
+      const weight = q ? Number(q.slice(2)) : 1
+      return { tag, weight: Number.isFinite(weight) ? weight : 0, i }
+    })
+    .filter((x) => x.tag && x.weight > 0)
+    .sort((a, b) => b.weight - a.weight || a.i - b.i)
+    .map((x) => x.tag)
+}
+
 /** The first of the browser's (or Accept-Language's) languages we speak, else English. */
 export function pickLocale(langs: readonly string[] | string | null | undefined): Locale {
-  const list = typeof langs === 'string' ? langs.split(',').map((x) => x.split(';')[0]) : (langs ?? [])
+  const list = typeof langs === 'string' ? acceptedTags(langs) : (langs ?? [])
   for (const l of list) {
     const hit = localeFor(l)
     if (hit) return hit
