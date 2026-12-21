@@ -128,6 +128,23 @@ describe('profile, targets, export and deletion', () => {
     expect(es.json.user.settings.mealSlots[0].name).toBe('Frühstück')
   })
 
+  it('still translates meal names that drifted into another language as a whole (after a rollback)', async () => {
+    const u = await signUp('lang-drift')
+    // an older release, not knowing pt-BR, saved English as the language but kept all the Brazilian names
+    const brSlots = [{ id: 'breakfast', name: 'Café da manhã' }, { id: 'lunch', name: 'Almoço' }, { id: 'dinner', name: 'Jantar' }, { id: 'snacks', name: 'Lanches' }, { id: 'late', name: 'Ceia' }]
+    await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { settings: { mealSlots: brSlots } } })
+    const de = await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'de' } })
+    expect(de.json.user.settings.mealSlots.map((s: { name: string }) => s.name)).toEqual(['Frühstück', 'Mittagessen', 'Abendessen', 'Snacks', 'Ceia'])
+  })
+
+  it('keeps one meal renamed after another language\'s default among the others', async () => {
+    const u = await signUp('lang-one')
+    const slots = [{ id: 'breakfast', name: 'Frühstück' }, { id: 'lunch', name: 'Lunch' }, { id: 'dinner', name: 'Dinner' }, { id: 'snacks', name: 'Snacks' }]
+    await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { settings: { mealSlots: slots } } })
+    const es = await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'es' } })
+    expect(es.json.user.settings.mealSlots.map((s: { name: string }) => s.name)).toEqual(['Frühstück', 'Almuerzo', 'Cena', 'Tentempiés'])
+  })
+
   it('localises default meal names into Simplified Chinese', async () => {
     const u = await signUp('lang-zh')
     const zh = await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'zh-Hans' } })

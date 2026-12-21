@@ -79,9 +79,22 @@ export function defaultSettingsFor(locale: string): UserSettings {
   return { ...settings, mealSlots: localizeSlots(settings.mealSlots, 'en', locale) }
 }
 
+/**
+ * The language the account's default meal names are really in. Normally the one it was in; but when
+ * every default meal it still has (two at least) carries exactly another language's names, the names
+ * and the language have drifted apart, as an older release that did not know a language leaves them
+ * after a rollback. One renamed meal ("Frühstück" in English) is a choice and does not count.
+ */
+function namesLocale(slots: UserSettings['mealSlots'], from: string): string {
+  const defaults = slots.filter((s) => DEFAULT_MEAL_NAMES.en[s.id])
+  const all = (l: string) => defaults.every((s) => DEFAULT_MEAL_NAMES[l]?.[s.id] === s.name)
+  if (defaults.length < 2 || all(from)) return from
+  return Object.keys(DEFAULT_MEAL_NAMES).find(all) ?? from
+}
+
 /** Default meal names follow the language as long as the user has not renamed them. */
 function localizeSlots(slots: UserSettings['mealSlots'], from: string, to: string): UserSettings['mealSlots'] {
-  const a = DEFAULT_MEAL_NAMES[from] ?? DEFAULT_MEAL_NAMES.en
+  const a = DEFAULT_MEAL_NAMES[namesLocale(slots, from)] ?? DEFAULT_MEAL_NAMES.en
   const b = DEFAULT_MEAL_NAMES[to] ?? DEFAULT_MEAL_NAMES.en
   return slots.map((s) => (a[s.id] && a[s.id] === s.name && b[s.id] ? { ...s, name: b[s.id] } : s))
 }
