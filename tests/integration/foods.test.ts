@@ -382,6 +382,13 @@ describe('searching in other languages', () => {
     const [row] = await h.db.select({ s: foods.searchText }).from(foods).where(inArray(foods.sourceId, ['zh-extra']))
     expect(row.s).toBe('pork floss 猪肉松 pork floss extra')
   })
+  it('Brazilian Portuguese ranks a name stored under pt first, as European Portuguese does', async () => {
+    // food sources keep one Portuguese name, under pt; a pt-BR search must rank it like a pt one
+    await upsertFoods(h.db, [base({ source: 'off', sourceId: 'pt-aveia', name: 'Porridge flakes, Cerealis', names: { pt: 'Aveia' }, nutrients: { energy: 370 } })])
+    await upsertFoods(h.db, [base({ sourceId: 'pt-oats-plain', name: 'Oats', nutrients: { energy: 380 } })])
+    expect((await searchNames('aveia', 'pt'))[0]).toBe('Porridge flakes, Cerealis')
+    expect((await searchNames('aveia', 'pt-BR'))[0]).toBe('Porridge flakes, Cerealis')
+  })
   it('Traditional Chinese (Taiwan) words find the English record and a Chinese label name', async () => {
     const names = async (q: string) => (await searchFoods(h.db, alice.id, { q, page: 1, pageSize: 10, complete: false } as SearchInput, 'zh-Hant')).items.map((f) => f.name)
     await upsertFoods(h.db, [base({ source: 'off', sourceId: '4710000000001', name: 'Oat flakes', names: { 'zh-Hans': '即食燕麥片', 'zh-Hant': '即食燕麥片' }, nutrients: { energy: 380 }, license: 'ODbL-1.0', attribution: 'OFF' })])

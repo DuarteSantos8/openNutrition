@@ -1,11 +1,12 @@
 'use client'
 import Link from 'next/link'
-import { translator } from '@/i18n'
-import { pickLocale } from '@/i18n/locales'
+import { useDeviceLocale, useT } from '@/i18n/client'
 
-// The 404 page of the on-phone build: no request headers to read, so the phone's language.
+// The 404 page of the on-phone build: no request headers to read, so the language last used in the
+// app, else the phone's. The export is built in English, so that language comes after hydration, and
+// useT re-renders once its pack has loaded.
 export default function NotFound() {
-  const t = translator(pickLocale(typeof navigator === 'undefined' ? null : navigator.language))
+  const t = useT(useDeviceLocale())
   return (
     <main className="app">
       <div className="empty" style={{ marginTop: '28vh' }}>

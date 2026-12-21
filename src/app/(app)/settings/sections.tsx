@@ -30,7 +30,7 @@ import type { Targets } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
 import { ALLERGENS } from '@/lib/allergens'
 import { DEFAULT_DAY_TARGETS, balanceWeek, weekBalance } from '@/lib/dayTargets'
-import { intlLocale } from '@/i18n/locales'
+import { intlLocale, forgetDeviceLocale } from '@/i18n/locales'
 
 export const PAGES = {
   targets: { title: 'settings.targets', icon: 'target', tint: 'var(--green)' },
@@ -1382,6 +1382,7 @@ function AccountPage() {
       // a passkey-only account proves it is really the owner with one more tap
       const proof = hasPassword ? { password: delPw } : { passkey: await passkeyAssertion() }
       await api('/api/v1/me', { method: 'DELETE', body: proof })
+      forgetDeviceLocale()
       router.replace('/register')
     } catch (e) {
       if (!passkeyCancelled(e)) toast(errorText(e, t), true)
