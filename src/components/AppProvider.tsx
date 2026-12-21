@@ -5,13 +5,13 @@ import { LocalBoot } from './LocalBoot'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { loadLocale, translator, type T } from '@/i18n'
-import { useLocaleReady } from '@/i18n/client'
+import { useDeviceLocale, useLocaleReady, useT } from '@/i18n/client'
 import { api, ApiError, invalidate } from '@/lib/client/api'
 import { onOutbox, setOutboxUser } from '@/lib/client/outbox'
 import { toast } from './ui'
 import { makeFormat, setDayStart, type Fmt } from '@/lib/client/format'
 import type { User } from '@/lib/client/types'
-import { deviceLocale, LAST_LOCALE_KEY } from '@/i18n/locales'
+import { LAST_LOCALE_KEY } from '@/i18n/locales'
 import { applyAccent } from '@/lib/accent'
 import { hideBoot } from '@/lib/client/boot'
 
@@ -105,6 +105,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // the screens wait for the person's language (one small chunk, usually already on its way)
   // (after a switch in Settings the old language stays on screen until the new one is there)
   const ready = useLocaleReady(locale)
+  // the load-error screen has no account: the language last used here, re-rendered once its pack is in
+  const tFailed = useT(useDeviceLocale())
   const [shown, setShown] = useState<string | null>(null)
   if (ready && shown !== locale) setShown(locale)
   const tLocale = ready ? locale : shown
@@ -120,7 +122,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   if (!value) {
     if (failed) {
-      const t = translator(deviceLocale())
+      const t = tFailed
       return (
         <div className="app">
           <div className="empty" style={{ marginTop: '30vh' }}>
