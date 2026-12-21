@@ -39,6 +39,12 @@ const updatedAt = () => ts('updated_at').notNull().defaultNow()
 
 export interface UserSettings {
   mealSlots: { id: string; name: string }[]
+  /**
+   * The language the server last wrote the default meal names in (server-only, never from the client).
+   * It outlives a release that does not know it, as settings are merged on every save, so the names
+   * still follow a language change after a rollback.
+   */
+  mealNamesLocale?: string
   /** How long meal photos sent for AI analysis are kept: 0 = deleted right after analysis. */
   photoRetentionDays: number
   /** The user has read which provider receives their meal photos. */

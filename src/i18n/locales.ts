@@ -50,9 +50,10 @@ function acceptedTags(header: string): string[] {
     .split(',')
     .map((part, i) => {
       const [tag, ...params] = part.split(';').map((x) => x.trim())
-      // an unreadable q counts as no q (1); others are held to the range RFC 9110 allows, 0 to 1
-      const q = Number(params.find((p) => /^q=/i.test(p))?.slice(2) || 1)
-      const weight = Number.isFinite(q) ? Math.min(1, Math.max(0, q)) : 1
+      // held to the range RFC 9110 allows, 0 to 1; an unreadable q is kept but after every readable one
+      const raw = params.find((p) => /^q=/i.test(p))?.slice(2)
+      const q = raw === undefined ? 1 : /^\s*\d*\.?\d+\s*$/.test(raw) ? Number(raw) : NaN
+      const weight = Number.isFinite(q) ? Math.min(1, Math.max(0, q)) : 1e-9
       return { tag, weight, i }
     })
     .filter((x) => x.tag && x.weight > 0)

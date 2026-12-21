@@ -60,8 +60,10 @@ describe('translations', () => {
     expect(pickLocale('fr-CH;q=0.1, pt-BR;q=0.9')).toBe('pt-BR')
     expect(pickLocale('ja, it;q=0.5, es;q=0.5')).toBe('it')
     expect(pickLocale('de;q=0')).toBe('en')
-    // an unreadable q is no q, and a q above 1 is 1
-    expect(pickLocale('pt-BR;q=abc, en;q=0.8')).toBe('pt-BR')
+    // an unreadable q comes after every readable one, and a q above 1 is 1
+    expect(pickLocale('pt-BR;q=abc, en;q=0.8')).toBe('en')
+    expect(pickLocale('en;q=0.9, pt-BR;q=0.1x')).toBe('en')
+    expect(pickLocale('ja, pt-BR;q=abc')).toBe('pt-BR')
     expect(pickLocale('de;q=5, pt-BR')).toBe('de')
     expect(pickLocale('pt-BR, de;q=5')).toBe('pt-BR')
     expect(intlLocale('pt-BR')).toBe('pt-BR')

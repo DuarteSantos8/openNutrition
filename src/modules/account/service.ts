@@ -76,31 +76,19 @@ const DEFAULT_MEAL_NAMES: Record<string, Record<string, string>> = {
 export function defaultSettingsFor(locale: string): UserSettings {
   // a deep copy: an account's settings must never share arrays with the module's defaults
   const settings = structuredClone(DEFAULT_SETTINGS)
-  return { ...settings, mealSlots: localizeSlots(settings.mealSlots, 'en', locale) }
+  return { ...settings, mealSlots: localizeSlots(settings.mealSlots, ['en'], locale), mealNamesLocale: locale }
 }
 
 /**
- * The language the account's default meal names are really in. Normally the one it was in; but when
- * the default meals it still has (three at least) carry exactly another language's names, and at least
- * two of them differ from the account language's, the names and the language have drifted apart, as an
- * older release that did not know a language leaves them after a rollback. One renamed meal is a choice
- * and does not count, even when the two languages share their other names (pt and pt-BR share Almoço,
- * Jantar and Lanches: a Portuguese "Café da manhã" stays).
+ * Default meal names follow the language as long as the user has not renamed them. A name is an
+ * untouched default when it is that meal's default in one of `from`: the language the names were
+ * last written in and the account's language. Only the account's own languages count, never just any
+ * language, so a meal deliberately named after another language's default ("Frühstück" in English) stays.
  */
-function namesLocale(slots: UserSettings['mealSlots'], from: string): string {
-  const defaults = slots.filter((s) => DEFAULT_MEAL_NAMES.en[s.id])
-  const was = DEFAULT_MEAL_NAMES[from] ?? DEFAULT_MEAL_NAMES.en
-  if (defaults.length < 3 || defaults.every((s) => was[s.id] === s.name)) return from
-  const drifted = (l: string) =>
-    defaults.every((s) => DEFAULT_MEAL_NAMES[l]?.[s.id] === s.name) && defaults.filter((s) => was[s.id] !== s.name).length >= 2
-  return Object.keys(DEFAULT_MEAL_NAMES).find(drifted) ?? from
-}
-
-/** Default meal names follow the language as long as the user has not renamed them. */
-function localizeSlots(slots: UserSettings['mealSlots'], from: string, to: string): UserSettings['mealSlots'] {
-  const a = DEFAULT_MEAL_NAMES[namesLocale(slots, from)] ?? DEFAULT_MEAL_NAMES.en
+function localizeSlots(slots: UserSettings['mealSlots'], from: string[], to: string): UserSettings['mealSlots'] {
   const b = DEFAULT_MEAL_NAMES[to] ?? DEFAULT_MEAL_NAMES.en
-  return slots.map((s) => (a[s.id] && a[s.id] === s.name && b[s.id] ? { ...s, name: b[s.id] } : s))
+  const isDefault = (id: string, name: string) => from.some((l) => (DEFAULT_MEAL_NAMES[l] ?? DEFAULT_MEAL_NAMES.en)[id] === name)
+  return slots.map((s) => (b[s.id] && isDefault(s.id, s.name) ? { ...s, name: b[s.id] } : s))
 }
 
 export const registerSchema = z.object({
@@ -293,7 +281,11 @@ export async function updateMe(db: Db, user: User, input: z.infer<typeof updateM
   if (ids && new Set(ids).size !== ids.length) throw new HttpError(400, 'duplicate_slot', 'Meal slot ids must be unique')
   let settings = input.settings ? { ...user.settings, ...input.settings } : user.settings
   if (input.locale && input.locale !== user.locale && !input.settings?.mealSlots)
-    settings = { ...settings, mealSlots: localizeSlots(settings.mealSlots, user.locale, input.locale) }
+    settings = {
+      ...settings,
+      mealSlots: localizeSlots(settings.mealSlots, [...new Set([user.settings.mealNamesLocale ?? user.locale, user.locale])], input.locale),
+      mealNamesLocale: input.locale,
+    }
   const { settings: _s, ...rest } = input
   const [u] = await db
     .update(users)
