@@ -82,41 +82,35 @@ export function defaultSettingsFor(locale: string): UserSettings {
 const defaultName = (locale: string | undefined, id: string) => (locale ? DEFAULT_MEAL_NAMES[locale]?.[id] : undefined)
 
 /**
- * For an account from before mealNameDefaults, the language its default meal names are in when that
- * is unmistakable: three default meals or more, not all in the account's language, all exactly one
- * other language's (shared words like Snacks or Almoço count for both). Anything else is left alone.
- */
-function legacyNamesLocale(settings: UserSettings, locale: string): string | undefined {
-  if (settings.mealNameDefaults) return undefined
-  const defaults = settings.mealSlots.filter((s) => DEFAULT_MEAL_NAMES.en[s.id])
-  const all = (l: string) => defaults.every((s) => defaultName(l, s.id) === s.name)
-  if (defaults.length < 3 || all(locale)) return undefined
-  const full = Object.keys(DEFAULT_MEAL_NAMES).filter(all)
-  return full.length === 1 ? full[0] : undefined
-}
-
-/**
  * Whether the recorded languages still hold. An older release (after a rollback) that knew both
- * languages translated the untouched names into the account's language without updating the record;
- * one slot showing the account language's default, where that differs from its recorded one, proves
- * it, and then a name still equal to the recorded default was typed there by the user. If no slot was
- * translated, the older release did not know the recorded language and the record is right.
+ * languages translated the untouched names into the account's language without updating the record.
+ * Among the recorded slots whose default differs between the two languages, the majority tells: more
+ * of them in the account language's default means the names were translated, and a name still equal
+ * to its recorded default was typed by the user there; otherwise the record holds, and a slot in the
+ * account language's default is the one the user renamed.
  */
 function recordsHold(settings: UserSettings, locale: string): boolean {
   const rec = settings.mealNameDefaults ?? {}
-  return !settings.mealSlots.some((s) => {
+  let translated = 0
+  let kept = 0
+  for (const s of settings.mealSlots) {
     const r = rec[s.id]
-    return r !== undefined && r !== locale && defaultName(r, s.id) !== defaultName(locale, s.id) && s.name === defaultName(locale, s.id)
-  })
+    if (r === undefined || r === locale || defaultName(r, s.id) === defaultName(locale, s.id)) continue
+    if (s.name === defaultName(locale, s.id)) translated++
+    else if (s.name === defaultName(r, s.id)) kept++
+  }
+  return translated <= kept
 }
 
 /**
  * The language a slot's name is the default of, if it still has one: the language the server recorded
  * for it (while the record holds), or the account's. A name the user typed is never a default, even
- * when it is some other language's ("Frühstück" in English).
+ * when it is some other language's ("Frühstück" in English). An account from before the record has
+ * only its own language, as before: whether names in another language were typed or left behind
+ * cannot be told without it.
  */
 function defaultNameLocale(settings: UserSettings, locale: string, slot: { id: string; name: string }): string | undefined {
-  const recorded = settings.mealNameDefaults ? (recordsHold(settings, locale) ? settings.mealNameDefaults[slot.id] : undefined) : legacyNamesLocale(settings, locale)
+  const recorded = settings.mealNameDefaults && recordsHold(settings, locale) ? settings.mealNameDefaults[slot.id] : undefined
   if (defaultName(recorded, slot.id) === slot.name) return recorded
   if (defaultName(locale, slot.id) === slot.name) return locale
   return undefined
@@ -340,6 +334,11 @@ export async function updateMe(db: Db, user: User, input: z.infer<typeof updateM
   if (input.locale && input.locale !== user.locale && !input.settings?.mealSlots) settings = relabelSlots(settings, user.locale, input.locale)
   // the names the user saved: each slot keeps its recorded default while its name is still a default
   else if (input.settings?.mealSlots) settings = { ...settings, mealNameDefaults: recordSavedSlots(user.settings, input.settings.mealSlots, user.locale, input.locale ?? user.locale) }
+  // a key an earlier build of the meal-name record wrote; nothing reads it
+  if ('mealNamesLocale' in settings) {
+    const { mealNamesLocale: _gone, ...kept } = settings as UserSettings & { mealNamesLocale?: string }
+    settings = kept
+  }
   const { settings: _s, ...rest } = input
   const [u] = await db
     .update(users)

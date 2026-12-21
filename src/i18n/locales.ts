@@ -74,6 +74,15 @@ export function pickLocale(langs: readonly string[] | string | null | undefined)
 /** Where the app keeps the language of the last session (AppProvider writes it). */
 export const LAST_LOCALE_KEY = 'on-locale'
 
+/** Forget the last-used language, when an account leaves this device (sign-out, deletion). */
+export function forgetDeviceLocale() {
+  try {
+    localStorage.removeItem(LAST_LOCALE_KEY)
+  } catch {
+    // storage blocked: nothing kept
+  }
+}
+
 /** The language the user last used in this app, else the browser's: for screens shown before the account loads. */
 export function deviceLocale(): Locale {
   try {

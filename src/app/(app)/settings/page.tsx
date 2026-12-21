@@ -7,7 +7,7 @@ import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
 import { Header, Row, Section } from '@/components/ui'
 import { LOCALES } from '@/i18n'
-import { LAST_LOCALE_KEY } from '@/i18n/locales'
+import { forgetDeviceLocale } from '@/i18n/locales'
 import { pendingOps } from '@/lib/client/outbox'
 import { api, useApi } from '@/lib/client/api'
 import type { Targets } from '@/lib/client/types'
@@ -32,11 +32,7 @@ export default function SettingsPage() {
     if (waiting && !window.confirm(t('sync.logoutPending', { n: waiting }))) return
     await api('/api/v1/auth/logout', { method: 'POST' }).catch(() => {})
     // nor open in this account's language before they sign in
-    try {
-      localStorage.removeItem(LAST_LOCALE_KEY)
-    } catch {
-      // storage blocked: nothing kept
-    }
+    forgetDeviceLocale()
     // the next person on this phone must not see this account's days offline
     try {
       const reg = await navigator.serviceWorker?.getRegistration()

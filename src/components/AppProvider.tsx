@@ -105,8 +105,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // the screens wait for the person's language (one small chunk, usually already on its way)
   // (after a switch in Settings the old language stays on screen until the new one is there)
   const ready = useLocaleReady(locale)
-  // the load-error screen has no account: the language last used here, re-rendered once its pack is in
-  const tFailed = useT(useDeviceLocale())
   const [shown, setShown] = useState<string | null>(null)
   if (ready && shown !== locale) setShown(locale)
   const tLocale = ready ? locale : shown
@@ -121,19 +119,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [value, failed])
 
   if (!value) {
-    if (failed) {
-      const t = tFailed
-      return (
-        <div className="app">
-          <div className="empty" style={{ marginTop: '30vh' }}>
-            <b>{failed.offline ? t('common.offlineShort') : t('common.error')}</b>
-            <button className="btn tinted sm" style={{ marginTop: 12 }} onClick={() => void load()}>
-              {t('common.retry')}
-            </button>
-          </div>
-        </div>
-      )
-    }
+    if (failed) return <LoadFailed offline={!!failed.offline} retry={() => void load()} />
     return (
       <div className="app" aria-busy="true" data-boot-wait>
         <div className="skeleton" style={{ height: 40, width: '50%', margin: '24px 0' }} />
@@ -150,4 +136,19 @@ export function useApp(): AppCtx {
   const c = useContext(Ctx)
   if (!c) throw new Error('useApp outside AppProvider')
   return c
+}
+
+/** Why the app could not load. No account yet: the language last used here, loaded only when this shows. */
+function LoadFailed({ offline, retry }: { offline: boolean; retry: () => void }) {
+  const t = useT(useDeviceLocale())
+  return (
+    <div className="app">
+      <div className="empty" style={{ marginTop: '30vh' }}>
+        <b>{offline ? t('common.offlineShort') : t('common.error')}</b>
+        <button className="btn tinted sm" style={{ marginTop: 12 }} onClick={retry}>
+          {t('common.retry')}
+        </button>
+      </div>
+    </div>
+  )
 }
