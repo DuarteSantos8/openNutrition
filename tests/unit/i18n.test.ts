@@ -5,13 +5,14 @@ import fr from '@/i18n/fr'
 import it_ from '@/i18n/it'
 import es from '@/i18n/es'
 import pt from '@/i18n/pt'
+import ptBR from '@/i18n/pt-BR'
 import vi from '@/i18n/vi'
 import zh from '@/i18n/zh'
 import zhHant from '@/i18n/zh-Hant'
 import { translator } from '@/i18n'
 import { intlLocale, localName, pickLocale } from '@/i18n/locales'
 
-const PACKS = { de, fr, it: it_, es, pt, vi, 'zh-Hans': zh, 'zh-Hant': zhHant }
+const PACKS = { de, fr, it: it_, es, pt, 'pt-BR': ptBR, vi, 'zh-Hans': zh, 'zh-Hant': zhHant }
 
 describe('translations', () => {
   for (const [lang, pack] of Object.entries(PACKS)) {
@@ -34,12 +35,30 @@ describe('translations', () => {
     expect(translator('fr')('add.logged', { name: 'Avoine' })).toBe('Avoine enregistré')
     expect(translator('xx')('common.save')).toBe('Save')
   })
+  it('writes Brazilian Portuguese without European Portuguese words or forms', () => {
+    const text = Object.values(ptBR).join('\n')
+    const european = /(?:^|[^\p{L}])(?:definições|ecrã|telemóvel|ficheiro\p{L}*|palavra-passe|registo|registar|pequeno-almoço|utilizador\p{L}*|partilhar|a carregar|tens|queres|podes|estás)(?=$|[^\p{L}])/iu
+    expect(text).not.toMatch(european)
+    expect(text).not.toMatch(/[«»]/u)
+    expect(ptBR['common.save']).toBe('Salvar')
+    expect(ptBR['tab.settings']).toBe('Configurações')
+    expect(ptBR['common.delete']).toBe('Excluir')
+  })
   it('uses no em dashes in UI copy', () => {
     for (const pack of [en, ...Object.values(PACKS)]) for (const [k, v] of Object.entries(pack)) expect(v.includes('—'), k).toBe(false)
   })
   it('picks the first browser language we speak, with Swiss formats for the Swiss languages', () => {
     expect(pickLocale(['it-CH', 'de-CH'])).toBe('it')
-    expect(pickLocale('pt-BR,pt;q=0.9,en;q=0.8')).toBe('pt')
+    // Brazil by region; every other Portuguese is Portugal's
+    expect(pickLocale('pt-BR,pt;q=0.9,en;q=0.8')).toBe('pt-BR')
+    expect(pickLocale(['pt-br'])).toBe('pt-BR')
+    expect(pickLocale(['pt-PT'])).toBe('pt')
+    expect(pickLocale(['pt'])).toBe('pt')
+    expect(pickLocale(['pt-AO'])).toBe('pt')
+    expect(intlLocale('pt-BR')).toBe('pt-BR')
+    // food sources store one Portuguese name, under pt
+    expect(localName({ pt: 'Aveia' }, 'pt-BR')).toBe('Aveia')
+    expect(localName({ pt: 'Aveia' }, 'es')).toBeUndefined()
     expect(pickLocale('vi-VN,vi;q=0.9,en;q=0.8')).toBe('vi')
     expect(pickLocale('zh-CN,zh;q=0.9,en;q=0.8')).toBe('zh-Hans')
     expect(pickLocale(['zh-Hans-CN'])).toBe('zh-Hans')

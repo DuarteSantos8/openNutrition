@@ -1,13 +1,13 @@
 // The languages openNutrition speaks, and how each one formats numbers and dates. No React or
 // dictionaries in here, so server code and zod schemas can import it cheaply.
-export const LOCALE_IDS = ['en', 'de', 'fr', 'it', 'es', 'pt', 'vi', 'zh-Hans', 'zh-Hant'] as const
+export const LOCALE_IDS = ['en', 'de', 'fr', 'it', 'es', 'pt', 'pt-BR', 'vi', 'zh-Hans', 'zh-Hant'] as const
 export type Locale = (typeof LOCALE_IDS)[number]
 
-export const LOCALE_NAMES: Record<Locale, string> = { en: 'English', de: 'Deutsch', fr: 'Français', it: 'Italiano', es: 'Español', pt: 'Português', vi: 'Tiếng Việt', 'zh-Hans': '简体中文', 'zh-Hant': '繁體中文' }
+export const LOCALE_NAMES: Record<Locale, string> = { en: 'English', de: 'Deutsch', fr: 'Français', it: 'Italiano', es: 'Español', pt: 'Português (Portugal)', 'pt-BR': 'Português (Brasil)', vi: 'Tiếng Việt', 'zh-Hans': '简体中文', 'zh-Hant': '繁體中文' }
 
 // Swiss formats for the Swiss languages (1'234.5, 17.10.2026), the usual ones elsewhere
-const INTL: Record<Locale, string> = { en: 'en-GB', de: 'de-CH', fr: 'fr-CH', it: 'it-CH', es: 'es-ES', pt: 'pt-PT', vi: 'vi-VN', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' }
-const SPEECH: Record<Locale, string> = { en: 'en-US', de: 'de-CH', fr: 'fr-CH', it: 'it-CH', es: 'es-ES', pt: 'pt-PT', vi: 'vi-VN', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' }
+const INTL: Record<Locale, string> = { en: 'en-GB', de: 'de-CH', fr: 'fr-CH', it: 'it-CH', es: 'es-ES', pt: 'pt-PT', 'pt-BR': 'pt-BR', vi: 'vi-VN', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' }
+const SPEECH: Record<Locale, string> = { en: 'en-US', de: 'de-CH', fr: 'fr-CH', it: 'it-CH', es: 'es-ES', pt: 'pt-PT', 'pt-BR': 'pt-BR', vi: 'vi-VN', 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW' }
 
 const existing = (id: string): Locale | null => ((LOCALE_IDS as readonly string[]).includes(id) ? (id as Locale) : null)
 
@@ -26,15 +26,19 @@ export function localeFor(tag: string): Locale | null {
     const traditional = /^zh-(hant|tw|hk|mo)(-|$)/.test(t)
     return existing(traditional ? 'zh-Hant' : 'zh-Hans') ?? (traditional ? existing('zh-Hans') : null)
   }
+  // Brazilian Portuguese by region; every other Portuguese tag (pt, pt-PT, pt-AO, pt-MZ…) is pt-PT
+  if (t === 'pt-br' || t.startsWith('pt-br-')) return existing('pt-BR') ?? existing('pt')
   return existing(t.slice(0, 2))
 }
 
 /**
  * A record's name in the app language, if its source has one. Traditional Chinese also reads a name
- * stored under the region tag zh-TW (the Taiwan Food Nutrient Database writes its names that way).
+ * stored under the region tag zh-TW (the Taiwan Food Nutrient Database writes its names that way),
+ * and Brazilian Portuguese reads a name stored under pt.
  */
 export function localName(names: Partial<Record<string, string>> | null | undefined, locale: string): string | undefined {
-  return names?.[locale] ?? (locale === 'zh-Hant' ? names?.['zh-TW'] : undefined)
+  // Food sources store one Portuguese name, under pt: Brazilian Portuguese reads that one too
+  return names?.[locale] ?? (locale === 'zh-Hant' ? names?.['zh-TW'] : locale === 'pt-BR' ? names?.pt : undefined)
 }
 
 /** The first of the browser's (or Accept-Language's) languages we speak, else English. */
