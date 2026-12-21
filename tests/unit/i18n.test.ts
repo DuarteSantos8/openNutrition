@@ -10,7 +10,7 @@ import vi from '@/i18n/vi'
 import zh from '@/i18n/zh'
 import zhHant from '@/i18n/zh-Hant'
 import { translator } from '@/i18n'
-import { intlLocale, localName, pickLocale } from '@/i18n/locales'
+import { deviceLocale, intlLocale, LAST_LOCALE_KEY, localName, pickLocale } from '@/i18n/locales'
 
 const PACKS = { de, fr, it: it_, es, pt, 'pt-BR': ptBR, vi, 'zh-Hans': zh, 'zh-Hant': zhHant }
 
@@ -44,6 +44,23 @@ describe('translations', () => {
     expect(ptBR['tab.settings']).toBe('Configurações')
     expect(ptBR['common.delete']).toBe('Excluir')
   })
+  it('starts pre-account screens in the language last used in the app, else the browser\'s', () => {
+    const store = new Map<string, string>()
+    const g = globalThis as { localStorage?: unknown; navigator?: unknown }
+    const had = { localStorage: g.localStorage, navigator: g.navigator }
+    Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k: string) => store.get(k) ?? null }, configurable: true })
+    Object.defineProperty(globalThis, 'navigator', { value: { languages: ['de-CH'], language: 'de-CH' }, configurable: true })
+    try {
+      expect(deviceLocale()).toBe('de')
+      store.set(LAST_LOCALE_KEY, 'pt-BR')
+      expect(deviceLocale()).toBe('pt-BR')
+      store.set(LAST_LOCALE_KEY, 'xx')
+      expect(deviceLocale()).toBe('de')
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { value: had.localStorage, configurable: true })
+      Object.defineProperty(globalThis, 'navigator', { value: had.navigator, configurable: true })
+    }
+  })
   it('uses no em dashes in UI copy', () => {
     for (const pack of [en, ...Object.values(PACKS)]) for (const [k, v] of Object.entries(pack)) expect(v.includes('—'), k).toBe(false)
   })
@@ -64,6 +81,9 @@ describe('translations', () => {
     expect(pickLocale('pt-BR;q=abc, en;q=0.8')).toBe('en')
     expect(pickLocale('en;q=0.9, pt-BR;q=0.1x')).toBe('en')
     expect(pickLocale('ja, pt-BR;q=abc')).toBe('pt-BR')
+    // RFC 9110 allows a bare trailing dot
+    expect(pickLocale('pt-BR;q=1., en;q=0.5')).toBe('pt-BR')
+    expect(pickLocale('ja, de;q=0.')).toBe('en')
     expect(pickLocale('de;q=5, pt-BR')).toBe('de')
     expect(pickLocale('pt-BR, de;q=5')).toBe('pt-BR')
     expect(intlLocale('pt-BR')).toBe('pt-BR')

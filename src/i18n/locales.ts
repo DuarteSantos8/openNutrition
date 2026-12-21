@@ -52,7 +52,7 @@ function acceptedTags(header: string): string[] {
       const [tag, ...params] = part.split(';').map((x) => x.trim())
       // held to the range RFC 9110 allows, 0 to 1; an unreadable q is kept but after every readable one
       const raw = params.find((p) => /^q=/i.test(p))?.slice(2)
-      const q = raw === undefined ? 1 : /^\s*\d*\.?\d+\s*$/.test(raw) ? Number(raw) : NaN
+      const q = raw === undefined ? 1 : /^\s*(\d+\.?\d*|\.\d+)\s*$/.test(raw) ? Number(raw) : NaN
       const weight = Number.isFinite(q) ? Math.min(1, Math.max(0, q)) : 1e-9
       return { tag, weight, i }
     })
@@ -69,6 +69,20 @@ export function pickLocale(langs: readonly string[] | string | null | undefined)
     if (hit) return hit
   }
   return 'en'
+}
+
+/** Where the app keeps the language of the last session (AppProvider writes it). */
+export const LAST_LOCALE_KEY = 'on-locale'
+
+/** The language the user last used in this app, else the browser's: for screens shown before the account loads. */
+export function deviceLocale(): Locale {
+  try {
+    const last = typeof localStorage === 'undefined' ? null : localStorage.getItem(LAST_LOCALE_KEY)
+    if (isLocale(last)) return last
+  } catch {
+    // storage blocked: the browser's language will do
+  }
+  return browserLocale()
 }
 
 export const browserLocale = (): Locale => (typeof navigator === 'undefined' ? 'en' : pickLocale(navigator.languages?.length ? navigator.languages : [navigator.language]))

@@ -80,6 +80,25 @@ export function defaultSettingsFor(locale: string): UserSettings {
 }
 
 /**
+ * The languages an account's default meal names can be in. Always the account's language; besides it,
+ * mealNamesLocale, but only while the names still agree with it more than with the account's language
+ * (an older release after a rollback may have translated them, and a name the user typed there is a
+ * choice). An account from before mealNamesLocale gets the one unmistakable case: three default meals
+ * or more, none in the account's language, all exactly one other language's.
+ */
+function namesLocales(settings: UserSettings, locale: string): string[] {
+  const defaults = settings.mealSlots.filter((s) => DEFAULT_MEAL_NAMES.en[s.id])
+  const matches = (l: string) => defaults.filter((s) => DEFAULT_MEAL_NAMES[l]?.[s.id] === s.name).length
+  const marker = settings.mealNamesLocale
+  if (marker && marker !== locale) return matches(marker) > matches(locale) ? [marker, locale] : [locale]
+  if (!marker && defaults.length >= 3 && matches(locale) === 0) {
+    const full = Object.keys(DEFAULT_MEAL_NAMES).filter((l) => matches(l) === defaults.length)
+    if (full.length === 1) return [full[0], locale]
+  }
+  return [locale]
+}
+
+/**
  * Default meal names follow the language as long as the user has not renamed them. A name is an
  * untouched default when it is that meal's default in one of `from`: the language the names were
  * last written in and the account's language. Only the account's own languages count, never just any
@@ -281,11 +300,9 @@ export async function updateMe(db: Db, user: User, input: z.infer<typeof updateM
   if (ids && new Set(ids).size !== ids.length) throw new HttpError(400, 'duplicate_slot', 'Meal slot ids must be unique')
   let settings = input.settings ? { ...user.settings, ...input.settings } : user.settings
   if (input.locale && input.locale !== user.locale && !input.settings?.mealSlots)
-    settings = {
-      ...settings,
-      mealSlots: localizeSlots(settings.mealSlots, [...new Set([user.settings.mealNamesLocale ?? user.locale, user.locale])], input.locale),
-      mealNamesLocale: input.locale,
-    }
+    settings = { ...settings, mealSlots: localizeSlots(settings.mealSlots, namesLocales(user.settings, user.locale), input.locale), mealNamesLocale: input.locale }
+  // names the user saves are in the language they are using
+  else if (input.settings?.mealSlots) settings = { ...settings, mealNamesLocale: input.locale ?? user.locale }
   const { settings: _s, ...rest } = input
   const [u] = await db
     .update(users)

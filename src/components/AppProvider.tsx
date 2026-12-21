@@ -11,7 +11,7 @@ import { onOutbox, setOutboxUser } from '@/lib/client/outbox'
 import { toast } from './ui'
 import { makeFormat, setDayStart, type Fmt } from '@/lib/client/format'
 import type { User } from '@/lib/client/types'
-import { browserLocale } from '@/i18n/locales'
+import { deviceLocale, LAST_LOCALE_KEY } from '@/i18n/locales'
 import { applyAccent } from '@/lib/accent'
 import { hideBoot } from '@/lib/client/boot'
 
@@ -26,7 +26,7 @@ const Ctx = createContext<AppCtx | null>(null)
 
 // the language of the last session starts loading with the page, next to /me, so a German phone
 // does not wait for the account before it fetches German
-const LAST_LOCALE = 'on-locale'
+const LAST_LOCALE = LAST_LOCALE_KEY
 if (typeof window !== 'undefined') {
   try {
     const last = localStorage.getItem(LAST_LOCALE)
@@ -120,7 +120,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   if (!value) {
     if (failed) {
-      const t = translator(browserLocale())
+      const t = translator(deviceLocale())
       return (
         <div className="app">
           <div className="empty" style={{ marginTop: '30vh' }}>

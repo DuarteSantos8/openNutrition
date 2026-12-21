@@ -176,6 +176,35 @@ describe('profile, targets, export and deletion', () => {
     expect(await rename('keep-6', 'en', ['Desayuno', 'Almuerzo', '', ''], 'de')).toEqual(['Desayuno', 'Almuerzo'])
   })
 
+  it('takes names saved together with a new language as that language\'s, so a kept name stays', async () => {
+    const u = await signUp('lang-both')
+    const slots = [{ id: 'breakfast', name: 'Breakfast' }, { id: 'lunch', name: 'Mittagessen' }, { id: 'dinner', name: 'Abendessen' }, { id: 'snacks', name: 'Snacks' }]
+    await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'de', settings: { mealSlots: slots } } })
+    // "Breakfast" was kept on purpose under German
+    expect(mealNames(await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'fr' } }))).toEqual(['Breakfast', 'Déjeuner', 'Dîner', 'En-cas'])
+  })
+
+  it('keeps a name typed in an older release after a rollback, though it is the old language\'s default', async () => {
+    const u = await signUp('lang-old-rename')
+    await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'de' } })
+    // the older release translated to English and the user then named lunch "Mittagessen"
+    await setLocaleLikeAnOldRelease(u.id, 'en', ['Breakfast', 'Mittagessen', 'Dinner', 'Snacks'])
+    expect(mealNames(await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'fr' } }))).toEqual(['Petit-déjeuner', 'Mittagessen', 'Dîner', 'En-cas'])
+  })
+
+  it('repairs an account from before the marker only when the names are unmistakably another language', async () => {
+    const legacy = async (who: string, locale: string, names: string[], to: string) => {
+      resetRateLimits()
+      const u = await signUp(who)
+      await setLocaleLikeAnOldRelease(u.id, locale, names)
+      await h.db.execute(sql`update users set settings = settings - 'mealNamesLocale' where id = ${u.id}`)
+      return mealNames(await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: to } }))
+    }
+    expect(await legacy('legacy-1', 'en', ['Café da manhã', 'Almoço', 'Jantar', 'Lanches'], 'de')).toEqual(['Frühstück', 'Mittagessen', 'Abendessen', 'Snacks'])
+    // one meal named otherwise: no single language explains them, so they are choices and nothing is guessed
+    expect(await legacy('legacy-2', 'en', ['Frühstück', 'Mittagessen', 'Abendessen', 'Lunch'], 'fr')).toEqual(['Frühstück', 'Mittagessen', 'Abendessen', 'Lunch'])
+  })
+
   it('never takes mealNamesLocale from the client', async () => {
     const u = await signUp('lang-client')
     const r = await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { settings: { mealNamesLocale: 'de' } } })
