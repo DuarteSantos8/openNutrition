@@ -72,8 +72,20 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const PT_FORMS = PT_NOUNS.flatMap((n) => [...n.en[1].map((f) => ({ f, n, plural: true })), ...n.en[0].map((f) => ({ f, n, plural: false }))]).sort((a, b) => b.f.length - a.f.length)
 const PT_FORM_OF = new Map(PT_FORMS.map((x) => [x.f, x]))
 const PT_NOUN_RE = new RegExp(`\\b(${PT_FORMS.map((x) => escapeRe(x.f)).join('|')})\\b`, 'gi')
-// an optional amount in front: "2 large tbsp" is plural, though tbsp is the same word for one and for two
-const PT_SIZE_NOUN_RE = new RegExp(`(?:(?<![\\d/.,])(\\d+(?:[.,]\\d+)?)\\s+)?\\b(${Object.keys(PT_SIZES).join('|')})\\s+(${PT_FORMS.map((x) => escapeRe(x.f)).join('|')})\\b`, 'gi')
+// an optional amount in front: "2 large tbsp" is plural, though tbsp is the same word for one and for two.
+// Whole numbers, decimals, fractions and mixed numbers: 2, 1,5, 3/2, 1 1/2, 1½
+const PT_AMOUNT = String.raw`\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?[½¼¾⅓⅔]?|[½¼¾⅓⅔]`
+const PT_SIZE_NOUN_RE = new RegExp(`(?:(?<![\\d/.,])(${PT_AMOUNT})\\s+)?\\b(${Object.keys(PT_SIZES).join('|')})\\s+(${PT_FORMS.map((x) => escapeRe(x.f)).join('|')})\\b`, 'gi')
+const PT_VULGAR: Record<string, number> = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3 }
+/** The value of an amount as PT_AMOUNT reads it: "1 1/2" is 1.5, "3/2" 1.5, "1½" 1.5, "1,5" 1.5. */
+function amountValue(a: string): number {
+  return a.trim().split(/\s+/).reduce((sum, part) => {
+    const vulgar = PT_VULGAR[part.slice(-1)] ?? 0
+    const rest = vulgar ? part.slice(0, -1) : part
+    const [n, d] = rest.split('/')
+    return sum + vulgar + (rest ? (d ? Number(n) / Number(d) : Number(rest.replace(',', '.'))) : 0)
+  }, 0)
+}
 // English abbreviations without a plural form of their own: their number is the amount's
 const PT_SAME_IN_PLURAL = new Set(['tbsp', 'tsp'])
 const PT_SIZE_RE = new RegExp(`\\b(${Object.keys(PT_SIZES).join('|')})\\b`, 'gi')
@@ -88,7 +100,7 @@ function portuguese(label: string, brazil: boolean): string {
   // "1 large egg" -> "1 ovo grande", "2 small cups" -> "2 xíc. pequenas": the size goes after the noun, in its gender and number
   let out = label.replace(PT_SIZE_NOUN_RE, (_, amount: string | undefined, size: string, form: string) => {
     const n = noun(form)
-    const plural = PT_SAME_IN_PLURAL.has(form.toLowerCase()) ? !!amount && Number(amount.replace(',', '.')) > 1 : n.plural
+    const plural = PT_SAME_IN_PLURAL.has(form.toLowerCase()) ? !!amount && amountValue(amount) > 1 : n.plural
     return `${amount ? amount + ' ' : ''}${n.word} ${PT_SIZES[size.toLowerCase()][(plural ? 2 : 0) + (n.feminine ? 1 : 0)]}`
   })
   out = out.replace(PT_NOUN_RE, (form: string) => noun(form).word)

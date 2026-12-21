@@ -92,4 +92,14 @@ describe('portion words in Portuguese', () => {
     expect(unitWord('2 large tablespoons', ptBR)).toBe('2 col. sopa grandes')
     expect(unitWord('2 large eggs', ptBR)).toBe('2 ovos grandes')
   })
+
+  it('reads fractions and mixed numbers before tbsp and tsp', () => {
+    expect(unitWord('3/2 large tbsp', ptBR)).toBe('3/2 col. sopa grandes')
+    expect(unitWord('1 1/2 large tbsp', ptBR)).toBe('1 1/2 col. sopa grandes')
+    expect(unitWord('1 1/2 large tbsp', ptPT)).toBe('1 1/2 c. sopa grandes')
+    expect(unitWord('1½ small tsp', ptBR)).toBe('1½ col. chá pequenas')
+    expect(unitWord('½ small tsp', ptBR)).toBe('½ col. chá pequena')
+    expect(unitWord('1/2 large tbsp', ptPT)).toBe('1/2 c. sopa grande')
+    expect(unitWord('2/2 large tbsp', ptBR)).toBe('2/2 col. sopa grande')
+  })
 })

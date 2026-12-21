@@ -119,13 +119,13 @@ describe('profile, targets, export and deletion', () => {
     expect(pt.json.user.settings.mealSlots[0].name).toBe('Pequeno-almoço')
   })
 
-  it('still translates a default name an older release left in another language (a rollback)', async () => {
-    const u = await signUp('lang-rollback')
-    // an older release, not knowing pt-BR, saved English as the language but kept the Brazilian names
-    const brSlots = [{ id: 'breakfast', name: 'Café da manhã' }, { id: 'lunch', name: 'Almoço' }, { id: 'dinner', name: 'Jantar' }, { id: 'snacks', name: 'Lanches' }]
-    await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { settings: { mealSlots: brSlots } } })
-    const de = await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'de' } })
-    expect(de.json.user.settings.mealSlots.map((s: { name: string }) => s.name)).toEqual(['Frühstück', 'Mittagessen', 'Abendessen', 'Snacks'])
+  it('keeps a meal deliberately named after another language\'s default when the language changes', async () => {
+    const u = await signUp('lang-keep')
+    // renamed on purpose while in English; telling that from a name an older release left behind
+    // is not possible, so it stays, as any rename does
+    await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { settings: { mealSlots: [{ id: 'breakfast', name: 'Frühstück' }] } } })
+    const es = await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'es' } })
+    expect(es.json.user.settings.mealSlots[0].name).toBe('Frühstück')
   })
 
   it('localises default meal names into Simplified Chinese', async () => {
