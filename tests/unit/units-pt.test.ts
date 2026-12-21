@@ -51,4 +51,32 @@ describe('portion words in Portuguese', () => {
     const labels = unitOptions({ basisUnit: 'ml', servings: [] } as never, ptPT, false).map((u) => u.label)
     expect(labels).toEqual(expect.arrayContaining(['chávena', 'c. sopa', 'c. chá']))
   })
+
+  it('keeps the plural of every noun', () => {
+    expect(unitWord('2 containers', ptBR)).toBe('2 potes')
+    expect(unitWord('2 packages', ptBR)).toBe('2 pacotes')
+    expect(unitWord('3 cloves', ptBR)).toBe('3 dentes')
+    expect(unitWord('2 reference servings', ptBR)).toBe('2 porções de referência')
+    expect(unitWord('2 containers', ptPT)).toBe('2 embalagens')
+    expect(unitWord('2 packets', ptPT)).toBe('2 embalagens')
+    expect(unitWord('3 cloves', ptPT)).toBe('3 dentes')
+  })
+
+  it('agrees a size with porção, which is feminine, in both languages', () => {
+    for (const t of [ptBR, ptPT]) {
+      expect(unitWord('1 medium serving', t)).toBe('1 porção média')
+      expect(unitWord('2 small servings', t)).toBe('2 porções pequenas')
+    }
+  })
+
+  it('moves a size after an abbreviation too, with its period, in the number the English had', () => {
+    expect(unitWord('1 small cup', ptBR)).toBe('1 xíc. pequena')
+    expect(unitWord('2 large cups', ptBR)).toBe('2 xíc. grandes')
+    expect(unitWord('1 large tbsp', ptBR)).toBe('1 col. sopa grande')
+    expect(unitWord('1 large tbsp', ptPT)).toBe('1 c. sopa grande')
+    expect(unitWord('1 small cup', ptPT)).toBe('1 chávena pequena')
+    // the gender follows the country's word: a Brazilian pote, a Portuguese embalagem
+    expect(unitWord('1 small container', ptBR)).toBe('1 pote pequeno')
+    expect(unitWord('1 small container', ptPT)).toBe('1 embalagem pequena')
+  })
 })

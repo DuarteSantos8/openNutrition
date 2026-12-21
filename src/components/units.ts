@@ -18,43 +18,82 @@ const DE_WORDS: [RegExp, string][] = [
   [/\bclove\b/gi, 'Zehe'], [/\bfruit\b/gi, 'Frucht'], [/\begg\b/gi, 'Ei'], [/\bchopped\b/gi, 'gehackt'], [/\bsliced\b/gi, 'geschnitten'], [/\bdiced\b/gi, 'gewürfelt'], [/\bcooked\b/gi, 'gekocht'],
 ]
 
-// Portuguese, both variants. Plurals before singulars, so "slices" is not read as "slice" + s. Cup,
-// tablespoon and teaspoon take each country's recipe words (xíc., col. sopa in Brazil; chávena, c. sopa in Portugal); they are the
-// same 240, 15 and 5 ml as in the USDA data, so only the words change. Where Brazil and Portugal say it
-// differently (xícara/chávena, tigela/taça, pote/embalagem), each gets its own word.
-function portugueseWords(w: { cup: [string, string]; tbsp: string; tsp: string; container: string; pkg: string; bowl: [string, string]; softgel: [string, string] }): [RegExp, string][] {
-  return [
-    [/\breference servings?\b/gi, 'porção de referência'], [/\bservings\b/gi, 'porções'], [/\bserving\b/gi, 'porção'],
-    [/\bcups\b/gi, w.cup[1]], [/\bcup\b/gi, w.cup[0]], [/\btbsp\b|\btablespoons?\b/gi, w.tbsp], [/\btsp\b|\bteaspoons?\b/gi, w.tsp], [/\bfl oz\b/gi, 'fl oz'],
-    [/\bslices\b/gi, 'fatias'], [/\bslice\b/gi, 'fatia'], [/\bpieces\b|\bpcs\b/gi, 'pedaços'], [/\bpiece\b|\bpc\b/gi, 'pedaço'],
-    [/\bcontainers?\b/gi, w.container], [/\bpackages?\b|\bpackets?\b/gi, w.pkg], [/\bbars\b/gi, 'barras'], [/\bbar\b/gi, 'barra'],
-    [/\bscoops\b/gi, 'medidas'], [/\bscoop\b/gi, 'medida'], [/\bcapsules\b/gi, 'cápsulas'], [/\bcapsule\b/gi, 'cápsula'],
-    [/\bsoftgels\b/gi, w.softgel[1]], [/\bsoftgel\b/gi, w.softgel[0]], [/\btablets\b/gi, 'comprimidos'], [/\btablet\b/gi, 'comprimido'],
-    [/\bgummies\b/gi, 'gomas'], [/\bgummy\b/gi, 'goma'], [/\bcans\b/gi, 'latas'], [/\bcan\b/gi, 'lata'], [/\bbottles\b/gi, 'garrafas'], [/\bbottle\b/gi, 'garrafa'],
-    [/\bglasses\b/gi, 'copos'], [/\bglass\b/gi, 'copo'], [/\bbowls\b/gi, w.bowl[1]], [/\bbowl\b/gi, w.bowl[0]], [/\bstalks\b/gi, 'talos'], [/\bstalk\b/gi, 'talo'],
-    [/\bleaves\b/gi, 'folhas'], [/\bleaf\b/gi, 'folha'], [/\bcloves?\b/gi, 'dente'], [/\bfruit\b/gi, 'fruta'], [/\beggs\b/gi, 'ovos'], [/\begg\b/gi, 'ovo'],
-    [/\bextra large\b/gi, 'muito grande'], [/\blarge\b/gi, 'grande'], [/\bmedium\b/gi, 'médio'], [/\bsmall\b/gi, 'pequeno'], [/\bwhole\b/gi, 'inteiro'],
-    [/\bchopped\b/gi, 'picado'], [/\bsliced\b/gi, 'fatiado'], [/\bdiced\b/gi, 'em cubos'], [/\bcooked\b/gi, 'cozido'],
-  ]
+// Portuguese, both variants. Gender and number are settled while the label is still English, where a
+// plural is plain to see ("cups" vs "cup"): an abbreviation like xíc. has no plural to tell it by.
+// Cup, tablespoon and teaspoon take each country's recipe words (xíc., col. sopa in Brazil; chávena,
+// c. sopa in Portugal); they are the same 240, 15 and 5 ml as in the USDA data, so only the words change.
+interface PtNoun {
+  en: [singular: string[], plural: string[]]
+  br: [singular: string, plural: string]
+  pt?: [singular: string, plural: string]
+  feminine: boolean
+  ptFeminine?: boolean
 }
-const PT_BR_WORDS = portugueseWords({ cup: ['xíc.', 'xíc.'], tbsp: 'col. sopa', tsp: 'col. chá', container: 'pote', pkg: 'pacote', bowl: ['tigela', 'tigelas'], softgel: ['cápsula gelatinosa', 'cápsulas gelatinosas'] })
-const PT_PT_WORDS = portugueseWords({ cup: ['chávena', 'chávenas'], tbsp: 'c. sopa', tsp: 'c. chá', container: 'embalagem', pkg: 'embalagem', bowl: ['taça', 'taças'], softgel: ['cápsula mole', 'cápsulas moles'] })
-// English puts the size first ("1 large egg"), Portuguese after the noun, in its gender ("1 ovo grande", "1 fatia média")
-const PT_FEMININE = new Set(['chávena', 'chávenas', 'embalagem', 'taça', 'taças', 'fatia', 'fatias', 'barra', 'barras', 'medida', 'medidas', 'cápsula', 'cápsulas', 'goma', 'gomas', 'lata', 'latas', 'garrafa', 'garrafas', 'tigela', 'tigelas', 'folha', 'folhas', 'fruta'])
-const PT_SIZE: Record<string, [string, string]> = { 'muito grande': ['muito grande', 'muito grande'], grande: ['grande', 'grande'], 'médio': ['médio', 'média'], pequeno: ['pequeno', 'pequena'], inteiro: ['inteiro', 'inteira'] }
-const PT_NOUNS = new Set([...PT_FEMININE, 'porção', 'porções', 'pedaço', 'pedaços', 'pote', 'pacote', 'comprimido', 'comprimidos', 'copo', 'copos', 'talo', 'talos', 'dente', 'ovo', 'ovos'])
-const PT_SIZE_NOUN = /(muito grande|grande|médio|pequeno|inteiro) (\p{L}+)/giu
+const PT_NOUNS: PtNoun[] = [
+  { en: [['reference serving'], ['reference servings']], br: ['porção de referência', 'porções de referência'], feminine: true },
+  { en: [['serving'], ['servings']], br: ['porção', 'porções'], feminine: true },
+  { en: [['cup'], ['cups']], br: ['xíc.', 'xíc.'], pt: ['chávena', 'chávenas'], feminine: true },
+  { en: [['tbsp', 'tablespoon'], ['tablespoons']], br: ['col. sopa', 'col. sopa'], pt: ['c. sopa', 'c. sopa'], feminine: true },
+  { en: [['tsp', 'teaspoon'], ['teaspoons']], br: ['col. chá', 'col. chá'], pt: ['c. chá', 'c. chá'], feminine: true },
+  { en: [['slice'], ['slices']], br: ['fatia', 'fatias'], feminine: true },
+  { en: [['piece', 'pc'], ['pieces', 'pcs']], br: ['pedaço', 'pedaços'], feminine: false },
+  { en: [['container'], ['containers']], br: ['pote', 'potes'], pt: ['embalagem', 'embalagens'], feminine: false, ptFeminine: true },
+  { en: [['package', 'packet'], ['packages', 'packets']], br: ['pacote', 'pacotes'], pt: ['embalagem', 'embalagens'], feminine: false, ptFeminine: true },
+  { en: [['bar'], ['bars']], br: ['barra', 'barras'], feminine: true },
+  { en: [['scoop'], ['scoops']], br: ['medida', 'medidas'], feminine: true },
+  { en: [['capsule'], ['capsules']], br: ['cápsula', 'cápsulas'], feminine: true },
+  { en: [['softgel'], ['softgels']], br: ['cápsula gelatinosa', 'cápsulas gelatinosas'], pt: ['cápsula mole', 'cápsulas moles'], feminine: true },
+  { en: [['tablet'], ['tablets']], br: ['comprimido', 'comprimidos'], feminine: false },
+  { en: [['gummy'], ['gummies']], br: ['goma', 'gomas'], feminine: true },
+  { en: [['can'], ['cans']], br: ['lata', 'latas'], feminine: true },
+  { en: [['bottle'], ['bottles']], br: ['garrafa', 'garrafas'], feminine: true },
+  { en: [['glass'], ['glasses']], br: ['copo', 'copos'], feminine: false },
+  { en: [['bowl'], ['bowls']], br: ['tigela', 'tigelas'], pt: ['taça', 'taças'], feminine: true },
+  { en: [['stalk'], ['stalks']], br: ['talo', 'talos'], feminine: false },
+  { en: [['leaf'], ['leaves']], br: ['folha', 'folhas'], feminine: true },
+  { en: [['clove'], ['cloves']], br: ['dente', 'dentes'], feminine: false },
+  { en: [['fruit'], ['fruits']], br: ['fruta', 'frutas'], feminine: true },
+  { en: [['egg'], ['eggs']], br: ['ovo', 'ovos'], feminine: false },
+]
+// masculine singular, feminine singular, masculine plural, feminine plural
+const PT_SIZES: Record<string, [string, string, string, string]> = {
+  'extra large': ['muito grande', 'muito grande', 'muito grandes', 'muito grandes'],
+  large: ['grande', 'grande', 'grandes', 'grandes'],
+  medium: ['médio', 'média', 'médios', 'médias'],
+  small: ['pequeno', 'pequena', 'pequenos', 'pequenas'],
+  whole: ['inteiro', 'inteira', 'inteiros', 'inteiras'],
+}
+const PT_OTHER: [RegExp, string][] = [
+  [/\bfl oz\b/gi, 'fl oz'], [/\bchopped\b/gi, 'picado'], [/\bsliced\b/gi, 'fatiado'], [/\bdiced\b/gi, 'em cubos'], [/\bcooked\b/gi, 'cozido'],
+]
 
-function ptSizeAfterNoun(label: string): string {
-  return label.replace(PT_SIZE_NOUN, (all, size: string, noun: string) => {
-    const forms = PT_SIZE[size.toLowerCase()]
-    if (!forms || !PT_NOUNS.has(noun.toLowerCase())) return all
-    const word = PT_FEMININE.has(noun.toLowerCase()) ? forms[1] : forms[0]
-    return `${noun} ${noun.endsWith('s') ? word + 's' : word}`
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+// every English form of a noun, longest first, so "reference servings" wins over "servings" and "serving"
+const PT_FORMS = PT_NOUNS.flatMap((n) => [...n.en[1].map((f) => ({ f, n, plural: true })), ...n.en[0].map((f) => ({ f, n, plural: false }))]).sort((a, b) => b.f.length - a.f.length)
+const PT_FORM_OF = new Map(PT_FORMS.map((x) => [x.f, x]))
+const PT_NOUN_RE = new RegExp(`\\b(${PT_FORMS.map((x) => escapeRe(x.f)).join('|')})\\b`, 'gi')
+const PT_SIZE_NOUN_RE = new RegExp(`\\b(${Object.keys(PT_SIZES).join('|')})\\s+(${PT_FORMS.map((x) => escapeRe(x.f)).join('|')})\\b`, 'gi')
+const PT_SIZE_RE = new RegExp(`\\b(${Object.keys(PT_SIZES).join('|')})\\b`, 'gi')
+
+function portuguese(label: string, brazil: boolean): string {
+  const noun = (form: string) => {
+    const x = PT_FORM_OF.get(form.toLowerCase())!
+    const words = (!brazil && x.n.pt) || x.n.br
+    const feminine = !brazil && x.n.ptFeminine !== undefined ? x.n.ptFeminine : x.n.feminine
+    return { word: words[x.plural ? 1 : 0], feminine, plural: x.plural }
+  }
+  // "1 large egg" -> "1 ovo grande", "2 small cups" -> "2 xíc. pequenas": the size goes after the noun, in its gender and number
+  let out = label.replace(PT_SIZE_NOUN_RE, (_, size: string, form: string) => {
+    const n = noun(form)
+    return `${n.word} ${PT_SIZES[size.toLowerCase()][(n.plural ? 2 : 0) + (n.feminine ? 1 : 0)]}`
   })
+  out = out.replace(PT_NOUN_RE, (form: string) => noun(form).word)
+  // a size on its own ("1 medium (182g)") keeps its place, in the masculine
+  out = out.replace(PT_SIZE_RE, (size: string) => PT_SIZES[size.toLowerCase()][0])
+  for (const [re, w] of PT_OTHER) out = out.replace(re, w)
+  return out
 }
 
-const WORDS: Partial<Record<string, [RegExp, string][]>> = { de: DE_WORDS, pt: PT_PT_WORDS, 'pt-BR': PT_BR_WORDS }
 const UNIT_NAMES: Partial<Record<string, Record<string, string>>> = {
   de: { fl_oz: 'fl oz', tbsp: 'EL', tsp: 'TL', cup: 'Tasse' },
   pt: { fl_oz: 'fl oz', tbsp: 'c. sopa', tsp: 'c. chá', cup: 'chávena' },
@@ -64,11 +103,11 @@ const UNIT_NAMES: Partial<Record<string, Record<string, string>>> = {
 /** A portion label in the user's language: "1 cup" -> "1 Tasse" in German, "1 large egg" -> "1 ovo grande" in Portuguese. */
 export function unitWord(label: string, t: T): string {
   const locale = t('meta.locale')
-  const words = WORDS[locale]
-  if (!words) return label
+  if (locale === 'pt' || locale === 'pt-BR') return portuguese(label, locale === 'pt-BR')
+  if (locale !== 'de') return label
   let out = label
-  for (const [re, w] of words) out = out.replace(re, w)
-  return locale === 'pt' || locale === 'pt-BR' ? ptSizeAfterNoun(out) : out
+  for (const [re, w] of DE_WORDS) out = out.replace(re, w)
+  return out
 }
 
 export function unitOptions(b: NutritionBasis, t: T, imperial: boolean): UnitOption[] {
