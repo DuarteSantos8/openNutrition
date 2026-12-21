@@ -669,6 +669,9 @@ button.hm-c { cursor: pointer; }
 .mrow.per .nm { white-space: normal; line-height: 1.25; }
 .mrow.per .nm .muted { display: block; font-size: 0.75rem; }
 .seg-range { margin-bottom: 10px; }
+/* Stats: the period picker stays under the status bar while the cards scroll under it */
+.stats-period { position: sticky; top: var(--sat); z-index: 20; margin-inline: -16px; padding: 6px 16px 8px; background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px); }
+.stats-period.busy .seg { opacity: .6; transition: opacity .2s; }
 .stp-w { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .stp-l { font-size: 0.8125rem; color: var(--label-2); text-align: center; }
 .stp { display: flex; align-items: center; background: var(--surface-2); border-radius: 10px; overflow: hidden; min-width: 0; }

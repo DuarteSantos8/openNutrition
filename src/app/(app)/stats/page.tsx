@@ -73,7 +73,12 @@ export default function StatsPage() {
   const [micro, setMicro] = useState<NutrientCode>('fibre')
   const [drinkMetric, setDrinkMetric] = useState<'water' | 'alcohol' | 'caffeine'>('water')
   const [supp, setSupp] = useState(0)
-  const data = h.data
+  // switching the period from far down the page keeps the cards of the last one until the new answer
+  // is in, so the page does not collapse to a skeleton under the finger and jump back to the top
+  const [kept, setKept] = useState<History | undefined>(undefined)
+  if (h.data && h.data !== kept) setKept(h.data)
+  const data = h.data ?? kept
+  const switching = !h.data && !!kept
   const locale = intlLocale(user.locale)
   const monthName = (m: number) => new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, m, 15)))
   const dayName = (i: number) => new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 9, 5 + i)))
@@ -292,11 +297,12 @@ export default function StatsPage() {
           measurements: data && <MeasurementsCard short={short} monthName={monthName} />,
         }
         const shown = statsVisible(user.settings.stats)
-        // the period picker sits right above the first card it changes (none shown: at the end, so the empty note still has a place)
+        // the period picker sits right above the first card it changes (none shown: at the end, so the empty note still has a place);
+        // from there it stays at the top of the screen while scrolling, so the period can be changed from any card
         const firstRanged = shown.find((id) => STATS_RANGED.includes(id))
         const picker = (
           <Fragment key="range">
-            <div className="seg-range">
+            <div className={`seg-range stats-period${switching ? ' busy' : ''}`}>
               <Segmented value={range} onChange={setRange} label={t('insights.period')} options={RANGES.map((r) => ({ value: r, label: t(`insights.range.${r}` as MessageKey) }))} />
             </div>
             {nothing && <Empty icon="chartLine" title={t('insights.empty')}>{t('insights.emptyHint')}</Empty>}
