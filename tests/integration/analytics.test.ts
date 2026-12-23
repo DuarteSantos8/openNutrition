@@ -10,6 +10,7 @@ import { GET as listTokens, POST as createToken } from '@/app/api/v1/me/tokens/r
 import { DELETE as revoke } from '@/app/api/v1/me/tokens/[id]/route'
 import { GET as summary } from '@/app/api/v1/integration/summary/route'
 import { GET as me } from '@/app/api/v1/me/route'
+import { GET as burnedGet, PUT as burnedPut } from '@/app/api/v1/energy-burned/route'
 import { isoWeek } from '@/modules/analytics/service'
 
 let h: Awaited<ReturnType<typeof freshDb>>
@@ -32,6 +33,20 @@ beforeAll(async () => {
   await quick(bob.cookie, '2026-10-05', { energy: 9999 })
 })
 afterAll(() => h.close())
+
+describe('energy burned', () => {
+  it('keeps each day as the phone last sent it, drops a day with neither value, and isolates users', async () => {
+    const put = (days: unknown[], cookie = alice.cookie) => call(burnedPut, 'PUT', '/x', { cookie, body: { source: 'apple_health', days } })
+    expect((await put([{ date: '2026-10-05', active: 600.4, basal: 1700 }, { date: '2026-10-06', active: 300, basal: null }])).json.saved).toBe(2)
+    await put([{ date: '2026-10-06', active: 350, basal: 1690 }, { date: '2026-10-07', active: null, basal: null }])
+    await put([{ date: '2026-10-05', active: 9, basal: 9 }], bob.cookie)
+    const r = await call(burnedGet, 'GET', '/x?from=2026-10-01&to=2026-10-31', { cookie: alice.cookie })
+    expect(r.json.items).toEqual([{ date: '2026-10-05', active: 600, basal: 1700 }, { date: '2026-10-06', active: 350, basal: 1690 }])
+    const hist = await call(historyRoute, 'GET', '/api/v1/analytics/history?from=2026-10-04&to=2026-10-08', { cookie: alice.cookie })
+    expect(hist.json.burned).toHaveLength(2)
+    expect((await put([{ date: '2026-10-05', active: -1, basal: 0 }])).status).toBe(400)
+  })
+})
 
 describe('history', () => {
   it('returns every day in the range with logged/incomplete markers and targets', async () => {

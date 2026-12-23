@@ -650,6 +650,11 @@ textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 .chart { width: 100%; overflow: hidden; }
 .chart svg { display: block; width: 100%; height: auto; }
 .chart-i { position: relative; touch-action: pan-y; }
+/* energy card (EnergyBalanceChart): resting a quiet blue-grey under the orange of active energy */
+:root { --burn-basal: color-mix(in srgb, var(--blue) 35%, var(--grey, #8e8e93)); --burn-eaten: var(--label, #fff); }
+.burn-tip { white-space: normal; line-height: 1.45; padding: 6px 10px; min-width: 9.5rem; }
+.burn-dot { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 5px; vertical-align: 1px; }
+.burn-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 2px 0; }
 .ctip { position: absolute; left: 0; top: 0; background: var(--surface-2); border-radius: 8px; padding: 4px 10px; font-size: 0.75rem; font-weight: 500; white-space: nowrap; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; box-shadow: 0 6px 18px -4px rgba(0,0,0,.4); }
 .hm-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; overscroll-behavior-x: contain; }
 .hm-wrap::-webkit-scrollbar { display: none; }

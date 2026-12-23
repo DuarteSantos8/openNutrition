@@ -67,7 +67,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Used to scan the barcode on a food package, and to take a photo of a meal or a nutrition label when you choose to.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>openNutrition only writes to Apple Health: what you ate each day (energy, protein, carbohydrates, fat and water), when you switch it on. It does not read your health data.</string>
+	<string>openNutrition reads only the energy you burn each day (active and resting), when you switch it on, to show it next to what you ate in Stats. It reads nothing else.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Used to save what you ate each day (energy, protein, carbohydrates, fat and water) to Apple Health, when you switch it on.</string>
 </dict>

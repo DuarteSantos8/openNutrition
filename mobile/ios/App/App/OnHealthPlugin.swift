@@ -10,8 +10,10 @@ import UIKit
  *
  * Each sample carries a sync identifier of its own ("opennutrition-<day>-<value>") and a newer
  * sync version on every write, so writing a day again replaces what Apple Health has for it
- * instead of adding to it, and removing a day finds exactly what openNutrition wrote. Nothing is
- * read back.
+ * instead of adding to it, and removing a day finds exactly what openNutrition wrote.
+ *
+ * One thing is read, behind a switch of its own: the energy burned each day (active and resting),
+ * for the Energy card in Stats (src/lib/client/healthBurn.ts). Nothing else is read.
  */
 @objc(OnHealthPlugin)
 public class OnHealthPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -23,7 +25,16 @@ public class OnHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "saveDay", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "removeDay", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestBurnedAccess", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readBurned", returnType: CAPPluginReturnPromise),
     ]
+
+    /// what readBurned reads: (payload key, type)
+    static let burned: [(key: String, id: HKQuantityTypeIdentifier)] = [
+        ("active", .activeEnergyBurned),
+        ("basal", .basalEnergyBurned),
+    ]
+    private var burnedTypes: Set<HKObjectType> { Set(OnHealthPlugin.burned.compactMap { HKQuantityType.quantityType(forIdentifier: $0.id) }) }
 
     private let store = HKHealthStore()
 
@@ -59,6 +70,63 @@ public class OnHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         guard HKHealthStore.isHealthDataAvailable() else { call.resolve(["granted": false]); return }
         store.requestAuthorization(toShare: Set(types), read: []) { _, _ in
             call.resolve(["granted": self.granted])
+        }
+    }
+
+    /// The Health dialog for reading active and resting energy. Apple Health never says whether reading
+    /// was allowed (a refusal just reads as no data), so this resolves once the dialog is answered.
+    @objc func requestBurnedAccess(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable() else { call.resolve(["asked": false]); return }
+        store.requestAuthorization(toShare: [], read: burnedTypes) { ok, _ in
+            call.resolve(["asked": ok])
+        }
+    }
+
+    /// { from, to } (YYYY-MM-DD, local days) → { days: [{ date, active?, basal? }] } in kcal: what Apple
+    /// Health counts for each day, the same total its own app shows (duplicates from the watch and the
+    /// phone are merged by the statistics query). A day with nothing is left out.
+    @objc func readBurned(_ call: CAPPluginCall) {
+        guard let from = call.getString("from"), let to = call.getString("to"),
+              let start = OnHealthPlugin.dayRange(from)?.0, let endDay = OnHealthPlugin.dayRange(to)?.0,
+              let end = Calendar.current.date(byAdding: .day, value: 1, to: endDay) else {
+            call.reject("from and to must be YYYY-MM-DD", "invalid")
+            return
+        }
+        Task {
+            var days: [String: [String: Double]] = [:]
+            for b in OnHealthPlugin.burned {
+                guard let type = HKQuantityType.quantityType(forIdentifier: b.id) else { continue }
+                let sums = await self.dailySums(type, start: start, end: end)
+                for (date, v) in sums { days[date, default: [:]][b.key] = v }
+            }
+            let out = days.keys.sorted().map { date -> [String: Any] in
+                var row: [String: Any] = ["date": date]
+                for (k, v) in days[date]! { row[k] = (v * 10).rounded() / 10 }
+                return row
+            }
+            call.resolve(["days": out])
+        }
+    }
+
+    private func dailySums(_ type: HKQuantityType, start: Date, end: Date) async -> [String: Double] {
+        await withCheckedContinuation { (cont: CheckedContinuation<[String: Double], Never>) in
+            let q = HKStatisticsCollectionQuery(
+                quantityType: type,
+                quantitySamplePredicate: HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate),
+                options: .cumulativeSum, anchorDate: start, intervalComponents: DateComponents(day: 1))
+            q.initialResultsHandler = { _, results, _ in
+                var out: [String: Double] = [:]
+                let f = DateFormatter()
+                f.calendar = Calendar(identifier: .gregorian)
+                f.locale = Locale(identifier: "en_US_POSIX")
+                f.timeZone = .current
+                f.dateFormat = "yyyy-MM-dd"
+                results?.enumerateStatistics(from: start, to: end) { stat, _ in
+                    if let v = stat.sumQuantity()?.doubleValue(for: .kilocalorie()), v > 0 { out[f.string(from: stat.startDate)] = v }
+                }
+                cont.resume(returning: out)
+            }
+            self.store.execute(q)
         }
     }
 

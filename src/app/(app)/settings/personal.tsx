@@ -338,6 +338,7 @@ const STATS_NAME: Record<StatsCard, MessageKey> = {
   links: 'stats.custom.card.links',
   heatmap: 'insights.heatmap',
   calories: 'insights.calories',
+  energy: 'burn.title',
   macros: 'insights.macros',
   averages: 'insights.weekly',
   drinks: 'drinks.title',

@@ -10,6 +10,7 @@ import { checkUpdate, type UpdateState } from '@/lib/client/appUpdate'
 import { SettingsLink } from './sections'
 import { IS_LOCAL } from '@/lib/client/local'
 import { appleHealthEnabled, disableAppleHealth, enableAppleHealth, isHealthConnect } from '@/lib/client/appleHealth'
+import { burnedAvailable, burnedEnabled, disableBurned, enableBurned } from '@/lib/client/healthBurn'
 
 const noSubscribe = () => () => {}
 
@@ -23,6 +24,8 @@ export function IphoneSection() {
   const savedOn = useSyncExternalStore(noSubscribe, appleHealthEnabled, () => false)
   const [healthOn, setHealthOn] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
+  const burnSaved = useSyncExternalStore(noSubscribe, burnedEnabled, () => false)
+  const [burnOn, setBurnOn] = useState<boolean | null>(null)
   useEffect(() => {
     if (inApp) appInfo().then(setInfo, () => {})
   }, [inApp])
@@ -56,9 +59,31 @@ export function IphoneSection() {
     }
   }
 
+  // reading the energy burned: Apple Health only, a switch of its own (writing stays the one above)
+  const burn = health && burnedAvailable()
+  const burning = burnOn ?? burnSaved
+  async function toggleBurn(v: boolean) {
+    if (!v) {
+      disableBurned()
+      setBurnOn(false)
+      return
+    }
+    setBusy(true)
+    try {
+      if (await enableBurned()) {
+        setBurnOn(true)
+        toast(t('iphone.burnOn'))
+      } else toast(t('iphone.healthUnavailable'), true)
+    } catch {
+      toast(t('iphone.healthUnavailable'), true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const host = IS_LOCAL ? t('local.thisPhone') : info?.url ? info.url.replace(/^https?:\/\//, '') : '…'
   return (
-    <Section title={t(updates ? 'update.appSection' : 'iphone.section')} footer={health ? t(hk('healthHint')) : undefined}>
+    <Section title={t(updates ? 'update.appSection' : 'iphone.section')} footer={health ? (burn ? `${t(hk('healthHint'))} ${t('iphone.burnHint')}` : t(hk('healthHint'))) : undefined}>
       <Row icon="globe" tint="var(--blue)" title={t('iphone.server')} value={host} subtitle={info?.version ? t('iphone.version', { v: `${info.version} (${info.build})` }) : undefined} />
       <Row icon="phone" tint="var(--grey)" title={t(IS_LOCAL ? 'local.useServer' : 'iphone.changeServer')} chevron onClick={() => void openServerPicker()} />
       {updates && <SettingsLink id="updates" value={update?.available && update.latest ? <span className="text-acc-ink">{t('update.availableShort', { v: update.latest.version })}</span> : undefined} />}
@@ -67,6 +92,13 @@ export function IphoneSection() {
           <span className="lrow-i" style={{ '--tint': 'var(--pink, #ff375f)' } as React.CSSProperties}><Icon name="heart" /></span>
           <span className="lrow-m"><span className="lrow-t">{t(hk('health'))}</span></span>
           <Switch checked={on} onChange={(v) => void toggleHealth(v)} label={t(hk('health'))} disabled={busy} />
+        </div>
+      )}
+      {burn && (
+        <div className="lrow">
+          <span className="lrow-i" style={{ '--tint': 'var(--orange)' } as React.CSSProperties}><Icon name="flame" /></span>
+          <span className="lrow-m"><span className="lrow-t">{t('iphone.burn')}</span></span>
+          <Switch checked={burning} onChange={(v) => void toggleBurn(v)} label={t('iphone.burn')} disabled={busy} />
         </div>
       )}
     </Section>

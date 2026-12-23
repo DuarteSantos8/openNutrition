@@ -691,6 +691,24 @@ export const bodyWeights = pgTable(
   (t) => [uniqueIndex('body_weights_user_date_uq').on(t.userId, t.date)],
 )
 
+/**
+ * Energy burned on a day as Apple Health or Health Connect counts it, read on the phone and sent
+ * here (lib/client/healthBurn.ts): resting (basal) and active kcal, each absent when the phone had
+ * none. Today's row is rewritten until the day is over. Stats shows it against what was eaten.
+ */
+export const energyBurned = pgTable(
+  'energy_burned',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    date: date('date', { mode: 'string' }).notNull(),
+    activeKcal: real('active_kcal'),
+    basalKcal: real('basal_kcal'),
+    source: text('source', { enum: ['apple_health', 'health_connect'] }).notNull(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.date] })],
+)
+
 /** A line about the day ("dinner out", "felt flat at training"): for you, your coach and the check-in. */
 export const dayNotes = pgTable(
   'day_notes',

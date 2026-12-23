@@ -4,7 +4,7 @@
 // logged days; incomplete days say so in the tooltip and the table.
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { weekStartOf } from '@/lib/week'
 import { missingText } from '@/lib/client/checkin'
 import { useApp } from '@/components/AppProvider'
@@ -27,6 +27,9 @@ import type { NutrientCode, NutrientMap } from '@/lib/nutrients/registry'
 import type { MessageKey } from '@/i18n'
 import { intlLocale } from '@/i18n/locales'
 import { STATS_RANGED, statsVisible, type StatsCard } from '@/lib/statsLayout'
+import { EnergyBalanceChart } from '@/components/EnergyBalanceChart'
+import { balanceDays, balanceMacros, balanceSummary, byWeek, type BurnedIn } from '@/lib/energyBalance'
+import { burnedAvailable, burnedEnabled, syncBurned } from '@/lib/client/healthBurn'
 
 interface DayRow {
   date: string
@@ -55,6 +58,7 @@ interface History {
   supplements: { name: string; unit: string; byDate: Record<string, number> }[]
   bodyWeights: { date: string; weightKg: number }[]
   weightGoal: { kg: number; source: 'opengym' | 'manual' } | null
+  burned?: BurnedIn[]
 }
 
 const RANGES = ['7', '30', '90', '365'] as const
@@ -81,6 +85,10 @@ export default function StatsPage() {
   if (h.data && h.data !== kept) setKept(h.data)
   const data = h.data ?? kept
   const switching = !h.data && !!kept
+  // the iPhone app reading Apple Health: bring the energy burned up to date (at most every ten minutes)
+  useEffect(() => {
+    void syncBurned()
+  }, [])
   const locale = intlLocale(user.locale)
   const monthName = (m: number) => new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, m, 15)))
   const dayName = (i: number) => new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 9, 4 + i)))
@@ -276,6 +284,7 @@ export default function StatsPage() {
               />
             </section>
           ),
+          energy: ranged && <EnergyCard data={data} today={to} short={short} monthName={monthName} />,
           micros: ranged && (
             <section className="card" aria-labelledby="mic-h">
               <h2 id="mic-h" className="h-ic"><Icon name="leaf" />{t('insights.micros')}</h2>
@@ -327,6 +336,62 @@ export default function StatsPage() {
         )
       })()}
     </>
+  )
+}
+
+/**
+ * Energy in and out: what was eaten against the energy burned that Apple Health counts (resting and
+ * active, stacked), and the balance of each whole day. Follows the period at the top.
+ */
+function EnergyCard({ data, today, short, monthName }: { data: History; today: string; short: (d: string) => string; monthName: (m: number) => string }) {
+  const { t, fmt } = useApp()
+  const burned = data.burned ?? []
+  const days = balanceDays(data.days, burned, today)
+  const sum = balanceSummary(days)
+  const macros = balanceMacros(data.days, days)
+  const hasMacros = macros.protein !== null || macros.carbohydrate !== null || macros.fat !== null
+  const cols = days.length > 92 ? byWeek(days) : days
+  const e = (v: number) => fmt.energyNum(v)
+  const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${fmt.energyNum(Math.abs(v))}`
+  const tone = (v: number | null) => (v === null ? undefined : v < 0 ? 'var(--green-t)' : v > 0 ? 'var(--red-t)' : undefined)
+  const has = burned.some((b) => b.active !== null || b.basal !== null)
+  // nothing to show and no way to fill it from here (the browser, Android): no card at all
+  if (!has && !burnedAvailable()) return null
+  return (
+    <section className="card" aria-labelledby="burn-h">
+      <h2 id="burn-h" className="h-ic"><Icon name="flame" />{t('burn.title')} ({fmt.energyUnit})</h2>
+      {!has ? (
+        <p className="small muted">
+          {burnedEnabled() ? t('burn.waiting') : t('burn.off')}
+          {!burnedEnabled() && <> <Link href="/settings" className="text-acc-ink">{t('burn.turnOn')} ›</Link></>}
+        </p>
+      ) : (
+        <>
+          <div className="tiles mb-2.5">
+            <div className="tile"><div className="l"><Icon name="flame" />{t('burn.burned')}</div><div className="v">{sum.burned !== null ? e(sum.burned) : '–'}</div>{sum.active !== null && <div className="small muted">{t('burn.ofActive', { v: e(sum.active) })}</div>}</div>
+            <div className="tile"><div className="l"><Icon name="chartLine" />{t('burn.eaten')}</div><div className="v">{sum.eaten !== null ? e(sum.eaten) : '–'}</div>{hasMacros && <div className="small muted num">{(['protein', 'carbohydrate', 'fat'] as const).map((c) => `${t(`nutrient.${c}` as MessageKey).slice(0, 1)} ${macros[c] !== null ? fmt.num(macros[c]!, 0) : '?'}`).join(' · ')} g</div>}</div>
+            <div className="tile"><div className="l"><Icon name="target" />{t('burn.delta')}</div><div className="v" style={{ color: tone(sum.delta) }}>{sum.delta !== null ? signed(sum.delta) : '–'}</div><div className="small muted">{t('burn.perDay')}</div></div>
+            <div className="tile"><div className="l"><Icon name="scale" />{t('burn.period')}</div><div className="v" style={{ color: tone(sum.total) }}>{sum.total !== null ? signed(sum.total) : '–'}</div>{sum.kg !== null && <div className="small muted">≈ {sum.kg > 0 ? '+' : sum.kg < 0 ? '−' : ''}{fmt.num(Math.abs(fmt.weightValue(sum.kg)), 1)} {fmt.weightUnit}</div>}</div>
+          </div>
+          <EnergyBalanceChart
+            cols={cols.map((c) => ({ ...c, basal: c.basal && fmt.energyValue(c.basal), active: c.active && fmt.energyValue(c.active), eaten: c.eaten && fmt.energyValue(c.eaten), delta: c.delta === undefined ? undefined : fmt.energyValue(c.delta) }))}
+            formatValue={(v) => fmt.num(Math.round(v), 0)}
+            formatDate={(d) => (days.length > 92 ? t('burn.weekOf', { d: short(d) }) : short(d))}
+            monthName={monthName}
+            label={t('burn.title')}
+            names={{ basal: t('burn.basal'), active: t('burn.active'), eaten: t('burn.eaten'), burned: t('burn.burned'), delta: t('burn.delta'), soFar: t('insights.soFar') }}
+          />
+          <div className="burn-legend small muted">
+            <span><span className="burn-dot" style={{ background: 'var(--burn-basal)' }} />{t('burn.basal')}</span>
+            <span><span className="burn-dot" style={{ background: 'var(--orange)' }} />{t('burn.active')}</span>
+            <span><span className="burn-dot" style={{ background: 'var(--burn-eaten)', height: 2, verticalAlign: 3 }} />{t('burn.eaten')}</span>
+            <span><span className="burn-dot" style={{ background: 'var(--green)' }} />{t('burn.deficit')}</span>
+            <span><span className="burn-dot" style={{ background: 'var(--red)' }} />{t('burn.surplus')}</span>
+          </div>
+          <p className="small muted mt-2">{t('burn.note', { n: sum.days })}</p>
+        </>
+      )}
+    </section>
   )
 }
 

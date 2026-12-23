@@ -3,12 +3,12 @@
 
 import { nutrientGoals } from '@/lib/nutrientGoals'
 import { startOfWeek, weekStartOf, type WeekStart } from '@/lib/week'
-import { and, asc, eq, gte, lte, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm'
 import { MEASURE_KINDS } from '@/lib/measurements'
 import { findPatterns } from '@/lib/patterns'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { bodyMeasurements, bodyWeights, diaryEntries, foods, supplementIntakes, userSupplements } from '@/db/schema'
+import { bodyMeasurements, bodyWeights, diaryEntries, energyBurned, foods, supplementIntakes, userSupplements } from '@/db/schema'
 import { sumNutrients } from '@/lib/nutrients/calc'
 import { NUTRIENT_BY_CODE, type NutrientCode, type NutrientMap } from '@/lib/nutrients/registry'
 import { HttpError, notFound } from '@/server/http'
@@ -159,6 +159,7 @@ export async function history(db: Db, user: User, from: string, to: string) {
   let streak = 0
   const last = days.length && !days[days.length - 1].logged ? days.length - 2 : days.length - 1
   for (let i = last; i >= 0 && days[i].logged; i--) streak++
+  const burned = await listBurned(db, user.id, from, to)
   const weights = await db
     .select({ date: bodyWeights.date, weightKg: bodyWeights.weightKg, source: bodyWeights.source })
     .from(bodyWeights)
@@ -181,6 +182,7 @@ export async function history(db: Db, user: User, from: string, to: string) {
     },
     supplements: [...suppSeries.entries()].map(([key, v]) => ({ name: key.split('|')[0], unit: v.unit, byDate: v.byDate })),
     bodyWeights: weights,
+    burned,
   }
 }
 
@@ -261,6 +263,37 @@ export async function rings(db: Db, user: User, from: string, to: string): Promi
 }
 
 // ---------------------------------------------------------------- body weight --
+
+// ------------------------------------------------------------- energy burned --
+
+const kcal = z.number().min(0).max(20_000).nullable()
+export const burnedSchema = z.object({
+  source: z.enum(['apple_health', 'health_connect']),
+  days: z.array(z.object({ date: z.iso.date(), active: kcal, basal: kcal })).max(400),
+})
+
+/** The phone's count of each day, as it is now: a day with neither value is taken out. One upsert, one delete. */
+export async function saveBurned(db: Db, userId: string, input: z.infer<typeof burnedSchema>) {
+  // the last of a date wins if the phone sent it twice
+  const byDate = new Map(input.days.map((d) => [d.date, { active: d.active === null ? null : Math.round(d.active), basal: d.basal === null ? null : Math.round(d.basal) }]))
+  const rows = [...byDate].filter(([, v]) => v.active !== null || v.basal !== null).map(([date, v]) => ({ userId, date, activeKcal: v.active, basalKcal: v.basal, source: input.source }))
+  const gone = [...byDate].filter(([, v]) => v.active === null && v.basal === null).map(([date]) => date)
+  if (gone.length) await db.delete(energyBurned).where(and(eq(energyBurned.userId, userId), inArray(energyBurned.date, gone)))
+  if (rows.length)
+    await db
+      .insert(energyBurned)
+      .values(rows)
+      .onConflictDoUpdate({ target: [energyBurned.userId, energyBurned.date], set: { activeKcal: sql`excluded.active_kcal`, basalKcal: sql`excluded.basal_kcal`, source: sql`excluded.source`, updatedAt: sql`now()` } })
+  return rows.length
+}
+
+export async function listBurned(db: Db, userId: string, from: string, to: string) {
+  return db
+    .select({ date: energyBurned.date, active: energyBurned.activeKcal, basal: energyBurned.basalKcal })
+    .from(energyBurned)
+    .where(and(eq(energyBurned.userId, userId), gte(energyBurned.date, from), lte(energyBurned.date, to)))
+    .orderBy(asc(energyBurned.date))
+}
 
 export const weightSchema = z.object({ date: z.iso.date(), weightKg: z.number().min(20).max(400), note: z.string().max(200).nullish() })
 
