@@ -8,6 +8,7 @@ import { apiFetch } from './transport'
 import { localISO } from './format'
 import { QUEUED_HEADER } from './queuedHeader'
 import { breaksFast, type FastsAnswer } from '@/lib/fasting'
+import { UNLOGGED } from './logged'
 import { nutrientsFor, sumNutrients } from '@/lib/nutrients/calc'
 import { VOLUME_UNITS } from '@/lib/nutrients/units'
 import type { NutrientMap } from '@/lib/nutrients/registry'
@@ -446,7 +447,11 @@ async function send(): Promise<void> {
       }
       // a delete of something already gone is done, so is a dose already logged (from a
       // notification); any other refusal will not get better by retrying
-      if (!res.ok && !(op.method === 'DELETE' && res.status === 404) && code !== 'already_taken') onFailed?.(op.label ?? '', data?.error?.message ?? `HTTP ${res.status}`)
+      if (!res.ok && !(op.method === 'DELETE' && res.status === 404) && code !== 'already_taken') {
+        // an addition that will never happen is taken back like an Undo: the meal note asks nothing about it
+        if (op.method === 'POST' && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(UNLOGGED, { detail: PENDING + op.id }))
+        onFailed?.(op.label ?? '', data?.error?.message ?? `HTTP ${res.status}`)
+      }
       sent++
       save()
     }

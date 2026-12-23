@@ -162,6 +162,13 @@
       "when": 1797937317318,
       "tag": "0022_fasts_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798046406917,
+      "tag": "0023_meal_notes",
+      "breakpoints": true
     }
   ]
 }
