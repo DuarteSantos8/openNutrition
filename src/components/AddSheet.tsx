@@ -10,7 +10,7 @@ import { useApp } from './AppProvider'
 import { DrinkSheet, quickWater } from './DrinkSheet'
 import { FoodSheet, logLast, sheetFoodFromFood, type SheetFood } from './FoodSheet'
 import { FoodRow } from './FoodRow'
-import { NumberInput, Sheet, toast, errorText } from './ui'
+import { NumberInput, onEnter, Sheet, toast, errorText } from './ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { addDays, localISO } from '@/lib/client/format'
 import type { Food, StackItem, Totals } from '@/lib/client/types'
@@ -186,7 +186,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
         </div>
 
         <div className="sec-t !mt-0"><span className="h-ic"><Icon name="scale" />{t('insights.weight')}</span></div>
-        <div className="flex gap-2 mb-2">
+        <div className="flex gap-2 mb-2" onKeyDown={onEnter(saveWeight, !!weight)}>
           <NumberInput className="field on2" value={weight} onChange={setWeight} placeholder={`${t('track.weightToday')} (${fmt.weightUnit})`} ariaLabel={t('insights.weight')} />
           <button className="btn tinted sm" onClick={saveWeight} disabled={!weight}>{t('common.save')}</button>
         </div>
