@@ -28,7 +28,8 @@ const pg_trgm = {
   setup: async () => ({ bundlePath: new URL('../pg_trgm.bundle', import.meta.url) }),
 }
 
-let NAME = 'opennutrition'
+/** The usual name of the database. A restored one gets a name of its own (see `make`). */
+const HOME = 'opennutrition'
 
 /** How far the start has come, for the page's first screen. */
 export type BootStep = 'opening' | 'catalogue' | 'migrating' | 'ready'
@@ -48,53 +49,62 @@ export function onBootStep(fn: (s: BootStep) => void) {
 type Store = 'opfs' | 'idb'
 let store: Store | null = null
 
-async function idbExists(): Promise<boolean> {
-  try {
-    const all = await indexedDB.databases()
-    return all.some((d) => d.name?.includes(NAME) && !d.name.includes('files'))
-  } catch {
-    // a web view without indexedDB.databases(): assume it exists, so nothing is ever overwritten
-    return true
-  }
+/** The databases of that name in IndexedDB (PGlite puts a path in front), or null where the web view cannot list them. */
+async function idbNamed(name: string): Promise<string[] | null> {
+  if (!indexedDB.databases) return null
+  const all = await indexedDB.databases()
+  return all.map((d) => d.name ?? '').filter((n) => n === name || n.endsWith('/' + name))
 }
 
 // Safari's web view (the iPhone app) allows only a couple of hundred open sync access handles, far
 // fewer than PGlite's OPFS pool needs for this database, so there it is always IndexedDB.
 const webkit = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Android/.test(navigator.userAgent)
 
+/** Set when the web view has a private file system but did not hand it out this time. */
+let opfsFailed: unknown = null
+
 async function opfsRoot(): Promise<FileSystemDirectoryHandle | null> {
   if (webkit) return null
+  // the synchronous file access PGlite needs only exists in workers of newer web views
+  const able = typeof (globalThis as { FileSystemFileHandle?: { prototype: object } }).FileSystemFileHandle?.prototype === 'object' && 'createSyncAccessHandle' in FileSystemFileHandle.prototype
+  if (!able) return null
   try {
     const root = await navigator.storage.getDirectory()
-    // the synchronous file access PGlite needs only exists in workers of newer web views
-    const ok = typeof (globalThis as { FileSystemFileHandle?: { prototype: object } }).FileSystemFileHandle?.prototype === 'object' && 'createSyncAccessHandle' in FileSystemFileHandle.prototype
-    return ok ? root : null
-  } catch {
+    opfsFailed = null
+    return root
+  } catch (e) {
+    opfsFailed = e
     return null
   }
 }
 
-async function opfsExists(): Promise<boolean> {
+async function opfsExists(name: string): Promise<boolean> {
   const root = await opfsRoot()
   if (!root) return false
   try {
-    await root.getDirectoryHandle(NAME)
+    await root.getDirectoryHandle(name)
     return true
-  } catch {
-    return false
+  } catch (e) {
+    // anything else says nothing about whether it is there
+    if ((e as Error).name === 'NotFoundError') return false
+    throw e
   }
 }
 
-async function pickStore(): Promise<Store> {
+// a web view that cannot list its databases: assume it exists, so nothing is ever overwritten
+const idbExists = async (name: string) => (await idbNamed(name).catch(() => null))?.length !== 0
+
+/** Where the database of that name is, or where a new one goes. */
+async function pickStore(name: string): Promise<Store> {
   if (store) return store
-  if (await opfsExists()) store = 'opfs'
-  else if (await idbExists()) store = 'idb'
+  if (await opfsExists(name)) store = 'opfs'
+  else if (await idbExists(name)) store = 'idb'
   else store = (await opfsRoot()) ? 'opfs' : 'idb'
   return store
 }
 
-async function exists(): Promise<boolean> {
-  return (await pickStore()) === 'opfs' ? opfsExists() : idbExists()
+async function exists(name: string): Promise<boolean> {
+  return (await pickStore(name)) === 'opfs' ? opfsExists(name) : idbExists(name)
 }
 
 async function seed(): Promise<Blob | null> {
@@ -120,24 +130,58 @@ async function migrate(db: Db) {
 
 let current: PGlite | null = null
 
-async function open(loadDataDir?: Blob, spare = 150): Promise<DbHandle> {
-  const where = await pickStore()
+interface Started {
+  client: PGlite
+  close: () => Promise<void>
+}
+
+const after = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms))
+
+/** Postgres on the database of that name, as it is: nothing is migrated yet. */
+async function start(name: string, loadDataDir?: Blob, spare = 150): Promise<Started> {
+  const where = await pickStore(name)
   mark('store ' + where)
   // a Postgres data directory with the catalogue is about 1,100 files; the pool of open file
   // handles must hold all of them and what comes on top (the default of 1,000 is too small). After
   // opening it is trimmed to `spare` free ones, and all migrations together run on those: from an
   // empty database that is about 170 new files, and running out of them stops Postgres for good
-  const place = where === 'opfs' ? { fs: new OpfsAhpFS(NAME, { initialPoolSize: 1250, maintainedPoolSize: spare }) } : { dataDir: `idb://${NAME}` }
-  const client = new PGlite({ ...place, extensions: { pg_trgm }, ...(loadDataDir ? { loadDataDir } : {}) })
-  const db = drizzle(client, { schema }) as unknown as Db
+  const fs = where === 'opfs' ? new OpfsAhpFS(name, { initialPoolSize: 1250, maintainedPoolSize: spare }) : null
+  const client = new PGlite({ ...(fs ? { fs } : { dataDir: `idb://${name}` }), extensions: { pg_trgm }, ...(loadDataDir ? { loadDataDir } : {}) })
+  const close = async () => {
+    // a Postgres that crashed rejects or never answers, and then keeps its files locked for the next try
+    const done = await Promise.race([client.close().then(() => true, () => false), after(5000).then(() => false)])
+    if (!done) await fs?.closeFs().catch(() => {})
+  }
   try {
     await client.waitReady
-    mark('postgres up')
-    onStep('migrating')
+  } catch (e) {
+    await close()
+    throw e
+  }
+  mark('postgres up')
+  return { client, close }
+}
+
+/** The page before this one may still be holding the files for a moment (a reload): wait for it. */
+async function startPatiently(name: string, spare?: number): Promise<Started> {
+  for (let left = 8; ; left--) {
+    try {
+      return await start(name, undefined, spare)
+    } catch (e) {
+      if (!left || (e as Error).name !== 'NoModificationAllowedError') throw e
+      await after(500)
+    }
+  }
+}
+
+/** Brings it up to date and makes it the one the app works with. */
+async function ready({ client, close }: Started): Promise<DbHandle> {
+  const db = drizzle(client, { schema }) as unknown as Db
+  onStep('migrating')
+  try {
     await migrate(db)
   } catch (e) {
-    // give the files back, for another try in this same start; a Postgres that crashed may never answer
-    await Promise.race([client.close().catch(() => {}), new Promise((ok) => setTimeout(ok, 3000))])
+    await close()
     throw e
   }
   current = client
@@ -150,45 +194,86 @@ async function open(loadDataDir?: Blob, spare = 150): Promise<DbHandle> {
     db,
     close: async () => {
       if (current === client) current = null
-      await client.close()
+      await close()
     },
   }
 }
 
-const SEEDED = '/.catalogue-loaded'
-/** There while a database is being made. Still there at the next start: it never was finished, so nobody used it. */
-const MAKING = '/.database-in-the-making'
-/** The name of the database, when it is not the usual one (see startAgain). */
+// What is noted beside the database (in the files' store). One rule holds all of it together: a database
+// that was ever handed to the app is only deleted once another one has taken its place, finished.
+/** The name of the finished database. Written in one go, and that is the moment a new one takes over. */
 const NAMED = '/.database-name'
+/** The same from before databases had names of their own (up to 0.3.3): the one called HOME is finished. */
+const SEEDED = '/.catalogue-loaded'
+/** The name of a database that is being made. Still noted at the next start: it broke off, nobody ever used it. */
+const MAKING = '/.database-in-the-making'
+/** The name of a database that another one is replacing, until it is deleted. */
+const REPLACED = '/.database-replaced'
+
 const EMPTY_SPARE = 400
 
-/** What a mark says, null without it. Storage that does not answer is an error, never "no mark". */
+/** What a note says, null without it. Storage that does not answer is an error, never "no note". */
 const read = (path: string) =>
   readFile(path, 'utf8').catch((e: { code?: string }) => {
     if (e.code === 'ENOENT') return null
     throw e
   })
-const has = async (path: string) => (await read(path)) !== null
 
-/** A new database, with the catalogue or from a backup. Broken off half-way, the next start makes it again. */
-async function make(packed: Blob | null): Promise<DbHandle> {
-  await writeFile(MAKING, '1')
-  await deleteDatabases()
-  const h = await open(packed ?? undefined, EMPTY_SPARE)
-  if (packed) await writeFile(SEEDED, '1')
-  await rm(MAKING, { force: true })
-  return h
+async function remove(name: string): Promise<void> {
+  if ((await pickStore(name)) === 'opfs') {
+    await (await opfsRoot())?.removeEntry(name, { recursive: true }).catch((e: Error) => {
+      if (e.name !== 'NotFoundError') throw e
+    })
+    return
+  }
+  await Promise.all(
+    ((await idbNamed(name)) ?? [`/pglite/${name}`]).map(
+      (n) =>
+        new Promise<void>((resolve, reject) => {
+          const req = indexedDB.deleteDatabase(n)
+          req.onsuccess = () => resolve()
+          req.onerror = () => reject(req.error)
+          req.onblocked = () => reject(new Error('the database is still in use'))
+        }),
+    ),
+  )
+}
+
+/** Clears away what an earlier start could not finish. `name` is the finished database, if there is one. */
+async function tidy(name: string | null): Promise<void> {
+  for (const note of [MAKING, REPLACED]) {
+    const other = await read(note)
+    if (other === null) continue
+    // without a finished one, the replacement never happened
+    if (other !== name && !(note === REPLACED && name === null)) await remove(other)
+    await rm(note, { force: true })
+  }
 }
 
 /**
- * A database that does not open and has no mark that its first start was finished. Most likely that start
- * broke off before the mark existed (up to 0.3.3), and it would fail on every start from then on. That
- * is no proof that it is empty, so it stays where it is and a new one is made beside it.
+ * A new database, with the catalogue or from a backup, that takes the place of `old`. Until it is
+ * finished the old one stays as it is, whatever happens; broken off, the next start clears the rest away.
  */
-async function startAgain(): Promise<DbHandle> {
-  NAME = `opennutrition-${Date.now()}`
-  await writeFile(NAMED, NAME)
-  return make(await catalogue())
+async function make(packed: Blob | null, old: string | null): Promise<DbHandle> {
+  const name = (await exists(HOME)) ? `${HOME}-${Date.now()}` : HOME
+  await writeFile(MAKING, name)
+  let h: DbHandle | null = null
+  try {
+    h = await ready(await start(name, packed ?? undefined, EMPTY_SPARE))
+    if (packed) {
+      if (old !== null) await writeFile(REPLACED, old)
+      await writeFile(NAMED, name)
+    }
+    // without the catalogue it is not finished: a later start tries again (see createDb)
+    await rm(MAKING, { force: true })
+  } catch (e) {
+    await h?.close()
+    // whatever was noted last decides which of the two stays
+    await read(NAMED).then((named) => tidy(named ?? old)).catch(() => {})
+    throw e
+  }
+  if (packed) await tidy(name).catch(() => {})
+  return h
 }
 
 async function catalogue(): Promise<Blob | null> {
@@ -198,37 +283,57 @@ async function catalogue(): Promise<Blob | null> {
   return packed
 }
 
-/** Nothing of the person's own in it yet: a database a first start left behind half-made. */
-async function untouched(db: Db): Promise<boolean> {
-  const d = db as unknown as { session: { all: (q: unknown) => Promise<{ n: number }[]> } }
-  const { sql } = await import('drizzle-orm')
-  const [row] = await d.session.all(sql`select (select count(*) from foods)::int + (select count(*) from diary_entries)::int + (select count(*) from body_weights)::int as n`)
-  return row.n === 0
+/** Nothing of the person's own in it, and no catalogue either: what a first start left behind half-made. */
+async function untouched(client: PGlite): Promise<boolean> {
+  const tables = ['foods', 'diary_entries', 'body_weights', 'body_measurements', 'supplement_intakes', 'user_supplements', 'fasts', 'day_notes']
+  // no tables at all: not even its first start got as far as a screen
+  const there = await client.query<{ n: number }>("select count(*)::int as n from information_schema.tables where table_schema = 'public' and table_name = 'diary_entries'")
+  if (!there.rows[0].n) return true
+  for (const t of tables) {
+    const rows = await client.query(`select 1 from ${t} limit 1`).catch((e: { code?: string }) => {
+      // a table that a later version brought
+      if (e.code === '42P01') return { rows: [] }
+      throw e
+    })
+    if (rows.rows.length) return false
+  }
+  return true
 }
 
 export async function createDb(): Promise<DbHandle> {
   onStep('opening')
-  NAME = (await read(NAMED)) ?? 'opennutrition'
-  if ((await has(MAKING)) || !(await exists())) return make(await catalogue())
-  if (await has(SEEDED)) return open()
-  let h: DbHandle
-  try {
-    h = await open(undefined, EMPTY_SPARE)
-  } catch (e) {
-    if ((await pickStore()) !== 'opfs') throw e
-    return startAgain()
+  const named = (await read(NAMED)) ?? ((await read(SEEDED)) === null ? null : HOME)
+  const there = await exists(named ?? HOME)
+  if (named !== null) {
+    await tidy(named).catch(() => {})
+    if (there) return ready(await startPatiently(named))
+    // it was finished once and is not found: only trust that when the storage itself answered
+    if (opfsFailed) throw opfsFailed
+    return make(await catalogue(), null)
   }
-  // A first start without the catalogue (it did not load) leaves an empty database behind. As long
-  // as nothing was logged, start over with the catalogue.
-  if (!(await untouched(h.db))) {
-    // it opens and is in use: from here on it is a finished one, whatever happens later
-    await writeFile(SEEDED, '1')
+  // nothing was ever finished: what is noted as in the making was never used by anybody
+  const broken = await read(MAKING)
+  if (broken !== null) await tidy(null)
+  if (!there || broken === HOME) return make(await catalogue(), null)
+  // One without a note: from before there were notes, or made without the catalogue. Look before
+  // anything is changed, and only what is empty is replaced.
+  const old = await startPatiently(HOME, EMPTY_SPARE)
+  let empty: boolean
+  try {
+    empty = await untouched(old.client)
+  } catch (e) {
+    await old.close()
+    throw e
+  }
+  if (!empty) {
+    const h = await ready(old)
+    await writeFile(NAMED, HOME)
     return h
   }
   const packed = await catalogue()
-  if (!packed) return h
-  await h.close()
-  return make(packed)
+  if (!packed) return ready(old)
+  await old.close()
+  return make(packed, HOME)
 }
 
 const g = globalThis as unknown as { __onDb?: Promise<DbHandle> }
@@ -239,30 +344,6 @@ export async function backup(): Promise<Blob> {
   if (!current) throw new Error('the database is not open')
   await current.exec('CHECKPOINT')
   return current.dumpDataDir('gzip')
-}
-
-async function deleteDatabases(): Promise<void> {
-  if ((await pickStore()) === 'opfs') {
-    const root = await opfsRoot()
-    await root?.removeEntry(NAME, { recursive: true }).catch((e: Error) => {
-      if (e.name !== 'NotFoundError') throw e
-    })
-    return
-  }
-  const all = await indexedDB.databases()
-  await Promise.all(
-    all
-      .filter((d) => d.name?.includes(NAME) && !d.name.includes('files'))
-      .map(
-        (d) =>
-          new Promise<void>((resolve, reject) => {
-            const req = indexedDB.deleteDatabase(d.name!)
-            req.onsuccess = () => resolve()
-            req.onerror = () => reject(req.error)
-            req.onblocked = () => reject(new Error('the database is still in use'))
-          }),
-      ),
-  )
 }
 
 /** A gzip that unpacks without error and holds a Postgres data directory (its PG_VERSION file). */
@@ -309,14 +390,19 @@ export async function restore(file: Blob): Promise<void> {
   } finally {
     await probe?.close().catch(() => {})
   }
-  const old = g.__onDb
-  g.__onDb = undefined
-  if (old) await (await old).close().catch(() => {})
-  g.__onDb = make(file).catch((e) => {
+  const before = g.__onDb
+  // everything that asks for the database from here on waits for the restored one
+  const restored = (async () => {
+    await (await before?.catch(() => null))?.close()
+    const old = (await read(NAMED)) ?? ((await exists(HOME)) ? HOME : null)
+    return make(file, old)
+  })()
+  g.__onDb = restored
+  await restored.catch((e) => {
+    // the old one is still there: the next request opens it again
     g.__onDb = undefined
     throw e
   })
-  await g.__onDb
 }
 
 export function getDb(): Promise<Db> {

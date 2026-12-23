@@ -859,9 +859,9 @@ button.train-chip::after { content: ''; position: absolute; inset: -9px 0; }
 .bar.goalbar { position: relative; overflow: visible; }
 .bar.goalbar b { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 1px; background: var(--yellow); transform: translateX(-1px); }
 
-.t-pct { width: 38px; flex: none; text-align: end; font-size: 0.8125rem; color: var(--label-dim); }
+.t-pct { min-width: 38px; flex: none; white-space: nowrap; text-align: end; font-size: 0.8125rem; color: var(--label-dim); }
 /* a small phone: a long name (Kohlenhydrate, Mittagessen) must not eat the number or be cut by the buttons */
-@media (max-width: 359px) { .t-row { gap: 8px; } .t-row .lrow-t { font-size: 0.9375rem; } .t-row .t-in { min-width: 44px; } .t-row .t-u { width: 26px; } .t-row .t-pct { width: 32px; } }
+@media (max-width: 359px) { .t-row { gap: 8px; } .t-row .lrow-t { font-size: 0.9375rem; } .t-row .t-in { min-width: 44px; } .t-row .t-u { width: 26px; } .t-row .t-pct { min-width: 32px; } }
 
 /* swipe sides in other colours (favourite, take, ...) */
 .swpane.t-yellow { background: color-mix(in srgb, var(--yellow) 22%, var(--surface)); }
