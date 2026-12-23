@@ -118,10 +118,12 @@ export const supplementSearchSchema = z.object({
 })
 
 export async function searchSupplements(db: Db, userId: string, input: z.infer<typeof supplementSearchSchema>, locale?: string) {
-  // "维生素d 2" / "vitamin d 3": a space between a vitamin letter and its dose number is a typo,
-  // not a second term ("2" alone matched the "2,000 IU" of vitamin D3). Join them before splitting.
+  // "维生素d 2" / "vitamin d 3": a space between a vitamin letter and its series number (D2, B12,
+  // K2) is a typo, not a second term ("2" alone matched the "2,000 IU" of vitamin D3). Join only
+  // series numbers 1-12 at the end of a term (or before a conjunction); dosage queries such as
+  // "维生素c 50 mg" or "vitamin b 50" keep their separate number and unit.
   const key = searchKey(input.q).replace(
-    /(^|[\s和与及、])((?:维生素|維生素)\s*[a-z]|vitamin\s+[a-z]|[a-z])\s+(\d{1,2})(?=$|[\s和与及、])/g,
+    /(^|[\s和与及、])((?:维生素|維生素)\s*[bdk]|vitamin\s+[bdk]|[bdk])\s+(1[0-2]|[1-9])(?=\s*(?:$|[和与及、]))/g,
     '$1$2$3',
   )
   const where: SQL[] = [visibleTo(userId)]

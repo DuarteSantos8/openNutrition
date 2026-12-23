@@ -207,6 +207,15 @@ describe('Chinese search terms', () => {
       expect(spaced, q).not.toContain(d3Id)
     }
 
+    // a dosage after the vitamin letter is not a series number: "维生素c 50 mg" keeps 50 and mg
+    const c50 = await product('zh-c-50', '维生素 C 50 mg')
+    const enC50 = await product('en-c-50', 'Vitamin C 50 mg')
+    const dosage = ids(await searchZh('维生素c 50 mg'))
+    expect(dosage).toContain(c50)
+    expect(dosage).toContain(enC50)
+    expect(dosage).not.toContain(d3en)
+    expect(dosage).not.toContain(d2en)
+
     // a bare 维生素d still finds both doses
     const bare = ids(await searchZh('维生素d'))
     expect(bare).toContain(d2en)
