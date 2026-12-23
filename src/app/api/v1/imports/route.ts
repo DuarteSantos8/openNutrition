@@ -1,4 +1,4 @@
-import { filesFromForm, listImports, MAX_FILE_BYTES, MAX_FILES, previewImport, runImport } from '@/modules/imports/service'
+import { choicesFromForm, filesFromForm, listImports, MAX_FILE_BYTES, MAX_FILES, previewImport, runImport } from '@/modules/imports/service'
 import { withUser } from '@/server/api'
 import { HttpError, json, limit, route } from '@/server/http'
 import { LIMITS } from '@/server/ratelimit'
@@ -8,7 +8,7 @@ export const GET = route(async (req) => {
   return json({ items: await listImports(db, user.id) })
 })
 
-/** Multipart form with `files` (CSV); `preview=1` only says what would happen. */
+/** Multipart form with `files` (CSV); `preview=1` only says what would happen. `choices` (JSON): what the person decided about a library file. */
 export const POST = route(async (req) => {
   const { db, user } = await withUser(req)
   limit('import', user.id, LIMITS.upload)
@@ -22,5 +22,5 @@ export const POST = route(async (req) => {
   }
   const files = await filesFromForm(form)
   if (form.get('preview') === '1') return json(await previewImport(db, user, files))
-  return json({ import: await runImport(db, user, files) }, { status: 201 })
+  return json({ import: await runImport(db, user, files, choicesFromForm(form)) }, { status: 201 })
 })

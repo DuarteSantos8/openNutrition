@@ -16,6 +16,9 @@ import { basisFromSnapshot, snapshotFromFood } from '../diary/snapshot'
 export type Recipe = typeof recipes.$inferSelect
 export type RecipeIngredient = typeof recipeIngredients.$inferSelect
 
+/** a big batch from an imported file can have more than sixty, and has to stay editable */
+export const MAX_INGREDIENTS = 200
+
 export const recipeSchema = z.object({
   name: z.string().trim().min(1).max(120),
   servings: z.number().positive().max(100),
@@ -24,9 +27,9 @@ export const recipeSchema = z.object({
   tags: tagsSchema.optional(),
   ingredients: z
     .array(z.object({ foodId: z.uuid(), amount: z.number().positive().max(100000), unit: z.string().min(1).max(40) }))
-    .max(60),
+    .max(MAX_INGREDIENTS),
   /** ingredients (by their id, of a recipe of one's own) whose food has been deleted: they stay in with the values they had */
-  keep: z.array(z.uuid()).max(60).optional(),
+  keep: z.array(z.uuid()).max(MAX_INGREDIENTS).optional(),
 })
 
 async function buildIngredients(db: Db, userId: string, recipeId: string, list: z.infer<typeof recipeSchema>['ingredients']) {

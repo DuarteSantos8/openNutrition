@@ -5,8 +5,8 @@
 import type { NutrientCode, NutrientMap } from '@/lib/nutrients/registry'
 import { readFatSecret } from './fatsecret'
 
-/** RFC 4180 CSV (also ; or tab separated), quotes and line breaks inside quotes included. */
-export function parseCsv(text: string): string[][] {
+/** RFC 4180 CSV (also ; or tab separated), quotes and line breaks inside quotes included. `blankRows` keeps empty lines, so an index is the line in the spreadsheet. */
+export function parseCsv(text: string, opts: { blankRows?: boolean } = {}): string[][] {
   const src = text.replace(/^﻿/, '')
   const first = src.split(/\r?\n/, 1)[0] ?? ''
   const sep = [',', ';', '\t'].map((s) => [s, first.split(s).length] as const).sort((a, b) => b[1] - a[1])[0][0]
@@ -29,7 +29,7 @@ export function parseCsv(text: string): string[][] {
     } else if (c === '\n' || c === '\r') {
       if (c === '\r' && src[i + 1] === '\n') i++
       row.push(cell)
-      if (row.some((x) => x.trim() !== '')) rows.push(row)
+      if (opts.blankRows || row.some((x) => x.trim() !== '')) rows.push(row)
       row = []
       cell = ''
     } else cell += c
@@ -39,7 +39,7 @@ export function parseCsv(text: string): string[][] {
   return rows
 }
 
-export type ImportApp = 'myfitnesspal' | 'cronometer' | 'loseit' | 'fatsecret' | 'lifesum' | 'generic'
+export type ImportApp = 'myfitnesspal' | 'cronometer' | 'loseit' | 'fatsecret' | 'lifesum' | 'generic' | 'library'
 
 export interface FoodRow {
   date: string

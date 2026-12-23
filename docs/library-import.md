@@ -1,0 +1,58 @@
+# Your recipes and foods from a file
+
+Settings, Import from another app, "Your recipes and foods". Get the template there, fill it in with any
+spreadsheet app, save it as CSV and choose it. You see a preview first, and one tap undoes the import.
+
+## The file
+
+One table with a header row. **Every row says "this much of this", and its numbers are for that amount.**
+
+- A row with something in `recipe` is one ingredient of that recipe. Ten ingredients are ten rows.
+- A row without `recipe` is a food of your own.
+- A row with `recipe` but without `name` holds the totals of the whole recipe (optional). With an amount
+  ("1", "portion") the totals are for that many portions.
+
+| Column | What goes in |
+|---|---|
+| `recipe` | The recipe's name, the same on each of its rows. Empty for a food of your own |
+| `portions` | How many portions the recipe makes, up to 100. Once is enough; without it, 1 |
+| `cooked_weight_g` | What the finished dish weighs, if you know it. Once is enough |
+| `name` | The ingredient or the food. The only column a food cannot do without, next to its calories |
+| `brand` | Optional |
+| `amount`, `unit` | `150` `g`, `2` `tbsp`, `3` `piece`. Units: g, kg, oz, lb, ml, cl, dl, l, cup, tbsp, tsp, fl oz; any other word is a count |
+| `grams` | What that amount weighs: 3 pieces, `210`. For a food given per 100 g it is the weight of one portion |
+| `energy_kcal` | Or `energy_kj`. Needed for a food of your own, optional for an ingredient |
+| `protein_g`, `carbs_g`, `fat_g` | Optional, like `fibre_g`, `sugar_g`, `saturated_fat_g`, `salt_g` or `sodium_mg` |
+
+Any other nutrient the app knows works under its name and unit (`iron_mg`, `vitamin_c_mg`). An empty cell
+stays unknown, it is never read as zero.
+
+```csv
+recipe,portions,cooked_weight_g,name,amount,unit,grams,energy_kcal,protein_g,carbs_g,fat_g
+Lentil stew,4,1450,Lentils,300,g,,,,,
+Lentil stew,,,Carrots,3,piece,210,,,,
+Lentil stew,,,,,,,1410,78,190,33.5
+,,,Seed crackers,1,piece,12,58,2.1,3.4,3.9
+,,,Canteen soup,1,portion,,180,7,22,6
+```
+
+Commas, semicolons or tabs between the columns, `1.5` or `1,5`, any order of columns. Capitals and spaces in
+the headers do not matter.
+
+## What happens to it
+
+- An ingredient is looked up among the foods in the file, then your own foods, then the catalogue. Only the
+  same name is taken without asking. Everything else is shown to you: take the closest match, pick another food,
+  use the numbers from the file, or leave it out.
+- An amount the food does not understand ("1 can") is asked for, not guessed.
+- A recipe with open ingredients stays out until they are decided. If the file has its totals, it can come as
+  one food per portion instead, marked as an estimate.
+- A food with the same name as a recipe in the file is taken for that recipe and stays out, unless another
+  recipe has it as an ingredient.
+- Rows that cannot be read are listed with their row number and the reason.
+- What is here already, by name, stays out: the same file twice brings nothing twice.
+- Your foods are private. They show up in your search and never go into the shared catalogue.
+- Undo takes the recipes and foods back out. What you changed since stays, and so does a food that one of your
+  recipes uses. The diary keeps its numbers.
+
+At most 200 ingredients per recipe, 1000 recipes and 5000 foods per import.

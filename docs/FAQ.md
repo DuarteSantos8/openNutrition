@@ -62,6 +62,8 @@ Its ideas are welcome, and it stays a good choice if you want a simple app that 
 
 Yes. Food and weight exports from MyFitnessPal, Cronometer, Lose It! and FatSecret (its Detailed report, in any app language) are supported, and so is a plain CSV. When a row says how much you ate in grams or millilitres ("Pane Bianco, 80 g"), the import also makes a food of your own from it, per 100 g or 100 ml, links the rows to it and offers it in your search. You get a preview first, and one tap undoes the whole import if it was not what you wanted.
 
+Your own recipes and foods come over too, from one CSV with a template: Settings, Import from another app, "Your recipes and foods". What goes in each column is in [Your recipes and foods from a file](library-import.md).
+
 
 ## Food data and AI
 

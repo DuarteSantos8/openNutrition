@@ -129,6 +129,15 @@ function unitInfo(word: string): { unit: string; factor: number } | null {
   for (const [re, unit, factor] of UNITS) if (re.test(word)) return { unit, factor }
   return null
 }
+/** A unit on its own ("g", "EL", "dl") as one of ours and how many of it that is, or null for a count ("Stück", "slice"). */
+export function readUnit(word: string): { unit: string; factor: number } | null {
+  const w = word.trim()
+  if (/^fl\.?[ _]?oz\.?$/i.test(w)) return { unit: 'fl_oz', factor: 1 }
+  // the Chinese patterns look at the start of a line; here the whole word has to be the unit
+  for (const [re, unit, factor] of ZH_UNITS) if (re.test(w) && !w.replace(re, '')) return { unit, factor }
+  for (const [re, unit, factor] of UNITS) if (re.test(w)) return { unit, factor }
+  return null
+}
 const NOISE = /\b(to taste|nach belieben|optional|for serving|zum servieren|finely|fein|chopped|gehackt|diced|gewürfelt|sliced|geschnitten|minced|fresh|frisch|large|gross|small|klein|medium|mittel|about|etwa|ca\.?|of)\b/gi
 
 export function parseIngredientLine(line: string): ParsedLine {

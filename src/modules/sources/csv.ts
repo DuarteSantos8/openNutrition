@@ -55,6 +55,13 @@ export function key(header: string): string {
   return base
 }
 
+/** The nutrient a header names ("Energy (kJ)", "Salt", "carbs"), or undefined. */
+export function nutrientField(header: string): NutrientCode | 'energyKj' | 'salt' | undefined {
+  const k = key(header)
+  const f = ALIASES[k] ?? (isNutrientCode(k) ? k : undefined)
+  return f && (f === 'energyKj' || f === 'salt' || isNutrientCode(f)) ? f : undefined
+}
+
 /** Which field each column is; columns nobody knows are left out. Throws without a name column. */
 export function mapHeader(header: string[]): Map<number, Field> {
   const out = new Map<number, Field>()
