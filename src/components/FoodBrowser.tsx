@@ -5,7 +5,7 @@
 // own products and the catalogue's categories.
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from './AppProvider'
 import { SwipeRow } from './SwipeRow'
 import { FoodRow } from './FoodRow'
@@ -55,6 +55,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
     setOftenState(v)
     localStorage.setItem('on.recentOrder', v ? 'often' : 'latest')
   }
+  const done = useRef(false)
   const favs = useApi<{ items: Food[] }>('/api/v1/favourites')
   const favIds = new Set(favs.data?.items.map((f) => f.id))
   const dq = useDebounced(q.trim(), 220)
@@ -103,6 +104,11 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
           aria-label={t('add.searchPlaceholder')}
           value={q}
           onChange={(e) => setQ(e.target.value)}
+          // the last search is done with once something from it is logged: typing starts the next one
+          onClick={(e) => {
+            if (done.current) e.currentTarget.select()
+            done.current = false
+          }}
         />
         {q && (
           <button className="fb-clear" onClick={() => setQ('')} aria-label={t('common.clear')}>
@@ -148,7 +154,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
       )}
 
       {searching ? (
-        <SearchResults q={dq} category={category} byProtein={byProtein} onPick={(f) => pick(f, 'search')} onQuick={(f) => void logLast(f, date, meal, t, user.locale).catch((e) => toast(errorText(e, t), true))} pickedIds={pickedIds} mode={mode} date={date} meal={meal} onRecipe={(food) => setSelected({ food, kind: 'recipe' })} />
+        <SearchResults q={dq} category={category} byProtein={byProtein} onPick={(f) => pick(f, 'search')} onQuick={(f) => { done.current = true; void logLast(f, date, meal, t, user.locale).catch((e) => toast(errorText(e, t), true)) }} pickedIds={pickedIds} mode={mode} date={date} meal={meal} onRecipe={(food) => setSelected({ food, kind: 'recipe' })} />
       ) : (
         <>
           <div className="seg-range" data-tour="add-tabs">
@@ -203,6 +209,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
         date={date}
         meal={meal}
         sourceKind={selected?.kind}
+        onLogged={() => { done.current = true }}
         favourite={selected?.food.foodId ? favIds.has(selected.food.foodId) : false}
       />
       <QuickSheet open={quick} onClose={() => setQuick(false)} date={date} meal={meal} />

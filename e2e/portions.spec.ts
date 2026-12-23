@@ -18,6 +18,13 @@ test('save my own portion and log with it', async ({ page }) => {
   await expect(sheet.locator('.pill-select').first()).toContainText('my bowl')
   await expect(sheet.getByLabel('Amount', { exact: true })).toHaveValue('1')
   await sheet.getByRole('button', { name: /^Log/ }).click()
+  // the next food: a tap on the field and typing, nothing to clear first
+  await expect(sheet).toBeHidden()
+  const search = page.getByPlaceholder('Search foods and brands')
+  await search.click()
+  await expect.poll(() => search.evaluate((e: HTMLInputElement) => e.selectionEnd! - e.selectionStart!)).toBeGreaterThan(0)
+  await page.keyboard.type('milk')
+  await expect(search).toHaveValue('milk')
   await page.goto('/')
   await expect(page.locator('section[aria-label="Breakfast"]')).toContainText('my bowl')
 })
