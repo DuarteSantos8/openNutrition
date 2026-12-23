@@ -10,7 +10,7 @@ import { FoodSheet, lastPortion, logLast, onceAtATime, sheetFoodFromEntry, sheet
 import { defaultMeal } from '@/components/AddSheet'
 import { whatFits } from '@/lib/client/suggest'
 import { nutrientsFor } from '@/lib/nutrients/calc'
-import { foodChanged, undoToast, type Logged } from '@/components/undo'
+import { foodChanged, logAgain, undoToast, type Logged } from '@/components/undo'
 import Icon from '@/components/Icon'
 import { canCorrect, QuickSheet } from '@/components/QuickSheet'
 import { isPartial, Macros } from '@/components/Macros'
@@ -47,24 +47,6 @@ import { isLogged, newPlanId, plannedOn, weekdayOf, type MealPlanItem } from '@/
 import { usePatchMe } from './settings/usePatchMe'
 import { markPeeked, peekDue, tourOpen, useTour } from '@/lib/client/tour'
 import { nudgeSideways } from '@/lib/client/peek'
-
-/** Undo a delete: the same food, amount, meal and day again (from the entry's own snapshot). */
-async function logAgain(e: Entry) {
-  const s = e.snapshot
-  await api('/api/v1/diary/entries', {
-    hint: { name: e.name, nutrients: e.nutrients },
-    body: {
-      date: e.date,
-      mealSlot: e.mealSlot,
-      amount: e.amount,
-      unit: e.unit,
-      sourceKind: 'copy',
-      estimated: e.estimated,
-      ...(e.recipeId ? { recipeId: e.recipeId } : e.foodId ? { foodId: e.foodId } : { snapshot: { name: e.name, brand: e.brand, source: s.source, basisUnit: s.basisUnit, nutrients: s.nutrients, servings: s.servings, defaultServingId: s.defaultServingId, license: s.license, attribution: s.attribution } }),
-    },
-  })
-  invalidate('/api/v1/diary/', '/api/v1/analytics/')
-}
 
 export default function TodayPage() {
   const { t, fmt, user } = useApp()
