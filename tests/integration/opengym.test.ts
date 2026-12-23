@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { eq } from 'drizzle-orm'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { call, freshDb, signUp } from '../helpers'
 import { DELETE as unlink, GET as linkStatus, POST as link } from '@/app/api/v1/integration/opengym/route'
 import { POST as runSync } from '@/app/api/v1/integration/opengym/sync/route'
@@ -9,12 +10,16 @@ import { candidates, remoteGoal, remoteMeasurements, remotePlan, remoteWeights, 
 import { GET as measurements, POST as addMeasurement } from '@/app/api/v1/measurements/route'
 import { GET as trainingRoute } from '@/app/api/v1/integration/opengym/training/route'
 import { GET as me, PATCH as patchMe } from '@/app/api/v1/me/route'
+import { resetRateLimits } from '@/server/ratelimit'
 
 // a stand-in for an openGym server: health, config, pairing, /api/me and /api/data
 let server: Server
 let base = ''
 const remote = { unit: 'kg', bodyweight: [] as { d: string; w: number }[], targetW: null as number | null, measurements: undefined as Record<string, unknown>[] | undefined }
 let redeemed = 0
+// set to hold back /api/data, so a test can do something while a sync waits for openGym
+let hold: Promise<void> | null = null
+let asked: (() => void) | null = null
 beforeAll(async () => {
   server = createServer((req, res) => {
     const send = (status: number, body: unknown) => {
@@ -34,7 +39,10 @@ beforeAll(async () => {
       return
     }
     if (req.url === '/api/me') return authed ? send(200, { user: { id: 'u1', name: 'Duarte' } }) : send(401, { error: 'not signed in' })
-    if (req.url === '/api/data') return authed ? send(200, { state: remote, rev: 3 }) : send(401, {})
+    if (req.url === '/api/data') {
+      asked?.()
+      return void (hold ?? Promise.resolve()).then(() => (authed ? send(200, { state: remote, rev: 3 }) : send(401, {})))
+    }
     send(404, {})
   })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
@@ -47,6 +55,7 @@ beforeAll(async () => {
   h = await freshDb()
 })
 afterAll(() => h.close())
+beforeEach(() => resetRateLimits()) // every test signs somebody up
 
 const list = async (cookie: string) => (await call(weights, 'GET', '/api/v1/body-weights?from=2026-01-01&to=2026-12-31', { cookie })).json.items as { date: string; weightKg: number; source: string }[]
 
@@ -222,6 +231,84 @@ describe('openGym body weight link', () => {
     expect(await tape()).toContainEqual(['2026-10-07', 'hips', 87])
     await call(unlink, 'DELETE', '/x?removeImported=1', { cookie: u.cookie })
     expect(await tape()).toEqual([['2026-10-01', 'neck', 37], ['2026-10-01', 'waist', 88]])
+  })
+
+  /** Runs `during` while a sync is waiting for openGym's answer, then lets the answer through. */
+  const whileSyncing = async (start: () => Promise<unknown>, during: () => Promise<unknown>) => {
+    let release = () => {}
+    hold = new Promise((r) => (release = r))
+    const reached = new Promise<void>((r) => (asked = r))
+    const running = start()
+    try {
+      await reached
+      await during()
+    } finally {
+      release()
+      hold = asked = null
+    }
+    return running
+  }
+  const linked = async (name: string) => {
+    const { opengymLinks } = await import('@/db/schema')
+    const u = await signUp(name)
+    await h.db.insert(opengymLinks).values({ userId: u.id, baseUrl: base, token: 'tok-1' })
+    return u
+  }
+  const tapeOf = async (cookie: string) => (await call(measurements, 'GET', '/x?from=2026-01-01&to=2026-12-31', { cookie })).json.items as { kind: string; value: number }[]
+
+  it('disconnecting during a sync leaves nothing behind', async () => {
+    const u = await linked('og-race')
+    remote.bodyweight = [{ d: '2026-10-01', w: 80 }]
+    remote.measurements = [{ d: '2026-10-01', waist: 90 }]
+    const r = (await whileSyncing(
+      () => call(runSync, 'POST', '/x', { cookie: u.cookie }),
+      () => call(unlink, 'DELETE', '/x?removeImported=1', { cookie: u.cookie }),
+    )) as { status: number }
+    expect(r.status).toBe(404)
+    expect(await list(u.cookie)).toEqual([])
+    expect(await tapeOf(u.cookie)).toEqual([])
+  })
+
+  it('a page opened during a sync waits for it and shows what it brought', async () => {
+    const u = await linked('og-wait')
+    remote.measurements = [{ d: '2026-10-01', waist: 90 }]
+    let page: Promise<{ kind: string; value: number }[]> | null = null
+    await whileSyncing(
+      () => call(runSync, 'POST', '/x', { cookie: u.cookie }),
+      async () => {
+        page = tapeOf(u.cookie)
+        await new Promise((r) => setTimeout(r, 50)) // long enough to answer early, if it did not wait
+      },
+    )
+    expect(await page!).toMatchObject([{ kind: 'waist', value: 90 }])
+  })
+
+  it('a value entered while a sync is writing stays yours', async () => {
+    const { syncMeasurements, syncWeights } = await import('@/modules/integration/opengym')
+    const { bodyMeasurements, bodyWeights } = await import('@/db/schema')
+    const u = await signUp('og-edit')
+    const day = { userId: u.id, date: '2026-10-01', source: 'opengym' as const }
+    // the sync reads the rows, and before it writes the user corrects one
+    const editedAfterRead = (table: typeof bodyWeights | typeof bodyMeasurements, edit: () => Promise<unknown>) =>
+      new Proxy(h.db, {
+        get: (db, key) =>
+          key !== 'select'
+            ? Reflect.get(db, key)
+            : () => ({ from: () => ({ where: async () => { const rows = await db.select().from(table).where(eq(table.userId, u.id)); await edit(); return rows } }) }),
+      })
+    for (const there of [91, null]) {
+      // 91: openGym has another value for the day; null: the day is gone there
+      await h.db.delete(bodyMeasurements).where(eq(bodyMeasurements.userId, u.id))
+      await h.db.delete(bodyWeights).where(eq(bodyWeights.userId, u.id))
+      await h.db.insert(bodyMeasurements).values({ ...day, kind: 'waist', value: 90 })
+      await h.db.insert(bodyWeights).values({ ...day, weightKg: 80 })
+      const tape = editedAfterRead(bodyMeasurements, () => call(addMeasurement, 'POST', '/x', { cookie: u.cookie, body: { date: day.date, kind: 'waist', value: 88 } }))
+      const scale = editedAfterRead(bodyWeights, () => call(addWeight, 'POST', '/x', { cookie: u.cookie, body: { date: day.date, weightKg: 79 } }))
+      expect(await syncMeasurements(tape, u.id, remoteMeasurements({ state: { measurements: there ? [{ d: day.date, waist: there }] : [] } }))).toBe(0)
+      expect(await syncWeights(scale, u.id, new Map(there ? [[day.date, there]] : []))).toMatchObject({ changed: 0, removed: 0 })
+      expect(await tapeOf(u.cookie)).toMatchObject([{ kind: 'waist', value: 88 }])
+      expect(await list(u.cookie)).toMatchObject([{ weightKg: 79, source: 'manual' }])
+    }
   })
 
   it('does not stall pages while openGym is down: one try, then a pause', async () => {

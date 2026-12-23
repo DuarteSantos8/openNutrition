@@ -153,6 +153,9 @@ The other direction already works: openNutrition reads weigh-ins and body measur
    Fields openNutrition has no kind for (calves, forearms, blood pressure, custom ones) are skipped, and
    an openGym whose state has no measurements list changes nothing here.
 
+The writes of a sync are one transaction that holds the link row, so disconnecting or pairing again while
+openGym is still answering leaves nothing behind, and a value entered during a sync stays the user's.
+
 Rules: a weight or measurement entered in openNutrition is never overwritten; imported rows follow openGym
 (changed values are updated, removed entries are removed). Sync runs on demand and by itself
 when Stats loads and the last sync is older than three hours. openGym's weight goal (`targetW`) comes along and replaces the goal here while linked; clearing it in openGym clears a goal that came from there. Disconnecting can remove the

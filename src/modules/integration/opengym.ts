@@ -110,14 +110,20 @@ export async function connect(db: Db, userId: string, input: z.infer<typeof conn
   if (!body.token) throw new HttpError(502, 'pair_invalid', 'openGym sent no token')
   const values = { userId, baseUrl: base, token: body.token, remoteName: body.user?.name ?? null, lastError: null, lastSyncAt: null, imported: 0 }
   await db.insert(opengymLinks).values(values).onConflictDoUpdate({ target: opengymLinks.userId, set: values })
+  // a sync still running belongs to the link this one replaces: let it end, then read the new one
+  await inFlight.get(userId)?.catch(() => {})
   return sync(db, userId)
 }
 
 export async function disconnect(db: Db, userId: string, removeImported: boolean) {
-  await db.delete(opengymLinks).where(eq(opengymLinks.userId, userId))
-  if (!removeImported) return
-  await db.delete(bodyWeights).where(and(eq(bodyWeights.userId, userId), eq(bodyWeights.source, 'opengym')))
-  await db.delete(bodyMeasurements).where(and(eq(bodyMeasurements.userId, userId), eq(bodyMeasurements.source, 'opengym')))
+  // the link row is what a running sync locks before it writes (runSync): either it finished and its rows
+  // go here, or it finds the link gone and writes nothing
+  await db.transaction(async (tx) => {
+    await tx.delete(opengymLinks).where(eq(opengymLinks.userId, userId))
+    if (!removeImported) return
+    await tx.delete(bodyWeights).where(and(eq(bodyWeights.userId, userId), eq(bodyWeights.source, 'opengym')))
+    await tx.delete(bodyMeasurements).where(and(eq(bodyMeasurements.userId, userId), eq(bodyMeasurements.source, 'opengym')))
+  })
 }
 
 interface Remote {
@@ -284,39 +290,53 @@ async function runSync(db: Db, userId: string) {
     if (!r.ok) throw new HttpError(502, 'opengym_error', `openGym answered HTTP ${r.status}`)
     const body = (await r.json()) as Remote
     const remote = remoteWeights(body)
-    await syncGoal(db, userId, remoteGoal(body))
-    await db.update(opengymLinks).set({ workouts: remoteWorkouts(body), plan: remotePlan(body) }).where(eq(opengymLinks.userId, userId))
-
-    const local = await db.select().from(bodyWeights).where(eq(bodyWeights.userId, userId))
-    const byDate = new Map(local.map((w) => [w.date, w]))
-    let changed = 0
-    for (const [date, kg] of remote) {
-      const cur = byDate.get(date)
-      if (!cur) {
-        const ins = await db.insert(bodyWeights).values({ userId, date, weightKg: kg, source: 'opengym' }).onConflictDoNothing().returning({ id: bodyWeights.id })
-        if (ins.length) changed++
-      } else if (cur.source === 'opengym' && Math.abs(cur.weightKg - kg) > 0.001) {
-        await db.update(bodyWeights).set({ weightKg: kg }).where(eq(bodyWeights.id, cur.id))
-        changed++
-      }
-    }
-    const gone = local.filter((w) => w.source === 'opengym' && !remote.has(w.date)).map((w) => w.id)
-    if (gone.length) await db.delete(bodyWeights).where(inArray(bodyWeights.id, gone))
-    const measurements = await syncMeasurements(db, userId, remoteMeasurements(body))
-    await db
-      .update(opengymLinks)
-      .set({ token, remoteName: meBody.user?.name ?? link.remoteName, lastSyncAt: new Date(), lastError: null, imported: [...remote.keys()].filter((d) => byDate.get(d)?.source !== 'manual').length })
-      .where(eq(opengymLinks.userId, userId))
-    return { ...(await status(db, userId)), changed, removed: gone.length, measurements }
+    const result = await db.transaction(async (txRaw) => {
+      const tx = txRaw as unknown as Db
+      // openGym took a moment to answer: hold the link, and stop if it was removed or replaced meanwhile
+      const [held] = await tx.select({ baseUrl: opengymLinks.baseUrl, token: opengymLinks.token }).from(opengymLinks).where(eq(opengymLinks.userId, userId)).for('update')
+      if (!held) throw new HttpError(404, 'not_linked', 'openGym is not connected')
+      if (held.baseUrl !== link.baseUrl || held.token !== link.token) throw new HttpError(409, 'link_changed', 'The openGym connection changed during the sync. Sync again.')
+      await syncGoal(tx, userId, remoteGoal(body))
+      const weights = await syncWeights(tx, userId, remote)
+      const measurements = await syncMeasurements(tx, userId, remoteMeasurements(body))
+      await tx
+        .update(opengymLinks)
+        .set({ token, remoteName: meBody.user?.name ?? link.remoteName, workouts: remoteWorkouts(body), plan: remotePlan(body), lastSyncAt: new Date(), lastError: null, imported: weights.imported })
+        .where(eq(opengymLinks.userId, userId))
+      return { changed: weights.changed, removed: weights.removed, measurements }
+    })
+    return { ...(await status(db, userId)), ...result }
   } catch (e) {
     const msg = e instanceof HttpError ? e.message : 'Sync failed'
-    await db.update(opengymLinks).set({ lastError: msg }).where(eq(opengymLinks.userId, userId))
+    await db.update(opengymLinks).set({ lastError: msg }).where(and(eq(opengymLinks.userId, userId), eq(opengymLinks.token, link.token)))
     throw e
   }
 }
 
+// Both writers below ask for `source = 'opengym'` again when they change a row: a value you enter while a
+// sync runs turns the row into yours under the same id, and then it is no longer the sync's to touch.
+
+export async function syncWeights(db: Db, userId: string, remote: Map<string, number>) {
+  const local = await db.select().from(bodyWeights).where(eq(bodyWeights.userId, userId))
+  const byDate = new Map(local.map((w) => [w.date, w]))
+  let changed = 0
+  for (const [date, kg] of remote) {
+    const cur = byDate.get(date)
+    if (!cur) {
+      const ins = await db.insert(bodyWeights).values({ userId, date, weightKg: kg, source: 'opengym' }).onConflictDoNothing().returning({ id: bodyWeights.id })
+      changed += ins.length
+    } else if (cur.source === 'opengym' && Math.abs(cur.weightKg - kg) > 0.001) {
+      const upd = await db.update(bodyWeights).set({ weightKg: kg }).where(and(eq(bodyWeights.id, cur.id), eq(bodyWeights.source, 'opengym'))).returning({ id: bodyWeights.id })
+      changed += upd.length
+    }
+  }
+  const gone = local.filter((w) => w.source === 'opengym' && !remote.has(w.date)).map((w) => w.id)
+  const del = gone.length ? await db.delete(bodyWeights).where(and(inArray(bodyWeights.id, gone), eq(bodyWeights.source, 'opengym'))).returning({ id: bodyWeights.id }) : []
+  return { changed, removed: del.length, imported: [...remote.keys()].filter((d) => byDate.get(d)?.source !== 'manual').length }
+}
+
 /** Same rules as the weigh-ins. Returns how many values were added, changed or removed. */
-async function syncMeasurements(db: Db, userId: string, remote: Map<string, RemoteMeasurement> | null): Promise<number> {
+export async function syncMeasurements(db: Db, userId: string, remote: Map<string, RemoteMeasurement> | null): Promise<number> {
   if (!remote) return 0
   const local = await db.select().from(bodyMeasurements).where(eq(bodyMeasurements.userId, userId))
   const byKey = new Map(local.map((m) => [`${m.date}|${m.kind}`, m]))
@@ -327,13 +347,13 @@ async function syncMeasurements(db: Db, userId: string, remote: Map<string, Remo
       const ins = await db.insert(bodyMeasurements).values({ userId, ...m, source: 'opengym' }).onConflictDoNothing().returning({ id: bodyMeasurements.id })
       changed += ins.length
     } else if (cur.source === 'opengym' && Math.abs(cur.value - m.value) > 0.001) {
-      await db.update(bodyMeasurements).set({ value: m.value }).where(eq(bodyMeasurements.id, cur.id))
-      changed++
+      const upd = await db.update(bodyMeasurements).set({ value: m.value }).where(and(eq(bodyMeasurements.id, cur.id), eq(bodyMeasurements.source, 'opengym'))).returning({ id: bodyMeasurements.id })
+      changed += upd.length
     }
   }
   const gone = local.filter((m) => m.source === 'opengym' && !remote.has(`${m.date}|${m.kind}`)).map((m) => m.id)
-  if (gone.length) await db.delete(bodyMeasurements).where(inArray(bodyMeasurements.id, gone))
-  return changed + gone.length
+  const del = gone.length ? await db.delete(bodyMeasurements).where(and(inArray(bodyMeasurements.id, gone), eq(bodyMeasurements.source, 'opengym'))).returning({ id: bodyMeasurements.id }) : []
+  return changed + del.length
 }
 
 /**
@@ -362,6 +382,9 @@ export async function syncIfStale(db: Db, userId: string): Promise<void> {
   const [link] = await db.select({ lastSyncAt: opengymLinks.lastSyncAt, lastError: opengymLinks.lastError }).from(opengymLinks).where(eq(opengymLinks.userId, userId))
   if (!link) return
   if (link.lastSyncAt && Date.now() - link.lastSyncAt.getTime() < STALE_MS) return
+  // one is running already: wait for it, so the caller reads what it brings
+  const running = inFlight.get(userId)
+  if (running) return void (await running.catch(() => {}))
   // after a failed try, wait before the next one, so pages do not stall while openGym is down
   const tried = lastAttempt.get(userId)
   if (tried && Date.now() - tried < RETRY_MS) return
