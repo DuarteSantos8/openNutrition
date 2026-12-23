@@ -150,15 +150,18 @@ export async function searchSupplements(db: Db, userId: string, input: z.infer<t
     // The search key has a space where the label had punctuation ("维生素 D3", "d-泛酸钙"), while a
     // typed query may not ("维生素d3"), so match the Han prefix and the letter with optional space.
     const qualifier = (term: string): { han: string; letter: string; digits: string } | null => {
-      // a trailing dosage form ("维生素c片", "d3片") keeps the vitamin qualifier it is part of
-      const latin = /^([a-z])(\d*)\p{Script=Han}*$/iu.exec(term)
+      // a recognized trailing dosage form ("维生素c片", "d3片") keeps the vitamin qualifier it is
+      // part of; a chemical name ("d泛酸钙") must not be discarded as a suffix
+      const dose = '(?:咀嚼片|泡腾片|泡騰片|缓释片|緩釋片|肠溶片|腸溶片|分散片|含片|软胶囊|軟膠囊|硬胶囊|硬膠囊|胶囊|膠囊|口服液|滴剂|滴劑|颗粒|顆粒|糖浆|糖漿|软糖|軟糖|片|粒|丸|粉|液|散|贴|貼)?'
+      const latin = new RegExp(`^([a-z])(\\d*)${dose}$`, 'iu').exec(term)
       if (latin) return { han: '', letter: latin[1].toLowerCase(), digits: latin[2] }
-      const mixed = /^(\p{Script=Han}+)([a-z])(\d*)\p{Script=Han}*$/iu.exec(term)
+      const mixed = new RegExp(`^(\\p{Script=Han}+)([a-z])(\\d*)${dose}$`, 'iu').exec(term)
       return mixed ? { han: mixed[1], letter: mixed[2].toLowerCase(), digits: mixed[3] } : null
     }
     const qualifierSql = (q: { han: string; letter: string; digits: string }) => {
-      // "d" finds "d3"; "d3" does not find "d30"; a letter must stand alone ("c" not in "cholecalciferol")
-      const suffix = q.digits ? `${q.digits}(?![0-9])` : '[0-9]*'
+      // "d" finds "d3"; "d3" does not find "d30"; a letter must stand alone ("c" not in "cholecalciferol").
+      // Stored product names may keep a space before the series number ("Vitamin D 3").
+      const suffix = q.digits ? `\\s*${q.digits}(?![0-9])` : '[0-9]*'
       const start = q.han ? `${q.han}\\s*` : '(^|[^a-z0-9])'
       return sql`${supplements.searchText} ~ ${`${start}${q.letter}${suffix}([^a-z0-9]|$)`}`
     }

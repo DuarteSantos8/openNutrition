@@ -174,6 +174,9 @@ describe('Chinese search terms', () => {
     expect(ids(await searchZh('维生素b12'))).toContain(b12)
     expect(ids(await searchZh('维生素b12'))).not.toContain(b1)
     expect(ids(await searchZh('d-泛酸钙'))).toContain(pantothenate)
+    const pantothenateOnly = ids(await searchZh('d泛酸钙'))
+    expect(pantothenateOnly).toContain(pantothenate)
+    expect(pantothenateOnly).not.toContain(d3zh)
   })
 
   it('keeps a typed vitamin digit when matching English alternatives (D2 vs D3)', async () => {
@@ -188,6 +191,7 @@ describe('Chinese search terms', () => {
     const d2en = await product('zh-d2-en', 'Vitamin D2')
     const d2zh = await product('zh-d2-zh', '维生素 D2')
     const d3en = await product('zh-d3-en-b', 'Vitamin D3')
+    const d3spaced = await product('zh-d3-spaced', 'Vitamin D 3')
 
     const d2 = ids(await searchZh('维生素d2'))
     expect(d2).toContain(d2en)
@@ -197,7 +201,10 @@ describe('Chinese search terms', () => {
 
     const d3 = ids(await searchZh('维生素d3'))
     expect(d3).toContain(d3en)
+    expect(d3).toContain(d3spaced)
     expect(d3).not.toContain(d2en)
+    expect(ids(await searchZh('vitamin d 3'))).toContain(d3spaced)
+    expect(ids(await searchZh('vitamin d 3'))).not.toContain(d2en)
 
     // a space between the letter and the number is the same query, not a loose "2" that hits D3's IU
     for (const q of ['维生素d 2', '维生素 d 2', 'vitamin d 2']) {
