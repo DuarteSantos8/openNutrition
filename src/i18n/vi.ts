@@ -433,6 +433,7 @@ const vi: Record<MessageKey, string> = {
   'scan.fromLocal': 'Từ máy chủ của bạn',
   'scan.fromProvider': 'Từ {provider}',
   'scan.hold': 'Giữ mã vạch trong khung',
+  'scan.light': "Đèn",
 
   'photo.title': 'Ảnh bữa ăn',
   'photo.intro': 'Chụp ảnh bữa ăn của bạn. AI sẽ gợi ý trên đĩa có gì và bao nhiêu; bạn kiểm tra lại mọi thứ trước khi lưu.',

@@ -437,6 +437,7 @@ const it: Record<MessageKey, string> = {
   'scan.fromLocal': 'Dal tuo server',
   'scan.fromProvider': 'Da {provider}',
   'scan.hold': 'Tieni il codice a barre nel riquadro',
+  'scan.light': "Luce",
 
   'photo.title': 'Foto del pasto',
   'photo.intro': "Fotografa il tuo pasto. L'IA propone cosa c'è nel piatto e quanto; tu controlli tutto prima di salvare.",

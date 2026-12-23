@@ -33,13 +33,15 @@ public class OnScanPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func scan(_ call: CAPPluginCall) {
         let asked = (call.getArray("formats") as? [String] ?? []).filter { Self.food.contains($0) }
         let formats = Set(asked.isEmpty ? Self.food : asked)
+        // the word on the light's button, in the language of the app (an older server sends none)
+        let light = call.getString("light") ?? "Light"
         let open = {
             DispatchQueue.main.async {
                 guard let host = self.bridge?.viewController else {
                     call.reject("camera not available")
                     return
                 }
-                let screen = OnScanViewController(formats: formats) { value, format, error in
+                let screen = OnScanViewController(formats: formats, light: light) { value, format, error in
                     if let value = value {
                         call.resolve(["barcodes": [["rawValue": value, "displayValue": value, "format": format ?? "UNKNOWN"]]])
                     } else {
@@ -72,9 +74,13 @@ final class OnScanViewController: UIViewController, AVCaptureMetadataOutputObjec
     private let aim = CAShapeLayer()
     private let shade = CAShapeLayer()
     private var failure: String?
+    private let lightWord: String
+    private let light = UIButton(type: .custom)
+    private var camera: AVCaptureDevice?
 
-    init(formats: Set<String>, answer: @escaping (String?, String?, String?) -> Void) {
+    init(formats: Set<String>, light: String, answer: @escaping (String?, String?, String?) -> Void) {
         self.formats = formats
+        self.lightWord = light
         self.answer = answer
         super.init(nibName: nil, bundle: nil)
     }
@@ -94,6 +100,7 @@ final class OnScanViewController: UIViewController, AVCaptureMetadataOutputObjec
             failure = "camera not available"
             return
         }
+        self.camera = camera
         session.beginConfiguration()
         session.sessionPreset = .hd1280x720
         session.addInput(input)
@@ -145,6 +152,41 @@ final class OnScanViewController: UIViewController, AVCaptureMetadataOutputObjec
             close.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 8),
             close.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
         ])
+
+        guard camera.hasTorch, camera.isTorchModeSupported(.on) else { return }
+        light.setTitle(lightWord, for: .normal)
+        light.titleLabel?.font = .systemFont(ofSize: 17)
+        light.contentEdgeInsets = UIEdgeInsets(top: 0, left: 24, bottom: 0, right: 24)
+        light.layer.cornerRadius = 24
+        light.addTarget(self, action: #selector(toggleLight), for: .touchUpInside)
+        light.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(light)
+        NSLayoutConstraint.activate([
+            light.heightAnchor.constraint(equalToConstant: 48),
+            light.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            light.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -32),
+        ])
+        showLight(false)
+        // what the lamp really does: iOS turns it off by itself when the app is left
+        torch = camera.observe(\.isTorchActive, options: [.new]) { [weak self] _, change in
+            DispatchQueue.main.async { self?.showLight(change.newValue ?? false) }
+        }
+    }
+
+    private var torch: NSKeyValueObservation?
+
+    @objc private func toggleLight() {
+        guard let camera = camera, (try? camera.lockForConfiguration()) != nil else { return }
+        camera.torchMode = camera.isTorchActive ? .off : .on
+        camera.unlockForConfiguration()
+    }
+
+    /** White when the light is on, so the state is seen (and read out) at once. */
+    private func showLight(_ on: Bool) {
+        light.backgroundColor = on ? .white : UIColor.white.withAlphaComponent(0.35)
+        light.setTitleColor(on ? .black : .white, for: .normal)
+        light.isSelected = on
+        light.setTitleColor(on ? .black : .white, for: .selected)
     }
 
     override func viewDidLayoutSubviews() {

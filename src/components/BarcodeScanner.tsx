@@ -1,6 +1,6 @@
 'use client'
-// Live camera barcode scanner. In the iPhone app it opens the phone's own scanner (ML Kit,
-// lib/client/nativeScan.ts); in a browser it uses BarcodeDetector where it exists (Chrome on
+// Live camera barcode scanner. In the apps it opens the phone's own scanner
+// (lib/client/nativeScan.ts); in a browser it uses BarcodeDetector where it exists (Chrome on
 // Android, Safari 17+) and ZXing everywhere else. The camera is requested only while this
 // component is mounted and is released on unmount. Errors are shown in place; the parent
 // always offers manual entry as well.
@@ -26,23 +26,25 @@ export function BarcodeScanner(props: { onDetected: (code: string, format: Barco
   return native ? <NativeScanner {...props} /> : <WebScanner {...props} />
 }
 
-/** The iPhone app: the native scanner opens by itself, and again after "Scan another" (`rearm`). */
+/** The apps: the native scanner opens by itself, and again after "Scan another" (`rearm`). */
 function NativeScanner({ onDetected, paused, rearm = 0 }: { onDetected: (code: string, format: BarcodeFormat) => void; paused: boolean; rearm?: number }) {
   const { t } = useApp()
   const [error, setError] = useState(false)
   const [busy, setBusy] = useState(false)
   const cb = useRef(onDetected)
   const pausedRef = useRef(paused)
+  const light = useRef(t('scan.light'))
   useEffect(() => {
     cb.current = onDetected
     pausedRef.current = paused
-  }, [onDetected, paused])
+    light.current = t('scan.light')
+  }, [onDetected, paused, t])
   const open = useRef(async () => {
     if (pausedRef.current) return
     setBusy(true)
     setError(false)
     try {
-      const found = await scanNative()
+      const found = await scanNative(light.current)
       if (found && !pausedRef.current) {
         haptic(30)
         cb.current(found.code, found.format)
@@ -75,6 +77,13 @@ function WebScanner({ onDetected, paused, rearm = 0 }: { onDetected: (code: stri
   const pausedRef = useRef(paused)
   const cb = useRef(onDetected)
   const last = useRef('')
+  // the camera's lamp, where the browser hands it out (Chrome on Android); null: there is none
+  const [light, setLight] = useState<boolean | null>(null)
+  const lamp = useRef<MediaStreamTrack | null>(null)
+  const toggleLight = () => {
+    const on = !light
+    lamp.current?.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] }).then(() => setLight(on), () => setLight(null))
+  }
   useEffect(() => {
     last.current = ''
   }, [rearm])
@@ -110,6 +119,11 @@ function WebScanner({ onDetected, paused, rearm = 0 }: { onDetected: (code: stri
       const v = video.current
       v.srcObject = stream
       await v.play().catch(() => {})
+      const track = stream.getVideoTracks()[0]
+      if ((track?.getCapabilities?.() as { torch?: boolean } | undefined)?.torch) {
+        lamp.current = track
+        setLight(false)
+      }
 
       const Native = (window as unknown as { BarcodeDetector?: { new (o: { formats: string[] }): DetectorLike; getSupportedFormats?: () => Promise<string[]> } }).BarcodeDetector
       const supported = Native?.getSupportedFormats ? await Native.getSupportedFormats().catch(() => []) : []
@@ -158,6 +172,7 @@ function WebScanner({ onDetected, paused, rearm = 0 }: { onDetected: (code: stri
       <div className="card flex flex-col items-center gap-3 text-center">
         <span className="text-[2.125rem] dim"><Icon name="camera" /></span>
         <p>{msg}</p>
+        {error === 'denied' && <p className="small muted">{t('scan.permission')}</p>}
         {error === 'denied' && (
           <button className="btn tinted sm" onClick={() => { setError(null); setAttempt((a) => a + 1) }}>
             {t('common.retry')}
@@ -173,6 +188,11 @@ function WebScanner({ onDetected, paused, rearm = 0 }: { onDetected: (code: stri
         <div className="w-[78%] h-[38%] rounded-2xl" style={{ boxShadow: '0 0 0 9999px rgba(0,0,0,.45)', border: '2px solid var(--acc)' }} />
       </div>
       <p className="absolute bottom-2 inset-x-0 text-center text-[0.8125rem] text-white/80">{t('scan.hold')}</p>
+      {light !== null && (
+        <button type="button" className={`absolute top-2 right-2 min-h-11 px-4 rounded-full text-[0.9375rem] ${light ? 'bg-white text-black' : 'bg-white/35 text-white'}`} aria-pressed={light} onClick={toggleLight}>
+          {t('scan.light')}
+        </button>
+      )}
     </div>
   )
 }

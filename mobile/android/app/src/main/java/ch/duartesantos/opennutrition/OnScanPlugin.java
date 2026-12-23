@@ -50,6 +50,8 @@ public class OnScanPlugin extends Plugin {
         String[] list = formats.isEmpty() ? FOOD : formats.toArray(new String[0]);
         Intent intent = new Intent(getContext(), ScanActivity.class);
         intent.putExtra(ScanActivity.EXTRA_FORMATS, list);
+        // the word on the light's button, in the language of the app (an older server sends none)
+        intent.putExtra(ScanActivity.EXTRA_LIGHT, call.getString("light", "Light"));
         startActivityForResult(call, intent, "scanResult");
     }
 

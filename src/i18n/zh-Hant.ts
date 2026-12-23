@@ -429,6 +429,7 @@ const zhHant: Record<MessageKey, string> = {
   'scan.fromLocal': '來自你的伺服器',
   'scan.fromProvider': '來自 {provider}',
   'scan.hold': '請把條碼放在框內',
+  'scan.light': "燈光",
   'photo.title': '餐點照片',
   'photo.intro': '幫你的餐點拍張照。AI 會推測盤中有什麼、各有多少，儲存前由你檢查所有內容。',
   'photo.take': '拍照',

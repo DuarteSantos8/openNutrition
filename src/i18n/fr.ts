@@ -437,6 +437,7 @@ const fr: Record<MessageKey, string> = {
   'scan.fromLocal': 'Depuis ton serveur',
   'scan.fromProvider': 'Depuis {provider}',
   'scan.hold': 'Garde le code-barres dans le cadre',
+  'scan.light': "Lumière",
 
   'photo.title': 'Photo du repas',
   'photo.intro': "Prends ton repas en photo. L'IA propose ce qu'il y a dans l'assiette et combien ; tu vérifies tout avant l'enregistrement.",
