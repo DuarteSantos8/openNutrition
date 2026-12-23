@@ -134,9 +134,9 @@ routes. Errors carry the headers too, so openGym can tell "revoked" (401) from "
 - Rate limited and covered by tests for scope enforcement and isolation (see `tests/integration/analytics.test.ts`).
 
 
-## Body weight from openGym (implemented)
+## Body weight and measurements from openGym (implemented)
 
-The other direction already works: openNutrition reads weigh-ins from openGym.
+The other direction already works: openNutrition reads weigh-ins and body measurements from openGym.
 
 1. Settings, Your data, openGym: "Find" probes `OPENGYM_URL`, then `gym.<domain>` and
    `opengym.<domain>` next to `APP_URL`, and accepts a server whose public `/api/health` and
@@ -147,9 +147,17 @@ The other direction already works: openNutrition reads weigh-ins from openGym.
 3. Sync reads `GET /api/me` (which renews the token once it is past half its life) and
    `GET /api/data`, and copies `state.bodyweight` (`{ d, w }`, converted from lb when
    `state.unit` is `lb`) into `body_weights` with `source = 'opengym'`.
+4. The same answer carries `state.measurements`, always in cm (body fat in %) whatever the account
+   displays. Waist, hips, chest, neck, upper arm, thigh and body fat go into `body_measurements` with
+   `source = 'opengym'`; upper arm and thigh are the mean of left and right, or the one side measured.
+   Fields openNutrition has no kind for (calves, forearms, blood pressure, custom ones) are skipped, and
+   an openGym whose state has no measurements list changes nothing here.
 
-Rules: a weight entered in openNutrition is never overwritten; imported rows follow openGym
-(changed values are updated, removed weigh-ins are removed). Sync runs on demand and by itself
+The writes of a sync are one transaction that holds the link row, so disconnecting or pairing again while
+openGym is still answering leaves nothing behind, and a value entered during a sync stays the user's.
+
+Rules: a weight or measurement entered in openNutrition is never overwritten; imported rows follow openGym
+(changed values are updated, removed entries are removed). Sync runs on demand and by itself
 when Stats loads and the last sync is older than three hours. openGym's weight goal (`targetW`) comes along and replaces the goal here while linked; clearing it in openGym clears a goal that came from there. Disconnecting can remove the
 imported rows. "Sign out everywhere" in openGym ends the link; the next sync then asks to pair
 again. openGym is never written to.
