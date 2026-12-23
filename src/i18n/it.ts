@@ -85,6 +85,7 @@ const it: Record<MessageKey, string> = {
   'tab.insights': 'Statistiche',
   'tab.add': 'Registra',
   'tab.supplements': 'Integratori',
+  'tab.foodLog': 'Diario alimentare',
   'tab.settings': 'Impostazioni',
 
   'auth.signIn': 'Accedi',
@@ -1439,6 +1440,11 @@ const it: Record<MessageKey, string> = {
   'news.dayStartSub': "Gli spuntini notturni contano per la sera prima",
   // 2026-11-17: accent colour, text size and motion, Today customisation, the Notifications page
   'look.title': "Aspetto e Oggi",
+  'look.interface': 'Stile dell’interfaccia',
+  'look.interfaceHint': 'Scegli tra la navigazione classica di openNutrition e il nuovo layout del diario alimentare.',
+  'look.foodLogStyle': 'Stile Diario alimentare',
+  'look.foodLogStyleActive': 'Oggi · Diario · Statistiche · Alimenti',
+  'look.classicStyleActive': 'Navigazione classica di openNutrition',
   'look.accent': "Colore d'accento",
   'look.accentHint': "La portano pulsanti, interruttori e progressi. I colori di macro e anelli restano come sono.",
   'accent.lime': "Lime",

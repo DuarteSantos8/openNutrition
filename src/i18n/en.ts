@@ -84,6 +84,7 @@ const en = {
   'tab.insights': 'Stats',
   'tab.add': 'Track',
   'tab.supplements': 'Supplements',
+  'tab.foodLog': 'Food Log',
   'tab.settings': 'Settings',
 
   'auth.signIn': 'Sign in',
@@ -1438,6 +1439,11 @@ const en = {
   'news.dayStartSub': "Late snacks count for the evening before",
   // 2026-11-17: accent colour, text size and motion, Today customisation, the Notifications page
   'look.title': "Look & Today",
+  'look.interface': 'Interface style',
+  'look.interfaceHint': 'Switch between the classic openNutrition navigation and the new Food Log layout.',
+  'look.foodLogStyle': 'Food Log Style',
+  'look.foodLogStyleActive': 'Today · Food Log · Stats · Foods',
+  'look.classicStyleActive': 'Classic openNutrition navigation',
   'look.accent': "Accent colour",
   'look.accentHint': "Buttons, switches and progress wear it. Your macro and ring colours stay as they are.",
   'accent.lime': "Lime",

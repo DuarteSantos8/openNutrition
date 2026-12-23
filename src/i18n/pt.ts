@@ -85,6 +85,7 @@ const pt: Record<MessageKey, string> = {
   'tab.insights': 'Estatísticas',
   'tab.add': 'Registar',
   'tab.supplements': 'Suplementos',
+  'tab.foodLog': 'Registo alimentar',
   'tab.settings': 'Definições',
 
   'auth.signIn': 'Entrar',
@@ -1439,6 +1440,11 @@ const pt: Record<MessageKey, string> = {
   'news.dayStartSub': "Os snacks tardios contam para a noite anterior",
   // 2026-11-17: accent colour, text size and motion, Today customisation, the Notifications page
   'look.title': "Aspeto e Hoje",
+  'look.interface': 'Estilo da interface',
+  'look.interfaceHint': 'Alterna entre a navegação clássica do openNutrition e o novo layout do registo alimentar.',
+  'look.foodLogStyle': 'Estilo Registo alimentar',
+  'look.foodLogStyleActive': 'Hoje · Registo · Estatísticas · Alimentos',
+  'look.classicStyleActive': 'Navegação clássica do openNutrition',
   'look.accent': "Cor de destaque",
   'look.accentHint': "Os botões, os interruptores e o progresso usam-na. As cores dos macros e dos anéis ficam como estão.",
   'accent.lime': "Lima",

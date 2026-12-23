@@ -16,6 +16,7 @@ export interface User {
     photoRetentionDays: number
     aiPhotoConsent: boolean
     showMicronutrients: string[]
+    foodLogStyle?: boolean
     onboarded?: boolean
     targetWeightKg?: number | null
     nutrientRefs?: Partial<Record<string, number>>
@@ -26,7 +27,7 @@ export interface User {
     today?: { order: string[]; hidden: string[] } | null
     /** lib/overviewLayout.ts */
     overview?: { tiles: string[]; more?: string[]; compact?: false } | null
-    stats?: { order: string[]; hidden: string[] } | null
+    stats?: { order: string[]; hidden: string[]; showScaleWeight?: boolean; showWaist?: boolean } | null
     offCountry?: string | null
     mealPlan?: { id: string; mealId: string; slot: string; days: number[] }[]
     quietHours?: { enabled: boolean; from: string; to: string }

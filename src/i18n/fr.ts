@@ -85,6 +85,7 @@ const fr: Record<MessageKey, string> = {
   'tab.insights': 'Stats',
   'tab.add': 'Suivre',
   'tab.supplements': 'Compléments',
+  'tab.foodLog': 'Journal alimentaire',
   'tab.settings': 'Réglages',
 
   'auth.signIn': 'Se connecter',
@@ -1439,6 +1440,11 @@ const fr: Record<MessageKey, string> = {
   'news.dayStartSub': "Les en-cas tardifs comptent pour la veille",
   // 2026-11-17: accent colour, text size and motion, Today customisation, the Notifications page
   'look.title': "Apparence et Aujourd'hui",
+  'look.interface': 'Style d’interface',
+  'look.interfaceHint': 'Choisis entre la navigation classique d’openNutrition et la nouvelle interface du journal alimentaire.',
+  'look.foodLogStyle': 'Style Journal alimentaire',
+  'look.foodLogStyleActive': 'Aujourd’hui · Journal · Stats · Aliments',
+  'look.classicStyleActive': 'Navigation classique d’openNutrition',
   'look.accent': "Couleur d'accent",
   'look.accentHint': "Les boutons, les interrupteurs et la progression la portent. Les couleurs de tes macros et de tes anneaux ne bougent pas.",
   'accent.lime': "Citron vert",

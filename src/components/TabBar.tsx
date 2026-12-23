@@ -8,7 +8,7 @@ import { AddSheet } from './AddSheet'
 import { tabOf } from '@/lib/client/pageStack'
 
 export function TabBar() {
-  const { t } = useApp()
+  const { t, user } = useApp()
   const path = usePathname()
   const [adding, setAdding] = useState(false)
   // a screen without a tab of its own lights the one it is opened from (Settings under Today)
@@ -36,14 +36,17 @@ export function TabBar() {
     <>
       <nav id="tabbar" aria-label="Main">
         {tab('/', 'house', t('tab.today'), 'tab-today')}
-        {tab('/supplements', 'pill', t('tab.supplements'), 'tab-supps')}
+        {user.settings.foodLogStyle ? (
+          tab('/log', 'book', t('tab.foodLog'), 'tab-food-log')
+        ) : (
+          tab('/supplements', 'pill', t('tab.supplements'), 'tab-supps')
+        )}
         <button type="button" className="tab-add" data-tour="tab-add" onClick={() => setAdding(true)} aria-haspopup="dialog">
           <span className="add-dot">
             <Icon name="plus" />
           </span>
           <span>{t('tab.add')}</span>
         </button>
-        {/* Stats sits where openGym has it, right of the centre button */}
         {tab('/stats', 'chart', t('tab.insights'), 'tab-stats')}
         {tab('/foods', 'utensils', t('tab.foods'), 'tab-foods')}
       </nav>

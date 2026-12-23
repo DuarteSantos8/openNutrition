@@ -85,6 +85,7 @@ const es: Record<MessageKey, string> = {
   'tab.insights': 'Estadísticas',
   'tab.add': 'Registrar',
   'tab.supplements': 'Suplementos',
+  'tab.foodLog': 'Registro de alimentos',
   'tab.settings': 'Ajustes',
 
   'auth.signIn': 'Iniciar sesión',
@@ -1439,6 +1440,11 @@ const es: Record<MessageKey, string> = {
   'news.dayStartSub': "Los tentempiés tardíos cuentan para la noche anterior",
   // 2026-11-17: accent colour, text size and motion, Today customisation, the Notifications page
   'look.title': "Aspecto y Hoy",
+  'look.interface': 'Estilo de interfaz',
+  'look.interfaceHint': 'Alterna entre la navegación clásica de openNutrition y el nuevo diseño del registro de alimentos.',
+  'look.foodLogStyle': 'Estilo Registro de alimentos',
+  'look.foodLogStyleActive': 'Hoy · Registro · Estadísticas · Alimentos',
+  'look.classicStyleActive': 'Navegación clásica de openNutrition',
   'look.accent': "Color de acento",
   'look.accentHint': "La llevan los botones, los interruptores y el progreso. Los colores de tus macros y anillos se quedan como están.",
   'accent.lime': "Lima",

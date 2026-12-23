@@ -1,0 +1,355 @@
+/* Dedicated Food Log experience; scoped so Classic ON and Today remain untouched. */
+.food-log-page { display:flex; flex-direction:column; gap:14px; padding-bottom:88px; }
+.food-log-header { align-items:center; }
+.food-log-summary { padding:18px; border-radius:20px; }
+.food-log-summary-top { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+.food-log-eyebrow { color:var(--label-2); font-size:.78rem; font-weight:650; letter-spacing:.04em; text-transform:uppercase; }
+.food-log-calories { display:flex; align-items:baseline; gap:6px; margin-top:3px; font-size:2.25rem; line-height:1.15; font-weight:800; letter-spacing:-.045em; font-variant-numeric:tabular-nums; }
+.food-log-calories span { font-size:.85rem; font-weight:600; color:var(--label-2); letter-spacing:0; }
+.food-log-muted { color:var(--label-2); font-size:.78rem; margin-top:3px; }
+.food-log-goal { text-align:right; padding-top:5px; }
+.food-log-goal-number { font-size:1.05rem; font-weight:750; font-variant-numeric:tabular-nums; }
+.food-log-energy-track,.food-log-macro-track { height:7px; border-radius:99px; overflow:hidden; background:var(--sep,rgba(128,128,128,.2)); }
+.food-log-energy-track { margin-top:16px; height:9px; }
+.food-log-energy-track span,.food-log-macro-track span { display:block; height:100%; border-radius:inherit; background:var(--acc); transition:width .2s ease; }
+.food-log-macros { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-top:16px; }
+.food-log-macro-head { display:flex; flex-direction:column; gap:3px; font-size:.75rem; color:var(--label-2); }
+.food-log-macro-head strong { color:var(--label); font-size:.92rem; font-variant-numeric:tabular-nums; }
+.food-log-macro-track { height:5px; margin-top:8px; }
+.food-log-macro-goal { margin-top:5px; font-size:.7rem; color:var(--label-2); }
+.food-log-section-heading { display:flex; align-items:baseline; justify-content:space-between; padding:5px 2px 0; }
+.food-log-section-heading h2 { font-size:1.2rem; font-weight:750; }
+.food-log-section-heading span { font-size:.78rem; color:var(--label-2); }
+.food-log-meal { padding:0; overflow:hidden; border-radius:18px; }
+.food-log-meal-head { display:flex; align-items:center; justify-content:space-between; padding:14px 15px 11px; }
+.food-log-meal-title { display:flex; align-items:center; gap:11px; min-width:0; }
+.food-log-meal-icon { display:grid; place-items:center; width:38px; height:38px; border-radius:12px; background:var(--acc-soft); color:var(--acc-ink); flex:none; }
+.food-log-meal-title h3 { font-weight:750; font-size:1rem; }
+.food-log-meal-title p { color:var(--label-2); font-size:.76rem; margin-top:2px; }
+.food-log-add-meal { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:var(--acc-soft); color:var(--acc-ink); flex:none; }
+.food-log-entry { display:flex; align-items:center; gap:10px; padding:11px 15px; border-top:1px solid var(--sep,rgba(128,128,128,.15)); }
+.food-log-entry-main { display:flex; flex:1; min-width:0; flex-direction:column; align-items:flex-start; text-align:left; gap:3px; }
+.food-log-entry-name { font-size:.9rem; font-weight:620; overflow-wrap:anywhere; }
+.food-log-entry-detail { color:var(--label-2); font-size:.74rem; }
+.food-log-entry-energy { font-size:.86rem; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.food-log-entry-remove { display:grid; place-items:center; width:28px; height:28px; color:var(--label-2); border-radius:50%; }
+.food-log-meal-cta { display:flex; align-items:center; gap:7px; padding:11px 15px; color:var(--acc-ink); font-size:.82rem; font-weight:650; border-top:1px solid var(--sep,rgba(128,128,128,.15)); }
+.food-log-bottom-action { position:sticky; bottom:calc(64px + env(safe-area-inset-bottom)); z-index:5; padding-top:4px; }
+.food-log-add-food { width:100%; min-height:48px; border-radius:14px; box-shadow:0 5px 18px rgba(0,0,0,.12); }
+@media (max-width:380px) { .food-log-macros { gap:8px; } .food-log-macro-head { font-size:.69rem; } .food-log-macro-head strong { font-size:.82rem; } }
+
+/* Compact weekly Food Log: deliberately scoped; Today and Classic ON are unchanged. */
+.food-log-compact { gap: 10px; padding-bottom: 76px; }
+.food-log-compact .food-log-header { margin-bottom: 0; }
+.food-log-week { padding: 9px 10px 10px; border: 1px solid var(--line); border-radius: 15px; background: var(--card); }
+.food-log-week-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; }
+.food-log-week-heading strong { font-size:.82rem; font-weight:700; }
+.food-log-week-heading .iconbtn { width:30px; height:30px; min-height:30px; }
+.food-log-week-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+.food-log-day { display:flex; flex-direction:column; align-items:center; gap:3px; min-width:0; padding:6px 2px 3px; border-radius:10px; color:var(--muted); }
+.food-log-day.is-selected { color:var(--acc-ink); background:var(--acc-soft); }
+.food-log-day-name { font-size:.66rem; font-weight:650; text-transform:uppercase; }
+.food-log-day-number { display:grid; place-items:center; width:29px; height:29px; border-radius:50%; font-size:.88rem; font-weight:700; color:var(--fg); font-variant-numeric:tabular-nums; }
+.food-log-day.is-selected .food-log-day-number { background:var(--acc); color:var(--on-acc); }
+.food-log-day.is-today:not(.is-selected) .food-log-day-number { outline:1.5px solid var(--acc); outline-offset:-2px; }
+.food-log-day-track { width:80%; height:3px; border-radius:9px; overflow:hidden; background:var(--line); }
+.food-log-day-track i { display:block; height:100%; border-radius:inherit; background:var(--acc); }
+.food-log-day-dot { height:5px; line-height:5px; font-size:12px; color:var(--acc); }
+.food-log-summary { padding:13px 15px 12px; border-radius:16px; }
+.food-log-metric-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:stretch; gap:12px; }
+.food-log-metric { display:flex; min-width:0; min-height:66px; flex-direction:column; justify-content:space-between; }
+.food-log-nutrient-label { min-height:1.15em; margin-bottom:3px; color:var(--muted); font-size:.72rem; line-height:1.15; }
+.food-log-metric strong { display:block; min-width:0; overflow:hidden; font-size:1rem; line-height:1.25; font-weight:750; white-space:nowrap; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+.food-log-metric strong small { color:var(--muted); font-size:.76rem; font-weight:500; }
+.food-log-nutrient-track { height:5px; margin-top:8px; overflow:hidden; border-radius:8px; background:var(--line); }
+.food-log-nutrient-track i { display:block; height:100%; border-radius:inherit; }
+.food-log-compact .food-log-section-heading { padding-top:3px; }
+.food-log-compact .food-log-section-heading h2 { font-size:1.05rem; }
+.food-log-compact .food-log-meal { border-radius:14px; }
+.food-log-compact .food-log-meal-head { padding:9px 11px; }
+.food-log-compact .food-log-meal-icon { width:32px; height:32px; border-radius:10px; }
+.food-log-compact .food-log-entry { padding:8px 11px; }
+.food-log-compact .food-log-meal-cta { padding:8px 11px; }
+.food-log-compact .food-log-add-meal { width:31px; height:31px; }
+.food-log-compact .food-log-bottom-action { bottom:calc(58px + env(safe-area-inset-bottom)); }
+.food-log-compact .food-log-add-food { min-height:42px; border-radius:12px; }
+@media (max-width:380px) { .food-log-nutrient-grid { gap:6px; } .food-log-nutrient strong { font-size:.77rem; } .food-log-nutrient strong small { font-size:.62rem; } }
+/* Resolve Food Log colours against openNutrition's actual theme tokens. */
+.food-log-compact .food-log-week { border-color:var(--sep); background:var(--surface); }
+.food-log-compact .food-log-week-heading strong,
+.food-log-compact .food-log-day-number,
+.food-log-compact .food-log-nutrient strong,
+.food-log-compact .food-log-entry-name,
+.food-log-compact .food-log-entry-energy { color:var(--label); }
+.food-log-compact .food-log-day,
+.food-log-compact .food-log-calorie-remaining,
+.food-log-compact .food-log-nutrient-label,
+.food-log-compact .food-log-nutrient strong small,
+.food-log-compact .food-log-entry-detail,
+.food-log-compact .food-log-meal-title p,
+.food-log-compact .food-log-section-heading span { color:var(--label-2); }
+.food-log-compact .food-log-day-track,
+.food-log-compact .food-log-nutrient-track { background:var(--surface-2); }
+.food-log-compact .food-log-summary { background:var(--surface); }
+.food-log-compact .food-log-energy-track { background:var(--surface-2); }
+.food-log-compact .food-log-energy-track span { background:var(--acc); }
+.food-log-compact .food-log-entry { border-color:var(--sep-op); }
+.food-log-compact .food-log-meal-cta { border-color:var(--sep-op); color:var(--acc-ink); }
+.food-log-compact .food-log-entry-remove { color:var(--label-2); }
+
+@media (max-width:560px) { .food-log-metric-grid { grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; overflow:visible; } .food-log-metric strong { font-size:.72rem; } .food-log-metric strong small { font-size:.62rem; } }
+
+
+/* Inline nutrition metrics: compact MacroFactor-inspired single-line values. */
+.food-log-metric-grid { gap:16px; }
+.food-log-metric { min-height:0; justify-content:flex-start; gap:9px; }
+.food-log-metric-line { display:flex; align-items:baseline; gap:5px; min-width:0; white-space:nowrap; }
+.food-log-nutrient-label { flex:none; min-height:0; margin:0; color:var(--label); font-size:.82rem; line-height:1.2; font-weight:750; }
+.food-log-metric strong { min-width:0; overflow:visible; font-size:1rem; line-height:1.2; font-weight:780; text-overflow:clip; }
+.food-log-metric strong small { font-size:.78rem; }
+.food-log-nutrient-track { margin-top:0; height:6px; flex:none; }
+/* Five-metric ribbon: all five metrics fit in the viewport without scrolling. */
+.food-log-summary { min-width:0; overflow:visible; }
+.food-log-metric-grid {
+  display:grid;
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:clamp(3px,1.2vw,10px);
+  overflow:visible;
+  padding:0;
+  margin:0;
+}
+.food-log-metric { min-width:0; overflow:hidden; }
+.food-log-metric-line { min-width:0; gap:2px; white-space:nowrap; }
+.food-log-nutrient-label { min-width:0; font-size:clamp(.54rem,2.1vw,.72rem); }
+.food-log-metric strong { min-width:0; font-size:clamp(.58rem,2.25vw,.78rem); white-space:nowrap; }
+.food-log-metric strong small { font-size:inherit; }
+.food-log-nutrient-track { width:100%; min-width:0; height:5px; }
+@media (max-width:420px) {
+  .food-log-summary { padding-left:10px; padding-right:10px; }
+  .food-log-metric-grid { gap:3px; }
+  .food-log-metric-line { gap:2px; }
+  .food-log-nutrient-label { font-size:clamp(.5rem,2vw,.62rem); }
+  .food-log-metric strong { font-size:clamp(.54rem,2.1vw,.66rem); }
+  .food-log-netric-track { height:4px; }
+}
+
+
+/* Food Log — compact food rows with calories, macros and serving amount. */
+.food-log-compact .food-log-entry {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:10px 14px;
+  min-height:64px;
+}
+.food-log-entry-food-icon {
+  display:grid;
+  place-items:center;
+  flex:0 0 34px;
+  width:34px;
+  height:34px;
+  border-radius:10px;
+  color:var(--acc-ink);
+  background:var(--acc-soft);
+}
+.food-log-entry-food-icon svg { width:17px; height:17px; }
+.food-log-compact .food-log-entry-main {
+  display:flex;
+  flex:1 1 auto;
+  min-width:0;
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:center;
+  gap:3px;
+  text-align:left;
+}
+.food-log-compact .food-log-entry-name {
+  font-size:.92rem;
+  line-height:1.2;
+  font-weight:650;
+  color:var(--label);
+}
+.food-log-compact .food-log-entry-detail {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:0;
+  min-width:0;
+  font-size:.76rem;
+  line-height:1.3;
+  color:var(--label-2);
+  font-variant-numeric:tabular-nums;
+}
+.food-log-entry-nutrition { white-space:nowrap; }
+.food-log-entry-separator { padding:0 6px; color:var(--label-3,var(--label-2)); }
+.food-log-entry-amount { white-space:nowrap; }
+.food-log-entry-estimated { white-space:nowrap; }
+.food-log-compact .food-log-entry-remove {
+  flex:0 0 28px;
+  width:28px;
+  height:28px;
+}
+@media (max-width:560px) {
+  .food-log-compact .food-log-entry { gap:9px; padding:9px 11px; }
+  .food-log-entry-food-icon { flex-basis:30px; width:30px; height:30px; }
+  .food-log-compact .food-log-entry-detail { font-size:.72rem; }
+}
+
+
+/* Food Log target ribbon — restore the user's unified typography and palette. */
+.food-log-summary .food-log-nutrient-label,
+.food-log-summary .food-log-metric strong,
+.food-log-summary .food-log-metric strong small {
+  font-size: .72rem !important;
+  line-height: 1.2 !important;
+}
+
+@media (max-width: 560px) {
+  .food-log-summary .food-log-nutrient-label,
+  .food-log-summary .food-log-metric strong,
+  .food-log-summary .food-log-metric strong small {
+    font-size: .60rem !important;
+  }
+}
+.food-log-summary .food-log-nutrient-label {
+  font-weight: 600;
+}
+.food-log-summary .food-log-metric strong {
+  font-weight: 750;
+}
+.food-log-summary .food-log-metric strong small {
+  font-weight: 600;
+  color: var(--label-2);
+}
+
+
+/* Food Log — meal title left, meal nutrition summary right. */
+.food-log-meal-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:12px 14px;
+}
+.food-log-meal-name {
+  flex:0 0 auto;
+  min-width:0;
+  margin:0;
+  font-size:.98rem;
+  line-height:1.2;
+  font-weight:750;
+}
+.food-log-meal-meta {
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:10px;
+  min-width:0;
+  color:var(--label-2);
+  font-size:.72rem;
+  line-height:1.25;
+  text-align:right;
+  font-variant-numeric:tabular-nums;
+}
+.food-log-meal-meta > span { white-space:nowrap; }
+.food-log-meal-meta .food-log-add-meal { flex:0 0 31px; }
+@media (max-width:560px) {
+  .food-log-meal-head { gap:7px; padding:10px 11px; }
+  .food-log-meal-name { font-size:.9rem; }
+  .food-log-meal-meta { gap:6px; font-size:.65rem; }
+}
+
+
+/* Food Log — slightly tighter weekly progress line and clearer marker spacing. */
+.food-log-day { gap:5px; }
+.food-log-day-track { width:72%; }
+.food-log-day-dot { margin-top:1px; }
+
+/* Restore icons on meal headers only; food rows remain icon-free. */
+.food-log-meal-title {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  min-width:0;
+}
+.food-log-meal-title .food-log-meal-icon {
+  display:grid;
+  place-items:center;
+  flex:0 0 32px;
+  width:32px;
+  height:32px;
+  border-radius:10px;
+  color:var(--acc-ink);
+  background:var(--acc-soft);
+}
+.food-log-meal-title .food-log-meal-icon svg {
+  width:17px;
+  height:17px;
+}
+.food-log-meal-name { margin:0; }
+@media (max-width:560px) {
+  .food-log-meal-title { gap:7px; }
+  .food-log-meal-title .food-log-meal-icon {
+    flex-basis:29px;
+    width:29px;
+    height:29px;
+  }
+}
+
+
+/* Food Log — compact floating add button; remove full-width call-to-action. */
+.food-log-compact .food-log-bottom-action {
+  display:flex;
+  justify-content:flex-end;
+  position:sticky;
+  bottom:calc(64px + env(safe-area-inset-bottom));
+  z-index:5;
+  padding-top:4px;
+  pointer-events:none;
+}
+.food-log-compact .food-log-add-food {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:46px;
+  min-width:46px;
+  height:46px;
+  min-height:46px;
+  padding:0;
+  border-radius:50%;
+  box-shadow:0 4px 14px rgba(0,0,0,.16);
+  pointer-events:auto;
+}
+.food-log-compact .food-log-add-food svg { width:21px; height:21px; }
+
+
+/* Food Log — collapsing weekly selector with persistent day + macro ribbon. */
+.food-log-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  padding-top: 6px;
+  padding-bottom: 8px;
+  background: var(--bg, var(--surface));
+}
+.food-log-summary {
+  position: sticky;
+  top: 66px;
+  z-index: 39;
+  box-shadow: 0 5px 12px rgba(0, 0, 0, .045);
+}
+@media (max-width:560px) {
+  .food-log-header {
+    top: 0;
+    padding-top: 4px;
+    padding-bottom: 7px;
+  }
+  .food-log-summary {
+    top: 60px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+}

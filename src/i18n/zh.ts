@@ -86,6 +86,7 @@ const zh: Record<MessageKey, string> = {
   'tab.insights': '统计',
   'tab.add': '记录',
   'tab.supplements': '补充剂',
+  'tab.foodLog': '饮食记录',
   'tab.settings': '设置',
 
   'auth.signIn': '登录',
@@ -1445,6 +1446,11 @@ const zh: Record<MessageKey, string> = {
   'news.dayStartSub': '深夜的零食算在前一天晚上',
   // 2026-11-17: accent colour, text size and motion, Today customisation, the Notifications page
   'look.title': '外观与今天',
+  'look.interface': '界面样式',
+  'look.interfaceHint': '在 openNutrition 经典导航和新版饮食记录布局之间切换。',
+  'look.foodLogStyle': '饮食记录样式',
+  'look.foodLogStyleActive': '今天 · 饮食记录 · 统计 · 食物',
+  'look.classicStyleActive': 'openNutrition 经典导航',
   'look.accent': '强调色',
   'look.accentHint': '按钮、开关和进度条都用它。你的营养素和圆环颜色保持不变。',
   'accent.lime': '青柠',

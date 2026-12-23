@@ -53,6 +53,21 @@ export function LookPage() {
         ))}
       </Section>
 
+      <Section title={t('look.interface')} footer={t('look.interfaceHint')}>
+        <div className="lrow">
+          <span className="lrow-i" style={{ '--tint': 'var(--orange)' } as React.CSSProperties}><Icon name="utensils" /></span>
+          <span className="lrow-m">
+            <span className="lrow-t">{t('look.foodLogStyle')}</span>
+            <span className="lrow-s">{user.settings.foodLogStyle ? t('look.foodLogStyleActive') : t('look.classicStyleActive')}</span>
+          </span>
+          <Switch
+            checked={!!user.settings.foodLogStyle}
+            onChange={(value) => void patch({ settings: { foodLogStyle: value } })}
+            label={t('look.foodLogStyle')}
+          />
+        </div>
+      </Section>
+
       <Section title={t('look.accent')} footer={t('look.accentHint')}>
         <div className="lrow !block">
           <div className="acc-swatches" role="radiogroup" aria-label={t('look.accent')}>
@@ -347,16 +362,31 @@ export function StatsSettingsPage() {
   const order = statsOrder(conf)
   const hidden = statsHidden(conf)
   const name = (id: StatsCard) => t(STATS_NAME[id])
+  const chartOptions = {
+    showScaleWeight: conf?.showScaleWeight ?? true,
+    showWaist: conf?.showWaist ?? true,
+  }
+  const current = () => ({ order: [...order], hidden: [...hidden], ...chartOptions })
 
-  function save(next: { order: StatsCard[]; hidden: StatsCard[] } | null) {
+  function save(next: { order: StatsCard[]; hidden: StatsCard[]; showScaleWeight?: boolean; showWaist?: boolean } | null) {
     setConf(next)
     return patch({ settings: { stats: next } })
   }
-  const move = (id: StatsCard, dir: -1 | 1) => void save({ order: moveStatsCard(order, id, dir), hidden: [...hidden] })
-  const show = (id: StatsCard, on: boolean) => void save({ order, hidden: on ? [...hidden].filter((x) => x !== id) : [...hidden, id] })
+  const move = (id: StatsCard, dir: -1 | 1) => void save({ ...current(), order: moveStatsCard(order, id, dir) })
+  const show = (id: StatsCard, on: boolean) => void save({ ...current(), hidden: on ? [...hidden].filter((x) => x !== id) : [...hidden, id] })
 
   return (
     <>
+      <Section title={t('insights.weight')} footer="Choose which measurements appear on the body-weight chart. The trend line is always shown.">
+        <div className="lrow">
+          <span className="lrow-m"><span className="lrow-t">Scale weight</span><span className="lrow-s">Individual weigh-in dots</span></span>
+          <Switch checked={chartOptions.showScaleWeight} onChange={(v) => void save({ ...current(), showScaleWeight: v })} label="Scale weight" />
+        </div>
+        <div className="lrow">
+          <span className="lrow-m"><span className="lrow-t">{t('measure.waist')}</span><span className="lrow-s">Right axis · cm</span></span>
+          <Switch checked={chartOptions.showWaist} onChange={(v) => void save({ ...current(), showWaist: v })} label={t('measure.waist')} />
+        </div>
+      </Section>
       <Section footer={t('stats.custom.hint')}>
         {order.map((id, i) => (
           <div key={id} className={'lrow td-row' + (hidden.has(id) ? ' off' : '')}>

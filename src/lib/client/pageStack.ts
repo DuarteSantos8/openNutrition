@@ -20,7 +20,7 @@ const MAX_SNAPS = 8
 /* ---------- pure helpers (tests/unit/page-stack.test.ts) ---------- */
 
 /** The tab roots: going between them is a fade, never a push or a pop. */
-export const TAB_ROOTS = ['/', '/supplements', '/stats', '/foods']
+export const TAB_ROOTS = ['/', '/supplements', '/log', '/stats', '/foods']
 export const isRoot = (p: string) => TAB_ROOTS.includes(p)
 
 // screens without a tab of their own, by the tab they are opened from

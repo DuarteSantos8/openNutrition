@@ -1025,3 +1025,4 @@ body:has(.multi-bar) .app-stack > .page { padding-bottom: calc(170px + var(--sab
 .nt-warn { color: var(--orange-t); }
 .lrow.tap:disabled { opacity: 0.4; pointer-events: none; }
 .acct .lrow-s { overflow-wrap: anywhere; }
+
