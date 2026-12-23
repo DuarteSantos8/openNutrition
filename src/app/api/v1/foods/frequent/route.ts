@@ -11,5 +11,5 @@ export const GET = route(async (req) => {
   if (!z.iso.date().safeParse(today).success) throw new HttpError(400, 'invalid_date', 'Use YYYY-MM-DD')
   const meal = q.get('meal') || undefined
   if (meal && !/^[a-z0-9_-]{1,32}$/.test(meal)) throw new HttpError(400, 'invalid_meal', 'Unknown meal')
-  return json({ items: await frequentFoods(db, user.id, { today, meal }) })
+  return json({ items: await frequentFoods(db, user.id, { today, meal, days: user.settings.frequentDays }) })
 })

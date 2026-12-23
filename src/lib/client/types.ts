@@ -17,6 +17,7 @@ export interface User {
     weekStart?: 0 | 1 | 6
     /** own goals per nutrient, at least and at most */
     nutrientGoals?: Partial<Record<string, { min?: number; max?: number }>>
+    frequentDays?: number
     photoRetentionDays: number
     aiPhotoConsent: boolean
     aiOwnFoodsOnly?: boolean
