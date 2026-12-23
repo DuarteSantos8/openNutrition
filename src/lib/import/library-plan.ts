@@ -35,7 +35,7 @@ export interface LibraryRecipe {
   /** the numbers of one portion, when the file gives the recipe's totals */
   whole: NutritionBasis | null
 }
-export type UnreadReason = 'name' | 'numbers' | 'energy' | 'cell' | 'part' | 'unit' | 'noRows' | 'tooHigh' | 'tooMuch' | 'twice' | 'portions' | 'totals' | 'tooMany' | 'empty'
+export type UnreadReason = 'name' | 'numbers' | 'energy' | 'cell' | 'part' | 'unit' | 'noRows' | 'diary' | 'tooHigh' | 'tooMuch' | 'twice' | 'portions' | 'totals' | 'tooMany' | 'empty'
 export interface UnreadRow {
   row: number
   name: string
@@ -59,6 +59,8 @@ export interface PlanItem {
   sure: boolean
   /** the match, or only the closest one found when not `sure` */
   food: PickFood | null
+  /** the file or the own foods hold this very name */
+  named?: boolean
   /** the numbers the file gives for this ingredient, usable as an own food */
   row: NutritionBasis | null
 }
@@ -73,6 +75,8 @@ export interface LibraryPlan {
   unread: UnreadRow[]
   /** headers of the file nothing is read from */
   ignored: string[]
+  /** an energy column without a unit, and how it was read */
+  energyAs?: { name: string; unit: 'kcal' | 'kJ' }
   /** how many more there are than the preview lists in `unread`, `have` and `lookalikes` */
   more?: number
 }
@@ -181,6 +185,5 @@ export function recipeState(plan: LibraryPlan, r: LibraryRecipe, choices: Librar
   return { state, lines, open }
 }
 
-/** What to offer first for an undecided ingredient: the file's own numbers beat a food that is only similar. */
-export const suggestion = (item: PlanItem): ItemChoice | null => (item.row ? { use: 'row' } : item.food ? { use: 'food', id: item.food.id } : null)
-
+/** What to offer first for an undecided ingredient: a food of that name, else the file's own numbers, else what is only similar. */
+export const suggestion = (item: PlanItem): ItemChoice | null => (item.food && (item.named || !item.row) ? { use: 'food', id: item.food.id } : item.row ? { use: 'row' } : null)

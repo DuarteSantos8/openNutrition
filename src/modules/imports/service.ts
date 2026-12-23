@@ -63,7 +63,9 @@ const key = (date: string, name: string, energy: number | undefined) => JSON.str
 // Before 0.4.0 a file in Windows-1252 came in with a \ufffd for every letter with an accent. The same file is read
 // right now, so such an old name is the same as one with other letters in those places
 const BROKEN = '\ufffd'
-const mended = (name: string) => name.replace(/[^\x00-\x7f]+/g, BROKEN)
+// only for names that file could hold: Windows-1252 letters, and something to read between them
+const WINDOWS = /^[\x00-\xff\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u20ac\u2122\u2013\u2014\u2018-\u201e\u2026\ufffd]*$/
+const mended = (name: string) => (WINDOWS.test(name) && /[a-z].*[a-z]/i.test(name) ? name.replace(/[^\x00-\x7f]+/g, BROKEN) : name)
 const foodKey = (f: { name: string; brand: string | null; basisUnit: string; nutrients: { energy?: number } }) => `${searchKey(f.name, f.brand)}|${f.basisUnit}|${Math.round(f.nutrients.energy ?? -1)}`
 
 /** The goal weight comes over only when there is none yet: the person's own (or openGym's) wins. */
@@ -182,7 +184,7 @@ export async function runImport(db: Db, user: User, files: ImportFile[], choices
   const goal = goalToSet(user, goalKg)
   const derived = await plan(db, user.id, newFoods, app)
   const lib = libraries.length ? await planLibrary(db, user, libraries, choices) : null
-  const own = lib && outcome(lib.plan, choices, lib.picked)
+  const own = lib && outcome(lib.plan, lib.choices, lib.picked)
   const stats = {
     entries: newFoods.length,
     weights: newWeights.length,
@@ -274,7 +276,7 @@ export async function runImport(db: Db, user: User, files: ImportFile[], choices
     }
     if (lib) {
       // recipes have no column for the import they came from: the run remembers what it made
-      const made = await applyLibrary(tx, user, importedFoodPrefix(run.id), lib.plan, choices, lib.picked)
+      const made = await applyLibrary(tx, user, importedFoodPrefix(run.id), lib.plan, lib.choices, lib.picked)
       await tx.update(userImports).set({ stats: { ...stats, made } }).where(eq(userImports.id, run.id))
     }
     if (goal !== null) await tx.update(users).set({ settings: { ...user.settings, targetWeightKg: goal, targetWeightSource: 'manual' } }).where(eq(users.id, user.id))
@@ -337,9 +339,9 @@ export async function undoImport(db: Db, userId: string, id: string) {
       )
       .returning({ id: foods.id })
     // still here because it was changed or is in use (what the person deleted themselves does not count)
-    const still = async (table: typeof recipes | typeof foods, ids: string[]) => (ids.length ? (await tx.select({ id: table.id }).from(table).where(inArray(table.id, ids))).length : 0)
-    const kept = (await still(recipes, recipeIds)) + (await still(foods, (made ?? []).map(([, mid]) => mid)))
-    return { entries: e.length, weights: w.length, foods: fo.length + libraryFoods.length, ...(made ? { recipes: gone.length, kept } : {}) }
+    const foodsKept = await tx.select({ id: foods.id }).from(foods).where(and(eq(foods.createdBy, userId), like(foods.sourceId, `${importedFoodPrefix(id)}%`)))
+    const kept = foodsKept.length + (recipeIds.length ? (await tx.select({ id: recipes.id }).from(recipes).where(inArray(recipes.id, recipeIds))).length : 0)
+    return { entries: e.length, weights: w.length, foods: fo.length + libraryFoods.length, ...(made ? { recipes: gone.length } : {}), ...(made || kept ? { kept } : {}) }
   })
 }
 
@@ -357,11 +359,13 @@ export function decode(bytes: Uint8Array): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
   const utf8 = new TextDecoder('utf-8').decode(bytes)
   if (!utf8.includes(BROKEN)) return utf8
-  // one letter that did read as UTF-8 says that it is, and only a byte here and there is broken
-  if (/[^\x00-\x7f\ufffd]/.test(utf8)) return utf8
   const windows = new TextDecoder('windows-1252').decode(bytes)
-  // \ufffd itself, written out by whatever broke the text before
-  return windows.includes('\u00ef\u00bf\u00bd') ? utf8 : windows
+  // \ufffd itself, written out by whatever broke the text before, is no broken byte
+  const written = windows.split('\u00ef\u00bf\u00bd').length - 1
+  const broken = utf8.split(BROKEN).length - 1 - written
+  const letters = (utf8.match(/[^\x00-\x7f\ufffd]/gu)?.length ?? 0) + written
+  // two Windows letters in a row can read as one of UTF-8 by chance ("É®"): it takes more of those than broken bytes
+  return letters > broken ? utf8 : windows
 }
 
 /** The decisions sent along with a library file. */

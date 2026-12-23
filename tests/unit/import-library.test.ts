@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { libraryTemplate, mergeLibraries, nameKey, readLibrary } from '@/lib/import/library'
-import { fitAmount, noChoices, recipeState, type LibraryPlan } from '@/lib/import/library-plan'
+import { fitAmount, noChoices, recipeState, suggestion, type LibraryPlan } from '@/lib/import/library-plan'
 import { readExport, TooManyRows } from '@/lib/import/parse'
 import { decode } from '@/modules/imports/service'
 
@@ -154,8 +154,12 @@ describe('files that try it', () => {
     expect(read(HEAD).unread).toEqual([{ row: 1, name: '', reason: 'noRows' }])
   })
   it('a diary with a date header nobody knows is not a list of own foods', () => {
-    expect(readLibrary('Tag der Mahlzeit,Name,Calories\n2026-09-03,Toast,200\n2026-09-04,Soup,300\n')).toBeNull()
-    expect(readLibrary('created_at,name,calories\n2026-09-03,Toast,200\n')).not.toBeNull()
+    const diary = { foods: [], unread: [{ row: 1, reason: 'diary' }] }
+    expect(readLibrary('Tag der Mahlzeit,Name,Calories\n2026-09-03,Toast,200\n2026-09-04,Soup,300\n')).toMatchObject({ ...diary, unread: [{ name: 'Tag der Mahlzeit', reason: 'diary' }] })
+    expect(readLibrary('fecha,nombre,calorias\n2026-09-03,Toast,200\n')).toMatchObject(diary)
+    expect(readLibrary('Wann,Name,Calories\n2026-09-03,Toast,200\n2026-09-04,Toast,200\n')).toMatchObject(diary)
+    // a list of foods that also says since when
+    for (const h of ['created_at', 'Date added', 'Purchased']) expect(readLibrary(`${h},name,calories\n2026-09-03,Toast,200\n2026-09-04,Soup,300\n`)).toMatchObject({ foods: [{ name: 'Toast' }, { name: 'Soup' }], ignored: [h], unread: [] })
   })
   it('names that are words of the language itself', () => {
     const l = mergeLibraries([read(`${HEAD}constructor,1,,constructor,,100,g,,350,,,\nconstructor,,,__proto__,,100,g,,50,,,\n`)])
@@ -281,5 +285,68 @@ describe('counts and portion labels', () => {
     expect(fitAmount(food('portion', 30, 0.9), q(2, 'tbsp', '', 24))).toEqual({ amount: 24, unit: 'g' })
     expect(fitAmount(food('piece', 30), q(2, null, 'piece', 80))).toEqual({ amount: 80, unit: 'g' })
     expect(fitAmount(food('piece', 30), q(100, 'g', '', 45))).toEqual({ amount: 100, unit: 'g' })
+  })
+})
+
+describe('what the reviewer still found', () => {
+  const one = (head: string, ...rows: string[]) => read(`${head}\n${rows.join('\n')}\n`)
+  const energy = (head: string, row: string) => one(head, row).foods[0]?.basis.nutrients.energy
+
+  it('whole numbers of small amounts are one spice, and the big row says what is in it', () => {
+    const csv = (rows: string[]) => mergeLibraries([read(HEAD + rows.map((r, i) => `R${i},1,,Paprika,,${r}\n`).join(''))])
+    const l = csv(['2,g,,6,0,1,0', '5,g,,14,1,3,1', '1,g,,3,0,1,0', '100,g,,282,14,54,13'])
+    expect(new Set(l.recipes.map((r) => r.lines[0].item)).size).toBe(1)
+    expect(l.rows.paprika.nutrients.energy).toBe(282)
+    // a pinch fits both kinds of rice; it must not make them one
+    const rice = csv(['1,g,,3,0,1,0', '100,g,,350,7,77,1', '100,g,,130,3,28,0'])
+    expect(rice.recipes[1].lines[0].item).not.toBe(rice.recipes[2].lines[0].item)
+  })
+  it('offers a food of that name before the row, and the row before one that is only similar', () => {
+    const basis = { basisUnit: 'g' as const, nutrients: { energy: 100 } }
+    const item = { key: 'a', name: 'A', brand: null, sure: false, food: { id: 'x', name: 'A', brand: null, basis }, row: basis }
+    expect(suggestion({ ...item, named: true })).toEqual({ use: 'food', id: 'x' })
+    expect(suggestion(item)).toEqual({ use: 'row' })
+  })
+  it('is UTF-8 only when more letters say so than bytes are broken', () => {
+    const w = (s: string) => decode(Uint8Array.from([...s].map((c) => c.charCodeAt(0))))
+    expect(w('CAF\u00c9\u00ae, M\u00fcsli, Cr\u00e8me')).toBe('CAF\u00c9\u00ae, M\u00fcsli, Cr\u00e8me')
+    expect(w('CAF\u00c9\u00ae, M\u00fcsli')).toBe('CAF\u00c9\u00ae, M\u00fcsli')
+  })
+  it('a price called Sale is not salt', () => {
+    expect(one('name,amount,unit,kcal,Sale', 'A,100,g,50,2')).toMatchObject({ ignored: ['Sale'], foods: [{ basis: { nutrients: { energy: 50 } } }] })
+    expect(one('name,amount,unit,kcal,Sale (g)', 'A,100,g,50,2').foods[0].basis.nutrients.sodium).toBe(800)
+    expect(one('nome,quantità,unità,kcal,proteine,Sale', 'A,100,g,50,2,2').foods[0].basis.nutrients.sodium).toBe(800)
+    expect(one('nom,quantité,unité,kcal,Sel', 'A,100,g,50,2').foods[0].basis.nutrients.sodium).toBe(800)
+  })
+  it('takes the unit of an amount or a weight from its header', () => {
+    for (const h of ['Menge (g)', 'Amount (g)', 'amount_g', 'Gewicht (g)', 'Gewicht', 'poids (g)', 'peso', 'weight [g]']) expect([h, energy(`Name,${h},kcal`, 'A,50,100')]).toEqual([h, 200])
+    expect(energy('Name,Amount (kg),kcal', 'A,2,1000')).toBe(50)
+    expect(one('Name,Amount (ml),kcal', 'A,250,100').foods[0].basis).toMatchObject({ basisUnit: 'ml', nutrients: { energy: 40 } })
+    // the header and the row say two different things
+    expect(one('Name,Amount (g),unit,kcal', 'A,2,piece,100').unread).toMatchObject([{ reason: 'cell' }])
+  })
+  it('energy without a unit is checked against the macros, and the preview says how it was read', () => {
+    const kj = one('Name,Menge,Einheit,Energie,Eiweiss,Kohlenhydrate,Fett', 'Karotte,100,g,170,0.9,9.6,0.2', 'Reis,100,g,1490,7,78,1')
+    expect(kj.foods.map((f) => Math.round(f.basis.nutrients.energy!))).toEqual([41, 356])
+    expect(kj.energyAs).toEqual({ name: 'Energie', unit: 'kJ' })
+    const kcal = one('Name,Menge,Einheit,Energie,Eiweiss,Kohlenhydrate,Fett', 'Karotte,100,g,41,0.9,9.6,0.2')
+    expect([kcal.foods[0].basis.nutrients.energy, kcal.energyAs?.unit]).toEqual([41, 'kcal'])
+    expect(one('Name,Menge,Einheit,Energie', 'Karotte,100,g,170').energyAs?.unit).toBe('kcal')
+    expect(one('Name,Menge,Einheit,Kalorien', 'Karotte,100,g,41').energyAs).toBeUndefined()
+  })
+  it('forgives the rounding of a spoon of oil, not a wrong weight', () => {
+    expect(energy('name,amount,unit,kcal', 'Oil,4.5,g,45')).toBe(902)
+    expect(energy('name,amount,unit,kcal', 'Oil,13,g,120')).toBe(902)
+    expect(one('name,amount,unit,kcal', 'Oil,100,g,990').unread).toMatchObject([{ reason: 'tooHigh' }])
+  })
+  it('reads a weight in brackets, calories in words and about', () => {
+    expect(one('name,amount,kcal', 'Milk,1 cup (240 ml),120').foods[0].basis).toMatchObject({ basisUnit: 'ml', nutrients: { energy: 50 } })
+    expect(one('name,amount,kcal', 'Bread,2 slices (50 g),125').foods[0].basis).toMatchObject({ basisUnit: 'g', nutrients: { energy: 250 }, servings: [{ label: 'slices', quantity: 25 }] })
+    for (const c of ['200 calories', '200 Kalorien', 'ca. 200', '~200']) expect([c, energy('name,amount,unit,kcal', `A,100,g,${c}`)]).toEqual([c, 200])
+  })
+  it('hundreds of energy columns are not all read', () => {
+    const l = one(`name,${Array.from({ length: 900 }, () => 'kcal').join(',')}`, `A,${Array.from({ length: 900 }, () => 'x').join(',')}`)
+    expect(l.unread.length).toBeLessThan(5)
+    expect(l.ignored.length).toBeLessThanOrEqual(200)
   })
 })

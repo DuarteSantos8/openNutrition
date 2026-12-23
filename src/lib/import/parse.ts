@@ -9,7 +9,7 @@ import { readFatSecret } from './fatsecret'
 export class TooManyRows extends Error {}
 const MAX_LINES = 200_000
 /** no table is this wide; what is beyond is not kept */
-const MAX_COLUMNS = 1000
+const MAX_COLUMNS = 200
 /** nor is a name or a number this long */
 const MAX_CELL = 10_000
 

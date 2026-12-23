@@ -19,13 +19,17 @@ export interface Library {
   foods: (LibraryFood & { row: number })[]
   /** what a line's own numbers say about its ingredient, and what they add up to in kcal, by line id */
   bases: Record<string, NutritionBasis>
+  /** the grams, ml or hundredths of a portion those numbers were given for: how much their rounding can hide */
+  given: Record<string, number>
   lineEnergy: Record<string, number>
   /** headers nothing is read from */
   ignored: string[]
+  /** an energy column without a unit, and how it was read */
+  energyAs?: { name: string; unit: 'kcal' | 'kJ' }
   unread: UnreadRow[]
 }
-/** `rows`: the numbers the file gives for an ingredient, by item key */
-export type MergedLibrary = Library & { rows: Record<string, NutritionBasis> }
+/** `rows`: the numbers the file gives for an ingredient, by item key; `rowGiven`: the amount they were given for */
+export type MergedLibrary = Library & { rows: Record<string, NutritionBasis>; rowGiven: Record<string, number> }
 
 const LONG = 180
 /** The same name whatever its case and spaces. Never empty for a name, and never the name of something every object has. */
@@ -58,7 +62,7 @@ const COLUMNS = table<Column>({
   brand: 'brand marke marque marca thuong_hieu 品牌',
   amount: 'amount quantity menge quantite quantita cantidad quantidade so_luong 数量 數量',
   unit: 'unit units einheit unite unita unidad unidade don_vi 单位 單位',
-  grams: 'grams weight_g weight gram gramm grammes grammi gramos gramas',
+  grams: 'grams weight_g weight gram gramm grammes grammi gramos gramas gewicht poids peso trong_luong 重量',
 })
 type What = NutrientCode | 'salt'
 const NUTRIENT_WORDS = table<'energy' | 'protein' | 'carbohydrate' | 'fat' | 'fibre' | 'sugars' | 'saturated_fat' | 'salt' | 'sodium'>({
@@ -80,7 +84,7 @@ function nutrientUnit(raw: string): NutrientUnit | null {
   if (/^(g|grams?|gramm|克)$/.test(u)) return 'g'
   if (/^(mg|毫克)$/.test(u)) return 'mg'
   if (/^([µμ]g|mcg|ug|微克)$/.test(u)) return 'µg'
-  if (/^(kcal|cal|千卡|大卡)$/.test(u)) return 'kcal'
+  if (/^(kcal|cal|千卡|大卡)$/.test(u) || /^(calor(ie|ia)s?|kalorien?)$/.test(slug(u))) return 'kcal'
   if (/^(kj|千焦)$/.test(u)) return 'kj'
   if (/^(iu|ie|ui|i\.e|i\.u)$/.test(u)) return 'iu'
   return null
@@ -104,6 +108,8 @@ interface NutrientColumn {
   unit: NutrientUnit | null
   /** the numbers are per 100 g or ml, not for the row's amount */
   per: 'g' | 'ml' | null
+  /** "Energie": kcal or kJ, nobody knows until the macros are looked at */
+  plain?: boolean
 }
 const PER_100 = /(?:\/|每|(?<!\p{L})(?:per|pro|je|pour|por|cada|su|tren|trên|moi|mỗi)|^|[\s(-])\s*100\s*(毫升|ml|克|gr?)(?!\p{L})/iu
 function nutrientColumn(header: string): Omit<NutrientColumn, 'i'> | null {
@@ -133,7 +139,7 @@ function nutrientColumn(header: string): Omit<NutrientColumn, 'i'> | null {
   const canon = what === 'salt' ? 'g' : NUTRIENT_BY_CODE[what].unit
   const unit = read[0] ?? (known === 'energyKj' ? 'kj' : canon)
   if (!read.length && (canon === 'mg' || canon === 'µg') && !PLAIN.has(what)) return null
-  return factorOf(what, unit) === null ? null : { what, unit, per }
+  return factorOf(what, unit) === null ? null : { what, unit, per, plain: what === 'energy' && !read.length && /^(energ|brennwert|nang_luong|能量|热量|熱量)/.test(k) }
 }
 
 const FRACTIONS: Record<string, number> = { '½': 1 / 2, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 1 / 4, '¾': 3 / 4, '⅕': 1 / 5, '⅛': 1 / 8, '⅜': 3 / 8, '⅝': 5 / 8, '⅞': 7 / 8 }
@@ -143,9 +149,27 @@ interface Quantity {
   /** something is there, but not one number and a word: "3-4", "2 x 150 g" */
   bad: boolean
 }
+/** a header that names its unit: "Menge (g)", "amount_ml" */
+function unitInHeader(header: string): { column: Column; unit: string } | null {
+  const m = /^(.*?)[\s_,]*[([]?\s*([^\s()[\]_,]+)\s*[)\]]?$/.exec(header.trim())
+  const column = m && COLUMNS.get(slug(m[1]))
+  const u = column && readUnit(m[2])
+  if (!u || !column || (column !== 'amount' && !((column === 'grams' || column === 'cooked') && isMassUnit(u.unit)))) return null
+  return { column, unit: m[2] }
+}
+// "Sale" is Italian salt and an English price, "sel" and "sal" are short enough to be anything
+const SHORT_SALT = /^(sale|sal|sel)$/
+const ROMANCE: Record<string, RegExp> = {
+  sel: /^(recette|nom|marque|quantite|unite|poids|energie|proteines?|glucides|lipides|fibres|sucres?)(_|$)/,
+  sale: /^(ricetta|nome|marca|quantita|unita|peso|energia|proteine|carboidrati|grassi|zuccheri|fibre)(_|$)/,
+  sal: /^(receta|receita|nombre|nome|marca|cantidad|quantidade|unidade?|peso|energia|calorias|proteinas?|carboidratos|carbohidratos|hidratos|grasas?|gorduras?|fibras?)(_|$)/,
+}
+// a day under a header nobody knows is a diary when the header speaks of eating, or is only the word "day"
+const DIARY_HEADER = /(^|_)(meal|eaten|logged|mahlzeit|gegessen|repas|mange|pasto|mangiato|comida|comido|refeicao|bua_an)(_|$)|^(date|day|datum|tag|jour|fecha|giorno|data|dia|ngay|日期)$/
+
 /** "150 g", "1/2", "1½", "1.2E+3" -> the number and the word behind it. */
 function quantity(raw: string, locale: string): Quantity {
-  const s = raw.trim()
+  const s = raw.trim().replace(/^(ca\.?|circa|approx\.?|about|etwa|env\.?|[~≈])\s*(?=\d)/i, '')
   const out = (n: number | null | undefined, word = ''): Quantity => {
     const w = word.trim()
     const ok = n !== null && n !== undefined && Number.isFinite(n) && !/\d|^[-–—~+%/]/.test(w)
@@ -164,10 +188,10 @@ function quantity(raw: string, locale: string): Quantity {
   return out(parseDecimal(num, locale), m[2])
 }
 /** A weight in grams: "1450", "1,45 kg". */
-function weight(raw: string, locale: string): { g: number | null; bad: boolean } {
+function weight(raw: string, locale: string, unit = 'g'): { g: number | null; bad: boolean } {
   const q = quantity(raw, locale)
   if (q.n === null) return { g: null, bad: q.bad }
-  const u = q.word ? readUnit(q.word) : { unit: 'g', factor: 1 }
+  const u = readUnit(q.word || unit)
   return u && isMassUnit(u.unit) ? { g: q.n * u.factor * MASS_UNITS[u.unit], bad: false } : { g: null, bad: true }
 }
 // how tables write "not known"; a trace is not a number either
@@ -201,7 +225,12 @@ function plausible(basis: NutritionBasis, of: number): NutritionBasis | UnreadRe
   const nutrients = roundAll(basis.nutrients)
   if (basis.basisUnit === 'serving') return { ...basis, nutrients }
   // pure fat is 900 kcal per 100 g: more than that is a weight or a number in the wrong place
-  if (nutrients.energy! > 902) return 'tooHigh'
+  const over = nutrients.energy! - 902
+  if (over > 0) {
+    // a spoon of oil rounded to whole numbers gets there too
+    if ((over * of) / 100 > 5 && !(of <= 30 && over <= 90)) return 'tooHigh'
+    nutrients.energy = 902
+  }
   // and 100 g cannot hold more than 100 g of anything (100 ml of syrup can)
   const most = basis.basisUnit === 'g' ? 100 : 100 * MAX_DENSITY
   for (const [code, v] of Object.entries(nutrients) as [NutrientCode, number][]) {
@@ -245,6 +274,8 @@ interface Body {
   recipes: Library['recipes']
   foods: Library['foods']
   bases: Library['bases']
+  given: Library['given']
+  energyAs?: Library['energyAs']
   lineEnergy: Library['lineEnergy']
   unread: UnreadRow[]
   /** rows with more in them than a food can hold: the numbers were read the wrong way, or are wrong */
@@ -259,25 +290,43 @@ export function readLibrary(text: string, file = 0): Library | null {
   if (!rows.length) return null
   const [head, ...body] = rows
   const cols: Partial<Record<Column, number>> = {}
-  const nutrients: NutrientColumn[] = []
+  const units: Partial<Record<Column, string>> = {}
+  let nutrients: NutrientColumn[] = []
   const unused: number[] = []
   head.forEach((h, i) => {
     if (!h.trim()) return
     const c = COLUMNS.get(slug(h))
-    const n = c ? null : nutrientColumn(h)
+    const w = c ? null : unitInHeader(h)
+    const short = SHORT_SALT.exec(slug(h))
+    const n = c || w || (short && !head.some((x) => ROMANCE[short[0]].test(slug(x)))) ? null : nutrientColumn(h)
     if (c && cols[c] === undefined) cols[c] = i
+    else if (w && cols[w.column] === undefined) {
+      cols[w.column] = i
+      units[w.column] = w.unit
+    }
     else if (n) nutrients.push({ i, ...n })
     else unused.push(i)
   })
   if (cols.name === undefined || (cols.recipe === undefined && !nutrients.some((c) => c.what === 'energy'))) return null
-  // days in a column under a name nobody knows: that is a diary, not a list of foods
+  // one column for each nutrient and unit, and an energy that says its unit before one that does not
+  const sure = nutrients.some((c) => c.what === 'energy' && !c.plain)
+  const taken = new Set<string>()
+  nutrients = nutrients.filter((c) => {
+    const k = `${c.what} ${c.unit} ${c.per}`
+    if (!taken.has(k) && !(c.plain && sure)) return taken.add(k)
+    unused.push(c.i)
+    return false
+  })
+  unused.sort((a, b) => a - b)
+  // days in a column under a name nobody knows: a diary is not a list of foods
   if (cols.recipe === undefined)
     for (const i of unused) {
       const seen = body.slice(0, 50).map((r) => (r[i] ?? '').trim()).filter(Boolean)
-      if (seen.length && seen.filter((v) => parseDate(v, true) ?? parseDate(v, false)).length > seen.length / 2 && !/creat|updat|modif|chang|erstellt|geändert/i.test(head[i])) return null
+      if (seen.length && seen.filter((v) => parseDate(v, true) ?? parseDate(v, false)).length > seen.length / 2 && (DIARY_HEADER.test(slug(head[i])) || repeats(body, cols.name, i)))
+        return { recipes: [], foods: [], bases: {}, given: {}, lineEnergy: {}, ignored: [], unread: [{ row: at[0], name: cut(head[i].trim(), 60), reason: 'diary' }] }
     }
   const ignored = unused.map((i) => cut(head[i].trim(), 60))
-  if (!body.length) return { recipes: [], foods: [], bases: {}, lineEnergy: {}, ignored, unread: [{ row: at[0], name: '', reason: 'noRows' }] }
+  if (!body.length) return { recipes: [], foods: [], bases: {}, given: {}, lineEnergy: {}, ignored, unread: [{ row: at[0], name: '', reason: 'noRows' }] }
   // kcal before kJ, sodium before salt, when a file has both
   const rank = (c: NutrientColumn) => (c.what === 'salt' || (c.what === 'energy' && c.unit !== 'kcal') ? 1 : 0) + (c.per ? 2 : 0)
   nutrients.sort((a, b) => rank(a) - rank(b))
@@ -288,19 +337,67 @@ export function readLibrary(text: string, file = 0): Library | null {
   const comma = has(/^(\d+,(\d{1,2}|\d{4,})|0,\d+|\d{1,3}(\.\d{3})+,\d+)(\D|$)/)
   const dot = has(/^(\d+\.(\d{1,2}|\d{4,})|0\.\d+|\d{1,3}(,\d{3})+\.\d+)(\D|$)/)
   const locale = comma !== dot ? (comma ? 'de' : 'en') : /^[^\r\n]*[;\t]/.test(src.trimStart()) ? 'de' : 'en'
-  let read = readBody(body, at.slice(1), cols, nutrients, locale, file)
+  let read = readBody(body, at.slice(1), cols, units, nutrients, locale, file)
   // nothing settled it: then the reading that leaves fewer impossible foods is the right one
   if (comma === dot && read.impossible) {
-    const other = readBody(body, at.slice(1), cols, nutrients, locale === 'de' ? 'en' : 'de', file)
+    const other = readBody(body, at.slice(1), cols, units, nutrients, locale === 'de' ? 'en' : 'de', file)
     if (other.impossible < read.impossible) read = other
   }
   const { impossible: _, ...out } = read
-  return { ...out, ignored }
+  return { ...out, energyAs: out.energyAs && { ...out.energyAs, name: cut(head[nutrients.find((c) => c.plain)!.i].trim(), 60) }, ignored }
 }
 
-function readBody(body: string[][], at: number[], cols: Partial<Record<Column, number>>, nutrients: NutrientColumn[], locale: string, file: number): Body {
+/** The same food on more than one day: something eaten, not a list of foods. */
+function repeats(body: string[][], name: number, date: number): boolean {
+  const days = new Map<string, string>()
+  return body.some((r) => {
+    const [n, d] = [nameKey(r[name] ?? ''), (r[date] ?? '').trim()]
+    if (!n || !d) return false
+    const before = days.get(n)
+    days.set(n, before ?? d)
+    return before !== undefined && before !== d
+  })
+}
+
+/** Whether an energy column without a unit is in kJ: its numbers are four times what the macros add up to, not about the same. */
+function looksLikeKj(body: string[][], energy: NutrientColumn, nutrients: NutrientColumn[], locale: string): boolean {
+  const macro = (what: What) => nutrients.find((c) => c.what === what && c.per === energy.per)
+  const macros = [[macro('protein'), 4], [macro('carbohydrate'), 4], [macro('fat'), 9]] as const
+  let kj = 0
+  let kcal = 0
+  for (const r of body) {
+    const e = quantity(r[energy.i] ?? '', locale)
+    if (e.n === null || e.word) continue
+    let sum = 0
+    for (const [c, f] of macros) {
+      const v = c ? nutrientValue(r[c.i] ?? '', c, locale) : null
+      sum += typeof v === 'number' ? v * f : NaN
+    }
+    const ratio = e.n / sum
+    if (ratio >= 3 && ratio <= 5.6) kj++
+    else if (ratio >= 0.6 && ratio <= 1.7) kcal++
+  }
+  return kj > kcal
+}
+
+/** "1 cup (240 ml)", "2 slices (50 g)": what stands in the brackets, when it says how much the rest is. */
+function inBrackets(text: string, locale: string): { rest: string; g: number | null; ml: number | null } | null {
+  const m = /^([^()]*\p{L}[^()]*)\(([^()]*\d[^()]*)\)$/u.exec(text)
+  const q = m && quantity(m[2], locale)
+  const u = q?.n && q.word ? readUnit(q.word) : null
+  if (!m || !q?.n || !u) return null
+  return { rest: m[1].trim(), g: isMassUnit(u.unit) ? q.n * u.factor * MASS_UNITS[u.unit] : null, ml: isVolumeUnit(u.unit) ? q.n * u.factor * VOLUME_UNITS[u.unit] : null }
+}
+
+function readBody(body: string[][], at: number[], cols: Partial<Record<Column, number>>, units: Partial<Record<Column, string>>, nutrients: NutrientColumn[], locale: string, file: number): Body {
   const cell = (r: string[], c: Column) => (cols[c] === undefined ? '' : (r[cols[c]!] ?? '').trim())
-  const out: Body = { recipes: [], foods: [], bases: {}, lineEnergy: {}, unread: [], impossible: 0 }
+  const out: Body = { recipes: [], foods: [], bases: {}, given: {}, lineEnergy: {}, unread: [], impossible: 0 }
+  const plain = nutrients.find((c) => c.plain)
+  if (plain) {
+    const kj = looksLikeKj(body, plain, nutrients, locale)
+    out.energyAs = { name: '', unit: kj ? 'kJ' : 'kcal' }
+    if (kj) nutrients = nutrients.map((c) => (c.plain ? { ...c, unit: 'kj' as const } : c))
+  }
   const recipes = new Map<string, LibraryRecipe & { row: number; portionsText: string | null; totals: Totals | null }>()
   const foodKeys = new Set<string>()
   const checked = (b: NutritionBasis | UnreadReason) => {
@@ -318,18 +415,25 @@ function readBody(body: string[][], at: number[], cols: Partial<Record<Column, n
     // cells that are not one number: what they would have said stays unknown
     const cells: string[] = []
 
-    const a = quantity(cell(r, 'amount'), locale)
-    const unitCell = cell(r, 'unit')
-    const u = readUnit(unitCell || a.word)
-    // "1 kg" with "g" beside it
-    const inAmount = a.word ? readUnit(a.word) : null
-    const clash = !!inAmount && !!unitCell && (inAmount.unit !== u?.unit || inAmount.factor !== u?.factor)
+    const aside = inBrackets(cell(r, 'amount'), locale) ?? inBrackets(cell(r, 'unit'), locale)
+    const amountCell = aside && cell(r, 'amount').endsWith(')') ? aside.rest : cell(r, 'amount')
+    const unitCell = aside && cell(r, 'unit').endsWith(')') ? aside.rest : cell(r, 'unit')
+    const a = quantity(amountCell, locale)
+    // "1 kg" with "g" beside it, or "2 piece" under "Amount (g)"
+    const said = [unitCell, a.word, a.n ? (units.amount ?? '') : ''].filter(Boolean)
+    const u = readUnit(said[0] ?? '')
+    const same = (x: ReturnType<typeof readUnit>) => x?.unit === u?.unit && x?.factor === u?.factor
+    const clash = said.slice(1).some((x) => !!readUnit(x) && !same(readUnit(x)))
     const badAmount = a.bad || clash
-    const w = weight(cell(r, 'grams'), locale)
+    const w = weight(cell(r, 'grams'), locale, units.grams)
     if (w.bad) cells.push(cell(r, 'grams'))
     const q: Amount = badAmount
       ? { amount: null, unit: null, word: [cell(r, 'amount'), unitCell].filter(Boolean).join(' ').slice(0, 60), grams: w.g || null }
       : { amount: a.n ? round(a.n * (u?.factor ?? 1)) || null : null, unit: u?.unit ?? null, word: u ? '' : (unitCell || a.word).slice(0, 60), grams: w.g || null }
+    if (aside && !badAmount && !(q.unit && isMassUnit(q.unit))) {
+      if (aside.g) q.grams ??= round(aside.g)
+      if (aside.ml) Object.assign(q, { amount: round(aside.ml), unit: 'ml', word: '' })
+    }
     const ml = millilitres(q)
     if (ml && q.grams && q.grams / ml > MAX_DENSITY) {
       cells.push(cell(r, 'grams'))
@@ -374,7 +478,7 @@ function readBody(body: string[][], at: number[], cols: Partial<Record<Column, n
       const key = nameKey(fullName, fullBrand)
       if (foodKeys.has(key)) return void bad('twice')
       foodKeys.add(key)
-      for (const c of cells) bad('part', c)
+      for (const c of cells.slice(0, 3)) bad('part', c)
       return void out.foods.push({ row, key, name, brand, basis })
     }
 
@@ -383,10 +487,10 @@ function readBody(body: string[][], at: number[], cols: Partial<Record<Column, n
     let rec = recipes.get(key)
     if (!rec) recipes.set(key, (rec = { row, key, name: cut(recipeName, 120), portions: 1, portionsText: null, cookedWeightG: null, lines: [], whole: null, totals: null }))
     rec.portionsText ??= cell(r, 'portions') || null
-    const cooked = weight(cell(r, 'cooked'), locale)
+    const cooked = weight(cell(r, 'cooked'), locale, units.cooked)
     if (cooked.bad) cells.push(cell(r, 'cooked'))
     rec.cookedWeightG ??= cooked.g ? round(cooked.g) : null
-    for (const c of cells) bad('part', c)
+    for (const c of cells.slice(0, 3)) bad('part', c)
     if (!name || TOTAL.test(name)) {
       if (Object.keys(n).length || Object.keys(n100).length) rec.totals ??= { row, q, n, n100 }
       return
@@ -395,7 +499,10 @@ function readBody(body: string[][], at: number[], cols: Partial<Record<Column, n
     rec.lines.push(line)
     if (n.energy !== undefined) out.lineEnergy[line.id] = n.energy
     const basis = q.amount || q.grams || Object.keys(n100).length ? food() : 'numbers'
-    if (typeof basis !== 'string') out.bases[line.id] = basis
+    if (typeof basis !== 'string') {
+      out.bases[line.id] = basis
+      out.given[line.id] = Object.keys(n100).length ? Infinity : (ml ?? saidGrams(q) ?? q.grams ?? (q.amount ?? 1) * 100)
+    }
   })
 
   for (const { portionsText, totals, ...rec } of recipes.values()) {
@@ -435,17 +542,24 @@ function readBody(body: string[][], at: number[], cols: Partial<Record<Column, n
   return out
 }
 
-const far = (a: number | undefined, b: number | undefined, least: number) => a !== undefined && b !== undefined && Math.abs(a - b) > Math.max(least, 0.25 * Math.max(a, b))
-/** Two sets of numbers that are not the same food: dry rice and cooked rice. */
-export const disagree = (a: NutritionBasis, b: NutritionBasis) =>
-  a.basisUnit !== b.basisUnit || far(a.nutrients.energy, b.nutrients.energy, 25) || (['protein', 'carbohydrate', 'fat'] as const).some((c) => far(a.nutrients[c], b.nutrients[c], 5))
+/**
+ * Two sets of numbers that are not the same food: dry rice and cooked rice. `ofA`, `ofB`: the amounts they were given
+ * for. Whole numbers hide half a gram and a few kcal, which is little in a plate and everything in a pinch.
+ */
+export function disagree(a: NutritionBasis, b: NutritionBasis, ofA = Infinity, ofB = Infinity): boolean {
+  if (a.basisUnit !== b.basisUnit) return true
+  const hidden = 100 / ofA + 100 / ofB
+  const far = (x: number | undefined, y: number | undefined, least: number, rounding: number) =>
+    x !== undefined && y !== undefined && Math.abs(x - y) > Math.max(least, 0.25 * Math.max(x, y), rounding * hidden)
+  return far(a.nutrients.energy, b.nutrients.energy, 25, 3) || (['protein', 'carbohydrate', 'fat'] as const).some((c) => far(a.nutrients[c], b.nutrients[c], 5, 0.5))
+}
 
 /**
  * Several files as one library; a recipe or food that was in an earlier one counts once. Rows of one name whose
  * numbers disagree are different ingredients: each gets its own item, so none is given another one's numbers.
  */
 export function mergeLibraries(list: Library[]): MergedLibrary {
-  const out: MergedLibrary = { recipes: [], foods: [], bases: {}, lineEnergy: {}, ignored: [...new Set(list.flatMap((l) => l.ignored))], unread: [], rows: {} }
+  const out: MergedLibrary = { recipes: [], foods: [], bases: {}, given: {}, lineEnergy: {}, ignored: [...new Set(list.flatMap((l) => l.ignored))], energyAs: list.find((l) => l.energyAs)?.energyAs, unread: [], rows: {}, rowGiven: {} }
   const recipes = new Set<string>()
   const foods = new Set<string>()
   for (const l of list) {
@@ -458,20 +572,27 @@ export function mergeLibraries(list: Library[]): MergedLibrary {
     for (const r of l.recipes) if (first(recipes, r)) out.recipes.push(r)
     for (const f of l.foods) if (first(foods, f)) out.foods.push(f)
     Object.assign(out.bases, l.bases)
+    Object.assign(out.given, l.given)
     Object.assign(out.lineEnergy, l.lineEnergy)
   }
-  const kinds = new Map<string, NutritionBasis[]>()
+  const kinds = new Map<string, { basis: NutritionBasis; of: number }[]>()
   const kindOf = new Map<string, number>()
-  for (const r of out.recipes)
-    for (const l of r.lines) {
-      const b = out.bases[l.id]
-      if (!b) continue
-      let known = kinds.get(l.item)
-      if (!known) kinds.set(l.item, (known = []))
-      // past a few dozen nobody means one food any more, and comparing them all would take forever
-      const same = known.length < 50 ? known.findIndex((k) => !disagree(k, b)) : -1
-      kindOf.set(l.id, same < 0 ? known.push(b) - 1 : same)
-    }
+  // the biggest amounts first: their numbers are the exact ones, and a pinch goes with whatever it is closest to
+  const known = out.recipes.flatMap((r) => r.lines.filter((l) => out.bases[l.id])).sort((a, b) => (out.given[a.id] === out.given[b.id] ? 0 : out.given[b.id] - out.given[a.id]))
+  for (const l of known) {
+    const [basis, of] = [out.bases[l.id], out.given[l.id]]
+    let list = kinds.get(l.item)
+    if (!list) kinds.set(l.item, (list = []))
+    let best = -1
+    let gap = Infinity
+    // past a few dozen nobody means one food any more, and comparing them all would take forever
+    if (list.length < 50)
+      list.forEach((k, i) => {
+        const d = Math.abs((k.basis.nutrients.energy ?? 0) - (basis.nutrients.energy ?? 0))
+        if (d < gap && !disagree(k.basis, basis, k.of, of)) [best, gap] = [i, d]
+      })
+    kindOf.set(l.id, best < 0 ? list.push({ basis, of }) - 1 : best)
+  }
   out.recipes = out.recipes.map((r) => ({
     ...r,
     lines: r.lines.map((l) => {
@@ -481,7 +602,8 @@ export function mergeLibraries(list: Library[]): MergedLibrary {
       // several kinds, and this line does not say which one it is
       if (kind === null) return l
       const item = known.length === 1 ? l.item : `${l.item}\t\t${kind + 1}`
-      out.rows[item] = known[kind]
+      out.rows[item] = known[kind].basis
+      out.rowGiven[item] = known[kind].of
       return { ...l, item }
     }),
   }))

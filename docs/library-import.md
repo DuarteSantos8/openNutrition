@@ -30,10 +30,15 @@ stays unknown, it is never read as zero.
 - A header can say its unit: `salt_mg`, `Energy (kJ)`, `Vitamin D (IU)`. So can a cell: `800 kJ`, `1,45 kg`. Units
   that cannot be converted for certain, such as `%` or IU of other vitamins, are left out. Vitamins and minerals
   need their unit in the header.
+- `Amount (g)` or `Gewicht (g)` give their unit to the whole column. `1 cup (240 ml)` and `2 slices (50 g)` work in a cell.
+- An energy column without a unit is read as kJ when that is what the macros add up to, else as kcal. The preview
+  says which.
+- `Sale`, `sal` and `sel` are salt only with a unit, or next to other headers in that language.
 - `Energy per 100 g (kcal)` or `kcal/100g` is read as per 100 g, whatever the row's amount is.
 - The usual headers work in the app's languages too (`Kalorien`, `Eiweiss`, `glucides`, `grasas`, `蛋白质`).
 - A cell has to hold one number. `3-4` or `5 or 6` is listed and not guessed at.
-- Columns nothing is read from are named in the preview.
+- Columns nothing is read from are named in the preview, and only the first 200 columns are looked at.
+- A file with days and meals is a diary: name its day column `Date` and choose it at the top of the page.
 
 ```csv
 recipe,portions,cooked_weight_g,name,amount,unit,grams,energy_kcal,protein_g,carbs_g,fat_g
@@ -54,7 +59,8 @@ not say, the reading a food can have wins (100 g cannot hold 112 g of protein).
   same name is taken without asking. Everything else is shown to you: take the closest match, pick another food,
   use the numbers from the file, or leave it out. If the file's numbers for it are far from the food's (dry rice
   and cooked rice), you are asked as well.
-- Rows of one name whose numbers clearly disagree are treated as different ingredients.
+- Rows of one name whose numbers clearly disagree are treated as different ingredients. Small amounts in whole
+  numbers (2 g, 6 kcal) are not held against each other.
 - An amount the food does not understand ("1 can") is asked for, not guessed. `grams` in the file comes before what
   a spoon or a slice usually weighs.
 - A recipe with open ingredients stays out until they are decided. If the file has its totals, it can come as

@@ -52,6 +52,7 @@ function FoodLine({ name, basis, note }: { name: string; basis: NutritionBasis; 
 
 /** What was decided about a file, kept while the app is open: going back or choosing the file again asks nothing twice. */
 const decided = new Map<string, { choices: LibraryChoices; picked: Record<string, PickFood> }>()
+export const forgetAnswers = () => decided.clear()
 /** a long list is for looking into, not for reading to the end */
 const DRAWN = 200
 
@@ -131,13 +132,14 @@ export function LibraryPreview({ plan, fileKey, unreadable, extra, busy, onImpor
   // the way out of the questions: the recipe they are about can come with its totals instead
   const instead = again || !ask ? undefined : ask.kind === 'amount' ? (ask.recipe.whole ? ask.recipe : undefined) : ask.kind === 'item' ? states.find((s) => s.state === 'open' && s.recipe.whole && s.recipe.lines.some((l) => l.item === ask.item))?.recipe : undefined
   const detail = states.find((s) => s.recipe.key === recipe)
-  const nothing = ready || waiting || plan.recipes.length ? null : plan.unread.some((u) => u.reason === 'noRows') ? t('lib.why.noRows') : plan.unread.length ? t('lib.nothing') : t('import.nothingNew')
+  const nothing = ready || waiting || plan.recipes.length ? null : plan.unread.some((u) => u.reason === 'noRows') ? t('lib.why.noRows') : plan.unread.some((u) => u.reason === 'diary') ? t('lib.why.diary') : plan.unread.length ? t('lib.nothing') : t('import.nothingNew')
 
   return (
     <section ref={card} className="card scroll-mt-4" aria-labelledby="lib-h">
       <h2 id="lib-h" className="h-ic"><Icon name="checkCircle" />{t('lib.found')}</h2>
       {nothing && <p className="mt-1">{nothing}</p>}
       {unreadable.length > 0 && <p className="small miss mt-1">{t('import.unreadable', { files: unreadable.join(', ') })}</p>}
+      {plan.energyAs && <p className="small muted mt-1">{t('lib.energyAs', { name: plan.energyAs.name, unit: plan.energyAs.unit })}</p>}
       {plan.ignored.length > 0 && <p className="small muted mt-1">{t('lib.ignored', { names: plan.ignored.slice(0, 8).join(', ') + (plan.ignored.length > 8 ? ', …' : '') })}</p>}
       <div className="sect-b !bg-surface-2 mt-3">
         {plan.recipes.length > 0 && <Row title={t('lib.recipes')} subtitle={waiting ? t('lib.waiting', { n: waiting }) : undefined} value={fmt.num(plan.recipes.length)} chevron onClick={() => setOpen('recipes')} />}
@@ -255,8 +257,7 @@ function ItemQuestion({ plan, item, current, onChoose }: { plan: LibraryPlan; it
   const it = plan.items[item]
   const uses = plan.recipes.flatMap((r) => r.lines.filter((l) => l.item === item).map((l) => ({ recipe: r.name, amount: said(l, t, fmt) })))
   const row = it.row
-  // the file's own numbers are the better offer than a food that is only similar
-  const first = row && !it.sure ? 'row' : it.food ? 'food' : null
+  const first = it.sure ? 'food' : (suggestion(it)?.use ?? null)
   const food = current && current !== 'out' && !current.id.startsWith('row:') ? current : it.food
   const useRow = row && (
     <button className={'btn mb-3 ' + (first === 'row' ? 'primary' : 'tinted')} onClick={() => onChoose({ use: 'row' })}>

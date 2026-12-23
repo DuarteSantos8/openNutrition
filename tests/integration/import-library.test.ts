@@ -343,3 +343,32 @@ describe('what a second look found', () => {
     expect((await put(199)).status).toBe(200)
   })
 })
+
+describe('coming back with the same answers', () => {
+  let lou: Person
+  beforeAll(async () => {
+    resetRateLimits()
+    lou = await signUp('lou')
+  })
+  it('an answer that names a food of the file finds it after the first import', async () => {
+    const csv = `${HEAD}First pan,1,,Nebula salt,,100,g,,,,,\nSecond pan,1,,Nebula salt,,50,g,,,,,\nSecond pan,,,Fog root,,10,g,,,,,\n,,,Nebula salt,,100,g,,120,,,\n`
+    const items = { 'nebula salt': { use: 'food', id: 'file:nebula salt' } }
+    expect((await send(lou, csv, { choices: { items } })).json.import.stats).toMatchObject({ recipes: 1, foods: 1, waiting: 1 })
+    expect((await send(lou, csv, { choices: { items: { ...items, 'fog root': { use: 'out' } } } })).json.import.stats).toMatchObject({ recipes: 1, foods: 0, waiting: 0 })
+    expect(await recipesOf(lou)).toHaveLength(2)
+  })
+  it("the file's numbers become one food, not one per visit", async () => {
+    const csv = `${HEAD}Third pan,1,,Comet dust,,100,g,,300,,,\nFourth pan,1,,Comet dust,,50,g,,150,,,\nFourth pan,,,Fog root,,10,g,,,,,\n`
+    const items = { 'comet dust': { use: 'row' } }
+    expect((await send(lou, csv, { choices: { items } })).json.import.stats).toMatchObject({ recipes: 1, foods: 1, waiting: 1 })
+    expect((await send(lou, csv, { choices: { items: { ...items, 'fog root': { use: 'out' } } } })).json.import.stats).toMatchObject({ recipes: 1, foods: 0, waiting: 0 })
+    expect((await mine(lou, 'comet dust')).filter((f) => f.name === 'Comet dust')).toHaveLength(1)
+  })
+  it('an own food whose name the row has is offered before the row', async () => {
+    const p = (await send(lou, `${HEAD}Fifth pan,1,,Comet dust,,100,g,,80,,,\n`, { preview: true })).json.library
+    expect(p.items['comet dust']).toMatchObject({ sure: false, named: true, food: { name: 'Comet dust' } })
+    // whole numbers of a pinch do not contradict it
+    const q = (await send(lou, `${HEAD}Sixth pan,1,,Comet dust,,1,g,,4,1,1,0\n`, { preview: true })).json.library
+    expect(q.items['comet dust']).toMatchObject({ sure: true })
+  })
+})

@@ -87,7 +87,7 @@ async function already(db: Db, userId: string) {
     const same = [...(byKey.get(key) ?? [])]
     return madeFood.get(key) ?? same.find((f) => nameKey(f.name, f.brand) === key) ?? null
   }
-  return { byId, byKey, alike, recipeKeys, food }
+  return { byId, byKey, alike, recipeKeys, madeFood, food }
 }
 
 /** One portion of a food that is a recipe under another name, as numbers for that recipe. */
@@ -97,7 +97,9 @@ function portionOf(b: NutritionBasis): NutritionBasis | null {
   return b
 }
 
-export async function planLibrary(db: Db, user: User, list: Library[], choices: LibraryChoices): Promise<{ plan: LibraryPlan; picked: Record<string, PickFood> }> {
+export async function planLibrary(db: Db, user: User, list: Library[], asked: LibraryChoices): Promise<{ plan: LibraryPlan; picked: Record<string, PickFood>; choices: LibraryChoices }> {
+  // an answer can be older than the last import: what it names may be a food of one's own by now
+  const choices: LibraryChoices = { ...asked, items: { ...asked.items } }
   const lib = mergeLibraries(list)
   if (lib.recipes.length > MAX_RECIPES || lib.foods.length > MAX_FOODS) throw new HttpError(413, 'too_many_rows', `At most ${MAX_RECIPES} recipes and ${MAX_FOODS} foods per import`)
   const have = await already(db, user.id)
@@ -145,7 +147,7 @@ export async function planLibrary(db: Db, user: User, list: Library[], choices: 
   }
   // the row's own numbers say otherwise (dry rice, cooked rice): the name alone is not enough then
   const agrees = (it: PlanItem, food: PickFood) =>
-    !(it.row && it.row.basisUnit === food.basis.basisUnit && disagree(it.row, food.basis)) &&
+    !(it.row && it.row.basisUnit === food.basis.basisUnit && disagree(it.row, food.basis, lib.rowGiven[it.key])) &&
     (lines.get(it.key) ?? []).every((l) => {
       const said = lib.lineEnergy[l.id]
       const q = said === undefined ? null : fitAmount(food.basis, l)
@@ -158,12 +160,18 @@ export async function planLibrary(db: Db, user: User, list: Library[], choices: 
   for (const it of Object.values(items)) {
     // answered already (the preview asked): no need to look it up again
     const c = choices.items[it.key]
+    if (c?.use === 'row' && it.row) {
+      // these numbers were made a food before: that one, not a second
+      const before = [have.madeFood.get(it.key), ...(have.byKey.get(nameKey(it.name, it.brand)) ?? [])].find((f) => f && f.nutrients.energy !== undefined && !disagree(it.row!, pick(f).basis, lib.rowGiven[it.key]))
+      if (before) choices.items[it.key] = { use: 'food', id: before.id }
+    }
     if (c && c.use !== 'food') continue
     if (c && !c.id.startsWith('file:') && !have.byId.has(c.id)) continue
     const key = nameKey(it.name, it.brand)
     const inFile = fileFoods.get(key) ?? (it.brand ? null : byName.get(key))
     if (inFile) {
       it.food = inFile
+      it.named = true
       it.sure = agrees(it, inFile)
       continue
     }
@@ -173,6 +181,7 @@ export async function planLibrary(db: Db, user: User, list: Library[], choices: 
     const right = named.filter((f) => agrees(it, f))
     if (named.length) {
       it.food = right[0] ?? named[0]
+      it.named = true
       it.sure = right.length === 1
       continue
     }
@@ -198,11 +207,11 @@ export async function planLibrary(db: Db, user: User, list: Library[], choices: 
 
   // the foods people picked: only ones they can see, everything else counts as not decided
   const ids = [...new Set(Object.values(choices.items).flatMap((c) => (c.use === 'food' && z.uuid().safeParse(c.id).success ? [c.id] : [])))]
-  const picked: Record<string, PickFood> = Object.fromEntries([...fileFoods.values()].map((p) => [p.id, p]))
+  const picked: Record<string, PickFood> = Object.fromEntries([...fileFoods].flatMap(([key, p]) => [[p.id, p], [`file:${key}`, p]]))
   for (let i = 0; i < ids.length; i += 500)
     for (const f of await db.select().from(foods).where(inArray(foods.id, ids.slice(i, i + 500)))) if (f.status === 'active' || f.createdBy === user.id) picked[f.id] = pick(f)
 
-  return { plan: { recipes: fresh, items, foods: newFoods, lookalikes, have: known, unread: lib.unread, ignored: lib.ignored }, picked }
+  return { plan: { recipes: fresh, items, foods: newFoods, lookalikes, have: known, unread: lib.unread, ignored: lib.ignored, energyAs: lib.energyAs }, picked, choices }
 }
 
 /** What this plan with these choices creates, for the numbers in the import's record. */

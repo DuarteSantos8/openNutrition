@@ -11,7 +11,7 @@ import { GET as pending } from '@/app/api/v1/admin/contributions/route'
 import { GET as me } from '@/app/api/v1/me/route'
 import { resetRateLimits } from '@/server/ratelimit'
 import { eq } from 'drizzle-orm'
-import { diaryEntries } from '@/db/schema'
+import { diaryEntries, favouriteFoods, foods } from '@/db/schema'
 
 let h: Awaited<ReturnType<typeof freshDb>>
 let alice: Awaited<ReturnType<typeof signUp>>
@@ -226,7 +226,7 @@ describe('foods behind the imported rows', () => {
     expect(new Set(ids).size).toBe(1)
     const runs = (await call(list, 'GET', '/x', { cookie: dave.cookie })).json.items
     const first = runs.find((x: { stats: { foods?: number } }) => x.stats.foods === 1)
-    expect((await call(undo, 'DELETE', '/x', { cookie: dave.cookie, params: { id: first.id } })).json).toEqual({ entries: 2, weights: 0, foods: 0 })
+    expect((await call(undo, 'DELETE', '/x', { cookie: dave.cookie, params: { id: first.id } })).json).toEqual({ entries: 2, weights: 0, foods: 0, kept: 1 })
     expect(await foodIds()).toEqual([ids[0], ids[0]])
     expect((await call(foodSearch, 'GET', '/x?mine=true&q=white', { cookie: dave.cookie })).json.items).toHaveLength(1)
     // and when the last import that used it is undone too, the food goes with it
@@ -263,5 +263,26 @@ describe('a diary in Windows-1252', () => {
     expect(await post(cem.cookie, csv)).toMatchObject({ entries: 0, duplicates: 3 })
     // a third one that day, and another food with the same calories, are new
     expect(await post(cem.cookie, `${csv}2026-09-10,Snacks,M\u00fcsli,200\n2026-09-10,Snacks,Toast,200\n`)).toMatchObject({ entries: 2, duplicates: 3 })
+  })
+})
+
+describe('diaries, a third look', () => {
+  const post = async (cookie: string, csv: string) => {
+    resetRateLimits()
+    const f = new FormData()
+    f.append('files', new File([csv], 'diary.csv', { type: 'text/csv' }))
+    return (await call(upload, 'POST', '/x', { cookie, body: f })).json.import
+  }
+  it('two dishes in another script are two dishes, whatever an old import left behind', async () => {
+    const dai = await signUp('dai')
+    await post(dai.cookie, 'Date,Meal,Name,Calories\n2026-09-11,Lunch,\ufffd\ufffd\ufffd,200\n')
+    expect((await post(dai.cookie, 'Date,Meal,Name,Calories\n2026-09-11,Lunch,\u7ea2\u70e7\u8089,200\n2026-09-11,Dinner,\u9ebb\u5a46\u8c46\u8150,200\n')).stats).toMatchObject({ entries: 2, duplicates: 0 })
+  })
+  it('undo says how many foods stay', async () => {
+    const eli = await signUp('eli')
+    const run = await post(eli.cookie, CRONO)
+    const [oats] = (await h.db.select().from(foods).where(eq(foods.createdBy, eli.id))).filter((f) => f.name === 'Oats, rolled')
+    await h.db.insert(favouriteFoods).values({ userId: eli.id, foodId: oats.id })
+    expect((await call(undo, 'DELETE', '/x', { cookie: eli.cookie, params: { id: run.id } })).json).toEqual({ entries: 3, weights: 0, foods: 1, kept: 1 })
   })
 })

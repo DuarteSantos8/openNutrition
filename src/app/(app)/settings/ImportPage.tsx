@@ -10,7 +10,7 @@ import type { MessageKey } from '@/i18n'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { saveFromApi } from '@/lib/client/saveFile'
 import type { LibraryChoices, LibraryPlan } from '@/lib/import/library-plan'
-import { LibraryPreview } from './LibraryPreview'
+import { forgetAnswers, LibraryPreview } from './LibraryPreview'
 
 interface Preview {
   appName: string
@@ -130,8 +130,10 @@ export function ImportPage() {
     try {
       const r = await api<{ entries: number; weights: number; foods?: number; recipes?: number; kept?: number }>(`/api/v1/imports/${id}`, { method: 'DELETE' })
       invalidate('/api/v1/imports', '/api/v1/diary/', '/api/v1/analytics/', '/api/v1/body-weights', '/api/v1/checkin', '/api/v1/foods', '/api/v1/recipes')
-      if (r.recipes !== undefined && !r.entries && !r.weights) toast([t('lib.undone', { r: r.recipes, f: r.foods ?? 0 }), r.kept ? t('lib.kept', { n: r.kept }) : ''].filter(Boolean).join(' '))
-      else toast(r.foods ? t('import.undoneFoods', { n: r.entries, w: r.weights, f: r.foods }) : t('import.undone', { n: r.entries, w: r.weights }))
+      // answers may name foods that are gone now
+      forgetAnswers()
+      const back = r.recipes !== undefined && !r.entries && !r.weights ? t('lib.undone', { r: r.recipes, f: r.foods ?? 0 }) : r.foods ? t('import.undoneFoods', { n: r.entries, w: r.weights, f: r.foods }) : t('import.undone', { n: r.entries, w: r.weights })
+      toast([back, r.kept ? t('lib.kept', { n: r.kept }) : ''].filter(Boolean).join(' '))
     } catch (e) {
       toast(errorText(e, t), true)
     }
