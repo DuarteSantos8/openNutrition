@@ -22,6 +22,7 @@ export const LIMITS = {
   externalLookup: { max: 60, windowMs: 60_000 },
   externalSearch: { max: 10, windowMs: 60_000 },
   upload: { max: 30, windowMs: 60 * 60_000 },
+  csvImport: { max: 30, windowMs: 60 * 60_000 },
   export: { max: 10, windowMs: 60 * 60_000 },
   // "Send a test notification": a handful is plenty to see that it works
   pushTest: { max: 5, windowMs: 5 * 60_000 },

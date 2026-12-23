@@ -7,6 +7,7 @@ import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
 import { SwipeRow } from '@/components/SwipeRow'
 import { ImportPage } from './ImportPage'
+import { FoodDataPage } from './FoodDataPage'
 import { Invites } from './Invites'
 import { UpdatesPage } from './Updates'
 import { TutorialsPage } from './Tutorials'
@@ -47,6 +48,7 @@ export const PAGES = {
   photos: { title: 'settings.ai', icon: 'sparkles', tint: 'var(--purple)' },
   data: { title: 'settings.data', icon: 'lock', tint: 'var(--blue)' },
   import: { title: 'import.title', icon: 'download', tint: 'var(--indigo)' },
+  sources: { title: 'fooddata.title', icon: 'globe', tint: 'var(--blue)' },
   account: { title: 'settings.account', icon: 'person', tint: 'var(--grey)' },
   // only reachable from the app section of the settings root (the Android app)
   updates: { title: 'update.title', icon: 'download', tint: 'var(--blue)' },
@@ -85,6 +87,8 @@ export function SettingsPageBody({ page }: { page: PageId }) {
       return <DataPage />
     case 'import':
       return <ImportPage />
+    case 'sources':
+      return <FoodDataPage />
     case 'account':
       return <AccountPage />
     case 'updates':

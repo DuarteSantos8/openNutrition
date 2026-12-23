@@ -15,6 +15,8 @@ import { targetHistory, targetsOn } from '../account/service'
 import { dayTargetsResolver } from '../account/dayTargets'
 import { DRI_CODES, driStatus, referenceFor, referencePerson } from '@/lib/nutrients/dri'
 import { DRINKS_SLOT, waterMl } from '../diary/service'
+import { foodSourceFilter } from '../foods/visibility'
+import { loadSourceSettings } from '../sources/settings'
 
 /** the portion labels of an entry's food in one string ("500 ml", "1 can"): tells a drink that is measured in grams */
 const SERVING_LABELS = sql<string>`coalesce((select string_agg(s->>'label', ' ') from jsonb_array_elements(case when jsonb_typeof(${diaryEntries.snapshot}->'servings') = 'array' then ${diaryEntries.snapshot}->'servings' else '[]'::jsonb end) s), '')`
@@ -404,6 +406,8 @@ export async function nutrientSources(db: Db, user: User, code: NutrientCode, pe
     .sort((a, b) => b.perPortion - a.perPortion)
     .slice(0, 6)
 
+  const settings = await loadSourceSettings(db)
+  const sourceFilter = foodSourceFilter(settings, user.id)
   const v = sql`(${foods.nutrients} ->> ${code})::float`
   const kcal = sql`(${foods.nutrients} ->> 'energy')::float`
   const score = per === '100kcal' ? sql`${v} / ${kcal} * 100` : v
@@ -425,6 +429,7 @@ export async function nutrientSources(db: Db, user: User, code: NutrientCode, pe
       and(
         eq(foods.status, 'active'),
         sql`${foods.duplicateOf} is null`,
+        sourceFilter,
         groups,
         sql`${foods.nutrients} ? ${code}`,
         sql`${kcal} >= 15`,
@@ -434,7 +439,7 @@ export async function nutrientSources(db: Db, user: User, code: NutrientCode, pe
     )
       .as('ranked')
   // the same for everyone and slow-ish (every food with this nutrient), so kept for an hour
-  const key = `${code}:${per}`
+  const key = `${code}:${per}:${settings.disabled.join(',')}`
   let catalogue = sourcesCache.get(key)
   if (!catalogue || catalogue.at < Date.now() - 3_600_000) {
     const top = async (groups: SQL) => {

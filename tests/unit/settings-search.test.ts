@@ -38,5 +38,10 @@ describe('search in settings', () => {
     expect(searchSettings('claude code', t(en), { local: false, admin: false })).toEqual([])
     expect(searchSettings('passkeys', t(en), { local: true, admin: true })).toEqual([])
     expect(searchSettings('invites', t(en), all)[0].href).toBe('/settings/account')
+    expect(searchSettings('food data', t(en), { local: false, admin: false })).toEqual([])
+  })
+  it('finds the food data page for the admin', () => {
+    expect(searchSettings('food data', t(en), all)[0]).toMatchObject({ href: '/settings/sources', key: 'fooddata.title' })
+    expect(searchSettings('food data', t(en), { local: true, admin: true }).some((h) => h.href === '/settings/sources')).toBe(true)
   })
 })

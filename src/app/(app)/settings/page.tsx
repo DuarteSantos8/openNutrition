@@ -105,6 +105,7 @@ function SettingsRoot({ cur, ai, og, login, signOut }: { cur: Targets | null | u
         <Row icon="sparkles" tint="var(--pink, #ff375f)" title={t('settings.rerunSetup')} chevron href="/welcome?from=settings" />
         <SettingsLink id="tutorials" />
         <Row icon="info" tint="var(--grey)" title={t('settings.about')} chevron href="/about" />
+        {user.role === 'admin' && <Row icon="globe" tint="var(--blue)" title={t('fooddata.title')} chevron href="/settings/sources" />}
         {user.role === 'admin' && !IS_LOCAL && <Row icon="checkCircle" tint="var(--orange)" title={t('settings.moderation')} chevron href="/admin" />}
       </Section>
       {login && (

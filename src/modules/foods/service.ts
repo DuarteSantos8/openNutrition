@@ -11,9 +11,11 @@ import { HttpError, notFound } from '@/server/http'
 import type { User } from '@/server/session'
 import { LICENSES } from '../sources/licenses'
 import { barcodeProviders, searchProvider } from '../sources/registry'
+import { loadSourceSettings } from '../sources/settings'
 import { ProviderError, type NormalizedFood } from '../sources/types'
 import { englishFor, vietnameseTokens } from './terms'
 import { dedupeKey, searchKey } from './text'
+import { foodSourceFilter } from './visibility'
 
 export type Food = typeof foods.$inferSelect
 
@@ -86,16 +88,39 @@ function toRow(input: NormalizedFood, importRunId: number | null) {
  */
 export async function upsertFoods(db: Db, list: NormalizedFood[], importRunId: number | null = null): Promise<{ id: string; sourceId: string }[]> {
   if (list.length === 0) return []
-  // de-duplicate within the batch: ON CONFLICT cannot touch the same row twice
+  // the rows and their barcode rows commit together, so an overlapping import cannot leave a
+  // food holding barcode Y with the mappings of an older import (which would not find it by Y)
+  return db.transaction((tx) => upsertFoodsIn(tx as unknown as Db, list, importRunId))
+}
+
+/** Same, on a transaction the caller already holds (so a whole CSV table import can be one transaction). */
+export async function upsertFoodsIn(t: Db, list: NormalizedFood[], importRunId: number | null = null): Promise<{ id: string; sourceId: string }[]> {
+  if (list.length === 0) return []
+  // de-duplicate within the batch: ON CONFLICT cannot touch the same row twice. Strip NUL from
+  // the source id here too: toRow() strips it before the insert, so the keys must match it
+  // (otherwise aliases map to nothing and two ids differing only by a NUL collide in the database)
   const byKey = new Map<string, NormalizedFood>()
-  for (const f of list) byKey.set(`${f.source}:${f.sourceId}`, f)
+  for (const raw of list) {
+    const sourceId = stripNul(raw.sourceId)
+    const f = sourceId === raw.sourceId ? raw : { ...raw, sourceId }
+    byKey.set(`${f.source}:${sourceId}`, f)
+  }
   const rows = [...byKey.values()].map((f) => toRow(f, importRunId))
   const excluded = (col: string) => sql.raw(`excluded."${col}"`)
+  // older builds keyed a non-Latin row without an id column as `<table>:` (empty slug, each row
+  // overwriting the last). A re-import with hashed ids replaces that stale row instead of leaving it.
+  const legacyCsv = new Set<string>()
+  for (const f of byKey.values()) {
+    if (f.source !== 'csv') continue
+    const sep = f.sourceId.indexOf(':')
+    if (sep > 0 && f.sourceId.slice(sep + 1).startsWith('h-')) legacyCsv.add(f.sourceId.slice(0, sep + 1))
+  }
+  for (const legacy of legacyCsv) await t.delete(foods).where(and(eq(foods.source, 'csv'), eq(foods.sourceId, legacy)))
   // a record that comes back without energy never replaces one that has it, with everything that
   // belongs to those numbers (#89: a bulk import wiped a milk's macros a barcode lookup had stored)
   const lostEnergy = sql`(${foods.nutrients} ? 'energy' and not (excluded.nutrients ? 'energy'))`
   const nutrition = (col: string, current: unknown) => sql`case when ${lostEnergy} then ${current} else ${excluded(col)} end`
-  const out = await db
+  const out = await t
     .insert(foods)
     .values(rows)
     .onConflictDoUpdate({
@@ -144,7 +169,11 @@ export async function upsertFoods(db: Db, list: NormalizedFood[], importRunId: n
     if (!id) continue
     for (const b of new Set([f.barcode, ...f.barcodeAliases].filter(Boolean) as string[])) codes.push({ barcode: b, foodId: id })
   }
-  if (codes.length) await db.insert(foodBarcodes).values(codes).onConflictDoNothing()
+  // a CSV re-import replaces its foods' barcodes: a code that moved to another row must stop
+  // resolving to the old food. CSV rows carry no provider aliases, so all their codes are its own.
+  const csvIds = out.filter((r) => r.source === 'csv').map((r) => r.id)
+  if (csvIds.length) await t.delete(foodBarcodes).where(inArray(foodBarcodes.foodId, csvIds))
+  if (codes.length) await t.insert(foodBarcodes).values(codes).onConflictDoNothing()
   return out.map((r) => ({ id: r.id, sourceId: r.sourceId }))
 }
 
@@ -193,10 +222,11 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => '\\' + c)
 
 /** Catalogue categories with how many foods each holds, largest first (for browsing). */
 export async function foodCategories(db: Db, userId: string) {
+  const settings = await loadSourceSettings(db)
   const rows = await db
     .select({ category: foods.category, n: sql<number>`count(*)::int` })
     .from(foods)
-    .where(and(visibleTo(userId), isNull(foods.duplicateOf), sql`${foods.category} is not null`))
+    .where(and(visibleTo(userId), isNull(foods.duplicateOf), foodSourceFilter(settings, userId), sql`${foods.category} is not null`))
     .groupBy(foods.category)
     .orderBy(sql`count(*) desc`)
     .limit(40)
@@ -222,7 +252,8 @@ const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** `locale`: the person's language, so a record named in that language (Swiss database) ranks by that name. */
 export async function searchFoods(db: Db, userId: string, input: SearchInput, locale?: string): Promise<{ items: Food[]; hasMore: boolean }> {
   const key = searchKey(input.q)
-  const where: SQL[] = [visibleTo(userId), isNull(foods.duplicateOf)]
+  const settings = await loadSourceSettings(db)
+  const where: SQL[] = [visibleTo(userId), isNull(foods.duplicateOf), foodSourceFilter(settings, userId)]
   if (input.source?.length) where.push(inArray(foods.source, input.source as Food['source'][]))
   if (input.hasBarcode !== undefined) where.push(input.hasBarcode ? sql`${foods.barcode} is not null` : isNull(foods.barcode))
   if (input.complete) where.push(sql`${foods.completeness} >= 0.75`)
@@ -336,7 +367,8 @@ export async function recentSearchList(db: Db, userId: string): Promise<string[]
 
 /** Explicit search of a live provider (never per keystroke). Results are stored locally so they get stable ids. */
 export async function searchExternal(db: Db, userId: string, providerId: string, q: string, opts: { countryTag?: string } = {}): Promise<Food[]> {
-  const p = searchProvider(providerId)
+  const settings = await loadSourceSettings(db)
+  const p = searchProvider(providerId, settings.disabled)
   if (!p?.search) throw new HttpError(400, 'provider_unavailable', 'This provider is not enabled on this server')
   if (q.trim().length < 2) return []
   let found: NormalizedFood[]
@@ -347,7 +379,7 @@ export async function searchExternal(db: Db, userId: string, providerId: string,
   }
   if (!p.persistable || found.length === 0) return []
   const ids = await upsertFoods(db, found)
-  const rows = await db.select().from(foods).where(and(inArray(foods.id, ids.map((i) => i.id)), visibleTo(userId)))
+  const rows = await db.select().from(foods).where(and(inArray(foods.id, ids.map((i) => i.id)), visibleTo(userId), foodSourceFilter(settings, userId)))
   const order = new Map(ids.map((r, i) => [r.id, i]))
   return rows.sort((a, b) => order.get(a.id)! - order.get(b.id)!)
 }
@@ -377,12 +409,14 @@ export function clearBarcodeCaches() {
   inflight.clear()
 }
 
-async function localBarcode(db: Db, userId: string, keys: string[]): Promise<Food | null> {
+async function localBarcode(db: Db, userId: string, keys: string[], sourceFilter?: SQL): Promise<Food | null> {
+  const where: SQL[] = [inArray(foodBarcodes.barcode, keys), visibleTo(userId)]
+  if (sourceFilter) where.push(sourceFilter)
   const rows = await db
     .select({ food: foods })
     .from(foodBarcodes)
     .innerJoin(foods, eq(foods.id, foodBarcodes.foodId))
-    .where(and(inArray(foodBarcodes.barcode, keys), visibleTo(userId)))
+    .where(and(...where))
     // your own product first (a copy you filled in wins over the catalogue's gaps), then originals, then the most complete
     .orderBy(sql`(case when ${foods.createdBy} = ${userId} then 0 else 1 end)`, sql`(case when ${foods.duplicateOf} is null then 0 else 1 end)`, desc(foods.completeness))
     .limit(1)
@@ -398,17 +432,21 @@ export async function lookupBarcode(db: Db, userId: string, raw: string, format?
   const n = normalizeBarcode(raw, format)
   if (!n) return { status: 'invalid' }
   const keys = allBarcodeKeys(n)
-  const local = await localBarcode(db, userId, keys)
+  const settings = await loadSourceSettings(db)
+  const sourceFilter = foodSourceFilter(settings, userId)
+  const local = await localBarcode(db, userId, keys, sourceFilter)
   if (local) return { status: 'found', origin: 'local', food: local }
 
-  const neg = negativeCache.get(n.canonical)
+  // a lookup that started under another source policy must not share or seed this policy's answer
+  const cacheKey = `${[...settings.disabled].sort().join(',')}|${n.canonical}`
+  const neg = negativeCache.get(cacheKey)
   if (neg && neg > Date.now()) return { status: 'not_found', barcode: n.canonical, providerErrors: [] }
 
-  const pending = inflight.get(n.canonical)
+  const pending = inflight.get(cacheKey)
   if (pending) return pending
   const p = (async (): Promise<BarcodeResult> => {
     const errors: string[] = []
-    for (const provider of barcodeProviders()) {
+    for (const provider of barcodeProviders(settings.disabled)) {
       if (!provider.lookupBarcode) continue
       try {
         const found = await provider.lookupBarcode(n.canonical)
@@ -417,21 +455,21 @@ export async function lookupBarcode(db: Db, userId: string, raw: string, format?
         if (!found.barcode) found.barcode = n.canonical
         found.barcodeAliases = [...new Set([...found.barcodeAliases, ...keys])]
         await upsertFoods(db, [found])
-        const stored = await localBarcode(db, userId, keys)
+        const stored = await localBarcode(db, userId, keys, sourceFilter)
         if (stored) return { status: 'found', origin: 'provider', provider: provider.name, food: stored }
       } catch (e) {
         errors.push(e instanceof ProviderError ? `${e.provider}: ${e.message}` : String((e as Error).message))
       }
     }
     // only cache a clean miss; a provider error should be retried
-    if (errors.length === 0) negativeCache.set(n.canonical, Date.now() + NEGATIVE_TTL)
+    if (errors.length === 0) negativeCache.set(cacheKey, Date.now() + NEGATIVE_TTL)
     return { status: 'not_found', barcode: n.canonical, providerErrors: errors }
   })()
-  inflight.set(n.canonical, p)
+  inflight.set(cacheKey, p)
   try {
     return await p
   } finally {
-    inflight.delete(n.canonical)
+    inflight.delete(cacheKey)
   }
 }
 
@@ -506,7 +544,8 @@ export async function contributeFood(db: Db, user: User, input: z.infer<typeof c
   if (input.barcode) {
     bc = normalizeBarcode(input.barcode)
     if (!bc) throw new HttpError(400, 'invalid_barcode', 'That barcode is not a valid EAN/UPC code')
-    const existing = await localBarcode(db, user.id, allBarcodeKeys(bc))
+    const settings = await loadSourceSettings(db)
+    const existing = await localBarcode(db, user.id, allBarcodeKeys(bc), foodSourceFilter(settings, user.id))
     // a copy may keep the barcode of the food it copies; your own product with it stays one of a kind
     if (existing && !(input.copyOf && existing.createdBy !== user.id))
       throw new HttpError(409, 'barcode_exists', 'A product with this barcode already exists', { foodId: existing.id })
@@ -560,7 +599,8 @@ export async function updateContribution(db: Db, user: User, id: string, input: 
   if (input.barcode) {
     bc = normalizeBarcode(input.barcode)
     if (!bc) throw new HttpError(400, 'invalid_barcode', 'That barcode is not a valid EAN/UPC code')
-    const existing = await localBarcode(db, user.id, allBarcodeKeys(bc))
+    const settings = await loadSourceSettings(db)
+    const existing = await localBarcode(db, user.id, allBarcodeKeys(bc), foodSourceFilter(settings, user.id))
     if (existing && existing.id !== id) throw new HttpError(409, 'barcode_exists', 'A product with this barcode already exists', { foodId: existing.id })
   }
   const nutrients = cleanNutrients(input.nutrients)

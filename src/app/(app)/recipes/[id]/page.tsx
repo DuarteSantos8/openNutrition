@@ -19,7 +19,8 @@ import { Switch } from '@/components/ui'
 
 interface Ing {
   key: string
-  foodId: string
+  /** null once the catalogue food behind it was deleted: the snapshot keeps the ingredient */
+  foodId: string | null
   name: string
   brand: string | null
   basis: NutritionBasis
@@ -90,8 +91,10 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   const [ings, setIngs] = useState<Ing[]>(
     () =>
       base?.ingredients
-        .filter((i) => i.foodId)
-        .map((i) => ({ key: copyOf ? uuid() : i.id, foodId: i.foodId!, name: i.name, brand: i.brand, basis: { ...i.snapshot }, amount: i.amount, unit: i.unit })) ??
+        // editing a recipe keeps an ingredient whose food was deleted (its snapshot is enough to save);
+        // a copy still lists it under "not matched" so it never drops out unseen
+        .filter((i) => i.foodId || !!recipe)
+        .map((i) => ({ key: copyOf ? uuid() : i.id, foodId: i.foodId, name: i.name, brand: i.brand, basis: { ...i.snapshot }, amount: i.amount, unit: i.unit })) ??
       fromFoods.map((e) => ({ key: e.id, foodId: e.foodId!, name: e.name, brand: e.brand, basis: { ...e.snapshot, flags: e.snapshot.flags }, amount: e.amount, unit: e.unit, entryId: e.id })),
   )
   const [picking, setPicking] = useState(false)
@@ -151,7 +154,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
     setBusy(true)
     // made from a meal, the recipe takes the place of the foods still in it (one removed here keeps its entry)
     const swap = meal && replace ? ings.filter((i) => i.amount && i.entryId).map((i) => i.entryId!) : []
-    const body = { name: name.trim(), servings, cookedWeightG: cooked, ...(source && !recipe ? { notes: source } : {}), ingredients: ings.filter((i) => i.amount).map((i) => ({ foodId: i.foodId, amount: i.amount!, unit: i.unit })), ...(meal && swap.length ? { replace: { date: meal.date, mealSlot: meal.id, entryIds: swap } } : {}) }
+    const body = { name: name.trim(), servings, cookedWeightG: cooked, ...(source && !recipe ? { notes: source } : {}), ingredients: ings.filter((i) => i.amount).map((i) => ({ foodId: i.foodId, amount: i.amount!, unit: i.unit, snapshot: { ...i.basis, name: i.name, brand: i.brand } })), ...(meal && swap.length ? { replace: { date: meal.date, mealSlot: meal.id, entryIds: swap } } : {}) }
     try {
       if (recipe) await api(`/api/v1/recipes/${recipe.id}`, { method: 'PUT', body })
       else await api('/api/v1/recipes', { body })
