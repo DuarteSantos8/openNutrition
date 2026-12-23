@@ -209,12 +209,19 @@ export function remoteGoal(data: Remote): number | null {
   return kg >= 20 && kg <= 400 ? Math.round(kg * 10) / 10 : null
 }
 
+/** A day the database takes as a date: 2026-02-30 has the right shape, and would fail the whole sync. */
+function isDay(d: unknown): d is string {
+  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d < '0001') return false
+  const t = Date.parse(d + 'T00:00:00Z')
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d
+}
+
 /** openGym weigh-ins as one weight per day in kg (the last entry of a day wins). */
 export function remoteWeights(data: Remote): Map<string, number> {
   const out = new Map<string, number>()
   const lb = data.state?.unit === 'lb'
   for (const e of data.state?.bodyweight ?? []) {
-    if (typeof e?.d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(e.d) || typeof e.w !== 'number' || !(e.w > 0)) continue
+    if (!isDay(e?.d) || typeof e.w !== 'number' || !(e.w > 0)) continue
     const kg = lb ? e.w * 0.45359237 : e.w
     if (kg < 20 || kg > 400) continue
     out.set(e.d, Math.round(kg * 100) / 100)
@@ -250,7 +257,7 @@ export function remoteMeasurements(data: Remote): Map<string, RemoteMeasurement>
   if (!Array.isArray(list)) return null
   const out = new Map<string, RemoteMeasurement>()
   for (const e of list as (Record<string, unknown> | null)[]) {
-    if (typeof e?.d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(e.d)) continue
+    if (!e || !isDay(e.d)) continue
     for (const [kind, keys] of Object.entries(MEASURE_FROM) as [MeasureKind, string[]][]) {
       const max = kind === 'bodyFat' ? 75 : 400
       const known = keys.map((k) => e[k]).filter((v): v is number => typeof v === 'number' && v > 0 && v <= max)
@@ -332,7 +339,9 @@ export async function syncWeights(db: Db, userId: string, remote: Map<string, nu
   }
   const gone = local.filter((w) => w.source === 'opengym' && !remote.has(w.date)).map((w) => w.id)
   const del = gone.length ? await db.delete(bodyWeights).where(and(inArray(bodyWeights.id, gone), eq(bodyWeights.source, 'opengym'))).returning({ id: bodyWeights.id }) : []
-  return { changed, removed: del.length, imported: [...remote.keys()].filter((d) => byDate.get(d)?.source !== 'manual').length }
+  // counted after the writes: a weight entered meanwhile is not an imported one
+  const imported = await db.$count(bodyWeights, and(eq(bodyWeights.userId, userId), eq(bodyWeights.source, 'opengym')))
+  return { changed, removed: del.length, imported }
 }
 
 /** Same rules as the weigh-ins. Returns how many values were added, changed or removed. */

@@ -256,6 +256,16 @@ describe('openGym body weight link', () => {
   }
   const tapeOf = async (cookie: string) => (await call(measurements, 'GET', '/x?from=2026-01-01&to=2026-12-31', { cookie })).json.items as { kind: string; value: number }[]
 
+  it('skips a day that does not exist and brings the rest', async () => {
+    const u = await linked('og-dates')
+    remote.bodyweight = [{ d: '2026-02-30', w: 81 }, { d: '2026-10-01', w: 80 }]
+    remote.measurements = [{ d: '2026-02-30', waist: 91 }, { d: '2026-13-01', waist: 91 }, { d: '0000-01-01', waist: 91 }, { d: '2028-02-29', waist: 89 }, { d: '2026-10-01', waist: 90 }]
+    const r = await call(runSync, 'POST', '/x', { cookie: u.cookie })
+    expect(r.status).toBe(200)
+    expect(r.json).toMatchObject({ changed: 1, imported: 1, measurements: 2 }) // the leap day is a real one
+    expect(await tapeOf(u.cookie)).toMatchObject([{ kind: 'waist', value: 90 }])
+  })
+
   it('disconnecting during a sync leaves nothing behind', async () => {
     const u = await linked('og-race')
     remote.bodyweight = [{ d: '2026-10-01', w: 80 }]
@@ -305,10 +315,13 @@ describe('openGym body weight link', () => {
       const tape = editedAfterRead(bodyMeasurements, () => call(addMeasurement, 'POST', '/x', { cookie: u.cookie, body: { date: day.date, kind: 'waist', value: 88 } }))
       const scale = editedAfterRead(bodyWeights, () => call(addWeight, 'POST', '/x', { cookie: u.cookie, body: { date: day.date, weightKg: 79 } }))
       expect(await syncMeasurements(tape, u.id, remoteMeasurements({ state: { measurements: there ? [{ d: day.date, waist: there }] : [] } }))).toBe(0)
-      expect(await syncWeights(scale, u.id, new Map(there ? [[day.date, there]] : []))).toMatchObject({ changed: 0, removed: 0 })
+      expect(await syncWeights(scale, u.id, new Map(there ? [[day.date, there]] : []))).toMatchObject({ changed: 0, removed: 0, imported: 0 })
       expect(await tapeOf(u.cookie)).toMatchObject([{ kind: 'waist', value: 88 }])
       expect(await list(u.cookie)).toMatchObject([{ weightKg: 79, source: 'manual' }])
     }
+    // the same for a day that had no weight when the sync looked
+    const newDay = editedAfterRead(bodyWeights, () => call(addWeight, 'POST', '/x', { cookie: u.cookie, body: { date: '2026-10-02', weightKg: 78 } }))
+    expect(await syncWeights(newDay, u.id, new Map([['2026-10-02', 80]]))).toMatchObject({ changed: 0, imported: 0 })
   })
 
   it('does not stall pages while openGym is down: one try, then a pause', async () => {
