@@ -27,6 +27,13 @@ describe('supplement ingredient names', () => {
     expect(ingredientName({ name: 'Whey Protein Isolate' }, 'en')).toBe('Whey Protein Isolate')
   })
 
+  it('does not treat Object.prototype names as dictionary entries', () => {
+    expect(ingredientName({ name: 'constructor' }, 'zh-Hans')).toBe('constructor')
+    expect(ingredientName({ name: 'Magnesium (constructor)' }, 'zh-Hans')).toBe('镁（constructor）')
+    expect(ingredientName({ name: 'Magnesium (as constructor)' }, 'zh-Hans')).toBe('镁（as constructor）')
+    expect(supplementName({ name: 'constructor' }, 'zh-Hans')).toBe('constructor')
+  })
+
   it('prefers a translation stored on the row (the C path)', () => {
     expect(ingredientName({ name: 'Whey Protein Isolate', names: { 'zh-Hans': '分离乳清蛋白' } }, 'zh-Hans')).toBe('分离乳清蛋白')
   })

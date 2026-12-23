@@ -240,6 +240,9 @@ const ZH_HANT = { ...ZH_HANS, ...normalize(HANT) }
 const isHant = (locale: string) => /^zh-(hant|tw|hk|mo)(-|$)/i.test(locale)
 const isZh = (locale: string) => /^zh(-|$)/i.test(locale)
 const normalizedQualifier = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
+/** Own keys only: a name such as "constructor" or "__proto__" is not in the dictionary. */
+const own = (dict: Record<string, string>, key: string): string | undefined =>
+  Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : undefined
 
 function ingredientDict(locale: string): Record<string, string> {
   if (isHant(locale)) return ZH_HANT
@@ -262,10 +265,10 @@ function localizedParentheticals(name: string, locale: string): string {
     const key = normalizedQualifier(inner)
     const as = /^as (.+)$/.exec(key)
     if (as) {
-      const base = ingredientDict(locale)[nameKey(as[1])]
+      const base = own(ingredientDict(locale), nameKey(as[1]))
       return base ? `以${base}形式` : inner
     }
-    return qualifiers[key] ?? inner
+    return own(qualifiers, key) ?? inner
   })
   // ingredientDict() is non-empty only for Chinese locales, so this path always uses Chinese
   // punctuation; the non-Chinese variant was unreachable.
@@ -276,7 +279,7 @@ function localizedParentheticals(name: string, locale: string): string {
 export function ingredientName(i: { name: string; names?: Partial<Record<string, string>> | null }, locale: string): string {
   const stored = localName(i.names, locale)
   if (stored) return stored
-  const translated = ingredientDict(locale)[nameKey(i.name)]
+  const translated = own(ingredientDict(locale), nameKey(i.name))
   if (!translated) return i.name
   // the dictionary key drops the qualifier so it can find the base name; translate the qualifier too
   return translated + localizedParentheticals(i.name, locale)
@@ -311,7 +314,7 @@ export function formName(form: string, formNames: Partial<Record<string, string>
 export function supplementName(s: { name: string; names?: Partial<Record<string, string>> | null }, locale: string): string {
   const stored = localName(s.names, locale)
   if (stored) return stored
-  const translated = ingredientDict(locale)[nameKey(s.name)]
+  const translated = own(ingredientDict(locale), nameKey(s.name))
   if (!translated) return s.name
   // the dictionary key drops the qualifier so it can find the base name; keep an unknown one visible
   return translated + localizedParentheticals(s.name, locale)

@@ -138,6 +138,12 @@ describe('Chinese search terms', () => {
     expect(ids(r)).toContain(vitaminCId)
     expect(ids(r)).not.toContain(d3Id)
     expect(ids(r)).not.toContain(genericId)
+
+    // a dosage form after the qualifier keeps the qualifier: 片 is not a loose fuzzy word
+    const tablet = ids(await searchZh('维生素c片'))
+    expect(tablet).toContain(vitaminCId)
+    expect(tablet).not.toContain(d3Id)
+    expect(tablet).not.toContain(genericId)
   })
 
   it('matches a Han prefix and a Latin qualifier with or without a space', async () => {
@@ -157,6 +163,8 @@ describe('Chinese search terms', () => {
     const pantothenate = await product('zh-d-pantothenate', 'd泛酸钙')
 
     expect(ids(await searchZh('维生素d3'))).toContain(d3zh)
+    expect(ids(await searchZh('维生素d3片'))).toContain(d3zh)
+    expect(ids(await searchZh('维生素d3片'))).not.toContain(c)
     expect(ids(await searchZh('维生素d'))).toContain(d3zh)
     expect(ids(await searchZh('维生素d'))).not.toContain(c)
     expect(ids(await searchZh('vitamin d'))).toContain(d3en)
@@ -190,6 +198,14 @@ describe('Chinese search terms', () => {
     const d3 = ids(await searchZh('维生素d3'))
     expect(d3).toContain(d3en)
     expect(d3).not.toContain(d2en)
+
+    // a space between the letter and the number is the same query, not a loose "2" that hits D3's IU
+    for (const q of ['维生素d 2', '维生素 d 2', 'vitamin d 2']) {
+      const spaced = ids(await searchZh(q))
+      expect(spaced, q).toContain(d2en)
+      expect(spaced, q).not.toContain(d3en)
+      expect(spaced, q).not.toContain(d3Id)
+    }
 
     // a bare 维生素d still finds both doses
     const bare = ids(await searchZh('维生素d'))

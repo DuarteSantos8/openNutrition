@@ -76,6 +76,8 @@ export async function applyNameFile(db: Db, file: NameFile): Promise<NameFileSta
       }
     }
 
+    // one ingredient row can match several keys (its name and its form): count it once per import
+    const matchedIngredients = new Set<string>()
     for (const [key, incoming] of Object.entries(file.ingredients ?? {})) {
       const byName = await tx
         .select({ id: supplementIngredients.id, supplementId: supplementIngredients.supplementId, names: supplementIngredients.names })
@@ -91,9 +93,8 @@ export async function applyNameFile(db: Db, file: NameFile): Promise<NameFileSta
         stats.unmatchedIngredients.push(key)
         continue
       }
-      const matched = new Set<string>()
       for (const row of byName) {
-        matched.add(row.id)
+        matchedIngredients.add(row.id)
         const names = mergeNames(row.names, incoming)
         if (!sameNames(row.names, names)) {
           await tx.update(supplementIngredients).set({ names }).where(eq(supplementIngredients.id, row.id))
@@ -101,15 +102,15 @@ export async function applyNameFile(db: Db, file: NameFile): Promise<NameFileSta
         }
       }
       for (const row of byForm) {
-        matched.add(row.id)
+        matchedIngredients.add(row.id)
         const formNames = mergeNames(row.formNames, incoming)
         if (!sameNames(row.formNames, formNames)) {
           await tx.update(supplementIngredients).set({ formNames }).where(eq(supplementIngredients.id, row.id))
           affected.add(row.supplementId)
         }
       }
-      stats.ingredients += matched.size
     }
+    stats.ingredients = matchedIngredients.size
 
     for (const id of affected) {
       const [s] = await tx

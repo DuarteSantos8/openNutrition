@@ -129,7 +129,7 @@ Database migrations run by themselves when the app starts. Make a backup first: 
 If the catalogue was imported from DSLD, apply the bundled reviewed translations after upgrading:
 
 ```bash
-docker compose --profile tools run --rm tools npm run import:supplement-names
+docker compose --profile tools run --rm --build tools npm run import:supplement-names
 ```
 
 The command is idempotent and only updates shared DSLD products and their ingredient rows; user-created supplements are not touched. Re-running it is safe.

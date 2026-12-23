@@ -41,6 +41,18 @@ describe('applyNameFile', () => {
     expect(s.names).toMatchObject({ 'zh-Hans': '巧克力乳清', 'zh-Hant': '巧克力乳清' })
   })
 
+  it('counts an ingredient row once when both its name and its form match keys', async () => {
+    const [id] = await upsertSupplements(h.db, [label('245197')])
+    const stats = await applyNameFile(h.db, {
+      ingredients: { Creatine: { 'zh-Hans': '肌酸' }, 'Creatine Monohydrate': { 'zh-Hans': '一水肌酸' } },
+    })
+    expect(stats.ingredients).toBe(1)
+    const rows = await h.db.select().from(supplementIngredients).where(eq(supplementIngredients.supplementId, id))
+    expect(rows).toHaveLength(1)
+    expect(rows[0].names).toMatchObject({ 'zh-Hans': '肌酸' })
+    expect(rows[0].formNames).toMatchObject({ 'zh-Hans': '一水肌酸' })
+  })
+
   it('does not rewrite a user-owned supplement with a catalogue ingredient key', async () => {
     const [owned] = await upsertSupplements(h.db, [{
       source: 'user', sourceId: 'owned-protein', brand: null, name: 'Owned Protein', category: 'other', form: 'other',

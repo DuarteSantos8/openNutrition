@@ -118,7 +118,12 @@ export const supplementSearchSchema = z.object({
 })
 
 export async function searchSupplements(db: Db, userId: string, input: z.infer<typeof supplementSearchSchema>, locale?: string) {
-  const key = searchKey(input.q)
+  // "维生素d 2" / "vitamin d 3": a space between a vitamin letter and its dose number is a typo,
+  // not a second term ("2" alone matched the "2,000 IU" of vitamin D3). Join them before splitting.
+  const key = searchKey(input.q).replace(
+    /(^|[\s和与及、])((?:维生素|維生素)\s*[a-z]|vitamin\s+[a-z]|[a-z])\s+(\d{1,2})(?=$|[\s和与及、])/g,
+    '$1$2$3',
+  )
   const where: SQL[] = [visibleTo(userId)]
   if (input.category) where.push(eq(supplements.category, input.category as Supplement['category']))
   const escapeLike = (w: string) => w.replace(/[\\%_]/g, (c) => '\\' + c)
@@ -143,9 +148,10 @@ export async function searchSupplements(db: Db, userId: string, input: z.infer<t
     // The search key has a space where the label had punctuation ("维生素 D3", "d-泛酸钙"), while a
     // typed query may not ("维生素d3"), so match the Han prefix and the letter with optional space.
     const qualifier = (term: string): { han: string; letter: string; digits: string } | null => {
-      const latin = /^([a-z])(\d*)$/i.exec(term)
+      // a trailing dosage form ("维生素c片", "d3片") keeps the vitamin qualifier it is part of
+      const latin = /^([a-z])(\d*)\p{Script=Han}*$/iu.exec(term)
       if (latin) return { han: '', letter: latin[1].toLowerCase(), digits: latin[2] }
-      const mixed = /^(\p{Script=Han}+)([a-z])(\d*)$/iu.exec(term)
+      const mixed = /^(\p{Script=Han}+)([a-z])(\d*)\p{Script=Han}*$/iu.exec(term)
       return mixed ? { han: mixed[1], letter: mixed[2].toLowerCase(), digits: mixed[3] } : null
     }
     const qualifierSql = (q: { han: string; letter: string; digits: string }) => {

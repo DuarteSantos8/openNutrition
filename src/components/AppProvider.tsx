@@ -103,9 +103,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!userId || !supplementReminders || !nativeRemindersAvailable()) return
     let live = true
     const revision = getStackRevision()
-    void api<{ items: StackItem[] }>(`/api/v1/stack?date=${localISO()}`)
-      .then((r) => {
-        if (live && revision === getStackRevision()) void syncNativeReminders(r.items, translator(locale)('tab.supplements'), true, locale)
+    // wait for the language's chunk before reading the tab title, or the reminders would store
+    // the fallback language's title. A chunk that fails to load still syncs (translator falls back).
+    void loadLocale(locale)
+      .catch(() => {})
+      .then(() => {
+        if (!live) return
+        return api<{ items: StackItem[] }>(`/api/v1/stack?date=${localISO()}`).then((r) => {
+          if (live && revision === getStackRevision()) void syncNativeReminders(r.items, translator(locale)('tab.supplements'), true, locale)
+        })
       })
       .catch(() => {})
     return () => {
