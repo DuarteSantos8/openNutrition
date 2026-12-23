@@ -51,7 +51,10 @@ async function recipeRows(db: Db, userId: string, recipeId: string, input: z.inf
     .innerJoin(recipes, eq(recipes.id, recipeIngredients.recipeId))
     .where(and(eq(recipes.userId, userId), inArray(recipeIngredients.id, input.keep), isNull(recipeIngredients.foodId)))
     .orderBy(asc(recipeIngredients.position))
-  return [...rows, ...kept.map(({ row }, i) => ({ recipeId, position: rows.length + i, foodId: null, amount: row.amount, unit: row.unit, snapshot: row.snapshot }))]
+  return [...rows, ...kept.map(({ row }, i) => ({
+    // the same id again: saving once more (the answer got lost, a second device) still finds it
+    ...(row.recipeId === recipeId ? { id: row.id } : {}),
+    recipeId, position: rows.length + i, foodId: null, amount: row.amount, unit: row.unit, snapshot: row.snapshot }))]
 }
 
 export function recipeNutrition(r: Recipe, ings: RecipeIngredient[]): RecipeResult {

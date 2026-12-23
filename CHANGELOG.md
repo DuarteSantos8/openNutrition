@@ -66,6 +66,8 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Barcode scanner: a light for dark kitchens and shelves, in the apps and in browsers that allow it.
 - Small phones: long words no longer run out of the buttons on Add food, and no cut-off words next to the rings.
 - Android, on this phone only: closing the app during its very first start could leave it unable to open ever again. It now starts over by itself, also if that already happened to you.
+- On this phone only: restoring a backup keeps your diary until the restored one is ready. If the app closes in between or the phone is full, nothing is lost.
+- French: the app now says "tu" everywhere.
 - "This screen did not load" shows what went wrong, so a screenshot helps to find it.
 - API: pausing a supplement no longer resets its favourite and its "counts toward totals". (#164, thanks @toaksoy)
 - Self-hosting: the Swiss import says so when the workbook is not the German one, instead of importing nothing. (#114, thanks @TheJotra and @victorhobdev)

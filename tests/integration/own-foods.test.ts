@@ -57,7 +57,10 @@ describe('own foods', () => {
     expect(kept.status).toBe(200)
     expect(kept.json.recipe.ingredients.map((i: { name: string }) => i.name)).toEqual(['Oats own', 'Nuts own'])
     expect(kept.json.recipe.nutrition).toEqual(r.nutrition)
-    // it is a new row now; on its own it is still a recipe, and nobody else can take it over
+    // the same save once more (its answer got lost, or a second device): nothing goes missing
+    const twice = await save(alice.cookie, r.id, { ingredients: [{ foodId: a, amount: 100, unit: 'g' }], keep: [gone] })
+    expect(twice.json.recipe.nutrition).toEqual(r.nutrition)
+    // on its own it is still a recipe, and nobody else can take it over
     const row = kept.json.recipe.ingredients[1].id
     const other = await call(createRecipe, 'POST', '/x', { cookie: bob.cookie, body: { name: 'Mine', servings: 1, ingredients: [], keep: [row] } })
     expect(other.status).toBe(400)

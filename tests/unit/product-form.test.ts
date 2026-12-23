@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromForm, keepServings, macroKcal, rescale, switchBasis, toForm } from '@/lib/client/productForm'
+import { fromForm, keepServings, macroKcal, reshow, toForm } from '@/lib/client/productForm'
 import { sameServingIds } from '@/modules/foods/service'
 
 const wine = { basisUnit: 'ml', nutrients: { energy: 83.4567, carbohydrate: 2.6123, protein: 0.07, fat: 0, sodium: 4.4, alcohol: 9.863, iron: 0.46, potassium: 127 } }
@@ -32,18 +32,40 @@ describe('the product form', () => {
   it('a switch between g and ml keeps the amount of alcohol', () => {
     const beer = { basisUnit: 'g', nutrients: { energy: 43, alcohol: 4 } }
     const g = { kj: false, basis: 'g' as const }
-    const v = switchBasis(toForm(beer.nutrients, g), 'ml')
+    const v = reshow(toForm(beer.nutrients, g), g, o, beer)
     expect(v.alcohol).toBe(5.1)
     // nobody typed a new number: the stored one stays, not its rounding
     expect(fromForm(v, { ...o, from: beer }).alcohol).toBe(4)
-    expect(fromForm(switchBasis(v, 'g'), { ...g, from: beer }).alcohol).toBeCloseTo(4)
-    expect(switchBasis({ alcohol: null, fat: 1 }, 'ml')).toEqual({ alcohol: null, fat: 1 })
+    expect(fromForm(reshow(v, o, g, beer), { ...g, from: beer }).alcohol).toBe(4)
+    expect(reshow({ alcohol: null, fat: 1 }, g, o)).toEqual({ alcohol: null, fat: 1 })
+  })
+  it('for one serving, grams of alcohol are for the glass and "% vol" is not', () => {
+    const g = { kj: false, basis: 'g' as const, serving: 330 }
+    const ml = { ...g, basis: 'ml' as const }
+    // typed by hand: 13 g in a can of 330
+    expect(reshow({ alcohol: 13 }, g, ml).alcohol).toBe(5)
+    expect(reshow({ alcohol: 5 }, ml, g).alcohol).toBe(13)
+    expect(fromForm({ alcohol: 5 }, ml).alcohol).toBeCloseTo(3.95)
+    expect(fromForm({ alcohol: 13 }, g).alcohol).toBeCloseTo(3.94)
   })
   it('a saved product shown per serving is the same product', () => {
-    const v = rescale(toForm(wine.nutrients, o), 1.5, 'ml')
+    const glass = { ...o, serving: 150 }
+    const v = reshow(toForm(wine.nutrients, o), o, glass, wine)
     expect(v.alcohol).toBe(12.5) // a share, the same in a glass
     expect(v.carbohydrate).toBeCloseTo(3.92)
-    expect(fromForm(v, { ...o, serving: 150, from: wine })).toEqual(wine.nutrients)
+    expect(fromForm(v, { ...glass, from: wine })).toEqual(wine.nutrients)
+  })
+  it('per serving and back changes no number that nobody touched', () => {
+    const spice = { basisUnit: 'g', nutrients: { energy: 281.4, fat: 0.17, saturated_fat: 0.03, protein: 0.26, sodium: 12 } }
+    const g = { kj: false, basis: 'g' as const }
+    const small = { ...g, serving: 10 }
+    const first = toForm(spice.nutrients, g)
+    const there = reshow(first, g, small, spice)
+    expect(there.salt).toBe(0.003)
+    expect(reshow(there, small, g, spice)).toEqual(first)
+    expect(fromForm(reshow(there, small, g, spice), { ...g, from: spice })).toEqual(spice.nutrients)
+    // a typed one is converted
+    expect(reshow({ ...there, fat: 0.5 }, small, g, spice).fat).toBe(5)
   })
   it('keeps the other portions', () => {
     const from = { ...wine, servings: [{ id: 's1', label: 'glass', quantity: 200, unit: 'ml' }, { id: 's2', label: 'bottle', quantity: 750, unit: 'ml' }] }

@@ -288,7 +288,7 @@ body {
 /* the way up, above the title: plain accent text, with a hit area of 44 px */
 .hdr .hdr-back { padding: 4px 0; margin-bottom: 6px; margin-inline-start: -4px; position: relative; }
 .hdr .hdr-back::after { content: ''; position: absolute; inset: -8px -8px; }
-.hdr h1 { font-size: 2.125rem; line-height: 1.06; font-weight: 700; letter-spacing: -0.028em; overflow-wrap: break-word; }
+.hdr h1 { font-size: min(2.125rem, 10.4vw); line-height: 1.06; font-weight: 700; letter-spacing: -0.028em; overflow-wrap: break-word; }
 @media (max-width: 420px) { .hdr h1 { font-size: 1.875rem; } }
 .hdr .sub { color: var(--label-2); font-size: 0.9375rem; margin-top: 4px; }
 
@@ -400,7 +400,7 @@ textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 
 #tabbar { position: fixed; inset-inline: 0; bottom: 0; z-index: 50; display: flex; justify-content: space-around; align-items: flex-end; padding: 7px 6px calc(6px + var(--sab)); background: color-mix(in srgb, var(--bg-el) 94%, transparent); -webkit-backdrop-filter: saturate(180%) blur(10px); backdrop-filter: saturate(180%) blur(10px); border-top: 0.5px solid var(--sep-op); }
 :root[data-theme="light"] #tabbar { background: rgba(249, 249, 251, 0.94); }
-#tabbar > * { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 0.625rem; font-weight: 500; letter-spacing: 0.005em; padding-top: 3px; transition: color var(--fast); max-width: 120px; }
+#tabbar > * { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: min(0.625rem, max(10px, 2.9vw)); font-weight: 500; letter-spacing: 0.005em; padding-top: 3px; transition: color var(--fast); max-width: 120px; }
 #tabbar > * { color: var(--grey-t); }
 #tabbar .icn { font-size: 1.5625rem; stroke-width: 1.8; color: var(--grey); }
 #tabbar .on { color: var(--acc-ink); }
