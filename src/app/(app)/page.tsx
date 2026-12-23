@@ -27,6 +27,7 @@ import { startOfWeek, weekOrder, weekStartOf } from '@/lib/week'
 import { goalLabel, goalState, nutrientGoals } from '@/lib/nutrientGoals'
 import { FastingCard } from '@/components/FastingCard'
 import { GettingStarted } from '@/components/GettingStarted'
+import { NutrientRows } from '@/components/NutrientRows'
 import { SwipeRow } from '@/components/SwipeRow'
 import { Bar, Empty, ErrorBox, Segmented, Sheet, Skeleton, toast, errorText, Tip } from '@/components/ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
@@ -887,6 +888,14 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
   }
   return (
     <Sheet open={!!mealId} onClose={onClose} title={meal.name}>
+      {meal.entries.length > 0 && (
+        <details className="fold mb-3">
+          <summary>{t('food.allNutrients')}</summary>
+          <div className="card !bg-surface mt-2 !mb-0">
+            <NutrientRows nutrients={meal.subtotal.totals} flags={meal.subtotal.flags} />
+          </div>
+        </details>
+      )}
       <button className="btn mb-2" onClick={() => { onCopyYesterday(meal.id); onClose() }}>
         <Icon name="copy" /> {t('meal.copyFromYesterday')}
       </button>
@@ -905,27 +914,29 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
               </button>
             ))}
           </div>
-          <button
-            className="btn tinted mt-2"
-            disabled={!targets.length || copying}
-            onClick={async () => {
-              setCopying(true)
-              try {
-                const done: Logged[] = []
-                for (const d of targets) done.push(await api<Logged>('/api/v1/diary/copy', { body: { fromDate: date, toDate: d, fromMeal: meal.id, toMeal: meal.id } }))
-                invalidate('/api/v1/diary/', '/api/v1/analytics/')
-                undoToast(done, done.some((r) => r.queued) ? t('sync.pending') : t('meal.copiedTo', { n: targets.length }), t)
-                setTargets([])
-                onClose()
-              } catch (e) {
-                toast(errorText(e, t), true)
-              } finally {
-                setCopying(false)
-              }
-            }}
-          >
-            <Icon name="calendar" /> {t('meal.copyToGo', { n: targets.length })}
-          </button>
+          {targets.length > 0 && (
+            <button
+              className="btn tinted mt-2"
+              disabled={copying}
+              onClick={async () => {
+                setCopying(true)
+                try {
+                  const done: Logged[] = []
+                  for (const d of targets) done.push(await api<Logged>('/api/v1/diary/copy', { body: { fromDate: date, toDate: d, fromMeal: meal.id, toMeal: meal.id } }))
+                  invalidate('/api/v1/diary/', '/api/v1/analytics/')
+                  undoToast(done, done.some((r) => r.queued) ? t('sync.pending') : t('meal.copiedTo', { n: targets.length }), t)
+                  setTargets([])
+                  onClose()
+                } catch (e) {
+                  toast(errorText(e, t), true)
+                } finally {
+                  setCopying(false)
+                }
+              }}
+            >
+              <Icon name="calendar" /> {t('meal.copyToGo', { n: targets.length })}
+            </button>
+          )}
         </div>
       )}
       {meal.entries.length > 0 && (
@@ -948,9 +959,11 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
               </button>
             ))}
           </div>
-          <button className="btn tinted mt-2" disabled={!planDays.length || planning} onClick={() => void plan()}>
-            <Icon name="calendar" /> {t('mplan.go', { n: planDays.length })}
-          </button>
+          {planDays.length > 0 && (
+            <button className="btn tinted mt-2" disabled={planning} onClick={() => void plan()}>
+              <Icon name="calendar" /> {t('mplan.go', { n: planDays.length })}
+            </button>
+          )}
           <p className="small muted mt-2">{t('mplan.hint')}</p>
         </div>
       )}
