@@ -114,7 +114,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   )
   const [placing, setPlacing] = useState<Unplaced | null>(null)
   const kept = unplaced.filter((u) => u.keep)
-  const [source, setSource] = useState<string | null>(copyOf?.notes ?? null)
+  const [notes, setNotes] = useState<string | null>((recipe ?? copyOf)?.notes ?? null)
 
   async function importLink() {
     setBusy(true)
@@ -122,7 +122,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
       const r = await api<{ name: string; servings: number | null; url: string | null; ingredients: { line: string; query: string; food: Food | null; amount: number | null; unit: string }[] }>('/api/v1/recipes/import', { body: /^https?:\/\//i.test(link.trim()) ? { url: link.trim() } : { text: link } })
       if (!name.trim()) setName(r.name)
       if (r.servings) setServings(r.servings)
-      setSource(r.url)
+      if (r.url) setNotes((n) => (n?.includes(r.url!) ? n : [n?.trim(), r.url].filter(Boolean).join('\n')))
       const matched = r.ingredients.filter((i) => i.food)
       setIngs((s) => [...s, ...matched.map((i) => ({ key: uuid(), foodId: i.food!.id, name: i.food!.name, brand: i.food!.brand, basis: sheetFoodFromFood(i.food!).basis, amount: i.amount, unit: i.unit, line: i.line }))])
       setUnplaced(r.ingredients.filter((i) => !i.food).map((i) => ({ line: i.line, query: i.query })))
@@ -183,7 +183,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
     setBusy(true)
     // made from a meal, the recipe takes the place of the foods still in it (one removed here keeps its entry)
     const swap = meal && replace ? ings.filter((i) => i.amount && i.entryId).map((i) => i.entryId!) : []
-    const body = { name: name.trim(), servings, cookedWeightG: cooked, tags: addTags(tags, tagDraft, knownTags), ...(source && !recipe ? { notes: source } : {}), keep: kept.map((u) => u.keep!), ingredients: ings.filter((i) => i.amount).map((i) => ({ foodId: i.foodId, amount: i.amount!, unit: i.unit })), ...(meal && swap.length ? { replace: { date: meal.date, mealSlot: meal.id, entryIds: swap } } : {}) }
+    const body = { name: name.trim(), servings, cookedWeightG: cooked, tags: addTags(tags, tagDraft, knownTags), notes: notes?.trim() || null, keep: kept.map((u) => u.keep!), ingredients: ings.filter((i) => i.amount).map((i) => ({ foodId: i.foodId, amount: i.amount!, unit: i.unit })), ...(meal && swap.length ? { replace: { date: meal.date, mealSlot: meal.id, entryIds: swap } } : {}) }
     try {
       if (recipe) await api(`/api/v1/recipes/${recipe.id}`, { method: 'PUT', body })
       else await api('/api/v1/recipes', { body })
@@ -205,6 +205,9 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
     toast(t('recipe.deleted'))
     router.back()
   }
+
+  // the page a recipe was taken from is kept in its notes
+  const page = notes?.match(/https?:\/\/[^\s<>"]+/i)?.[0]
 
   return (
     <>
@@ -288,6 +291,12 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
           </section>
         </>
       )}
+
+      <div className="card">
+        <label className="lbl" htmlFor="r-notes">{t('recipe.notes')}</label>
+        <textarea id="r-notes" className="field on2" maxLength={4000} rows={Math.min(12, Math.max(2, (notes ?? '').split('\n').length))} placeholder={t('recipe.notesHint')} value={notes ?? ''} onChange={(e) => setNotes(e.target.value)} />
+        {page && <a className="btn plain sm !px-0 mt-1" href={page} target="_blank" rel="noopener noreferrer">{t('recipe.openPage')}</a>}
+      </div>
 
       {calc && 'error' in calc && <p className="small text-danger mb-3" role="alert">{calc.error}</p>}
       {calc && !('error' in calc) && (

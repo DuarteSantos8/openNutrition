@@ -83,7 +83,7 @@ export async function insertRecipe(tx: Db, userId: string, input: z.infer<typeof
 export async function updateRecipe(db: Db, userId: string, id: string, input: z.infer<typeof recipeSchema>) {
   await getOwnRecipe(db, userId, id)
   return db.transaction(async (tx) => {
-    // notes and tags left out stay as they are (the editor does not send the notes: a link saved there got lost)
+    // notes and tags left out stay as they are (older apps do not send the notes: a link saved there got lost)
     const [r] = await tx
       .update(recipes)
       .set({ name: input.name, servings: input.servings, cookedWeightG: input.cookedWeightG ?? null, notes: input.notes, tags: input.tags, updatedAt: new Date() })
