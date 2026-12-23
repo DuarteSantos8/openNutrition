@@ -1109,6 +1109,7 @@ const zh: Record<MessageKey, string> = {
   'supp.logOther': '记录其他产品',
   'supp.label': '标签',
   'supp.planSection': '计划与提醒',
+  'supp.noMeal': '不归入任何一餐',
   'insights.sub': '进展与历史',
   'insights.tile.logged': '有记录的天数',
   'insights.tile.streak': '连续天数',

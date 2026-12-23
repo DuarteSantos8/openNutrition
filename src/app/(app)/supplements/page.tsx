@@ -82,7 +82,7 @@ export default function SupplementsPage() {
         label: t('common.undo'),
         run: () =>
           void (h.supplementId
-            ? api('/api/v1/intakes', { body: { supplementId: h.supplementId, servings: h.servings, date: h.date, scheduledTime: h.scheduledTime ?? undefined, countsTowardTotals: h.countsTowardTotals } })
+            ? api('/api/v1/intakes', { body: { supplementId: h.supplementId, servings: h.servings, date: h.date, scheduledTime: h.scheduledTime ?? undefined, mealSlot: h.mealSlot, countsTowardTotals: h.countsTowardTotals } })
                 .then(refresh)
                 .catch((e) => toast(errorText(e, t), true))
             : undefined),
@@ -388,6 +388,7 @@ const CAT_TINT: Record<string, string> = {
 function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: Supplement; item: StackItem | null; mode: 'log' | 'manage' } | null; date: string; onClose: () => void; onChanged: () => void }) {
   const { t, user } = useApp()
   const item = data?.item ?? null
+  const [meal, setMeal] = useState(item?.schedule?.mealSlot ?? '')
   const [servings, setServings] = useState<number | null>(item?.schedule?.servings ?? 1)
   const [times, setTimes] = useState<string[]>(item?.schedule?.times ?? [])
   const [days, setDays] = useState<number[]>(item?.schedule?.days ?? [])
@@ -402,7 +403,7 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
   async function saveStack() {
     setBusy(true)
     // two capsules stay two capsules, with or without a time (#124)
-    const schedule = times.length || (servings ?? 1) !== 1 ? { times: [...times].sort(), days, servings: servings ?? 1 } : null
+    const schedule = times.length || meal || (servings ?? 1) !== 1 ? { times: [...times].sort(), days, servings: servings ?? 1, mealSlot: meal || null } : null
     try {
       if (item) await api(`/api/v1/stack/${item.id}`, { method: 'PATCH', body: { schedule, countsTowardTotals: counts, favourite: fav } })
       else await api('/api/v1/stack', { body: { supplementId: s.id, schedule, countsTowardTotals: counts, favourite: fav } })
@@ -420,7 +421,7 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
     try {
       // counts as the next scheduled dose of the day that is still open
       const next = item?.today.doses.find((d) => !d.taken)?.time ?? null
-      await api('/api/v1/intakes', { body: { supplementId: s.id, servings, date, countsTowardTotals: counts, scheduledTime: next } })
+      await api('/api/v1/intakes', { body: { supplementId: s.id, servings, date, countsTowardTotals: counts, scheduledTime: next, mealSlot: meal || null } })
       onChanged()
       toast(t('supp.taken'))
       onClose()
@@ -437,6 +438,15 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
 
   // logging is the main thing; the schedule and the label fold away (open when managing the stack)
   const logMode = data.mode === 'log'
+  const mealSelect = (label: string) => (
+    <div className="flex items-center justify-between gap-3 mb-3">
+      <div className="text-[0.9375rem]">{t('food.meal')}</div>
+      <select className="field on2 !w-[150px]" value={meal} onChange={(e) => setMeal(e.target.value)} aria-label={label}>
+        <option value="">{t('supp.noMeal')}</option>
+        {user.settings.mealSlots.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+      </select>
+    </div>
+  )
   return (
     <Sheet open onClose={onClose} title={s.name}>
       <div className="small muted mb-3">{[s.brand, t(`supp.cat.${s.category}` as MessageKey), t(`supp.form.${s.form}` as MessageKey)].filter(Boolean).join(' · ')}</div>
@@ -449,6 +459,7 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
           </div>
           <div style={{ width: 150 }}><Stepper value={servings} onChange={setServings} step={1} min={0.5} max={50} ariaLabel={t('supp.servingsPerDose')} /></div>
         </div>
+        {mealSelect(t('food.meal'))}
         <button className="btn primary" onClick={logNow} disabled={!servings}><Icon name="check" /> {t('supp.logIntake')}</button>
       </div>
 
@@ -463,6 +474,7 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
       <details className="fold" open={!logMode && !!item}>
         <summary>{item ? t('supp.planSection') : t('supp.addToStack')}</summary>
         <div className="card !bg-surface mt-2">
+          {mealSelect(`${t('supp.planSection')}: ${t('food.meal')}`)}
           <div className="lbl">{t('supp.times')}</div>
           <div className="flex flex-wrap gap-2 mb-3">
             {times.map((tm) => (

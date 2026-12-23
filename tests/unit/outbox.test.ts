@@ -38,6 +38,16 @@ describe('offline outbox', () => {
     expect(overlay('/api/v1/diary/2026-05-02', other)).toBe(other)
   })
 
+  it('food added offline moves the total of its meal too, with the supplements of that meal on top', () => {
+    const d = day()
+    Object.assign(d.meals[0], { total: totals(420), supplements: [{ countsTowardTotals: true, nutrients: { energy: 120 } }, { countsTowardTotals: false, nutrients: { energy: 50 } }] })
+    const body = { date: '2026-05-01', mealSlot: 'breakfast', foodId: 'x', amount: 150, unit: 'g' }
+    enqueue(op({ body, preview: entryPreview(body, { name: 'Reis', nutrients: { energy: 195 } }) }))
+    const m = (overlay('/api/v1/diary/2026-05-01', d) as Day).meals[0]
+    expect(m.subtotal.totals.energy).toBe(495)
+    expect(m.total?.totals.energy).toBe(615)
+  })
+
   it('deleting or changing an entry that is still waiting changes the queue, not the server', () => {
     const body = { date: '2026-05-01', mealSlot: 'lunch', foodId: 'x', amount: 100, unit: 'g' }
     const r = enqueue(op({ body, preview: entryPreview(body, { name: 'Reis', nutrients: { energy: 130 } }) })) as { entry: { id: string } }

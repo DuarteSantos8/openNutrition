@@ -167,6 +167,16 @@ export function sumNutrients(items: ReadonlyArray<{ nutrients: NutrientMap; flag
   return { totals, flags, missing, count: items.length }
 }
 
+/**
+ * Supplement nutrients on top of food totals. It does not mark them partial just because a
+ * supplement lacks, say, carbohydrate.
+ */
+export function plusSupplements(food: NutrientTotals, supplements: NutrientMap[]): NutrientTotals {
+  const totals = { ...food.totals }
+  for (const n of supplements) for (const [code, v] of Object.entries(n)) totals[code as NutrientCode] = (totals[code as NutrientCode] ?? 0) + (v as number)
+  return { ...food, totals }
+}
+
 export interface RecipeIngredientInput {
   food: NutritionBasis
   quantity: QuantityInput

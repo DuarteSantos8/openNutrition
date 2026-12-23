@@ -10,7 +10,7 @@ import { listMyServings, withMyServings } from '@/modules/foods/servings'
 import { VOLUME_UNITS } from '@/lib/nutrients/units'
 import type { Db } from '@/db'
 import { dayNotes, diaryEntries, favouriteFoods, foods, savedMeals, supplementIntakes, users, type EntrySourceKind, type FoodSnapshot, type SavedMealItem } from '@/db/schema'
-import { nutrientsFor, sumNutrients, type Serving } from '@/lib/nutrients/calc'
+import { nutrientsFor, plusSupplements, sumNutrients, type Serving } from '@/lib/nutrients/calc'
 import { cleanNutrients, type NutrientMap } from '@/lib/nutrients/registry'
 import { HttpError, notFound } from '@/server/http'
 import { localName } from '@/i18n/locales'
@@ -299,21 +299,22 @@ export async function getDay(db: Db, user: User, date: string) {
   const slots = [...user.settings.mealSlots]
   // entries in a slot that was since removed from settings still show up
   for (const e of entries) if (e.mealSlot !== DRINKS_SLOT && !slots.some((s) => s.id === e.mealSlot)) slots.push({ id: e.mealSlot, name: e.mealSlot })
+  for (const i of intakes) if (i.mealSlot && !slots.some((s) => s.id === i.mealSlot)) slots.push({ id: i.mealSlot, name: i.mealSlot })
   const drinkList = entries.filter((e) => e.mealSlot === DRINKS_SLOT)
   const meals = slots.map((s) => {
     const list = entries.filter((e) => e.mealSlot === s.id)
-    return { id: s.id, name: s.name, ...(s.icon ? { icon: s.icon } : {}), entries: list.map(entryDto), subtotal: sumNutrients(list.map((e) => ({ nutrients: e.nutrients, flags: e.nutrientFlags }))) }
+    const subtotal = sumNutrients(list.map((e) => ({ nutrients: e.nutrients, flags: e.nutrientFlags })))
+    // `subtotal` is the food; `total` adds the supplements of this meal, as the day's combined total does
+    const taken = intakes.filter((i) => i.mealSlot === s.id)
+    const total = plusSupplements(subtotal, taken.filter((i) => i.countsTowardTotals).map((i) => i.nutrients))
+    return { id: s.id, name: s.name, ...(s.icon ? { icon: s.icon } : {}), entries: list.map(entryDto), subtotal, total, supplements: taken.map(({ userId: _u, ...i }) => i) }
   })
   const counted = intakes.filter((i) => i.countsTowardTotals)
   const food = sumNutrients(entries.map((e) => ({ nutrients: e.nutrients, flags: e.nutrientFlags })))
   const supplements = sumNutrients(counted.map((i) => ({ nutrients: i.nutrients, flags: i.nutrientFlags })))
   // The combined total adds supplement nutrients on top of food; it does not mark food totals
   // as partial just because a supplement lacks, say, carbohydrate.
-  const combined = { ...food, totals: { ...food.totals } }
-  for (const [code, v] of Object.entries(supplements.totals)) {
-    const k = code as keyof typeof combined.totals
-    combined.totals[k] = (combined.totals[k] ?? 0) + (v as number)
-  }
+  const combined = plusSupplements(food, counted.map((i) => i.nutrients))
 
   // the same product logged as food and as a supplement on one day is probably double-counted
   const foodBarcodes = new Set<string>()

@@ -34,7 +34,7 @@ import { addDays, localISO, PLAN_DAYS } from '@/lib/client/format'
 import { useSwipeNav } from '@/lib/client/useSwipeNav'
 import { MEAL_TINT, mealIcon, nutrientIcon } from '@/lib/client/icons'
 import { ringColor, ringSpecs, userRings, type RingMetric, type RingValues } from '@/lib/client/rings'
-import type { Day, Entry, Food, StackItem, Targets, Totals } from '@/lib/client/types'
+import type { Day, Entry, Food, Intake, StackItem, Targets, Totals } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
 import type { NutrientCode } from '@/lib/nutrients/registry'
 import { syncDayToHealth } from '@/lib/client/appleHealth'
@@ -320,22 +320,33 @@ export default function TodayPage() {
         {day.data?.meals.map((m) => {
           // an empty meal with nothing to offer is one quiet row; neighbouring ones group into one list
           const plan = openPlan(m.id)
-          const bare = !m.entries.length && !plan.length && !prev.data?.meals.find((x) => x.id === m.id)?.entries.length && !comp.data?.meals[m.id]?.length
+          // supplements of this meal: what was taken, and what the plan still has open for it
+          const supps = m.supplements ?? []
+          const weekday = weekdayOf(date)
+          const due = (stack.data?.items ?? []).flatMap((i) => {
+            const sc = i.schedule
+            if (!i.active || sc?.mealSlot !== m.id || (sc.days.length > 0 && !sc.days.includes(weekday))) return []
+            const open = i.today.doses.find((d) => !d.taken)
+            return open || (!sc.times.length && !i.today.intakeCount) ? [{ i, time: open?.time ?? null }] : []
+          })
+          const total = m.total ?? m.subtotal
+          const filled = m.entries.length > 0 || supps.length > 0
+          const bare = !filled && !due.length && !plan.length && !prev.data?.meals.find((x) => x.id === m.id)?.entries.length && !comp.data?.meals[m.id]?.length
           return (
-          <section key={m.id} className={'card !p-0 overflow-hidden' + (m.entries.length ? '' : ' meal-empty') + (bare ? ' meal-bare' : '')} aria-label={m.name}>
-            <div className={'flex items-center gap-3 px-4 ' + (m.entries.length ? 'pt-3 pb-2' : 'py-2.5')}>
+          <section key={m.id} className={'card !p-0 overflow-hidden' + (filled ? '' : ' meal-empty') + (bare ? ' meal-bare' : '')} aria-label={m.name}>
+            <div className={'flex items-center gap-3 px-4 ' + (filled ? 'pt-3 pb-2' : 'py-2.5')}>
               <span className="meal-i" style={{ '--tint': MEAL_TINT[mealIcon(m.id, m.name, m.icon)] } as React.CSSProperties} aria-hidden="true"><Icon name={mealIcon(m.id, m.name, m.icon)} /></span>
               <div className="flex-1 min-w-0">
                 <div className="font-semibold text-[1.0625rem]">{m.name}</div>
                 <div className="small muted num">
                   {mealGoal(m.id) !== null
-                    ? m.entries.length
-                      ? t('meal.ofGoal', { v: m.subtotal.totals.energy !== undefined ? fmt.energyNum(m.subtotal.totals.energy) : '?', goal: fmt.energy(mealGoal(m.id)!) })
+                    ? filled
+                      ? t('meal.ofGoal', { v: total.totals.energy !== undefined ? fmt.energyNum(total.totals.energy) : '?', goal: fmt.energy(mealGoal(m.id)!) })
                       : t('meal.budget', { goal: fmt.energy(mealGoal(m.id)!) })
-                    : m.entries.length ? (m.subtotal.totals.energy !== undefined ? fmt.energy(m.subtotal.totals.energy) : t('common.unknown')) : bare ? null : t('meal.empty')}
-                  {isPartial(m.subtotal, 'energy') && <span className="miss"> · ≥</span>}
+                    : filled ? (total.totals.energy !== undefined ? fmt.energy(total.totals.energy) : m.entries.length ? t('common.unknown') : null) : bare ? null : t('meal.empty')}
+                  {isPartial(total, 'energy') && <span className="miss"> · ≥</span>}
                 </div>
-                {m.entries.length > 0 && <Macros n={m.subtotal.totals} of={m.subtotal} />}
+                {filled && <Macros n={total.totals} of={total} />}
               </div>
               <button className="iconbtn" onClick={() => setMealMenu(m.id)} aria-label={t('common.more')} data-tour="meal-more">
                 <Icon name="more" />
@@ -370,6 +381,27 @@ export default function TodayPage() {
                 </button>
               )
             })()}
+            {due.map(({ i: it, time }) => (
+              <button key={it.id} className="lrow tap meal-again plan-row" onClick={() => void takeInMeal(it, time, m.id)}>
+                <span className="plan-tick" aria-hidden="true"><Icon name="check" /></span>
+                <span className="lrow-m">
+                  <span className="lrow-t clamp2">{it.supplement.name}</span>
+                  <span className="lrow-s truncate">{[t('supp.take'), time, `${it.schedule!.servings} × ${it.supplement.servingQuantity} ${unitWord(it.supplement.servingUnit, t)}`].filter(Boolean).join(' · ')}</span>
+                </span>
+              </button>
+            ))}
+            {supps.map((h) => (
+              <SwipeRow key={h.id} onDelete={() => removeSupplement(h)} deleteLabel={t('common.delete')}>
+                <div className="lrow">
+                  <span className="lrow-i" style={{ '--tint': 'var(--green)' } as React.CSSProperties} aria-hidden="true"><Icon name="pill" /></span>
+                  <span className="lrow-m">
+                    <span className="lrow-t clamp2">{h.snapshot.name}</span>
+                    <span className="lrow-s truncate">{h.servings} × {h.snapshot.servingQuantity} {unitWord(h.snapshot.servingUnit, t)}{!h.countsTowardTotals ? ` · ${t('supp.notCounted')}` : ''}</span>
+                  </span>
+                  {h.nutrients.energy !== undefined && <span className="lrow-v num">{fmt.energyNum(h.nutrients.energy)}</span>}
+                </div>
+              </SwipeRow>
+            ))}
             {m.entries.map((e) => (
               <SwipeRow key={e.id} peek={e.id === firstEntry ? 'entry' : undefined} onDelete={() => removeEntry(e)} onCopy={() => duplicateEntry(e)} deleteLabel={t('common.delete')} copyLabel={t('common.duplicate')}>
               <button className={'lrow tap' + (e.pending ? ' opacity-70' : '')} onClick={() => (e.pending ? toast(t('sync.pending')) : setEditing(e))}>
@@ -410,6 +442,24 @@ export default function TodayPage() {
         {day.data && <DayNote key={date} date={date} note={day.data.note} />}
       </>
     ),
+  }
+  async function takeInMeal(it: StackItem, time: string | null, meal: string) {
+    try {
+      await api('/api/v1/intakes', { body: { supplementId: it.supplementId, servings: it.schedule!.servings, date, scheduledTime: time, mealSlot: meal } })
+      invalidate('/api/v1/stack', '/api/v1/diary/', '/api/v1/intakes', '/api/v1/analytics/')
+      toast(t('supp.taken'))
+    } catch (e) {
+      toast(errorText(e, t), true)
+    }
+  }
+  async function removeSupplement(h: Intake) {
+    try {
+      await api(`/api/v1/intakes/${h.id}`, { method: 'DELETE' })
+      invalidate('/api/v1/stack', '/api/v1/diary/', '/api/v1/intakes', '/api/v1/analytics/')
+      toast(t('common.deleted'))
+    } catch (e) {
+      toast(errorText(e, t), true)
+    }
   }
   // the day as text for the person's own AI chat (Discord); the same lines paste back in through Describe
   async function copyDay() {
@@ -1197,9 +1247,9 @@ function TrainingChip({ date, weightKg }: { date: string; weightKg: number | nul
 function ProteinMeals({ day, weightKg, target, date }: { day: Day; weightKg: number | null; target?: number; date: string }) {
   const { t, fmt, user } = useApp()
   const r = useApi<Training>(`/api/v1/integration/opengym/training?from=${addDays(date, -28)}&to=${date}`)
-  const meals = day.meals.filter((m) => m.entries.length)
+  const meals = day.meals.filter((m) => m.entries.length || m.supplements?.length)
   if (!meals.length || (!weightKg && !target)) return null
-  const f = proteinFeedings(day.meals.map((m) => m.subtotal.totals.protein ?? 0), weightKg, target, user.settings.mealSlots.length)
+  const f = proteinFeedings(day.meals.map((m) => (m.total ?? m.subtotal).totals.protein ?? 0), weightKg, target, user.settings.mealSlots.length)
   const lifted = !!r.data?.workouts.some((w) => w.d === date)
   return (
     <div className="pmeals" role="group" aria-label={`${t('pmeals.title')}: ${t('pmeals.count', { n: Math.min(f.count, f.goal), goal: f.goal })}`}>

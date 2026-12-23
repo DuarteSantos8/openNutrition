@@ -144,6 +144,7 @@ export interface Intake {
   date: string
   takenAt: string
   scheduledTime: string | null
+  mealSlot?: string | null
   servings: number
   countsTowardTotals: boolean
   nutrients: NutrientMap
@@ -152,7 +153,8 @@ export interface Intake {
 
 export interface Day {
   date: string
-  meals: { id: string; name: string; icon?: string; entries: Entry[]; subtotal: Totals }[]
+  /** `subtotal` is the food, `total` adds the meal's supplements (both missing from an older server) */
+  meals: { id: string; name: string; icon?: string; entries: Entry[]; subtotal: Totals; total?: Totals; supplements?: Intake[] }[]
   /** `ml` counts toward the water goal; `mealMl` of it was drunk with a meal, not logged under Drinks */
   drinks: { entries: (Entry & { ml: number })[]; ml: number; mealMl?: number; subtotal: Totals }
   supplementIntakes: Intake[]
@@ -197,7 +199,7 @@ export interface Supplement {
 export interface StackItem {
   id: string
   supplementId: string
-  schedule: { times: string[]; days: number[]; servings: number } | null
+  schedule: { times: string[]; days: number[]; servings: number; mealSlot?: string | null } | null
   favourite: boolean
   countsTowardTotals: boolean
   notes: string | null

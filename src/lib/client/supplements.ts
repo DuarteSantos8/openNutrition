@@ -7,6 +7,7 @@ export interface RepeatIntakePayload {
   takenAt: string
   scheduledTime: string | null
   countsTowardTotals: boolean
+  mealSlot?: string | null
 }
 
 /**
@@ -16,7 +17,7 @@ export interface RepeatIntakePayload {
  * and links to the next open scheduled dose for `date` if the supplement is in the user's stack.
  */
 export function repeatIntakePayload(
-  intake: Pick<Intake, 'supplementId' | 'servings' | 'countsTowardTotals'>,
+  intake: Pick<Intake, 'supplementId' | 'servings' | 'countsTowardTotals' | 'mealSlot'>,
   date: string,
   stack: Pick<StackItem, 'supplementId' | 'today'>[] = [],
   takenAt: string = new Date().toISOString(),
@@ -31,5 +32,6 @@ export function repeatIntakePayload(
     takenAt,
     scheduledTime,
     countsTowardTotals: intake.countsTowardTotals,
+    ...(intake.mealSlot !== undefined ? { mealSlot: intake.mealSlot } : {}),
   }
 }

@@ -1105,6 +1105,7 @@ const fr: Record<MessageKey, string> = {
   'supp.logOther': 'Enregistrer un autre produit',
   'supp.label': 'Étiquette',
   'supp.planSection': 'Planning et rappel',
+  'supp.noMeal': 'Aucun repas',
   'insights.sub': 'Progrès et historique',
   'insights.tile.logged': 'Jours enregistrés',
   'insights.tile.streak': "D'affilée",

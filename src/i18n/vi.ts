@@ -1067,6 +1067,7 @@ const vi: Record<MessageKey, string> = {
   'supp.logOther': 'Ghi sản phẩm khác',
   'supp.label': 'Nhãn',
   'supp.planSection': 'Kế hoạch và nhắc nhở',
+  'supp.noMeal': 'Không thuộc bữa nào',
   'insights.sub': 'Tiến độ và lịch sử',
   'insights.tile.logged': 'Ngày đã ghi',
   'insights.tile.streak': 'Liên tiếp',

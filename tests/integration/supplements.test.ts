@@ -234,3 +234,20 @@ describe('search keys of supplements stored before Han characters were kept', ()
     expect(row.s).toBe('鱼油 omega 3 musli biochem')
   })
 })
+
+describe('a supplement of a meal', () => {
+  it('goes to the meal of its plan unless said otherwise, and counts in that meal', async () => {
+    const carol = await signUp('carol')
+    const add = await call(addStack, 'POST', '/x', { cookie: carol.cookie, body: { supplementId: wheyId, schedule: { times: [], days: [], servings: 1, mealSlot: 'lunch' } } })
+    expect(add.status).toBeLessThan(300)
+    expect((await call(logIntake, 'POST', '/x', { cookie: carol.cookie, body: { supplementId: wheyId, servings: 1, date: D } })).status).toBeLessThan(300)
+    expect((await call(logIntake, 'POST', '/x', { cookie: carol.cookie, body: { supplementId: wheyId, servings: 1, date: D, mealSlot: null } })).status).toBeLessThan(300)
+    const r = (await call(day, 'GET', `/api/v1/diary/${D}`, { cookie: carol.cookie, params: { date: D } })).json
+    const lunch = r.meals.find((m: { id: string }) => m.id === 'lunch')
+    expect(lunch.supplements).toHaveLength(1)
+    expect(lunch.subtotal.totals.protein).toBeUndefined()
+    expect(lunch.total.totals.protein).toBeGreaterThan(0)
+    // the one without a meal counts in the day only
+    expect(r.totals.combined.totals.protein).toBeCloseTo(lunch.total.totals.protein * 2)
+  })
+})

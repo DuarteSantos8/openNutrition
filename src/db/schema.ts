@@ -610,6 +610,8 @@ export interface SupplementSchedule {
   /** 0 = Sunday … 6 = Saturday; empty = every day */
   days: number[]
   servings: number
+  /** the meal it belongs to (a meal slot id): shown there, and counted in it */
+  mealSlot?: string | null
 }
 
 export const userSupplements = pgTable(
@@ -661,6 +663,8 @@ export const supplementIntakes = pgTable(
     takenAt: ts('taken_at').notNull().defaultNow(),
     /** The schedule slot this intake fulfils ("08:00"), if it was a scheduled dose. */
     scheduledTime: text('scheduled_time'),
+    /** the meal it was taken with, when it belongs to one */
+    mealSlot: text('meal_slot'),
     servings: real('servings').notNull(),
     countsTowardTotals: boolean('counts_toward_totals').notNull().default(true),
     /** Nutrient contribution, computed only from declared or exactly calculated amounts. */

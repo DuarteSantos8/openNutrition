@@ -1,0 +1,1 @@
+ALTER TABLE "supplement_intakes" ADD COLUMN "meal_slot" text;

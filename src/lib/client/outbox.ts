@@ -8,7 +8,7 @@ import { apiFetch } from './transport'
 import { localISO } from './format'
 import { QUEUED_HEADER } from './queuedHeader'
 import { breaksFast, type FastsAnswer } from '@/lib/fasting'
-import { nutrientsFor, sumNutrients } from '@/lib/nutrients/calc'
+import { nutrientsFor, plusSupplements, sumNutrients } from '@/lib/nutrients/calc'
 import { VOLUME_UNITS } from '@/lib/nutrients/units'
 import type { NutrientMap } from '@/lib/nutrients/registry'
 import type { Day, Entry, StackItem } from './types'
@@ -317,14 +317,13 @@ function overlayDay(src: Day): Day {
   const sum = (list: Entry[]) => sumNutrients(list.map((e) => ({ nutrients: e.nutrients, flags: e.nutrientFlags })))
   const all = [...meals.flatMap((m) => m.entries), ...drinks]
   const food = sum(all)
-  const combined = { ...food, totals: { ...food.totals } }
-  for (const [code, v] of Object.entries(src.totals.supplements.totals)) {
-    const k = code as keyof typeof combined.totals
-    combined.totals[k] = (combined.totals[k] ?? 0) + (v as number)
-  }
+  const combined = plusSupplements(food, [src.totals.supplements.totals])
   return {
     ...src,
-    meals: meals.map((m) => ({ ...m, subtotal: sum(m.entries) })),
+    meals: meals.map((m) => {
+      const subtotal = sum(m.entries)
+      return { ...m, subtotal, total: plusSupplements(subtotal, (m.supplements ?? []).filter((i) => i.countsTowardTotals).map((i) => i.nutrients)) }
+    }),
     // like the server: alcoholic drinks do not count toward the water goal
     // what was drunk with a meal is the server's sum: it stays as it was until the next load
     drinks: { entries: drinks, ml: Math.round(drinks.reduce((a, e) => a + ((e.nutrients.alcohol ?? 0) > 0 ? 0 : (e.ml ?? 0)), 0)) + (src.drinks.mealMl ?? 0), mealMl: src.drinks.mealMl, subtotal: sum(drinks) },

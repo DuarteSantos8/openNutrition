@@ -1104,6 +1104,7 @@ const en = {
   'supp.logOther': 'Log another product',
   'supp.label': 'Label',
   'supp.planSection': 'Plan and reminder',
+  'supp.noMeal': 'No meal',
   'insights.sub': 'Progress and history',
   'insights.tile.logged': 'Logged days',
   'insights.tile.streak': 'In a row',

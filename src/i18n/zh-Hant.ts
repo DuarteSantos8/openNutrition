@@ -1082,6 +1082,7 @@ const zhHant: Record<MessageKey, string> = {
   'supp.logOther': '記錄另一項產品',
   'supp.label': '標籤',
   'supp.planSection': '計畫與提醒',
+  'supp.noMeal': '不歸入任何一餐',
   'insights.sub': '進度與歷史',
   'insights.tile.logged': '已記錄天數',
   'insights.tile.streak': '連續天數',
