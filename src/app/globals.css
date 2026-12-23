@@ -288,8 +288,8 @@ body {
 /* the way up, above the title: plain accent text, with a hit area of 44 px */
 .hdr .hdr-back { padding: 4px 0; margin-bottom: 6px; margin-inline-start: -4px; position: relative; }
 .hdr .hdr-back::after { content: ''; position: absolute; inset: -8px -8px; }
-.hdr h1 { font-size: min(2.125rem, 10.4vw); line-height: 1.06; font-weight: 700; letter-spacing: -0.028em; overflow-wrap: break-word; }
-@media (max-width: 420px) { .hdr h1 { font-size: 1.875rem; } }
+.hdr h1 { font-size: 2.125rem; line-height: 1.06; font-weight: 700; letter-spacing: -0.028em; overflow-wrap: break-word; }
+@media (max-width: 420px) { .hdr h1 { font-size: min(1.875rem, 10.4vw); } }
 .hdr .sub { color: var(--label-2); font-size: 0.9375rem; margin-top: 4px; }
 
 .card { background: var(--surface); border-radius: var(--r-card); padding: 16px; margin-bottom: 12px; }
