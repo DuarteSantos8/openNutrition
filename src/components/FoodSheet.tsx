@@ -10,8 +10,8 @@ import type { MessageKey, T } from '@/i18n'
 import { localName } from '@/i18n/locales'
 import type { Entry, Food } from '@/lib/client/types'
 import { foodName } from '@/lib/client/foodName'
-import { foodChanged, undoToast, type Logged } from './undo'
-import { api, invalidate, useApi } from '@/lib/client/api'
+import { foodChanged, splitRecipe, undoToast, type Logged } from './undo'
+import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { useApp } from './AppProvider'
 import { mealIcon } from '@/lib/client/icons'
 import Icon from './Icon'
@@ -270,6 +270,18 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
     }
   }
 
+  async function split(e: Entry) {
+    setBusy(true)
+    try {
+      await splitRecipe(e, t)
+      onClose()
+    } catch (err) {
+      toast(err instanceof ApiError && err.code === 'recipe_changed' ? t('recipe.splitChanged') : errorText(err, t), true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function refresh() {
     setBusy(true)
     try {
@@ -478,6 +490,9 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
           {busy ? t('common.loading') : entry ? t('food.update') : t('food.log')}
           {!busy && energy !== undefined && <span className="opacity-70 font-medium">· {fmt.energy(energy)}</span>}
         </button>
+        {entry?.recipeId && !entry.pending && (
+          <button className="btn plain mt-2" disabled={busy} onClick={() => void split(entry)}><Icon name="book" /> {t('recipe.split')}</button>
+        )}
         {food.recipeId && !entry && (
           <Link className="btn plain mt-2" href={`/recipes/new?copy=${food.recipeId}`} onClick={onClose}><Icon name="copy" /> {t('common.duplicate')}</Link>
         )}

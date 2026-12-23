@@ -36,6 +36,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - A quick entry with a wrong name or number can be corrected from the diary. (#116, thanks @Borgna02)
 - Bars instead of rings on Today, if you like them better: Settings, Today screen. (#167, thanks @alfredayeye)
 - All nutrients of one meal: tap the three dots next to it on Today.
+- Split a logged recipe into its ingredients, to change or leave one out this time: tap it on Today.
 - Recipes have a field for notes, like oven temperature and time, and open the page they came from.
 - Recipes show what each ingredient brings. (#144, thanks @Tomikbobi)
 - "Add your own supplement" is at the top of the supplement search and keeps the name you typed.
