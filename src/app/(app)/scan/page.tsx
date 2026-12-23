@@ -12,6 +12,7 @@ import Icon from '@/components/Icon'
 import { Header } from '@/components/ui'
 import { api, ApiError } from '@/lib/client/api'
 import { localISO } from '@/lib/client/format'
+import { supplementName } from '@/lib/supplements/names'
 import { normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
 import type { Food, Supplement } from '@/lib/client/types'
 
@@ -121,7 +122,7 @@ export default function ScanPage() {
             {state.errors.length > 0 && <p className="small miss mb-3">{t('scan.providerError', { error: state.errors.join('; ') })}</p>}
             {state.supplement && (
               <Link className="btn tinted mb-2" href={`/supplements?product=${state.supplement.id}&log=1&date=${date}`}>
-                <Icon name="pill" /> {state.supplement.name}
+                <Icon name="pill" /> {supplementName(state.supplement, user.locale)}
               </Link>
             )}
             <div className="grid gap-2">

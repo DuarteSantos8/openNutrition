@@ -98,6 +98,13 @@ npm run import:csv -- --delete --id=ifct                               # the who
 - US Supplement Facts declare vitamins and minerals as the nutrient amount, so mineral/vitamin rows are stored
   as declared elemental amounts. Non-nutrient ingredients keep their amount but do not add to nutrient totals.
 
+## Reviewed supplement translations (C)
+
+`seed/supplement-names-zh.json` stores reviewed product and ingredient names by locale. It is applied
+on `db:seed`, or explicitly with `npm run import:supplement-names`. Re-importing DSLD keeps stored
+translations; the explicit command replaces them. The English source name is never changed, and
+intake snapshots keep the translation that was current when the dose was logged.
+
 ## Refreshing datasets
 
 1. Download the new file into `./imports` (Compose mounts it read-only into the tools container).

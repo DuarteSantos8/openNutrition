@@ -13,9 +13,14 @@ import { searchKey } from '../foods/text'
 import { LICENSES } from '../sources/licenses'
 import type { NormalizedSupplement } from '../sources/dsld'
 import { normalizeIngredient, supplementContribution } from './normalize'
+import { supplementEnglishFor } from './terms'
+import { mergeNames, supplementSearchText } from '@/lib/supplements/translation'
+import { lockTranslationWrites } from '@/lib/supplements/translation-lock'
 
 export type Supplement = typeof supplements.$inferSelect
 export type SupplementIngredient = typeof supplementIngredients.$inferSelect
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 const uuidOk = (id: string) => z.uuid().safeParse(id).success
 
@@ -25,38 +30,70 @@ function visibleTo(userId: string): SQL {
 
 // ------------------------------------------------------------------ catalogue --
 
+async function upsertOne(tx: Tx, s: NormalizedSupplement, ownerId: string | null): Promise<string> {
+  await lockTranslationWrites(tx)
+  // a re-import without translations keeps the reviewed names already stored (C)
+  const [existing] = await tx
+    .select({ names: supplements.names })
+    .from(supplements)
+    .where(and(eq(supplements.source, s.source), eq(supplements.sourceId, s.sourceId)))
+    .limit(1)
+  const names = mergeNames(s.names ?? {}, existing?.names ?? {})
+  const values = {
+    ownerId,
+    source: s.source,
+    sourceId: s.sourceId,
+    brand: s.brand,
+    name: s.name,
+    category: s.category,
+    form: s.form,
+    servingQuantity: s.servingQuantity,
+    servingUnit: s.servingUnit,
+    servingWeightG: s.servingWeightG,
+    servingsPerContainer: s.servingsPerContainer,
+    barcode: s.barcode,
+    license: s.license,
+    attribution: s.attribution,
+    sourceUrl: s.sourceUrl,
+    names,
+    searchText: searchKey(s.name, s.brand),
+    updatedAt: new Date(),
+  }
+  const [row] = await tx
+    .insert(supplements)
+    .values(values)
+    .onConflictDoUpdate({ target: [supplements.source, supplements.sourceId], set: values })
+    .returning({ id: supplements.id })
+  // the ingredient rows are replaced, but a translation survives when the English name or form is unchanged
+  const before = await tx
+    .select({ name: supplementIngredients.name, form: supplementIngredients.form, names: supplementIngredients.names, formNames: supplementIngredients.formNames })
+    .from(supplementIngredients)
+    .where(eq(supplementIngredients.supplementId, row.id))
+  // a row is identified by name + form: a label can have two "Protein" rows with different forms
+  const rowKey = (i: { name: string; form?: string | null }) => `${i.name}\u0000${i.form ?? ''}`
+  const keptNames = new Map(before.map((i) => [rowKey(i), i.names]))
+  const keptFormNames = new Map(before.map((i) => [rowKey(i), i.formNames]))
+  await tx.delete(supplementIngredients).where(eq(supplementIngredients.supplementId, row.id))
+  const ings = s.ingredients.map((i, position) => {
+    const key = rowKey(i)
+    return {
+      ...i,
+      names: mergeNames(i.names ?? {}, keptNames.get(key) ?? {}),
+      formNames: mergeNames(i.formNames ?? {}, keptFormNames.get(key) ?? {}),
+      supplementId: row.id,
+      position,
+    }
+  })
+  if (ings.length) await tx.insert(supplementIngredients).values(ings)
+  // rebuild the key from the rows as they now are, including the translations preserved above
+  await tx.update(supplements).set({ searchText: supplementSearchText(s.name, s.brand, names, ings) }).where(eq(supplements.id, row.id))
+  return row.id
+}
+
 /** Upsert catalogue supplements by (source, source_id) and replace their ingredient rows. Rerunnable. */
 export async function upsertSupplements(db: Db, list: NormalizedSupplement[], ownerId: string | null = null): Promise<string[]> {
   const ids: string[] = []
-  for (const s of list) {
-    const values = {
-      ownerId,
-      source: s.source,
-      sourceId: s.sourceId,
-      brand: s.brand,
-      name: s.name,
-      category: s.category,
-      form: s.form,
-      servingQuantity: s.servingQuantity,
-      servingUnit: s.servingUnit,
-      servingWeightG: s.servingWeightG,
-      servingsPerContainer: s.servingsPerContainer,
-      barcode: s.barcode,
-      license: s.license,
-      attribution: s.attribution,
-      sourceUrl: s.sourceUrl,
-      searchText: searchKey(s.name, s.brand),
-      updatedAt: new Date(),
-    }
-    const [row] = await db
-      .insert(supplements)
-      .values(values)
-      .onConflictDoUpdate({ target: [supplements.source, supplements.sourceId], set: values })
-      .returning({ id: supplements.id })
-    await db.delete(supplementIngredients).where(eq(supplementIngredients.supplementId, row.id))
-    if (s.ingredients.length) await db.insert(supplementIngredients).values(s.ingredients.map((i, position) => ({ ...i, supplementId: row.id, position })))
-    ids.push(row.id)
-  }
+  for (const s of list) ids.push(await db.transaction((tx) => upsertOne(tx, s, ownerId)))
   return ids
 }
 
@@ -80,16 +117,81 @@ export const supplementSearchSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
 })
 
-export async function searchSupplements(db: Db, userId: string, input: z.infer<typeof supplementSearchSchema>) {
-  const key = searchKey(input.q)
+export async function searchSupplements(db: Db, userId: string, input: z.infer<typeof supplementSearchSchema>, locale?: string) {
+  // "维生素d 2" / "vitamin d 3": a space between a vitamin letter and its series number (D2, B12,
+  // K2) is a typo, not a second term ("2" alone matched the "2,000 IU" of vitamin D3). Join only
+  // series numbers 1-12 at the end of a term (or before a conjunction); dosage queries such as
+  // "维生素c 50 mg" or "vitamin b 50" keep their separate number and unit.
+  const key = searchKey(input.q).replace(
+    /(^|[\s和与及、])((?:维生素|維生素)\s*[bdk]|vitamin\s+[bdk]|[bdk])\s+(1[0-2]|[1-9])(?=\s*(?:$|[和与及、]))/g,
+    '$1$2$3',
+  )
   const where: SQL[] = [visibleTo(userId)]
   if (input.category) where.push(eq(supplements.category, input.category as Supplement['category']))
-  if (key) where.push(sql`(${supplements.searchText} like ${'%' + key.replace(/[\\%_]/g, (c) => '\\' + c) + '%'} or word_similarity(${key}, ${supplements.searchText}) >= 0.45)`)
+  const escapeLike = (w: string) => w.replace(/[\\%_]/g, (c) => '\\' + c)
+  const like = (w: string) => sql`${supplements.searchText} like ${'%' + escapeLike(w) + '%'}`
+  // An English alternative matches whole words: a "vitamin c" query must not hit "cholecalciferol",
+  // while "plant protein" still finds "Plant-Based Protein Powder".
+  const escapeRegex = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const word = (w: string) => sql`${supplements.searchText} ~ ${'\\m' + escapeRegex(w) + '\\M'}`
+  const wordsIn = (w: string) => sql.join(w.split(' ').filter(Boolean).map(word), sql` and `)
+  // a conjunction joins terms even when one contains Latin characters ("维生素d和镁"); 以及 is
+  // one conjunction, not "以" plus "及"
+  const words = key.split(' ').flatMap((w) => {
+    const joined = w.replace(/以及/g, '和')
+    return /[和与及、]/.test(joined) ? joined.split(/[和与及、]/).filter(Boolean) : [joined]
+  })
+  const groups = words.map((w) => {
+    const alts = supplementEnglishFor(w, locale)
+    return alts.length ? [w, ...alts] : [w]
+  })
+  if (key && groups.length) {
+    // A vitamin letter/digit is a qualifier: 维生素c must not fuzzy-match 维生素d3 or a generic 维生素.
+    // The search key has a space where the label had punctuation ("维生素 D3", "d-泛酸钙"), while a
+    // typed query may not ("维生素d3"), so match the Han prefix and the letter with optional space.
+    const qualifier = (term: string): { han: string; letter: string; digits: string } | null => {
+      // a recognized trailing dosage form ("维生素c片", "d3片") keeps the vitamin qualifier it is
+      // part of; a chemical name ("d泛酸钙") must not be discarded as a suffix
+      const dose = '(?:咀嚼片|泡腾片|泡騰片|缓释片|緩釋片|肠溶片|腸溶片|分散片|含片|软胶囊|軟膠囊|硬胶囊|硬膠囊|胶囊|膠囊|口服液|滴剂|滴劑|颗粒|顆粒|糖浆|糖漿|软糖|軟糖|片|粒|丸|粉|液|散|贴|貼)?'
+      const latin = new RegExp(`^([a-z])(\\d*)${dose}$`, 'iu').exec(term)
+      if (latin) return { han: '', letter: latin[1].toLowerCase(), digits: latin[2] }
+      const mixed = new RegExp(`^(\\p{Script=Han}+)([a-z])(\\d*)${dose}$`, 'iu').exec(term)
+      return mixed ? { han: mixed[1], letter: mixed[2].toLowerCase(), digits: mixed[3] } : null
+    }
+    const qualifierSql = (q: { han: string; letter: string; digits: string }) => {
+      // "d" finds "d3"; "d3" does not find "d30"; a letter must stand alone ("c" not in "cholecalciferol").
+      // Stored product names may keep a space before the series number ("Vitamin D 3").
+      const suffix = q.digits ? `\\s*${q.digits}(?![0-9])` : '[0-9]*'
+      const start = q.han ? `${q.han}\\s*` : '(^|[^a-z0-9])'
+      return sql`${supplements.searchText} ~ ${`${start}${q.letter}${suffix}([^a-z0-9]|$)`}`
+    }
+    const altSql = (a: string, source: ReturnType<typeof qualifier>) => {
+      const parts = a.split(' ').filter(Boolean)
+      const q = qualifier(parts.at(-1) ?? '')
+      if (!q || q.han) return sql`(${wordsIn(a)})`
+      // keep an explicit digit the person typed: 维生素d2 must look for d2, not any d (which would hit D3)
+      const withSourceDigits = source && source.letter === q.letter && source.digits ? { ...q, digits: source.digits } : q
+      const prefix = parts.slice(0, -1).map(word)
+      return sql`(${sql.join([...prefix, qualifierSql(withSourceDigits)], sql` and `)})`
+    }
+    // every group must match; fuzzy only inside a non-qualifier group, so it cannot bypass a failed term
+    const groupSql = (g: string[]) => {
+      const q = qualifier(g[0])
+      const exact = sql.join([q ? qualifierSql(q) : like(g[0]), ...g.slice(1).map((a) => altSql(a, q))], sql` or `)
+      return q ? sql`(${exact})` : sql`(${exact} or word_similarity(${g[0]}, ${supplements.searchText}) >= 0.45)`
+    }
+    where.push(sql.join(groups.map(groupSql), sql` and `))
+  } else if (key) {
+    // a query made only of conjunction characters ("和") has no terms left
+    where.push(sql`word_similarity(${key}, ${supplements.searchText}) >= 0.45`)
+  }
+  // Rank the query's English form too, so a Chinese search ranks like the English one.
+  const primary = groups.map((g) => g[1] ?? g[0]).join(' ') || key
   const rows = await db
     .select()
     .from(supplements)
     .where(and(...where))
-    .orderBy(key ? sql`word_similarity(${key}, ${supplements.searchText}) desc` : desc(supplements.updatedAt), asc(supplements.name))
+    .orderBy(key ? sql`greatest(word_similarity(${key}, ${supplements.searchText}), word_similarity(${primary}, ${supplements.searchText})) desc` : desc(supplements.updatedAt), asc(supplements.name))
     .limit(input.pageSize + 1)
     .offset((input.page - 1) * input.pageSize)
   const page = rows.slice(0, input.pageSize)
@@ -285,6 +387,8 @@ export function snapshotSupplement(s: Supplement, ings: SupplementIngredient[]):
     supplementId: s.id,
     brand: s.brand,
     name: s.name,
+    // history keeps the translations as they were at logging time, like the source name
+    names: s.names,
     category: s.category,
     servingQuantity: s.servingQuantity,
     servingUnit: s.servingUnit,
@@ -294,6 +398,8 @@ export function snapshotSupplement(s: Supplement, ings: SupplementIngredient[]):
     license: s.license,
     ingredients: ings.map((i) => ({
       name: i.name,
+      names: i.names,
+      formNames: i.formNames,
       amount: i.amount,
       unit: i.unit,
       form: i.form,
