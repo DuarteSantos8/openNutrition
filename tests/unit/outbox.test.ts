@@ -38,6 +38,14 @@ describe('offline outbox', () => {
     expect(overlay('/api/v1/diary/2026-05-02', other)).toBe(other)
   })
 
+  it('a duplicate that is still waiting can be taken back', () => {
+    const r = enqueue(op({ path: '/api/v1/diary/entries/oats/duplicate', body: {}, preview: { kind: 'duplicate', id: 'oats' } })) as { entry: { id: string } }
+    expect(view().totals.food.totals.energy).toBe(600)
+    enqueue(op({ method: 'DELETE', path: `/api/v1/diary/entries/${encodeURIComponent(r.entry.id)}` }))
+    expect(pendingOps()).toHaveLength(0)
+    expect(view().totals.food.totals.energy).toBe(300)
+  })
+
   it('deleting or changing an entry that is still waiting changes the queue, not the server', () => {
     const body = { date: '2026-05-01', mealSlot: 'lunch', foodId: 'x', amount: 100, unit: 'g' }
     const r = enqueue(op({ body, preview: entryPreview(body, { name: 'Reis', nutrients: { energy: 130 } }) })) as { entry: { id: string } }

@@ -3,6 +3,7 @@
 // meals with that food. Your usual amount comes along.
 import { and, desc, eq, gte, inArray, isNotNull, lte, ne } from 'drizzle-orm'
 import type { Db } from '@/db'
+import type { NutrientMap } from '@/lib/nutrients/registry'
 import { diaryEntries } from '@/db/schema'
 import { DRINKS_SLOT } from './service'
 
@@ -14,6 +15,8 @@ export interface Companion {
   amount: number
   unit: string
   energy: number | null
+  /** of that amount, so it can be shown at once when it is logged without a connection */
+  nutrients: NutrientMap
   with: string
 }
 
@@ -66,7 +69,7 @@ export async function companions(db: Db, userId: string, date: string): Promise<
   const out: Record<string, Companion[]> = {}
   for (const b of best) {
     const e = lastOf.get(b.foodId)
-    if (e) (out[b.slot] ??= []).push({ foodId: b.foodId, name: e.name, amount: e.amount, unit: e.unit, energy: e.nutrients.energy ?? null, with: b.with })
+    if (e) (out[b.slot] ??= []).push({ foodId: b.foodId, name: e.name, amount: e.amount, unit: e.unit, energy: e.nutrients.energy ?? null, nutrients: e.nutrients, with: b.with })
   }
   return out
 }

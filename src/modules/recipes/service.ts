@@ -1,6 +1,6 @@
 // Recipes: nutrition calculated from ingredients, never typed in.
 
-import { and, asc, desc, eq, inArray } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
 import { recipeIngredients, recipes, type FoodSnapshot } from '@/db/schema'
@@ -24,8 +24,9 @@ export const recipeSchema = z.object({
   tags: tagsSchema.optional(),
   ingredients: z
     .array(z.object({ foodId: z.uuid(), amount: z.number().positive().max(100000), unit: z.string().min(1).max(40) }))
-    .min(1)
     .max(60),
+  /** ingredients (by their id, of a recipe of one's own) whose food has been deleted: they stay in with the values they had */
+  keep: z.array(z.uuid()).max(60).optional(),
 })
 
 async function buildIngredients(db: Db, userId: string, recipeId: string, list: z.infer<typeof recipeSchema>['ingredients']) {
@@ -38,6 +39,19 @@ async function buildIngredients(db: Db, userId: string, recipeId: string, list: 
     rows.push({ recipeId, position: i, foodId: food.id, amount: ing.amount, unit: ing.unit, snapshot })
   }
   return rows
+}
+
+/** The rows to put into a recipe: its foods, then what is kept of ingredients without a food. */
+async function recipeRows(db: Db, userId: string, recipeId: string, input: z.infer<typeof recipeSchema>) {
+  const rows: (typeof recipeIngredients.$inferInsert)[] = await buildIngredients(db, userId, recipeId, input.ingredients)
+  if (!input.keep?.length) return rows
+  const kept = await db
+    .select({ row: recipeIngredients })
+    .from(recipeIngredients)
+    .innerJoin(recipes, eq(recipes.id, recipeIngredients.recipeId))
+    .where(and(eq(recipes.userId, userId), inArray(recipeIngredients.id, input.keep), isNull(recipeIngredients.foodId)))
+    .orderBy(asc(recipeIngredients.position))
+  return [...rows, ...kept.map(({ row }, i) => ({ recipeId, position: rows.length + i, foodId: null, amount: row.amount, unit: row.unit, snapshot: row.snapshot }))]
 }
 
 export function recipeNutrition(r: Recipe, ings: RecipeIngredient[]): RecipeResult {
@@ -57,7 +71,9 @@ export async function insertRecipe(tx: Db, userId: string, input: z.infer<typeof
     .insert(recipes)
     .values({ userId, name: input.name, servings: input.servings, cookedWeightG: input.cookedWeightG ?? null, notes: input.notes ?? null, tags: input.tags ?? [] })
     .returning()
-  await tx.insert(recipeIngredients).values(await buildIngredients(tx, userId, r.id, input.ingredients))
+  const rows = await recipeRows(tx, userId, r.id, input)
+  if (!rows.length) throw new HttpError(400, 'invalid', 'At least one ingredient')
+  await tx.insert(recipeIngredients).values(rows)
   return r
 }
 
@@ -70,8 +86,10 @@ export async function updateRecipe(db: Db, userId: string, id: string, input: z.
       .set({ name: input.name, servings: input.servings, cookedWeightG: input.cookedWeightG ?? null, notes: input.notes, tags: input.tags, updatedAt: new Date() })
       .where(and(eq(recipes.id, id), eq(recipes.userId, userId)))
       .returning()
+    const rows = await recipeRows(tx as unknown as Db, userId, id, input)
+    if (!rows.length) throw new HttpError(400, 'invalid', 'At least one ingredient')
     await tx.delete(recipeIngredients).where(eq(recipeIngredients.recipeId, id))
-    await tx.insert(recipeIngredients).values(await buildIngredients(tx as unknown as Db, userId, id, input.ingredients))
+    await tx.insert(recipeIngredients).values(rows)
     return r
   })
 }

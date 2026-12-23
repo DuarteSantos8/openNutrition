@@ -790,6 +790,7 @@ const vi: Record<MessageKey, string> = {
   'recipe.fromLinkHint': 'Dùng được với hầu hết trang công thức. Mỗi nguyên liệu sẽ được ghép với một thực phẩm ở đây; hãy kiểm tra lượng trước khi lưu.',
   'recipe.imported': 'Đã ghép {n} trên {of} nguyên liệu. Kiểm tra lại rồi lưu.',
   'recipe.unplaced': 'Chưa ghép được',
+  'recipe.foodGone': "Thực phẩm này đã bị xóa. Nó vẫn được tính theo số liệu cũ cho đến khi bạn chọn món khác.",
   'recipe.find': 'Tìm',
   'recipe.setAmount': 'Đặt lượng',
   'recipe.addIngredient': 'Thêm nguyên liệu',

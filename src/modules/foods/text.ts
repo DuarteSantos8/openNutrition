@@ -13,6 +13,9 @@ export function searchKey(...parts: (string | null | undefined)[]): string {
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/ß/g, 'ss')
+    // ligatures have no accent to strip either: "œuf" must be "oeuf", not " uf"
+    .replace(/œ/g, 'oe')
+    .replace(/æ/g, 'ae')
     // đ has no accent to strip under NFD, so it would be dropped as punctuation ("đậu" -> " au")
     .replace(/đ/g, 'd')
     // CJK names carry no separators, so dropping Han left the key empty and gave every Chinese name

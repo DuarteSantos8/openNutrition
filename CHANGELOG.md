@@ -24,8 +24,8 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - One tap less: the + for "same portion again" is on search results you have eaten before, on recipes (one portion) and on saved meals. Tap a saved meal to rename or tag it.
 - Search and Today stay quick with a year of meals.
 - Tabs and buttons no longer run into each other on small phones or with large text, and the bar is slimmer on a phone held sideways.
-- Editing or copying a product keeps its vitamins, minerals, alcohol and further portions. Drinks have a field for % vol, and the form offers the energy its macros add up to. (#116)
-- Editing a recipe shows an ingredient whose food was deleted, instead of dropping it when you save.
+- Editing or copying a product keeps its vitamins, minerals, alcohol, allergens and further portions. Drinks have a field for % vol, and the form offers the energy its macros add up to. (#116)
+- Editing a recipe keeps an ingredient whose food was deleted, with its old numbers, until you pick another food for it.
 - Undo after every way of logging food and drinks. Offline too, except for a copied day or meal.
 - The first start ends at your first meal, with everyday foods to tap. A slip in height or weight is named.
 - A scanned product starts with the portion you had last time, and favourites have the + too.
@@ -46,6 +46,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - "2.000" typed with a thousands separator is two thousand, not 2. (#154, thanks @matheushrc)
 - Products from Open Food Facts are checked again when you scan them and they are older than a week. (#135, thanks @KuanKan410)
 - Food search is much faster with a large catalogue. (#118, thanks @COACH-MARC and @victorhobdev)
+- French names with œ, like œuf and bœuf, are found, typed either way.
 - Searches in Cyrillic and other scripts find foods with such names, instead of random ones. (#161, thanks @yarkolife)
 - The weekly check-in says what it is still waiting for, instead of "0 more days". (#110, thanks Semag)
 - Meal photos find foods whose main name is not English. (#155, thanks @alexis-morain)

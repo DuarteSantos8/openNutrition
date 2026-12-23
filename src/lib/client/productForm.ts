@@ -41,27 +41,47 @@ export function toForm(n: NutrientMap, o: FormOpts): FormValues {
   )
 }
 
+/** "% vol" is a share of the drink, the same for a glass and for 100 ml */
+const isShare = (f: Field, basis: 'g' | 'ml') => f === 'alcohol' && basis === 'ml'
+const round = (v: number, f: Field) => Math.round(v * (f === 'alcohol' ? 10 : 100)) / (f === 'alcohol' ? 10 : 100)
+
+/** The same product shown for one serving instead of 100, or back: `k` is serving / 100, or 100 / serving. */
+export function rescale(vals: FormValues, k: number, basis: 'g' | 'ml'): FormValues {
+  return Object.fromEntries(Object.entries(vals).map(([f, v]) => [f, v === null || isShare(f as Field, basis) ? v : round(v * k, f as Field)]))
+}
+
+/** The form after a switch between g and ml: alcohol changes between grams and "% vol", all else is read off the label. */
+export function switchBasis(vals: FormValues, to: 'g' | 'ml'): FormValues {
+  if (vals.alcohol == null) return vals
+  return { ...vals, alcohol: round(to === 'ml' ? vals.alcohol / ALCOHOL_G_PER_ML : vals.alcohol * ALCOHOL_G_PER_ML, 'alcohol') }
+}
+
 /** The form's values as stored per 100: `serving` when they were typed for one serving of that size. */
 export function fromForm(vals: FormValues, o: FormOpts & { serving?: number | null; from?: FormSource | null }): Record<string, number> {
   const before = o.from?.nutrients ?? {}
-  const shown = o.from ? toForm(before, { ...o, basis: o.from.basisUnit === 'ml' ? 'ml' : 'g' }) : {}
+  // what the form showed before anybody typed: such a number is stored as it was, not rounded
+  const loaded: FormValues = o.from ? toForm(before, { ...o, basis: o.from.basisUnit === 'ml' ? 'ml' : 'g' }) : {}
+  const based = o.from && o.from.basisUnit !== o.basis ? switchBasis(loaded, o.basis) : loaded
+  const shown = o.serving ? rescale(based, o.serving / 100, o.basis) : based
   const out: Record<string, number> = { ...(before as Record<string, number>) }
-  const sameBasis = o.from?.basisUnit === o.basis
   for (const f of PRODUCT_FIELDS) {
     const v = vals[f]
     const code = codeOf(f)
     if (v === null || v === undefined) delete out[code]
-    else if (!o.serving && sameBasis && v === shown[f] && code in out) continue
-    // "% vol" is a share of the drink, the same for a glass and for 100 ml
-    else out[code] = (v / factor(f, o)) * (o.serving && !(f === 'alcohol' && o.basis === 'ml') ? 100 / o.serving : 1)
+    else if (code in out && v === shown[f]) continue
+    else out[code] = (v / factor(f, o)) * (o.serving && !isShare(f, o.basis) ? 100 / o.serving : 1)
   }
   return out
 }
 
-/** The portions to save: the form's own one first, then the product's others, which the form does not show. */
-export function keepServings(first: Portion | null, from: FormSource | null): Portion[] {
+/**
+ * The portions to save: the form's own one first, then the product's others, which the form does not show.
+ * A product now measured in the other unit has its portions in that unit too, unless its density converts them.
+ */
+export function keepServings(first: Portion | null, from: FormSource | null, basis: 'g' | 'ml'): Portion[] {
+  const moved = !!from && from.basisUnit !== basis && !from.density
   const rest = (from?.servings ?? []).slice(1).filter((s) => s.unit === 'g' || s.unit === 'ml')
-  return [...(first ? [first] : []), ...rest].slice(0, 10).map(({ label, quantity, unit }) => ({ label, quantity, unit }))
+  return [...(first ? [first] : []), ...rest.map((s) => (moved ? { ...s, unit: basis } : s))].slice(0, 10).map(({ label, quantity, unit }) => ({ label, quantity, unit }))
 }
 
 /** The kcal the typed macros (and alcohol) add up to, for what the form is about (100 g or one serving). */

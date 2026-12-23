@@ -36,7 +36,7 @@ import { MEAL_TINT, mealIcon, nutrientIcon } from '@/lib/client/icons'
 import { ringColor, ringSpecs, userRings, type RingMetric, type RingValues } from '@/lib/client/rings'
 import type { Day, Entry, Food, StackItem, Targets, Totals } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
-import type { NutrientCode } from '@/lib/nutrients/registry'
+import type { NutrientCode, NutrientMap } from '@/lib/nutrients/registry'
 import { syncDayToHealth } from '@/lib/client/appleHealth'
 import { proteinFeedings, sessionKcal, usualStartMinutes } from '@/lib/training'
 import { todayHidden, todayVisible, type TodayCard } from '@/lib/todayLayout'
@@ -134,10 +134,10 @@ export default function TodayPage() {
   // "usually with": the coffee that always comes with the toast, one tap away
   // (switched off in Settings, Today screen: nothing is asked of the server then)
   const hasFood = !todayHidden(user.settings.today).has('companions') && !!day.data?.meals.some((m) => m.entries.some((e) => e.foodId))
-  const comp = useApi<{ meals: Record<string, { foodId: string; name: string; amount: number; unit: string; energy: number | null; with: string }[]> }>(hasFood ? `/api/v1/diary/companions?date=${date}` : null)
-  async function addCompanion(slot: string, c: { foodId: string; name: string; amount: number; unit: string }) {
+  const comp = useApi<{ meals: Record<string, { foodId: string; name: string; amount: number; unit: string; energy: number | null; nutrients?: NutrientMap; with: string }[]> }>(hasFood ? `/api/v1/diary/companions?date=${date}` : null)
+  async function addCompanion(slot: string, c: { foodId: string; name: string; amount: number; unit: string; nutrients?: NutrientMap }) {
     try {
-      const made = await api<Logged>('/api/v1/diary/entries', { body: { date, mealSlot: slot, foodId: c.foodId, amount: c.amount, unit: c.unit, sourceKind: 'recent' } })
+      const made = await api<Logged>('/api/v1/diary/entries', { hint: { name: c.name, nutrients: c.nutrients }, body: { date, mealSlot: slot, foodId: c.foodId, amount: c.amount, unit: c.unit, sourceKind: 'recent' } })
       foodChanged()
       undoToast([made], t('meal.added', { name: c.name }), t)
     } catch (e) {
@@ -170,17 +170,9 @@ export default function TodayPage() {
   async function logPlanned(p: MealPlanItem, name: string, nutrients: Totals['totals']) {
     setTicking(p.id)
     try {
-      const r = await api<{ entries?: { id: string }[] }>(`/api/v1/saved-meals/${p.mealId}/log`, { hint: { name, nutrients }, body: { date, mealSlot: p.slot } })
-      invalidate('/api/v1/diary', '/api/v1/analytics/')
-      // waiting offline it has no entries to take back yet; swiping its line away does that
-      const logged = r.entries
-      toast(t('mplan.logged', { name }), false, logged && {
-        label: t('common.undo'),
-        run: () =>
-          void Promise.all(logged.map((e) => api(`/api/v1/diary/entries/${e.id}`, { method: 'DELETE' })))
-            .then(() => invalidate('/api/v1/diary', '/api/v1/analytics/'))
-            .catch((e) => toast(errorText(e, t), true)),
-      })
+      const r = await api<Logged>(`/api/v1/saved-meals/${p.mealId}/log`, { hint: { name, nutrients }, body: { date, mealSlot: p.slot } })
+      foodChanged()
+      undoToast([r], t('mplan.logged', { name }), t)
     } catch (e) {
       toast(errorText(e, t), true)
     } finally {

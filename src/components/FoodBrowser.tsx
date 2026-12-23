@@ -205,13 +205,13 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
       <QuickSheet open={quick} onClose={() => setQuick(false)} date={date} meal={meal} />
       <AverageSheet open={averaging} onClose={() => setAveraging(false)} date={date} meal={meal} />
       <DescribeSheet open={describing} onClose={() => setDescribing(false)} date={date} meal={meal} />
-      {multi && picked.length > 0 && <MultiBar picked={picked} date={date} meal={meal} onDone={() => { setPicked([]); setMulti(false) }} />}
+      {multi && picked.length > 0 && <MultiBar picked={picked} date={date} meal={meal} onDone={() => { setPicked([]); setMulti(false) }} onSome={(done) => setPicked((p) => p.filter((f) => !done.has(f.id)))} />}
     </>
   )
 }
 
 /** The bar under a multi-pick: what the ticked foods add up to, and one button to log them all. */
-function MultiBar({ picked, date, meal, onDone }: { picked: Food[]; date: string; meal: string; onDone: () => void }) {
+function MultiBar({ picked, date, meal, onDone, onSome }: { picked: Food[]; date: string; meal: string; onDone: () => void; onSome: (done: Set<string>) => void }) {
   const { t, fmt, user } = useApp()
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -240,12 +240,12 @@ function MultiBar({ picked, date, meal, onDone }: { picked: Food[]; date: string
       onDone()
       router.push(date === localISO() ? '/' : `/?date=${date}`)
     } catch (e) {
-      toast(errorText(e, t), true)
-      // some are in already: say how many, and let them be taken back before another try
-      if (made.length) {
-        foodChanged()
-        undoToast(made, t('add.multiLogged', { n: made.length }), t)
-      }
+      // some are in already: they leave the selection, so the next try does not log them twice, and one
+      // message says both (a second toast would hide the reason)
+      if (!made.length) return toast(errorText(e, t), true)
+      foodChanged()
+      onSome(new Set(rows.slice(0, made.length).map((r) => r.f.id)))
+      undoToast(made, `${t('add.multiLogged', { n: made.length })} ${errorText(e, t)}`, t)
     } finally {
       setBusy(false)
     }

@@ -98,7 +98,8 @@ export async function onceAtATime(id: string, run: () => Promise<void>) {
   try {
     await run()
   } finally {
-    onTheWay.delete(id)
+    // offline and on the phone alone the answer is there before the second tap of a double tap
+    setTimeout(() => onTheWay.delete(id), 500)
   }
 }
 

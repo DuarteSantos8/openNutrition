@@ -11,7 +11,7 @@ import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { goBack, localISO } from '@/lib/client/format'
 import type { Food } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
-import { fromForm, keepServings, macroKcal, toForm } from '@/lib/client/productForm'
+import { fromForm, keepServings, macroKcal, rescale, switchBasis, toForm } from '@/lib/client/productForm'
 import { SODIUM_TO_SALT } from '@/lib/nutrients/units'
 
 // EU labels state salt; we store sodium (salt / 2.5).
@@ -103,7 +103,8 @@ export default function ContributePage() {
         next[f.key] = v === undefined ? null : Math.round(v * 10) / 10
       }
       // a label rarely repeats the alcohol in its table: what was typed stays
-      setVals((s) => ({ ...next, alcohol: s.alcohol ?? null }))
+      // (in g it was per 100, which a label for one serving of unknown weight can not tell)
+      setVals((s) => ({ ...next, alcohol: label.perServing && label.basisUnit === 'g' ? null : ((label.basisUnit === basis ? s : switchBasis(s, label.basisUnit)).alcohol ?? null) }))
       // values per serving without a printed weight: the form asks for the weight
       setPer(label.perServing ? 'serving' : '100')
       setBasis(label.basisUnit)
@@ -121,6 +122,12 @@ export default function ContributePage() {
   // no energy typed yet, but all three macros: offered with one tap, never filled in unasked (#116)
   const fromMacros = vals.energy == null && (per === '100' || servingSize) ? macroKcal(vals, { kj, basis, serving: per === 'serving' ? servingSize : null }) : null
 
+  /** On an empty form the switch says what the packet prints; on a saved product its numbers are known, so they follow. */
+  function changePer(next: '100' | 'serving') {
+    if (next !== per && fromId && servingSize) setVals((s) => rescale(s, next === 'serving' ? servingSize / 100 : 100 / servingSize, basis))
+    setPer(next)
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
@@ -137,7 +144,7 @@ export default function ContributePage() {
           barcode: barcode.trim() || null,
           basisUnit: basis,
           nutrients,
-          servings: keepServings(servingSize ? { label: servingLabel.trim() || t('food.servingLabel'), quantity: servingSize, unit: basis } : null, from),
+          servings: keepServings(servingSize ? { label: servingLabel.trim() || t('food.servingLabel'), quantity: servingSize, unit: basis } : null, from, basis),
           density: from?.density ?? null,
           category: from?.category ?? null,
           packageQuantity: pkg,
@@ -190,13 +197,13 @@ export default function ContributePage() {
           <h2 className="flex items-center justify-between gap-3">
             <span>{t('contribute.basis')}</span>
             <span style={{ width: 200 }}>
-              <Segmented label={t('contribute.basis')} value={per} onChange={setPer} options={[{ value: '100', label: `100 ${basis}` }, { value: 'serving', label: t('contribute.perServing') }]} />
+              <Segmented label={t('contribute.basis')} value={per} onChange={changePer} options={[{ value: '100', label: `100 ${basis}` }, ...(!fromId || servingSize ? [{ value: 'serving' as const, label: t('contribute.perServing') }] : [])]} />
             </span>
           </h2>
           <div className="flex items-center justify-between gap-3 mb-3">
             <span className="small muted">{t('contribute.unit')}</span>
             <span style={{ width: 120 }}>
-              <Segmented label={t('contribute.unit')} value={basis} onChange={setBasis} options={[{ value: 'g', label: 'g' }, { value: 'ml', label: 'ml' }]} />
+              <Segmented label={t('contribute.unit')} value={basis} onChange={(b) => { if (b !== basis) setVals((s) => switchBasis(s, b)); setBasis(b) }} options={[{ value: 'g', label: 'g' }, { value: 'ml', label: 'ml' }]} />
             </span>
           </div>
           {per === 'serving' && (

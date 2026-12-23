@@ -153,6 +153,8 @@ export function enqueue(op: Op): unknown {
         if (p) Object.assign(p, { amount: b.amount ?? p.amount, unit: b.unit ?? p.unit, mealSlot: b.mealSlot ?? p.mealSlot, date: b.date ?? p.date })
       } else if (op.path.endsWith('/duplicate')) {
         ops.push({ ...orig, id: op.id, at: op.at, preview: orig.preview && { ...orig.preview } })
+        save()
+        return synthetic(op)
       }
       save()
       return { queued: true }
@@ -174,6 +176,8 @@ export function enqueue(op: Op): unknown {
 function synthetic(op: Op) {
   const p = op.preview
   if (p?.kind === 'entry') return { queued: true, entry: pendingEntry(op.id, p) }
+  // enough for Undo
+  if (p?.kind === 'duplicate') return { queued: true, entry: { id: PENDING + op.id } }
   return { queued: true }
 }
 

@@ -812,6 +812,7 @@ const zh: Record<MessageKey, string> = {
   'recipe.fromLinkHint': '支持大多数食谱网站。每种配料会匹配到这里的食物，保存前请核对用量。',
   'recipe.imported': '已匹配 {n} 种，共 {of} 种配料。核对后即可保存。',
   'recipe.unplaced': '尚未匹配',
+  'recipe.foodGone': "对应的食物已被删除。在你选择其他食物之前，仍按原来的数值计算。",
   'recipe.find': '查找',
   'recipe.setAmount': '设置用量',
   'recipe.addIngredient': '添加配料',

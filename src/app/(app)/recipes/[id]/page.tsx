@@ -40,6 +40,9 @@ interface Unplaced {
   query: string
   amount?: number
   unit?: string
+  /** the saved ingredient behind it: until a food is picked it stays in the recipe with the values it had */
+  keep?: string
+  basis?: NutritionBasis
 }
 
 interface RecipeDto {
@@ -107,9 +110,10 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   const [link, setLink] = useState('')
   // an ingredient whose food has since been deleted waits there too: it must not drop out unseen on save
   const [unplaced, setUnplaced] = useState<Unplaced[]>(() =>
-    (base?.ingredients ?? []).filter((i) => !i.foodId).map((i) => ({ line: `${i.amount} ${unitOptions({ ...i.snapshot }, t, imperial).find((u) => u.value === i.unit)?.label ?? i.unit} ${i.name}`, query: i.name, amount: i.amount, unit: i.unit })),
+    (base?.ingredients ?? []).filter((i) => !i.foodId).map((i) => ({ line: `${i.amount} ${unitOptions({ ...i.snapshot }, t, imperial).find((u) => u.value === i.unit)?.label ?? i.unit} ${i.name}`, query: i.name, amount: i.amount, unit: i.unit, keep: i.id, basis: { ...i.snapshot } })),
   )
   const [placing, setPlacing] = useState<Unplaced | null>(null)
+  const kept = unplaced.filter((u) => u.keep)
   const [source, setSource] = useState<string | null>(copyOf?.notes ?? null)
 
   async function importLink() {
@@ -132,14 +136,14 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   }
 
   const calc = useMemo(() => {
-    const valid = ings.filter((i) => i.amount)
+    const valid = [...ings.filter((i) => i.amount), ...unplaced.filter((u) => u.keep).map((u) => ({ basis: u.basis!, amount: u.amount!, unit: u.unit! }))]
     if (!valid.length || !servings) return null
     try {
       return computeRecipe(valid.map((i) => ({ food: i.basis, quantity: { amount: i.amount!, unit: i.unit } })), { servings, cookedWeightG: cooked })
     } catch (e) {
       return { error: (e as Error).message }
     }
-  }, [ings, servings, cooked])
+  }, [ings, unplaced, servings, cooked])
 
   /** what one ingredient brings, as amounts are typed (#144) */
   const partOf = (i: Ing) => {
@@ -150,12 +154,24 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
     }
   }
 
+  /** The old quantity for another food. A "scoop" or a "pack" of the old food is no measure of the new one: its weight is. */
+  function sameQuantity(u: Unplaced, basis: NutritionBasis): { amount: number; unit: string } | null {
+    const has = (unit: string) => unitOptions(basis, t, imperial).some((o) => o.value === unit)
+    if (!/^(serving|package)/.test(u.unit!)) return has(u.unit!) ? { amount: u.amount!, unit: u.unit! } : null
+    try {
+      const w = u.basis && nutrientsFor(u.basis, { amount: u.amount!, unit: u.unit! }).equivalent
+      return w && has(w.unit) ? { amount: Math.round(w.quantity * 10) / 10, unit: w.unit } : null
+    } catch {
+      return null
+    }
+  }
+
   function add(f: Food) {
     const basis = sheetFoodFromFood(f).basis
     const d = defaultAmount(basis, imperial)
     let q: { amount: number | null; unit: string } = { amount: d.unit.startsWith('serving') ? 1 : d.amount, unit: d.unit }
     // the replacement takes the old quantity; if it has no such unit, the amount is asked for rather than guessed
-    if (placing?.amount) q = unitOptions(basis, t, imperial).some((u) => u.value === placing.unit) ? { amount: placing.amount, unit: placing.unit! } : { amount: null, unit: d.unit }
+    if (placing?.amount) q = sameQuantity(placing, basis) ?? { amount: null, unit: d.unit }
     setIngs((s) => [...s, { key: uuid(), foodId: f.id, name: f.name, brand: f.brand, basis, ...q, line: placing?.line }])
     if (placing) setUnplaced((u) => u.filter((x) => x !== placing))
     setPicking(false)
@@ -167,7 +183,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
     setBusy(true)
     // made from a meal, the recipe takes the place of the foods still in it (one removed here keeps its entry)
     const swap = meal && replace ? ings.filter((i) => i.amount && i.entryId).map((i) => i.entryId!) : []
-    const body = { name: name.trim(), servings, cookedWeightG: cooked, tags: addTags(tags, tagDraft, knownTags), ...(source && !recipe ? { notes: source } : {}), ingredients: ings.filter((i) => i.amount).map((i) => ({ foodId: i.foodId, amount: i.amount!, unit: i.unit })), ...(meal && swap.length ? { replace: { date: meal.date, mealSlot: meal.id, entryIds: swap } } : {}) }
+    const body = { name: name.trim(), servings, cookedWeightG: cooked, tags: addTags(tags, tagDraft, knownTags), ...(source && !recipe ? { notes: source } : {}), keep: kept.map((u) => u.keep!), ingredients: ings.filter((i) => i.amount).map((i) => ({ foodId: i.foodId, amount: i.amount!, unit: i.unit })), ...(meal && swap.length ? { replace: { date: meal.date, mealSlot: meal.id, entryIds: swap } } : {}) }
     try {
       if (recipe) await api(`/api/v1/recipes/${recipe.id}`, { method: 'PUT', body })
       else await api('/api/v1/recipes', { body })
@@ -260,6 +276,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
       {unplaced.length > 0 && (
         <>
           <div className="sec-t"><span>{t('recipe.unplaced')}</span></div>
+          {kept.length > 0 && <p className="small muted mb-2">{t('recipe.foodGone')}</p>}
           <section className="sect-b mb-3">
             {unplaced.map((u) => (
               <div key={u.line} className="lrow">
@@ -285,7 +302,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
       )}
       {!ings.length && <p className="small muted mb-3">{t('recipe.empty')}</p>}
 
-      <button className="btn primary mb-2" data-tour="recipe-save" onClick={save} disabled={busy || !name.trim() || !servings || !ings.some((i) => i.amount)}>{t('common.save')}</button>
+      <button className="btn primary mb-2" data-tour="recipe-save" onClick={save} disabled={busy || !name.trim() || !servings || !(ings.some((i) => i.amount) || kept.length)}>{t('common.save')}</button>
       {recipe && <button className="btn mb-2" onClick={() => router.push(`/recipes/new?copy=${recipe.id}`)}><Icon name="copy" /> {t('common.duplicate')}</button>}
       {recipe && <button className="btn danger" onClick={remove}><Icon name="trash" /> {t('common.delete')}</button>}
       <FoodPicker open={picking} onClose={() => { setPicking(false); setPlacing(null) }} onPick={add} initialQuery={placing?.query ?? ''} scan />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromForm, keepServings, macroKcal, toForm } from '@/lib/client/productForm'
+import { fromForm, keepServings, macroKcal, rescale, switchBasis, toForm } from '@/lib/client/productForm'
 import { sameServingIds } from '@/modules/foods/service'
 
 const wine = { basisUnit: 'ml', nutrients: { energy: 83.4567, carbohydrate: 2.6123, protein: 0.07, fat: 0, sodium: 4.4, alcohol: 9.863, iron: 0.46, potassium: 127 } }
@@ -29,14 +29,40 @@ describe('the product form', () => {
     expect(macroKcal({ ...v, carbohydrate: 5.2 }, { ...o, serving: 200 })).toBe(159)
     expect(macroKcal({ protein: 3, fat: 1 }, o)).toBeNull()
   })
+  it('a switch between g and ml keeps the amount of alcohol', () => {
+    const beer = { basisUnit: 'g', nutrients: { energy: 43, alcohol: 4 } }
+    const g = { kj: false, basis: 'g' as const }
+    const v = switchBasis(toForm(beer.nutrients, g), 'ml')
+    expect(v.alcohol).toBe(5.1)
+    // nobody typed a new number: the stored one stays, not its rounding
+    expect(fromForm(v, { ...o, from: beer }).alcohol).toBe(4)
+    expect(fromForm(switchBasis(v, 'g'), { ...g, from: beer }).alcohol).toBeCloseTo(4)
+    expect(switchBasis({ alcohol: null, fat: 1 }, 'ml')).toEqual({ alcohol: null, fat: 1 })
+  })
+  it('a saved product shown per serving is the same product', () => {
+    const v = rescale(toForm(wine.nutrients, o), 1.5, 'ml')
+    expect(v.alcohol).toBe(12.5) // a share, the same in a glass
+    expect(v.carbohydrate).toBeCloseTo(3.92)
+    expect(fromForm(v, { ...o, serving: 150, from: wine })).toEqual(wine.nutrients)
+  })
   it('keeps the other portions', () => {
     const from = { ...wine, servings: [{ id: 's1', label: 'glass', quantity: 200, unit: 'ml' }, { id: 's2', label: 'bottle', quantity: 750, unit: 'ml' }] }
-    expect(keepServings({ label: 'glass', quantity: 150, unit: 'ml' }, from)).toEqual([{ label: 'glass', quantity: 150, unit: 'ml' }, { label: 'bottle', quantity: 750, unit: 'ml' }])
-    expect(keepServings(null, null)).toEqual([])
+    expect(keepServings({ label: 'glass', quantity: 150, unit: 'ml' }, from, 'ml')).toEqual([{ label: 'glass', quantity: 150, unit: 'ml' }, { label: 'bottle', quantity: 750, unit: 'ml' }])
+    expect(keepServings(null, null, 'g')).toEqual([])
+    // measured in g now, and no density to convert the bottle: it is read as g, like the first one
+    expect(keepServings(null, from, 'g')).toEqual([{ label: 'bottle', quantity: 750, unit: 'g' }])
+    expect(keepServings(null, { ...from, density: 0.99 }, 'g')[0].unit).toBe('ml')
   })
   it('a portion keeps its id when one before it goes', () => {
     const before = [{ id: 's1', label: 'glass', quantity: 200, unit: 'ml' as const }, { id: 's2', label: 'bottle', quantity: 750, unit: 'ml' as const }]
-    expect(sameServingIds(before, [{ label: 'bottle' }]).map((s) => s.id)).toEqual(['s2'])
-    expect(sameServingIds(before, [{ label: 'can' }, { label: 'bottle' }]).map((s) => s.id)).toEqual(['s3', 's2'])
+    const ids = (...next: [string, number][]) => sameServingIds(before, next.map(([label, quantity]) => ({ label, quantity, unit: 'ml' }))).map((s) => s.id)
+    expect(ids(['bottle', 750])).toEqual(['s2'])
+    expect(ids(['bottle', 700])).toEqual(['s2'])
+    // renamed, or renamed and resized while it is the one the form shows
+    expect(ids(['wine glass', 200], ['bottle', 750])).toEqual(['s1', 's2'])
+    expect(ids(['wine glass', 150], ['bottle', 750])).toEqual(['s1', 's2'])
+    expect(ids(['glass', 200], ['bottle', 750], ['can', 330])).toEqual(['s1', 's2', 's3'])
+    // swapped names go with the names
+    expect(ids(['bottle', 200], ['glass', 750])).toEqual(['s2', 's1'])
   })
 })

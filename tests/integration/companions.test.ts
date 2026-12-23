@@ -31,7 +31,7 @@ describe('usually with', () => {
   it('offers what keeps coming with a food, with your latest amount, and nothing that is only sometimes there', async () => {
     const r = await call(companions, 'GET', `/x?date=${TODAY}`, { cookie: tim.cookie })
     expect(r.status).toBe(200)
-    expect(r.json.meals.breakfast).toEqual([{ foodId: ids.butter, name: 'Butter', amount: 12, unit: 'g', energy: 12, with: 'Toast' }])
+    expect(r.json.meals.breakfast).toEqual([{ foodId: ids.butter, name: 'Butter', amount: 12, unit: 'g', energy: 12, nutrients: expect.any(Object), with: 'Toast' }])
   })
   it('stops offering it once it is in the meal', async () => {
     await call(add, 'POST', '/x', { cookie: tim.cookie, body: { date: TODAY, mealSlot: 'breakfast', foodId: ids.butter, amount: 10, unit: 'g' } })

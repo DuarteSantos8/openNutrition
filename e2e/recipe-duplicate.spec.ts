@@ -60,4 +60,11 @@ test('Duplicate under Log when a recipe is opened in the list', async ({ page })
   // the same when the recipe itself is edited
   await page.goto(`/recipes/${(await long.json()).recipe.id}`)
   await expect(page.getByText('5 g Gone saffron')).toBeVisible()
+  // saved with another name, it stays in with the numbers it had
+  await page.locator('#r-name').fill('Still saffron')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page).not.toHaveURL(/\/recipes\/[0-9a-f]/)
+  const saved = (await (await page.request.get(`/api/v1/recipes/${(await long.json()).recipe.id}`)).json()).recipe
+  expect(saved.name).toBe('Still saffron')
+  expect(saved.ingredients.map((i: { name: string }) => i.name)).toEqual(['Sheet rice', 'Gone saffron'])
 })

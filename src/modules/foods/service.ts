@@ -5,7 +5,7 @@ import { z } from 'zod'
 import type { Db } from '@/db'
 import { diaryEntries, foodBarcodes, foods, recentSearches } from '@/db/schema'
 import { allBarcodeKeys, normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
-import { cleanNutrients, completeness } from '@/lib/nutrients/registry'
+import { cleanNutrients, completeness, type NutrientCode } from '@/lib/nutrients/registry'
 import { energyLooksInconsistent, type Serving } from '@/lib/nutrients/calc'
 import { HttpError, notFound } from '@/server/http'
 import type { User } from '@/server/session'
@@ -615,6 +615,11 @@ export async function contributeFood(db: Db, user: User, input: z.infer<typeof c
   const nutrients = cleanNutrients(input.nutrients)
   if (nutrients.energy === undefined) throw new HttpError(400, 'energy_required', 'Energy (kcal) is required')
   const quality = energyLooksInconsistent(nutrients) ? ['energy_inconsistent'] : []
+  // a copy keeps what the form can not show: above all the allergens, or their warning would be gone. The
+  // names in other languages belong to the old name, and a value's mark ("less than") to the old value.
+  const src = input.copyOf ? await getFood(db, user.id, input.copyOf).catch(() => null) : null
+  const names = src && src.name === input.name ? src.names : {}
+  const { allergens, traces } = src?.scores ?? {}
   const servings = input.servings.map((s, i) => ({ id: `s${i + 1}`, ...s }))
   const [row] = await db
     .insert(foods)
@@ -627,13 +632,15 @@ export async function contributeFood(db: Db, user: User, input: z.infer<typeof c
       barcode: bc?.canonical ?? null,
       basisUnit: input.basisUnit,
       nutrients,
-      nutrientFlags: {},
+      nutrientFlags: Object.fromEntries(Object.entries(src?.nutrientFlags ?? {}).filter(([c]) => nutrients[c as NutrientCode] === src!.nutrients[c as NutrientCode])),
+      names,
+      scores: { ...(allergens ? { allergens } : {}), ...(traces ? { traces } : {}) },
       density: input.density ?? null,
       servings,
       defaultServingId: servings[0]?.id ?? null,
       packageQuantity: input.packageQuantity ?? null,
       packageUnit: input.packageQuantity ? input.basisUnit : null,
-      ingredientsText: input.ingredientsText ?? null,
+      ingredientsText: input.ingredientsText ?? src?.ingredientsText ?? null,
       license: LICENSES.user.id,
       attribution: LICENSES.user.attribution,
       completeness: completeness(nutrients),
@@ -641,7 +648,7 @@ export async function contributeFood(db: Db, user: User, input: z.infer<typeof c
       // admins publish directly; everyone else waits for review but can use it right away
       status: user.role === 'admin' ? 'active' : 'pending',
       createdBy: user.id,
-      searchText: searchKey(input.name, input.brand),
+      searchText: searchKey(input.name, input.brand, ...Object.values(names ?? {})),
     })
     .returning()
   if (bc) await db.insert(foodBarcodes).values(allBarcodeKeys(bc).map((b) => ({ barcode: b, foodId: row.id }))).onConflictDoNothing()
@@ -655,17 +662,26 @@ async function ownFood(db: Db, user: User, id: string) {
 }
 
 /**
- * Portions keep their id through an edit: "2 × s1" in a diary's last portion must never turn into another
- * portion because one before it was taken out. A portion with the same name is the same one, resized.
+ * Portions keep their id through an edit: recipes, the last portion and "Undo" name them by it ("2 × s1"),
+ * and it must never turn into another portion because one before it was taken out. The same name is the
+ * same portion, resized; else the same size is the same portion, renamed; else the first one, which is the
+ * one the form shows, stays the first one.
  */
-export function sameServingIds<S extends { label: string }>(before: Serving[], next: S[]): (S & { id: string })[] {
-  const free = [...before]
-  const kept = next.map((s) => {
-    const i = free.findIndex((b) => b.label === s.label)
-    return i < 0 ? null : free.splice(i, 1)[0].id
-  })
+export function sameServingIds<S extends { label: string; quantity: number; unit: string }>(before: Serving[], next: S[]): (S & { id: string })[] {
+  const free = new Set(before)
+  const ids: (string | undefined)[] = next.map(() => undefined)
+  const pass = (same: (b: Serving, s: S, i: number) => boolean) =>
+    next.forEach((s, i) => {
+      const b = ids[i] ? undefined : [...free].find((b) => same(b, s, i))
+      if (!b) return
+      free.delete(b)
+      ids[i] = b.id
+    })
+  pass((b, s) => b.label === s.label)
+  pass((b, s) => b.quantity === s.quantity && b.unit === s.unit)
+  pass((b, _s, i) => i === 0 && b === before[0])
   let n = Math.max(0, ...before.map((b) => Number(/^s(\d+)$/.exec(b.id)?.[1] ?? 0)))
-  return next.map((s, i) => ({ ...s, id: kept[i] ?? `s${++n}` }))
+  return next.map((s, i) => ({ ...s, id: ids[i] ?? `s${++n}` }))
 }
 
 /** Change a product you added. Others see the change after review again, unless an admin made it. */
@@ -680,6 +696,7 @@ export async function updateContribution(db: Db, user: User, id: string, input: 
   }
   const nutrients = cleanNutrients(input.nutrients)
   if (nutrients.energy === undefined) throw new HttpError(400, 'energy_required', 'Energy (kcal) is required')
+  const names = input.name === before.name ? before.names : {}
   const servings = sameServingIds(before.servings, input.servings)
   const [row] = await db
     .update(foods)
@@ -699,7 +716,9 @@ export async function updateContribution(db: Db, user: User, id: string, input: 
       completeness: completeness(nutrients),
       qualityFlags: energyLooksInconsistent(nutrients) ? ['energy_inconsistent'] : [],
       status: user.role === 'admin' ? before.status : 'pending',
-      searchText: searchKey(input.name, input.brand),
+      // names in other languages belong to the old name: a new one replaces them all
+      names,
+      searchText: searchKey(input.name, input.brand, ...Object.values(names ?? {})),
       updatedAt: new Date(),
     })
     .where(eq(foods.id, id))

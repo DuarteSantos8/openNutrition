@@ -809,6 +809,7 @@ const de: Record<MessageKey, string> = {
   'recipe.fromLinkHint': 'Klappt mit den meisten Rezeptseiten. Jede Zutat wird einem Lebensmittel zugeordnet; prüf die Mengen vor dem Speichern.',
   'recipe.imported': '{n} von {of} Zutaten zugeordnet. Kurz prüfen, dann speichern.',
   'recipe.unplaced': 'Noch nicht zugeordnet',
+  'recipe.foodGone': "Das Lebensmittel dahinter wurde gelöscht. Es zählt mit den alten Werten, bis du ein anderes wählst.",
   'recipe.find': 'Suchen',
   'recipe.setAmount': 'Menge eintragen',
   'recipe.addIngredient': 'Zutat hinzufügen',

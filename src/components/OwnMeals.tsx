@@ -84,7 +84,7 @@ function MealRow({ m, date, meal, onEdit }: { m: SavedMealDto; date: string; mea
   const { t, fmt } = useApp()
   const router = useRouter()
   const [busy, setBusy] = useState(false)
-  async function log() {
+  const log = () => onceAtATime(m.id, async () => {
     setBusy(true)
     try {
       const r = await api<Logged>(`/api/v1/saved-meals/${m.id}/log`, { hint: { name: m.name, nutrients: m.totals.totals }, body: { date, mealSlot: meal } })
@@ -96,7 +96,7 @@ function MealRow({ m, date, meal, onEdit }: { m: SavedMealDto; date: string; mea
     } finally {
       setBusy(false)
     }
-  }
+  })
   return (
     <div className="lrow-quick">
       <button className="lrow tap" onClick={onEdit}>

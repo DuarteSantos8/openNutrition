@@ -796,6 +796,7 @@ const zhHant: Record<MessageKey, string> = {
   'recipe.fromLinkHint': '適用於大多數食譜網站。每項食材會比對到這裡的食物，儲存前請確認份量。',
   'recipe.imported': '已比對 {n} / {of} 項食材。確認後再儲存。',
   'recipe.unplaced': '尚未比對',
+  'recipe.foodGone': "對應的食物已被刪除。在你選擇其他食物之前，仍按原來的數值計算。",
   'recipe.find': '尋找',
   'recipe.setAmount': '設定份量',
   'recipe.addIngredient': '新增食材',

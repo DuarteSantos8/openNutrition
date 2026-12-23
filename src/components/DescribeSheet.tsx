@@ -144,11 +144,11 @@ function DescribeBody({ onClose, date, meal }: { onClose: () => void; date: stri
       onClose()
       router.push(date === localISO() ? '/' : `/?date=${date}`)
     } catch (e) {
-      toast(errorText(e, t), true)
-      if (made.length) {
-        foodChanged()
-        undoToast(made, t('add.multiLogged', { n: made.length }), t)
-      }
+      if (!made.length) return toast(errorText(e, t), true)
+      foodChanged()
+      const done = new Set(chosen.slice(0, made.length).map((x) => x.key))
+      setItems((s) => s?.filter((x) => !done.has(x.key)) ?? s)
+      undoToast(made, `${t('add.multiLogged', { n: made.length })} ${errorText(e, t)}`, t)
     } finally {
       setBusy(false)
     }

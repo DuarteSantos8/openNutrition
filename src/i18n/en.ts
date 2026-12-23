@@ -808,6 +808,7 @@ const en = {
   'recipe.fromLinkHint': 'Works with most recipe sites. Each ingredient is matched to a food here; check the amounts before you save.',
   'recipe.imported': 'Matched {n} of {of} ingredients. Check them, then save.',
   'recipe.unplaced': 'Not matched yet',
+  'recipe.foodGone': "The food behind it was deleted. It still counts with its old numbers until you pick another.",
   'recipe.find': 'Find',
   'recipe.setAmount': 'Set an amount',
   'recipe.addIngredient': 'Add ingredient',

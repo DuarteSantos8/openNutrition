@@ -809,6 +809,7 @@ const it: Record<MessageKey, string> = {
   'recipe.fromLinkHint': 'Funziona con la maggior parte dei siti di ricette. Ogni ingrediente viene associato a un cibo; controlla le quantità prima di salvare.',
   'recipe.imported': '{n} ingredienti su {of} associati. Controlla, poi salva.',
   'recipe.unplaced': 'Non ancora associati',
+  'recipe.foodGone': "L'alimento è stato eliminato. Conta con i vecchi valori finché non ne scegli un altro.",
   'recipe.find': 'Trova',
   'recipe.setAmount': 'Inserisci una quantità',
   'recipe.addIngredient': 'Aggiungi ingrediente',
