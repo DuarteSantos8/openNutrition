@@ -3,11 +3,11 @@
 // A library file (own recipes and foods, ./library.ts) goes the same way.
 import { and, desc, eq, exists, gte, inArray, isNotNull, like, lte, ne, notExists, or, sql } from 'drizzle-orm'
 import type { Db } from '@/db'
-import { bodyWeights, diaryEntries, favouriteFoods, foods, recipeIngredients, recipes, userImports, users, type FoodSnapshot } from '@/db/schema'
+import { bodyWeights, diaryEntries, favouriteFoods, foods, recipeIngredients, recipes, userImports, users, userServings, type FoodSnapshot } from '@/db/schema'
 import { deriveFoods, type DerivedFood } from '@/lib/import/derive-foods'
-import { appName, mapMeal, readExport, type FoodRow, type ImportApp, type OwnFoodRow, type Parsed, type WeightRow } from '@/lib/import/parse'
+import { appName, mapMeal, readExport, TooManyRows, type FoodRow, type ImportApp, type OwnFoodRow, type Parsed, type WeightRow } from '@/lib/import/parse'
 import { readLibrary, type Library } from '@/lib/import/library'
-import { noChoices, type LibraryChoices } from '@/lib/import/library-plan'
+import { noChoices, type LibraryChoices, type LibraryPlan } from '@/lib/import/library-plan'
 import { energyLooksInconsistent } from '@/lib/nutrients/calc'
 import { completeness } from '@/lib/nutrients/registry'
 import { snapshotFromFood } from '@/modules/diary/snapshot'
@@ -34,9 +34,15 @@ function parseAll(files: ImportFile[]) {
   const parsed: (Parsed & { file: string })[] = []
   const libraries: (Library & { file: string })[] = []
   const unreadable: string[] = []
+  const tooMany = () => new HttpError(413, 'too_many_rows', `At most ${MAX_ROWS} rows per import`)
   for (const [i, f] of files.entries()) {
-    const p = readExport(f.text, f.name)
-    const lib = p ? null : readLibrary(f.text, i)
+    let p: Parsed | null, lib: Library | null
+    try {
+      p = readExport(f.text, f.name)
+      lib = p ? null : readLibrary(f.text, i)
+    } catch (e) {
+      throw e instanceof TooManyRows ? tooMany() : e
+    }
     if (p) parsed.push({ ...p, file: f.name })
     else if (lib) libraries.push({ ...lib, file: f.name })
     else unreadable.push(f.name)
@@ -45,7 +51,7 @@ function parseAll(files: ImportFile[]) {
   const weights = parsed.flatMap((p) => p.weights)
   const ownFoods = parsed.flatMap((p) => p.ownFoods)
   const libraryRows = libraries.reduce((a, l) => a + l.foods.length + l.unread.length + l.recipes.reduce((b, r) => b + r.lines.length, 0), 0)
-  if (foodRows.length + weights.length + ownFoods.length + libraryRows > MAX_ROWS) throw new HttpError(413, 'too_many_rows', `At most ${MAX_ROWS} rows per import`)
+  if (foodRows.length + weights.length + ownFoods.length + libraryRows > MAX_ROWS) throw tooMany()
   const app: ImportApp = parsed.find((p) => p.kind === 'food')?.app ?? parsed[0]?.app ?? (libraries.length ? 'library' : 'generic')
   const goalKg = parsed.findLast((p) => p.goalKg !== null)?.goalKg ?? null
   return { parsed, libraries, unreadable, foods: foodRows, weights, ownFoods, app, goalKg }
@@ -54,17 +60,28 @@ function parseAll(files: ImportFile[]) {
 const range = (dates: string[]) => (dates.length ? { from: dates.reduce((a, b) => (a < b ? a : b)), to: dates.reduce((a, b) => (a > b ? a : b)) } : { from: null, to: null })
 // day, name and energy; JSON so that no name can be read as another key
 const key = (date: string, name: string, energy: number | undefined) => JSON.stringify([date, name, Math.round(energy ?? -1)])
+// Before 0.4.0 a file in Windows-1252 came in with a \ufffd for every letter with an accent. The same file is read
+// right now, so such an old name is the same as one with other letters in those places
+const BROKEN = '\ufffd'
+const mended = (name: string) => name.replace(/[^\x00-\x7f]+/g, BROKEN)
 const foodKey = (f: { name: string; brand: string | null; basisUnit: string; nutrients: { energy?: number } }) => `${searchKey(f.name, f.brand)}|${f.basisUnit}|${Math.round(f.nutrients.energy ?? -1)}`
 
 /** The goal weight comes over only when there is none yet: the person's own (or openGym's) wins. */
 const goalToSet = (user: User, goalKg: number | null) => (goalKg !== null && !user.settings.targetWeightKg ? goalKg : null)
+
+/** The preview lists the first of what stays out and counts the rest: nobody reads through 49,000 rows. */
+const LISTED = 200
+function shortened(plan: LibraryPlan): LibraryPlan {
+  const [unread, have, lookalikes] = [plan.unread.slice(0, LISTED), plan.have.slice(0, LISTED), plan.lookalikes.slice(0, LISTED)]
+  return { ...plan, unread, have, lookalikes, more: plan.unread.length + plan.have.length + plan.lookalikes.length - unread.length - have.length - lookalikes.length }
+}
 
 /** What an import would do, without writing anything. */
 export async function previewImport(db: Db, user: User, files: ImportFile[]) {
   const { parsed, libraries, unreadable, foods: foodRows, weights, ownFoods, app, goalKg } = parseAll(files)
   const { newFoods, newWeights, newOwn } = await notYetThere(db, user.id, foodRows, weights, ownFoods)
   const derived = await plan(db, user.id, newFoods, app)
-  const library = libraries.length ? (await planLibrary(db, user, libraries, noChoices())).plan : null
+  const library = libraries.length ? shortened((await planLibrary(db, user, libraries, noChoices())).plan) : null
   return {
     app,
     appName: appName(app),
@@ -120,12 +137,12 @@ async function plan(db: Db, userId: string, rows: FoodRow[], app: ImportApp) {
 async function notYetThere(db: Db, userId: string, foodRows: FoodRow[], weights: WeightRow[], ownFoods: OwnFoodRow[]) {
   const seenOwn = new Set(
     ownFoods.length
-      ? (await db.select({ name: foods.name, brand: foods.brand, basisUnit: foods.basisUnit, nutrients: foods.nutrients }).from(foods).where(and(eq(foods.createdBy, userId), eq(foods.source, 'user'), like(foods.sourceId, 'import:%')))).map(foodKey)
+      ? (await db.select({ name: foods.name, brand: foods.brand, basisUnit: foods.basisUnit, nutrients: foods.nutrients }).from(foods).where(and(eq(foods.createdBy, userId), eq(foods.source, 'user'), like(foods.sourceId, 'import:%')))).flatMap((f) => (f.name.includes(BROKEN) ? [foodKey(f), foodKey({ ...f, name: mended(f.name) })] : [foodKey(f)]))
       : [],
   )
   const newOwn = ownFoods.filter((f) => {
     const k = foodKey(f)
-    if (seenOwn.has(k)) return false
+    if (seenOwn.has(k) || seenOwn.has(foodKey({ ...f, name: mended(f.name) }))) return false
     seenOwn.add(k)
     return true
   })
@@ -139,14 +156,13 @@ async function notYetThere(db: Db, userId: string, foodRows: FoodRow[], weights:
   // meals, so a row is only a duplicate while earlier imports still hold an entry like it
   const left = new Map<string, number>()
   for (const e of existing) {
-    const k = key(e.date, e.name, e.nutrients.energy)
+    const k = key(e.date, e.name.includes(BROKEN) ? mended(e.name) : e.name, e.nutrients.energy)
     left.set(k, (left.get(k) ?? 0) + 1)
   }
   const newFoods = foodRows.filter((f) => {
-    const k = key(f.date, f.name, f.nutrients.energy)
-    const n = left.get(k) ?? 0
-    if (n === 0) return true
-    left.set(k, n - 1)
+    const k = [f.name, mended(f.name)].map((name) => key(f.date, name, f.nutrients.energy)).find((x) => left.get(x))
+    if (!k) return true
+    left.set(k, left.get(k)! - 1)
     return false
   })
   const have = new Set((await db.select({ date: bodyWeights.date }).from(bodyWeights).where(and(eq(bodyWeights.userId, userId), gte(bodyWeights.date, r.from), lte(bodyWeights.date, r.to)))).map((w) => w.date))
@@ -175,7 +191,7 @@ export async function runImport(db: Db, user: User, files: ImportFile[], choices
     linked: derived.linked,
     goalKg: goal,
     days: new Set(newFoods.map((f) => f.date)).size,
-    skipped: parsed.reduce((a, p) => a + p.skipped, 0) + (lib?.plan.unread.length ?? 0),
+    skipped: parsed.reduce((a, p) => a + p.skipped, 0) + (lib?.plan.unread.filter((u) => u.reason !== 'part').length ?? 0),
     duplicates: foodRows.length - newFoods.length + weights.length - newWeights.length + ownFoods.length - newOwn.length + (lib?.plan.have.length ?? 0),
     ...range([...newFoods.map((f) => f.date), ...newWeights.map((w) => w.date)]),
   }
@@ -274,7 +290,8 @@ export async function listImports(db: Db, userId: string) {
 
 /**
  * Takes everything one import added back out: entries, weigh-ins, recipes and own foods alike. Of a library
- * file, what the person changed since is theirs and stays, and so does a food another recipe is made with.
+ * file, what the person changed since is theirs and stays. So does a food they have taken in: in a recipe, among
+ * the favourites, or with a portion of their own.
  * The diary keeps its own copy of what was eaten.
  */
 export async function undoImport(db: Db, userId: string, id: string) {
@@ -294,14 +311,15 @@ export async function undoImport(db: Db, userId: string, id: string) {
     const gone = recipeIds.length
       ? await tx.delete(recipes).where(and(eq(recipes.userId, userId), inArray(recipes.id, recipeIds), eq(recipes.updatedAt, recipes.createdAt))).returning({ id: recipes.id })
       : []
-    // foods of a library file ("import:<run>:l<n>"): not when edited, not from under a recipe
-    const fromLibrary = sql`${foods.sourceId} ~ ':l[0-9]+$'`
+    // a food goes while it is as the import made it and nothing of the person's hangs on it
     const untouched = eq(foods.updatedAt, foods.createdAt)
-    const free = and(untouched, notExists(tx.select({ one: sql`1` }).from(recipeIngredients).where(eq(recipeIngredients.foodId, foods.id))))
+    const used = (table: typeof diaryEntries | typeof recipeIngredients | typeof favouriteFoods | typeof userServings) => tx.select({ one: sql`1` }).from(table).where(eq(table.foodId, foods.id))
+    const notTakenIn = and(notExists(used(recipeIngredients)), notExists(used(favouriteFoods)), notExists(used(userServings)))
+    const free = and(untouched, notTakenIn)
+    // foods of a library file ("import:<run>:l<n>") go even when they were eaten: the diary has its own copy
     const libraryFoods = made ? await tx.delete(foods).where(and(eq(foods.createdBy, userId), eq(foods.source, 'user'), like(foods.sourceId, `${importedFoodPrefix(id)}l%`), free)).returning({ id: foods.id }) : []
     // the foods this import made go, unless entries of another import still use them. Foods an earlier undo had to leave
-    // for that reason go now that nothing uses them any more (not those a recipe or the favourites have taken in since)
-    const used = (table: typeof diaryEntries | typeof recipeIngredients | typeof favouriteFoods) => tx.select({ one: sql`1` }).from(table).where(eq(table.foodId, foods.id))
+    // for that reason go now that nothing uses them any more
     const fo = await tx
       .delete(foods)
       .where(
@@ -310,14 +328,10 @@ export async function undoImport(db: Db, userId: string, id: string) {
           eq(foods.source, 'user'),
           like(foods.sourceId, 'import:%'),
           notExists(used(diaryEntries)),
-          or(sql`not ${fromLibrary}`, free),
+          free,
           or(
             like(foods.sourceId, `${importedFoodPrefix(id)}%`),
-            and(
-              exists(tx.select({ one: sql`1` }).from(userImports).where(and(eq(userImports.userId, userId), isNotNull(userImports.undoneAt), sql`${foods.sourceId} like 'import:' || ${userImports.id}::text || ':%'`))),
-              notExists(used(recipeIngredients)),
-              notExists(used(favouriteFoods)),
-            ),
+            exists(tx.select({ one: sql`1` }).from(userImports).where(and(eq(userImports.userId, userId), isNotNull(userImports.undoneAt), sql`${foods.sourceId} like 'import:' || ${userImports.id}::text || ':%'`))),
           ),
         ),
       )
@@ -341,11 +355,13 @@ export async function filesFromForm(form: FormData): Promise<ImportFile[]> {
 /** A spreadsheet's "CSV" is often not UTF-8: Excel on Windows writes Windows-1252, and UTF-16 as "Unicode text". */
 export function decode(bytes: Uint8Array): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    return new TextDecoder('windows-1252').decode(bytes)
-  }
+  const utf8 = new TextDecoder('utf-8').decode(bytes)
+  if (!utf8.includes(BROKEN)) return utf8
+  // one letter that did read as UTF-8 says that it is, and only a byte here and there is broken
+  if (/[^\x00-\x7f\ufffd]/.test(utf8)) return utf8
+  const windows = new TextDecoder('windows-1252').decode(bytes)
+  // \ufffd itself, written out by whatever broke the text before
+  return windows.includes('\u00ef\u00bf\u00bd') ? utf8 : windows
 }
 
 /** The decisions sent along with a library file. */

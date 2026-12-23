@@ -46,6 +46,7 @@ async function buildIngredients(db: Db, userId: string, recipeId: string, list: 
 
 /** The rows to put into a recipe: its foods, then what is kept of ingredients without a food. */
 async function recipeRows(db: Db, userId: string, recipeId: string, input: z.infer<typeof recipeSchema>) {
+  if (input.ingredients.length + (input.keep?.length ?? 0) > MAX_INGREDIENTS) throw new HttpError(400, 'invalid_input', `At most ${MAX_INGREDIENTS} ingredients per recipe`)
   const rows: (typeof recipeIngredients.$inferInsert)[] = await buildIngredients(db, userId, recipeId, input.ingredients)
   if (!input.keep?.length) return rows
   const kept = await db

@@ -10,11 +10,11 @@ import { Macros } from '@/components/Macros'
 import { NumberInput, Row, Sheet } from '@/components/ui'
 import { unitOptions, unitWord } from '@/components/units'
 import type { MessageKey, T } from '@/i18n'
-import { itemFood, noChoices, recipeState, suggestion, type ItemChoice, type LibraryChoices, type LibraryLine, type LibraryPlan, type LibraryRecipe, type PickFood } from '@/lib/import/library-plan'
+import { fits, itemFood, MAX_AMOUNT, noChoices, recipeState, suggestion, type ItemChoice, type LibraryChoices, type LibraryLine, type LibraryPlan, type LibraryRecipe, type PickFood } from '@/lib/import/library-plan'
 import { nutrientsFor, type NutritionBasis } from '@/lib/nutrients/calc'
 
 type Fmt = ReturnType<typeof useApp>['fmt']
-type Question = { kind: 'item'; item: string } | { kind: 'amount'; line: LibraryLine; food: PickFood } | { kind: 'recipe'; recipe: LibraryRecipe }
+type Question = { kind: 'item'; item: string } | { kind: 'amount'; line: LibraryLine; food: PickFood; recipe: LibraryRecipe } | { kind: 'recipe'; recipe: LibraryRecipe }
 
 const perText = (b: NutritionBasis, t: T) => (b.basisUnit === 'g' ? t('common.per100g') : b.basisUnit === 'ml' ? t('common.per100ml') : t('common.perServing'))
 
@@ -50,7 +50,12 @@ function FoodLine({ name, basis, note }: { name: string; basis: NutritionBasis; 
   )
 }
 
-export function LibraryPreview({ plan, extra, busy, onImport }: { plan: LibraryPlan; /** what else the chosen files bring (a diary) */ extra: number; busy: boolean; onImport: (choices: LibraryChoices) => void }) {
+/** What was decided about a file, kept while the app is open: going back or choosing the file again asks nothing twice. */
+const decided = new Map<string, { choices: LibraryChoices; picked: Record<string, PickFood> }>()
+/** a long list is for looking into, not for reading to the end */
+const DRAWN = 200
+
+export function LibraryPreview({ plan, fileKey, unreadable, extra, busy, onImport }: { plan: LibraryPlan; fileKey: string; /** files chosen along with it that say nothing */ unreadable: string[]; /** what else the chosen files bring (a diary) */ extra: number; busy: boolean; onImport: (choices: LibraryChoices) => void }) {
   const { t, fmt } = useApp()
   // it opens below the choosers, on a small phone out of sight
   const card = useRef<HTMLElement>(null)
@@ -58,11 +63,15 @@ export function LibraryPreview({ plan, extra, busy, onImport }: { plan: LibraryP
     // newer browsers answer with a promise, which an effect must not return
     void card.current?.scrollIntoView({ block: 'start' })
   }, [])
-  const [choices, setChoices] = useState<LibraryChoices>(noChoices)
-  const [picked, setPicked] = useState<Record<string, PickFood>>({})
+  const [choices, setChoices] = useState<LibraryChoices>(() => decided.get(fileKey)?.choices ?? noChoices())
+  const [picked, setPicked] = useState<Record<string, PickFood>>(() => decided.get(fileKey)?.picked ?? {})
+  useEffect(() => {
+    decided.set(fileKey, { choices, picked })
+  }, [fileKey, choices, picked])
   const [open, setOpen] = useState<'recipes' | 'foods' | 'out' | 'ask' | null>(null)
   const [recipe, setRecipe] = useState<string | null>(null)
-  const [again, setAgain] = useState<string | null>(null)
+  // an ingredient tapped in its recipe; with `line`, one whose amount is missing
+  const [again, setAgain] = useState<{ item: string; line?: string } | null>(null)
 
   const states = useMemo(() => plan.recipes.map((r) => ({ recipe: r, ...recipeState(plan, r, choices, picked) })), [plan, choices, picked])
   // what is left to ask: each ingredient once, however many recipes have it
@@ -77,7 +86,7 @@ export function LibraryPreview({ plan, extra, busy, onImport }: { plan: LibraryP
           seen.add(line.item)
           out.push({ kind: 'item', item: line.item })
         }
-        if (l.state === 'amount') out.push({ kind: 'amount', line, food: l.food })
+        if (l.state === 'amount') out.push({ kind: 'amount', line, food: l.food, recipe: s.recipe })
       })
     }
     return out
@@ -89,7 +98,7 @@ export function LibraryPreview({ plan, extra, busy, onImport }: { plan: LibraryP
   // ingredients that become foods of their own, with the file's numbers
   const fromRows = new Set(states.flatMap((s) => (s.state === 'recipe' ? s.lines.flatMap((l) => (l.state === 'ok' && l.food.id.startsWith('row:') ? [l.food.id] : [])) : []))).size
   const ready = complete + fromRows + plan.foods.length + extra
-  const stays = plan.unread.length + plan.lookalikes.length + plan.have.length
+  const stays = plan.unread.length + plan.lookalikes.length + plan.have.length + (plan.more ?? 0)
 
   const setItem = (key: string, c: ItemChoice, food?: PickFood) => {
     if (food) setPicked((p) => ({ ...p, [food.id]: food }))
@@ -112,16 +121,24 @@ export function LibraryPreview({ plan, extra, busy, onImport }: { plan: LibraryP
   }
 
   const status = (s: (typeof states)[number]) =>
-    s.state === 'open' ? (s.open ? t('lib.openN', { n: s.open }) : t('lib.noLines')) : s.state === 'food' ? t('lib.asFoodOn') : s.state === 'out' ? t('lib.staysOut') : t('lib.readyOne')
+    s.state === 'open' ? (s.open ? t('lib.openN', { n: s.open }) : t('lib.noLines')) : s.state === 'food' ? t('lib.asFoodOn') : s.state === 'out' ? t(choices.recipes[s.recipe.key] === 'out' ? 'lib.staysOut' : 'lib.allOut') : t('lib.readyOne')
 
-  const ask = again ? ({ kind: 'item', item: again } as Question) : open === 'ask' ? questions[0] : undefined
+  const askAgain = (a: { item: string; line?: string }): Question => {
+    const q = a.line ? questions.find((x) => x.kind === 'amount' && x.line.id === a.line) : undefined
+    return q ?? { kind: 'item', item: a.item }
+  }
+  const ask = again ? askAgain(again) : open === 'ask' ? questions[0] : undefined
+  // the way out of the questions: the recipe they are about can come with its totals instead
+  const instead = again || !ask ? undefined : ask.kind === 'amount' ? (ask.recipe.whole ? ask.recipe : undefined) : ask.kind === 'item' ? states.find((s) => s.state === 'open' && s.recipe.whole && s.recipe.lines.some((l) => l.item === ask.item))?.recipe : undefined
   const detail = states.find((s) => s.recipe.key === recipe)
-  const nothing = !ready && !waiting
+  const nothing = ready || waiting || plan.recipes.length ? null : plan.unread.some((u) => u.reason === 'noRows') ? t('lib.why.noRows') : plan.unread.length ? t('lib.nothing') : t('import.nothingNew')
 
   return (
     <section ref={card} className="card scroll-mt-4" aria-labelledby="lib-h">
       <h2 id="lib-h" className="h-ic"><Icon name="checkCircle" />{t('lib.found')}</h2>
-      {nothing && <p className="mt-1">{t('import.nothingNew')}</p>}
+      {nothing && <p className="mt-1">{nothing}</p>}
+      {unreadable.length > 0 && <p className="small miss mt-1">{t('import.unreadable', { files: unreadable.join(', ') })}</p>}
+      {plan.ignored.length > 0 && <p className="small muted mt-1">{t('lib.ignored', { names: plan.ignored.slice(0, 8).join(', ') + (plan.ignored.length > 8 ? ', …' : '') })}</p>}
       <div className="sect-b !bg-surface-2 mt-3">
         {plan.recipes.length > 0 && <Row title={t('lib.recipes')} subtitle={waiting ? t('lib.waiting', { n: waiting }) : undefined} value={fmt.num(plan.recipes.length)} chevron onClick={() => setOpen('recipes')} />}
         {plan.foods.length > 0 && <Row title={t('lib.foods')} value={fmt.num(plan.foods.length)} chevron onClick={() => setOpen('foods')} />}
@@ -158,7 +175,7 @@ export function LibraryPreview({ plan, extra, busy, onImport }: { plan: LibraryP
                 {detail.recipe.lines.map((l, i) => {
                   const s = detail.lines[i]
                   return (
-                    <button key={l.id} type="button" className="lrow tap" onClick={() => (choices.lines[l.id] === 'out' ? setChoices((c) => ({ ...c, lines: Object.fromEntries(Object.entries(c.lines).filter(([id]) => id !== l.id)) })) : setAgain(l.item))}>
+                    <button key={l.id} type="button" className="lrow tap" onClick={() => (choices.lines[l.id] === 'out' ? setChoices((c) => ({ ...c, lines: Object.fromEntries(Object.entries(c.lines).filter(([id]) => id !== l.id)) })) : setAgain({ item: l.item, line: s.state === 'amount' ? l.id : undefined }))}>
                       <span className="lrow-m">
                         <span className="lrow-t clamp2">{l.name}</span>
                         <span className={'lrow-s clamp2' + (s.state === 'food' || s.state === 'amount' ? ' miss' : '')}>{s.state === 'ok' ? s.food.name : s.state === 'out' ? t('lib.staysOut') : s.state === 'amount' ? t('recipe.setAmount') : t('lib.which')}</span>
@@ -176,16 +193,18 @@ export function LibraryPreview({ plan, extra, busy, onImport }: { plan: LibraryP
 
       <Sheet open={open === 'foods'} onClose={() => setOpen(null)} title={t('lib.foods')} full>
         <section className="sect-b">
-          {plan.foods.map((f) => <FoodLine key={f.key} name={f.name} basis={f.basis} note={f.brand ?? undefined} />)}
+          {plan.foods.slice(0, DRAWN).map((f) => <FoodLine key={f.key} name={f.name} basis={f.basis} note={f.brand ?? undefined} />)}
         </section>
+        {plan.foods.length > DRAWN && <p className="small muted text-center">{t('lib.more', { n: fmt.num(plan.foods.length - DRAWN) })}</p>}
       </Sheet>
 
       <Sheet open={open === 'out'} onClose={() => setOpen(null)} title={t('lib.staysOut')} full>
         <section className="sect-b">
-          {plan.unread.map((u, i) => <Row key={`u${i}`} title={u.name || t('lib.row', { n: u.row })} subtitle={`${t(`lib.why.${u.reason}` as MessageKey)}${u.name ? ` · ${t('lib.row', { n: u.row })}` : ''}`} />)}
+          {plan.unread.map((u, i) => <Row key={`u${i}`} title={u.name || t('lib.row', { n: u.row })} subtitle={`${t(`lib.why.${u.reason}` as MessageKey, { cell: u.cell ?? '' })}${u.name ? ` · ${t('lib.row', { n: u.row })}` : ''}`} />)}
           {plan.lookalikes.map((n) => <Row key={`l${n}`} title={n} subtitle={t('lib.lookalike')} />)}
           {plan.have.map((n, i) => <Row key={`h${i}`} title={n} subtitle={t('lib.have')} />)}
         </section>
+        {!!plan.more && <p className="small muted text-center">{t('lib.more', { n: fmt.num(plan.more) })}</p>}
       </Sheet>
 
       <Sheet open={!!ask} onClose={() => { if (again) setAgain(null); else setOpen(null) }} title={ask && t(ask.kind === 'amount' ? 'lib.howMuch' : ask.kind === 'recipe' ? 'lib.noLines' : 'lib.which')}>
@@ -198,13 +217,14 @@ export function LibraryPreview({ plan, extra, busy, onImport }: { plan: LibraryP
             onChoose={(c, food) => { setItem(ask.item, c, food); setAgain(null) }}
           />
         )}
-        {ask?.kind === 'amount' && <AmountQuestion key={ask.line.id + ask.food.id} line={ask.line} food={ask.food} onAmount={(v) => setLine(ask.line.id, v)} onOther={() => setAgain(ask.line.item)} />}
+        {ask?.kind === 'amount' && <AmountQuestion key={ask.line.id + ask.food.id} line={ask.line} food={ask.food} onAmount={(v) => { setLine(ask.line.id, v); setAgain(null) }} onOther={() => setAgain({ item: ask.line.item })} />}
         {ask?.kind === 'recipe' && (
           <>
             <p className="mb-3">{ask.recipe.name}</p>
             <RecipeChoice recipe={ask.recipe} onChoose={(v) => setRecipeChoice(ask.recipe.key, v)} />
           </>
         )}
+        {instead && <button className="btn plain" onClick={() => setRecipeChoice(instead.key, 'food')}>{t('lib.asFoodNamed', { name: instead.name })}</button>}
         {!again && suggested.length > 1 && <button className="btn plain" onClick={takeAll}>{t('lib.takeAll', { n: suggested.length })}</button>}
         {!again && questions.length > 1 && <p className="small muted text-center mt-1">{t('lib.left', { n: questions.length })}</p>}
       </Sheet>
@@ -288,7 +308,8 @@ function AmountQuestion({ line, food, onAmount, onOther }: { line: LibraryLine; 
           {units.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
         </select>
       </div>
-      <button className="btn primary mb-2" disabled={!amount} onClick={() => onAmount({ amount: amount!, unit })}>{t('common.save')}</button>
+      {!!amount && amount > MAX_AMOUNT && <p className="small miss mb-3" role="alert">{t('lib.amountMax', { n: fmt.num(MAX_AMOUNT) })}</p>}
+      <button className="btn primary mb-2" disabled={!amount || !fits(food.basis, amount, unit)} onClick={() => onAmount({ amount: amount!, unit })}>{t('common.save')}</button>
       <button className="btn mb-2" onClick={onOther}>{t('lib.pickOther')}</button>
       <button className="btn plain" onClick={() => onAmount('out')}>{t('lib.leaveOut')}</button>
     </>

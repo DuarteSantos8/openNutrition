@@ -6,8 +6,8 @@ import { and, eq, inArray, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
 import { foods, recipes, userImports } from '@/db/schema'
-import { estimated, mergeLibraries, nameKey, type Library } from '@/lib/import/library'
-import { fitAmount, recipeState, type LibraryChoices, type LibraryPlan, type LibraryRecipe, type PickFood, type PlanItem } from '@/lib/import/library-plan'
+import { disagree, estimated, mergeLibraries, nameKey, type Library } from '@/lib/import/library'
+import { fitAmount, MAX_AMOUNT, recipeState, type LibraryChoices, type LibraryPlan, type LibraryRecipe, type PickFood, type PlanItem } from '@/lib/import/library-plan'
 import { energyLooksInconsistent, nutrientsFor, type NutritionBasis } from '@/lib/nutrients/calc'
 import { completeness, type NutrientFlags } from '@/lib/nutrients/registry'
 import { basisFromSnapshot, snapshotFromFood } from '@/modules/diary/snapshot'
@@ -19,12 +19,12 @@ import { LICENSES } from '@/modules/sources/licenses'
 import { HttpError } from '@/server/http'
 import type { User } from '@/server/session'
 
-/** each unknown ingredient is a search in the catalogue */
-const MAX_INGREDIENTS = 2000
+/** each unknown ingredient is a search in the catalogue, and all of them have to fit into one request */
+const MAX_INGREDIENTS = 500
 const MAX_RECIPES = 1000
 const MAX_FOODS = 5000
 
-const quantity = z.object({ amount: z.number().positive().max(100_000), unit: z.string().min(1).max(40) })
+const quantity = z.object({ amount: z.number().positive().max(MAX_AMOUNT), unit: z.string().min(1).max(40) })
 export const choicesSchema = z.object({
   items: z.record(z.string().max(400), z.union([z.object({ use: z.literal('food'), id: z.string().max(400) }), z.object({ use: z.literal('row') }), z.object({ use: z.literal('out') })])).default({}),
   lines: z.record(z.string().max(40), z.union([quantity, z.literal('out')])).default({}),
@@ -64,11 +64,14 @@ function similar(f: Food, name: string, locale: string): boolean {
 async function already(db: Db, userId: string) {
   const own = await db.select().from(foods).where(and(eq(foods.createdBy, userId), eq(foods.source, 'user'), ne(foods.status, 'rejected')))
   const byId = new Map(own.map((f) => [f.id, f]))
-  const byKey = new Map<string, Food[]>()
-  const put = (k: string, f: Food) => byKey.set(k, [...(byKey.get(k) ?? []).filter((x) => x !== f), f])
+  const byKey = new Map<string, Set<Food>>()
+  // the same but for accents and punctuation: worth offering, not certain
+  const alike = new Map<string, Food>()
+  const put = (k: string, f: Food) => byKey.set(k, (byKey.get(k) ?? new Set()).add(f))
   for (const f of own) {
     put(nameKey(f.name, f.brand), f)
     put(nameKey(f.name), f)
+    if (f.nutrients.energy !== undefined) alike.set(searchKey(f.name), f)
   }
   const mine = await db.select({ id: recipes.id, name: recipes.name }).from(recipes).where(eq(recipes.userId, userId))
   const recipeKeys = new Set(mine.map((r) => nameKey(r.name)))
@@ -81,10 +84,10 @@ async function already(db: Db, userId: string) {
       if (kind === 'food' && byId.has(id)) madeFood.set(key, byId.get(id)!)
     }
   const food = (key: string) => {
-    const same = byKey.get(key) ?? []
+    const same = [...(byKey.get(key) ?? [])]
     return madeFood.get(key) ?? same.find((f) => nameKey(f.name, f.brand) === key) ?? null
   }
-  return { byId, byKey, recipeKeys, food }
+  return { byId, byKey, alike, recipeKeys, food }
 }
 
 /** One portion of a food that is a recipe under another name, as numbers for that recipe. */
@@ -101,13 +104,15 @@ export async function planLibrary(db: Db, user: User, list: Library[], choices: 
   const isNew = (r: LibraryRecipe) => !have.recipeKeys.has(r.key)
 
   const usedIn = new Map<string, Set<string>>()
-  for (const r of lib.recipes) for (const l of r.lines) usedIn.set(l.item, (usedIn.get(l.item) ?? new Set()).add(r.key))
+  // by name: rows of one name whose numbers disagree are several items, but still that name
+  for (const r of lib.recipes) for (const l of r.lines) usedIn.set(nameKey(l.name, l.brand), (usedIn.get(nameKey(l.name, l.brand)) ?? new Set()).add(r.key))
   const usedElsewhere = (item: string, recipe: string) => [...(usedIn.get(item) ?? [])].some((k) => k !== recipe)
   const recipeByKey = new Map(lib.recipes.map((r) => [r.key, r]))
   const lookalikes: string[] = []
   const known: string[] = lib.recipes.filter((r) => !isNew(r)).map((r) => r.name)
   const fileFoods = new Map<string, PickFood>()
   const byName = new Map<string, PickFood | null>()
+  const alike = new Map<string, PickFood>()
   const newFoods: LibraryPlan['foods'] = []
   for (const f of lib.foods) {
     const nameOnly = nameKey(f.name)
@@ -125,11 +130,29 @@ export async function planLibrary(db: Db, user: User, list: Library[], choices: 
     fileFoods.set(f.key, p)
     // without its brand a name counts only while one food of the file has it
     byName.set(nameOnly, byName.has(nameOnly) ? null : p)
+    alike.set(searchKey(f.name), p)
   }
 
   const fresh = lib.recipes.filter(isNew)
   const items: Record<string, PlanItem> = {}
   for (const l of fresh.flatMap((r) => r.lines)) items[l.item] ??= { key: l.item, name: l.name, brand: l.brand, sure: false, food: null, row: lib.rows[l.item] ?? null }
+
+  const lines = new Map<string, LibraryRecipe['lines']>()
+  for (const l of fresh.flatMap((r) => r.lines)) {
+    const same = lines.get(l.item)
+    if (same) same.push(l)
+    else lines.set(l.item, [l])
+  }
+  // the row's own numbers say otherwise (dry rice, cooked rice): the name alone is not enough then
+  const agrees = (it: PlanItem, food: PickFood) =>
+    !(it.row && it.row.basisUnit === food.basis.basisUnit && disagree(it.row, food.basis)) &&
+    (lines.get(it.key) ?? []).every((l) => {
+      const said = lib.lineEnergy[l.id]
+      const q = said === undefined ? null : fitAmount(food.basis, l)
+      if (said === undefined || !q) return true
+      const ours = nutrientsFor(food.basis, q).nutrients.energy ?? 0
+      return Math.abs(ours - said) <= Math.max(25, 0.25 * Math.max(ours, said))
+    })
 
   const search: PlanItem[] = []
   for (const it of Object.values(items)) {
@@ -137,26 +160,31 @@ export async function planLibrary(db: Db, user: User, list: Library[], choices: 
     const c = choices.items[it.key]
     if (c && c.use !== 'food') continue
     if (c && !c.id.startsWith('file:') && !have.byId.has(c.id)) continue
-    const inFile = fileFoods.get(it.key) ?? (it.brand ? null : byName.get(it.key))
+    const key = nameKey(it.name, it.brand)
+    const inFile = fileFoods.get(key) ?? (it.brand ? null : byName.get(key))
     if (inFile) {
       it.food = inFile
-      it.sure = true
+      it.sure = agrees(it, inFile)
       continue
     }
-    const own = (have.byKey.get(it.key) ?? []).filter((f) => f.nutrients.energy !== undefined)
-    const exact = own.filter((f) => nameKey(f.name, f.brand) === it.key)
-    const candidates = exact.length ? exact : own
-    if (candidates.length) {
-      it.food = pick(candidates[0])
-      it.sure = candidates.length === 1
+    const own = [...(have.byKey.get(key) ?? [])].filter((f) => f.nutrients.energy !== undefined)
+    const exact = own.filter((f) => nameKey(f.name, f.brand) === key)
+    const named = (exact.length ? exact : own).map(pick)
+    const right = named.filter((f) => agrees(it, f))
+    if (named.length) {
+      it.food = right[0] ?? named[0]
+      it.sure = right.length === 1
+      continue
+    }
+    const near = alike.get(searchKey(it.name)) ?? have.alike.get(searchKey(it.name))
+    if (near && searchKey(it.name)) {
+      it.food = 'basis' in near ? near : pick(near)
       continue
     }
     if (!c) search.push(it)
   }
   if (search.length > MAX_INGREDIENTS) throw new HttpError(413, 'too_many_rows', `At most ${MAX_INGREDIENTS} different ingredients per import`)
 
-  const lines = new Map<string, LibraryRecipe['lines']>()
-  for (const l of fresh.flatMap((r) => r.lines)) lines.set(l.item, [...(lines.get(l.item) ?? []), l])
   const lookUp = async (it: PlanItem) => {
     const { items: hits } = await searchFoods(db, user.id, { q: [it.name, it.brand].filter(Boolean).join(' ').slice(0, 120), page: 1, pageSize: 8, complete: false, sort: 'relevance' } as SearchInput, user.locale)
     const usable = hits.filter((f) => f.nutrients.energy !== undefined)
@@ -164,14 +192,7 @@ export async function planLibrary(db: Db, user: User, list: Library[], choices: 
     const best = same ?? usable.find((f) => similar(f, it.name, user.locale))
     if (!best) return
     it.food = pick(best)
-    // the row's own calories say otherwise (dry rice, cooked rice): the name alone is not enough then
-    it.sure = !!same && (lines.get(it.key) ?? []).every((l) => {
-      const said = lib.lineEnergy[l.id]
-      const q = said === undefined ? null : fitAmount(it.food!.basis, l)
-      if (said === undefined || !q) return true
-      const ours = nutrientsFor(it.food!.basis, q).nutrients.energy ?? 0
-      return Math.abs(ours - said) <= Math.max(25, 0.25 * Math.max(ours, said))
-    })
+    it.sure = !!same && agrees(it, it.food)
   }
   for (let i = 0; i < search.length; i += 4) await Promise.all(search.slice(i, i + 4).map(lookUp))
 
@@ -181,7 +202,7 @@ export async function planLibrary(db: Db, user: User, list: Library[], choices: 
   for (let i = 0; i < ids.length; i += 500)
     for (const f of await db.select().from(foods).where(inArray(foods.id, ids.slice(i, i + 500)))) if (f.status === 'active' || f.createdBy === user.id) picked[f.id] = pick(f)
 
-  return { plan: { recipes: fresh, items, foods: newFoods, lookalikes, have: known, unread: lib.unread }, picked }
+  return { plan: { recipes: fresh, items, foods: newFoods, lookalikes, have: known, unread: lib.unread, ignored: lib.ignored }, picked }
 }
 
 /** What this plan with these choices creates, for the numbers in the import's record. */

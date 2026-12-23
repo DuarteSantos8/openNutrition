@@ -244,3 +244,24 @@ describe('foods behind the imported rows', () => {
     expect((await call(upload, 'POST', '/x', { cookie: dave.cookie, body: form([['d.csv', longer]]) })).json.import.stats).toMatchObject({ foods: 1, linked: 2 })
   })
 })
+
+describe('a diary in Windows-1252', () => {
+  const bytes = (s: string) => Uint8Array.from([...s].map((c) => c.charCodeAt(0)))
+  const post = async (cookie: string, csv: string) => {
+    resetRateLimits()
+    const f = new FormData()
+    f.append('files', new File([bytes(csv)], 'diary.csv', { type: 'text/csv' }))
+    return (await call(upload, 'POST', '/x', { cookie, body: f })).json.import.stats
+  }
+  it('is not imported again when an earlier version stored its accents as \ufffd', async () => {
+    const cem = await signUp('cem')
+    const csv = 'Date,Meal,Name,Calories\n2026-09-10,Lunch,M\u00fcsli,200\n2026-09-10,Dinner,M\u00fcsli,200\n2026-09-10,Dinner,Cr\u00e8me br\u00fbl\u00e9e,300\n'
+    expect(await post(cem.cookie, csv)).toMatchObject({ entries: 3 })
+    expect((await h.db.select().from(diaryEntries).where(eq(diaryEntries.userId, cem.id))).map((e) => e.name).sort()).toEqual(['Cr\u00e8me br\u00fbl\u00e9e', 'M\u00fcsli', 'M\u00fcsli'])
+    // as 0.3.3 wrote them
+    for (const e of await h.db.select().from(diaryEntries).where(eq(diaryEntries.userId, cem.id))) await h.db.update(diaryEntries).set({ name: e.name.replace(/[^\x00-\x7f]/g, '\ufffd') }).where(eq(diaryEntries.id, e.id))
+    expect(await post(cem.cookie, csv)).toMatchObject({ entries: 0, duplicates: 3 })
+    // a third one that day, and another food with the same calories, are new
+    expect(await post(cem.cookie, `${csv}2026-09-10,Snacks,M\u00fcsli,200\n2026-09-10,Snacks,Toast,200\n`)).toMatchObject({ entries: 2, duplicates: 3 })
+  })
+})

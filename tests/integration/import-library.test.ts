@@ -12,7 +12,7 @@ import { GET as oneRecipe, PUT as putRecipe } from '@/app/api/v1/recipes/[id]/ro
 import { GET as pending } from '@/app/api/v1/admin/contributions/route'
 import { POST as addEntry } from '@/app/api/v1/diary/entries/route'
 import { GET as day } from '@/app/api/v1/diary/[date]/route'
-import { diaryEntries, foods } from '@/db/schema'
+import { diaryEntries, favouriteFoods, foods, recipeIngredients, userServings } from '@/db/schema'
 import { LICENSES } from '@/modules/sources/licenses'
 import { resetRateLimits } from '@/server/ratelimit'
 
@@ -232,7 +232,7 @@ describe('the harder cases', () => {
   it('300 foods, 240 of them only a name', async () => {
     const csv = HEAD + Array.from({ length: 300 }, (_, i) => (i < 60 ? `,,,Star snack ${i}q,,1,portion,${50 + i},${100 + i},5,10,3` : `,,,Star snack ${i}q,,,,,,,,`)).join('\n')
     const p = (await send(eve, csv, { preview: true })).json.library
-    expect(p.unread).toHaveLength(240)
+    expect([p.unread.length, p.more]).toEqual([200, 40])
     const r = await send(eve, csv)
     expect(r.json.import.stats).toMatchObject({ foods: 60, skipped: 240 })
     expect((await send(eve, csv)).json.import.stats).toMatchObject({ foods: 0 })
@@ -261,5 +261,85 @@ describe('the harder cases', () => {
     expect(p.unread).toEqual([])
     expect(p.foods).toHaveLength(4)
     expect((await call(template, 'GET', '/x')).status).toBe(401)
+  })
+})
+
+describe('what a second look found', () => {
+  let kim: Person
+  beforeAll(async () => {
+    resetRateLimits()
+    kim = await signUp('kim')
+  })
+  const preview = async (csv: string) => (await send(kim, csv, { preview: true })).json.library
+
+  it('rows of one name with different numbers become two foods, each with its own numbers', async () => {
+    const csv = `${HEAD}Dry pan,1,,Orbit grain,,100,g,,350,,,\nWet pan,1,,Orbit grain,,100,g,,130,,,\n`
+    const p = await preview(csv)
+    const keys = Object.keys(p.items)
+    expect(keys).toHaveLength(2)
+    const r = await send(kim, csv, { choices: { items: Object.fromEntries(keys.map((k) => [k, { use: 'row' }])) } })
+    expect(r.json.import.stats).toMatchObject({ recipes: 2, foods: 2 })
+    const energy = Object.fromEntries((await recipesOf(kim)).map((x) => [x.name, x.nutrition.total.energy]))
+    expect(energy).toEqual({ 'Dry pan': 350, 'Wet pan': 130 })
+    // next time the numbers say which of the two it is
+    const again = await preview(`${HEAD}Third pan,1,,Orbit grain,,50,g,,65,,,\n`)
+    expect(Object.values(again.items)).toMatchObject([{ sure: true, food: { basis: { nutrients: { energy: 130 } } } }])
+    await takeBack(kim, r.json.import.id)
+  })
+
+  it('an own food with other numbers than the row is not certain', async () => {
+    const p = await preview(`${HEAD}Pan,1,,Comet rice,,100,g,,350,,,\n,,,Comet rice,,100,g,,130,,,\n`)
+    expect(Object.values(p.items)).toMatchObject([{ sure: false, food: { id: 'file:comet rice' }, row: { nutrients: { energy: 350 } } }])
+  })
+
+  it('names that differ by an accent are offered, not taken', async () => {
+    const p = await preview(`${HEAD}Pan,1,,Pate,,100,g,,,,,\n,,,Pâté,,100,g,,300,,,\n`)
+    expect(p.items.pate).toMatchObject({ sure: false, food: { name: 'Pâté' } })
+  })
+
+  it('an ingredient called constructor comes over', async () => {
+    const r = await send(kim, `${HEAD}Pun pie,1,,constructor,,100,g,,,,,\nPun pie,,,Carrot,,100,g,,,,,\n,,,constructor,,100,g,,120,,,\n`)
+    expect(r.json.import.stats).toMatchObject({ recipes: 1, foods: 1, waiting: 0 })
+    expect((await recipesOf(kim))[0].ingredients.map((i: { name: string }) => i.name)).toEqual(['constructor', 'Carrots, raw'])
+    await takeBack(kim, r.json.import.id)
+  })
+
+  it('undo keeps foods marked as a favourite or given a portion', async () => {
+    const r = await send(kim, HEAD + ['Star fav', 'Star portion', 'Star plain'].map((n) => `,,,${n},,100,g,,120,,,`).join('\n'))
+    const [fav] = await mine(kim, 'star fav')
+    const [portion] = await mine(kim, 'star portion')
+    await h.db.insert(favouriteFoods).values({ userId: kim.id, foodId: fav.id })
+    await h.db.insert(userServings).values({ userId: kim.id, foodId: portion.id, label: 'bowl', quantity: 80, unit: 'g' })
+    expect((await takeBack(kim, r.json.import.id)).json).toMatchObject({ foods: 1, kept: 2 })
+    expect((await h.db.select().from(foods).where(eq(foods.createdBy, kim.id))).map((f) => f.name).sort()).toEqual(['Star fav', 'Star portion'])
+  })
+
+  it('a long list of unreadable rows is counted, not sent', async () => {
+    const p = await preview(HEAD + Array.from({ length: 1000 }, (_, i) => `,,,Star ${i},,,,,,,,`).join('\n'))
+    expect(p.unread).toHaveLength(200)
+    expect(p.more).toBe(800)
+  })
+
+  it('refuses more unknown ingredients than one request can look up, and more rows than it reads', async () => {
+    const many = await send(kim, HEAD + Array.from({ length: 501 }, (_, i) => `R${i % 5},1,,Nebula ${i},,1,g,,,,,`).join('\n'), { preview: true })
+    expect([many.status, many.json.error.code]).toEqual([413, 'too_many_rows'])
+    const rows = await send(kim, `${HEAD}${',,,A,,100,g,,50,,,\n'.repeat(50_002)}`, { preview: true })
+    expect([rows.status, rows.json.error.code]).toEqual([413, 'too_many_rows'])
+  })
+
+  it('says which columns are not used and which chosen file cannot be read', async () => {
+    const p = (await send(kim, [['a.csv', 'name,amount,unit,kcal,mood\nA,100,g,50,good\n'], ['b.csv', 'x,y\n1,2\n']], { preview: true })).json
+    expect(p.library.ignored).toEqual(['mood'])
+    expect(p.unreadable).toEqual(['b.csv'])
+  })
+
+  it('ingredients and kept ones together stay under the limit of a recipe', async () => {
+    const [carrot] = await h.db.select().from(foods).where(eq(foods.name, 'Carrots, raw'))
+    await send(kim, `${HEAD}Limit pot,1,,Carrot,,100,g,,,,,\n`)
+    const pot = (await recipesOf(kim)).find((x) => x.name === 'Limit pot')!
+    const [ing] = await h.db.select().from(recipeIngredients).where(eq(recipeIngredients.recipeId, pot.id))
+    const put = (n: number) => call(putRecipe, 'PUT', '/x', { cookie: kim.cookie, params: { id: pot.id }, body: { name: 'Limit pot', servings: 1, ingredients: Array.from({ length: n }, () => ({ foodId: carrot.id, amount: 1, unit: 'g' })), keep: [ing.id] } })
+    expect((await put(200)).status).toBe(400)
+    expect((await put(199)).status).toBe(200)
   })
 })
