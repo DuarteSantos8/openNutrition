@@ -4,7 +4,7 @@
 // logged days; incomplete days say so in the tooltip and the table.
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useMemo, useEffect, useState } from 'react'
 import { weekStartOf } from '@/lib/week'
 import { missingText } from '@/lib/client/checkin'
 import { useApp } from '@/components/AppProvider'
@@ -63,6 +63,7 @@ const MACRO_FALLBACK: Record<string, string> = { protein: 'var(--protein)', carb
 const ms = (iso: string) => Date.parse(iso + 'T12:00:00Z')
 
 export default function StatsPage() {
+  const [weigh] = useState(useSearchParams().has('weigh'))
   const { t, fmt, user } = useApp()
   const router = useRouter()
   const [range, setRange] = useState<(typeof RANGES)[number]>('30')
@@ -299,7 +300,9 @@ export default function StatsPage() {
           weight: data && <WeightCard key={String(data.weightGoal?.kg)} weights={weights} goalInfo={data.weightGoal} user={user} short={short} monthName={monthName} />,
           measurements: data && <MeasurementsCard short={short} monthName={monthName} />,
         }
-        const shown = statsVisible(user.settings.stats)
+        const chosen = statsVisible(user.settings.stats)
+        // asked to weigh in with the card hidden: it is there for this visit, or the step would lead nowhere
+        const shown = weigh && !chosen.includes('weight') ? (['weight', ...chosen] as typeof chosen) : chosen
         // the period picker sits right above the first card it changes (none shown: at the end, so the empty note still has a place);
         // from there it stays at the top of the screen while scrolling, so the period can be changed from any card
         const firstRanged = shown.find((id) => STATS_RANGED.includes(id))
@@ -352,6 +355,10 @@ function WeightCard({ weights, goalInfo, user, short, monthName }: { weights: { 
   const { t, fmt, setUser } = useApp()
   // /stats?weigh=1 (Today, Getting started) goes straight to the scale
   const [log, setLog] = useState(useSearchParams().has('weigh'))
+  // once: not again after a reload, on the way back or when the goal changes
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('weigh')) window.history.replaceState(null, '', '/stats')
+  }, [])
   const [goalOpen, setGoalOpen] = useState(false)
   const [all, setAll] = useState(false)
   const last = weights[weights.length - 1]

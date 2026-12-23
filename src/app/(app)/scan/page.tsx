@@ -77,7 +77,6 @@ export default function ScanPage() {
     <>
       <Header title={t('scan.title')} back={{ label: t('common.back'), to: '/' }} />
       <BarcodeScanner onDetected={lookup} paused={paused} rearm={rearm} />
-      <p className="small muted mb-4">{t('scan.permission')}</p>
 
       <form
         className="flex gap-2 mb-4"
@@ -87,7 +86,7 @@ export default function ScanPage() {
         }}
       >
         <input className="field" inputMode="numeric" autoComplete="off" placeholder={t('scan.manual')} aria-label={t('scan.manual')} value={manual} onChange={(e) => setManual(e.target.value.replace(/[^\d\s]/g, ''))} />
-        <button className="btn tinted sm" disabled={!manual.trim() || state.kind === 'looking'}>{t('scan.lookup')}</button>
+        <button className="btn tinted sm !w-auto shrink-0 whitespace-nowrap px-4" disabled={!manual.trim() || state.kind === 'looking'}>{t('scan.lookup')}</button>
       </form>
 
       <div aria-live="polite">

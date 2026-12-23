@@ -31,45 +31,57 @@ function factor(f: Field, o: FormOpts): number {
   return f === 'alcohol' && o.basis === 'ml' ? 1 / ALCOHOL_G_PER_ML : 1
 }
 
-export function toForm(n: NutrientMap, o: FormOpts): FormValues {
-  return Object.fromEntries(
-    PRODUCT_FIELDS.map((f) => {
-      const v = n[codeOf(f) as keyof NutrientMap]
-      const p = f === 'energy' && o.kj ? 1 : f === 'alcohol' ? 10 : 100
-      return [f, v === undefined ? null : Math.round(v * factor(f, o) * p) / p]
-    }),
-  )
+/** What the numbers on screen are about. `serving`: they are for one serving of that size, else for 100. */
+export interface View extends FormOpts {
+  serving?: number | null
 }
 
 /** "% vol" is a share of the drink, the same for a glass and for 100 ml */
 const isShare = (f: Field, basis: 'g' | 'ml') => f === 'alcohol' && basis === 'ml'
-const round = (v: number, f: Field) => Math.round(v * (f === 'alcohol' ? 10 : 100)) / (f === 'alcohol' ? 10 : 100)
+/** How many of what the form shows one stored unit per 100 is. */
+const shows = (f: Field, v: View) => factor(f, v) * (v.serving && !isShare(f, v.basis) ? v.serving / 100 : 1)
 
-/** The same product shown for one serving instead of 100, or back: `k` is serving / 100, or 100 / serving. */
-export function rescale(vals: FormValues, k: number, basis: 'g' | 'ml'): FormValues {
-  return Object.fromEntries(Object.entries(vals).map(([f, v]) => [f, v === null || isShare(f as Field, basis) ? v : round(v * k, f as Field)]))
+export function toForm(n: NutrientMap, o: View): FormValues {
+  return Object.fromEntries(
+    PRODUCT_FIELDS.map((f) => {
+      const v = n[codeOf(f) as keyof NutrientMap]
+      // for one serving of 10 g a tenth more matters: one digit more than for 100
+      const p = f === 'energy' && o.kj ? 1 : f === 'alcohol' ? 10 : o.serving ? 1000 : 100
+      return [f, v === undefined ? null : Math.round(v * shows(f, o) * p) / p]
+    }),
+  )
 }
 
-/** The form after a switch between g and ml: alcohol changes between grams and "% vol", all else is read off the label. */
-export function switchBasis(vals: FormValues, to: 'g' | 'ml'): FormValues {
-  if (vals.alcohol == null) return vals
-  return { ...vals, alcohol: round(to === 'ml' ? vals.alcohol / ALCOHOL_G_PER_ML : vals.alcohol * ALCOHOL_G_PER_ML, 'alcohol') }
+/**
+ * The form after a switch between 100 and one serving, or between g and ml. A number nobody touched is
+ * shown anew from the product itself, so switching there and back changes nothing; a typed one is converted.
+ */
+export function reshow(vals: FormValues, was: View, now: View, from?: FormSource | null): FormValues {
+  const before = from ? toForm(from.nutrients, was) : {}
+  const after = from ? toForm(from.nutrients, now) : {}
+  return Object.fromEntries(
+    Object.entries(vals).map(([key, v]) => {
+      const f = key as Field
+      const k = shows(f, now) / shows(f, was)
+      if (v === null || k === 1) return [key, v]
+      const p = f === 'alcohol' ? 10 : now.serving ? 1000 : 100
+      return [key, from && v === before[f] ? after[f] : Math.round(v * k * p) / p]
+    }),
+  )
 }
 
 /** The form's values as stored per 100: `serving` when they were typed for one serving of that size. */
-export function fromForm(vals: FormValues, o: FormOpts & { serving?: number | null; from?: FormSource | null }): Record<string, number> {
+export function fromForm(vals: FormValues, o: View & { from?: FormSource | null }): Record<string, number> {
   const before = o.from?.nutrients ?? {}
   // what the form showed before anybody typed: such a number is stored as it was, not rounded
-  const loaded: FormValues = o.from ? toForm(before, { ...o, basis: o.from.basisUnit === 'ml' ? 'ml' : 'g' }) : {}
-  const based = o.from && o.from.basisUnit !== o.basis ? switchBasis(loaded, o.basis) : loaded
-  const shown = o.serving ? rescale(based, o.serving / 100, o.basis) : based
+  const shown: FormValues = o.from ? toForm(before, o) : {}
   const out: Record<string, number> = { ...(before as Record<string, number>) }
   for (const f of PRODUCT_FIELDS) {
     const v = vals[f]
     const code = codeOf(f)
     if (v === null || v === undefined) delete out[code]
     else if (code in out && v === shown[f]) continue
-    else out[code] = (v / factor(f, o)) * (o.serving && !isShare(f, o.basis) ? 100 / o.serving : 1)
+    else out[code] = v / shows(f, o)
   }
   return out
 }
@@ -85,7 +97,7 @@ export function keepServings(first: Portion | null, from: FormSource | null, bas
 }
 
 /** The kcal the typed macros (and alcohol) add up to, for what the form is about (100 g or one serving). */
-export function macroKcal(vals: FormValues, o: FormOpts & { serving?: number | null }): number | null {
+export function macroKcal(vals: FormValues, o: View): number | null {
   const kcal = atwaterKcal(fromForm(vals, o))
   return kcal === null ? null : Math.round((kcal * (o.serving ?? 100)) / 100)
 }

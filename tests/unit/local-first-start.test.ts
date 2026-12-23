@@ -1,0 +1,223 @@
+// The on-phone database: closing the app, a full disk or storage that does not answer must never cost
+// anybody a diary, at the first start, later, or during a restore. PGlite and the web view's storage are
+// stand-ins here: `dirs` is what lies on the phone, `die` is the step at which the app is closed.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+interface Dir { rows: number; diary: boolean; tables: boolean; broken?: boolean }
+const w = vi.hoisted(() => ({
+  files: new Map<string, string>(),
+  dirs: new Map<string, { rows: number; diary: boolean; tables: boolean; broken?: boolean }>(),
+  opened: [] as { name: string; spare: number; packed: boolean }[],
+  locked: 0, seed: true, storageDown: false, handleDown: false, lookupDown: false, removeDown: false, full: false,
+  step: 0, die: 0, dead: false,
+}))
+/** Every change on the phone is a step; from step `die` on nothing happens any more. */
+const step = vi.hoisted(() => () => {
+  w.step++
+  if (w.die && w.step >= w.die) w.dead = true
+  if (w.dead) throw new Error('closed')
+})
+const named = (name: string, message = name) => Object.assign(new Error(message), { name })
+
+vi.mock('../../local/migrations.gen', () => ({ MIGRATIONS: [] }))
+vi.mock('../../local/shims/fs', () => ({
+  readFile: async (p: string) => {
+    if (w.storageDown) throw new Error('storage does not answer')
+    if (!w.files.has(p)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+    return w.files.get(p)!
+  },
+  writeFile: async (p: string, d: string) => { step(); w.files.set(p, d) },
+  rm: async (p: string) => { step(); w.files.delete(p) },
+}))
+vi.mock('@electric-sql/pglite/opfs-ahp', () => ({ OpfsAhpFS: class { constructor(public name: string, public o: { maintainedPoolSize: number }) {} closeFs = async () => {} } }))
+vi.mock('@electric-sql/pglite', () => ({
+  PGlite: class {
+    waitReady: Promise<void>
+    name = ''
+    constructor(o: { fs?: { name: string; o: { maintainedPoolSize: number } }; loadDataDir?: Blob }) {
+      if (!o.fs) { this.waitReady = Promise.resolve(); this.name = '(probe)'; return }
+      this.name = o.fs.name
+      w.opened.push({ name: this.name, spare: o.fs.o.maintainedPoolSize, packed: !!o.loadDataDir })
+      this.waitReady = (async () => {
+        if (w.locked > 0) { w.locked--; throw named('NoModificationAllowedError') }
+        if (!w.dirs.has(this.name)) {
+          step()
+          if (w.full) throw named('QuotaExceededError')
+          const text = o.loadDataDir ? await o.loadDataDir.text() : ''
+          w.dirs.set(this.name, { rows: 0, diary: false, tables: false, broken: true })
+          step()
+          w.dirs.set(this.name, { rows: o.loadDataDir ? 14000 : 0, diary: text.includes('diary'), tables: !!o.loadDataDir })
+        }
+        if (w.dirs.get(this.name)!.broken) throw new Error('does not start')
+      })()
+      this.waitReady.catch(() => {})
+    }
+    close = async () => {}
+    exec = async () => {}
+    query = async (q: string) => {
+      const d: Dir | undefined = w.dirs.get(this.name)
+      if (!d) return { rows: [] }
+      if (/information_schema/.test(q)) return { rows: [{ n: d.tables ? 1 : 0 }] }
+      if (/from foods/.test(q)) return { rows: d.rows ? [1] : [] }
+      if (/from diary_entries/.test(q)) return { rows: d.diary ? [1] : [] }
+      return { rows: [] }
+    }
+  },
+}))
+vi.mock('drizzle-orm/pglite', () => ({
+  drizzle: (c: { name: string }) => ({ name: c.name, dialect: { migrate: async () => { step(); w.dirs.get(c.name)!.tables = true } }, session: {} }),
+}))
+
+const load = async () => {
+  vi.resetModules()
+  delete (globalThis as { __onDb?: unknown }).__onDb
+  Object.assign(w, { step: 0, dead: false })
+  return import('../../local/shims/db')
+}
+/** One start of the app: a new worker. */
+const start = async () => (await (await load()).getDb()) as unknown as { name: string }
+
+const HOME = 'opennutrition'
+const mine: Dir = { rows: 14500, diary: true, tables: true }
+const backup = () => new Blob([Uint8Array.from([0x1f, 0x8b]), 'diary'])
+
+beforeEach(() => {
+  Object.assign(w, { files: new Map(), dirs: new Map(), opened: [], locked: 0, seed: true, storageDown: false, handleDown: false, lookupDown: false, removeDown: false, full: false, die: 0 })
+  vi.useFakeTimers({ toFake: ['setTimeout'], shouldAdvanceTime: true, advanceTimeDelta: 400 })
+  vi.stubGlobal('navigator', {
+    userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140',
+    storage: { getDirectory: async () => {
+      if (w.handleDown) throw named('UnknownError')
+      return {
+        getDirectoryHandle: async (n: string) => {
+          if (w.lookupDown) throw named('UnknownError')
+          if (!w.dirs.has(n)) throw named('NotFoundError')
+        },
+        removeEntry: async (n: string) => {
+          step()
+          if (w.removeDown) throw named('NoModificationAllowedError')
+          if (!w.dirs.delete(n)) throw named('NotFoundError')
+        },
+      }
+    } },
+  })
+  vi.stubGlobal('FileSystemFileHandle', class { createSyncAccessHandle() {} })
+  vi.stubGlobal('indexedDB', { databases: async () => [] })
+  vi.stubGlobal('fetch', async () => ({ ok: w.seed, blob: async () => new Blob(['seed']) }))
+  // the backup's check unpacks it; here it only has to say yes
+  vi.stubGlobal('DecompressionStream', class { readable = new Blob(['PG_VERSION']).stream(); writable = new WritableStream() })
+})
+
+describe('the first start on the phone', () => {
+  it('unpacks the catalogue once, and later starts only open it', async () => {
+    await start()
+    await start()
+    expect(w.opened).toEqual([{ name: HOME, spare: 400, packed: true }, { name: HOME, spare: 150, packed: false }])
+    expect([...w.files]).toEqual([['/.database-name', HOME]])
+  })
+
+  it('closed at any step, the next start comes up with the catalogue and leaves nothing behind', async () => {
+    for (let at = 1; at < 12; at++) {
+      Object.assign(w, { files: new Map(), dirs: new Map(), die: at })
+      const died = await start().then(() => false, () => true)
+      w.die = 0
+      await start()
+      expect([...w.dirs.values()], `closed at step ${at}`).toEqual([{ rows: 14000, diary: false, tables: true }])
+      expect([...w.files.keys()], `closed at step ${at}`).toEqual(['/.database-name'])
+      if (!died) return expect(at).toBeGreaterThan(4)
+    }
+    throw new Error('it never got through')
+  })
+
+  it('one that an older version left without tables is made again', async () => {
+    w.dirs.set(HOME, { rows: 0, diary: false, tables: false })
+    await start()
+    expect([...w.dirs.values()]).toEqual([{ rows: 14000, diary: false, tables: true }])
+    const { name } = await start()
+    expect(w.dirs.has(name)).toBe(true)
+  })
+
+  it('without the catalogue the app starts empty and gets it at the next start, unless it is in use', async () => {
+    w.seed = false
+    const { name } = await start()
+    w.seed = true
+    await start()
+    expect([...w.dirs.values()]).toEqual([{ rows: 14000, diary: false, tables: true }])
+    w.files.clear()
+    w.dirs = new Map([[name, { rows: 0, diary: true, tables: true }]])
+    await start()
+    expect([...w.dirs]).toEqual([[HOME, { rows: 0, diary: true, tables: true }]])
+    expect(w.files.get('/.database-name')).toBe(HOME)
+  })
+})
+
+describe('a diary on the phone stays', () => {
+  const kept = () => expect(w.dirs.get(HOME)).toEqual(mine)
+  it.each([['noted by an older version', true], ['without a note', false]])('%s: opened as it is', async (_, note) => {
+    if (note) w.files.set('/.catalogue-loaded', '1')
+    w.dirs.set(HOME, { ...mine })
+    expect((await start()).name).toBe(HOME)
+    kept()
+  })
+  it('when the files are still held by the page before, it waits', async () => {
+    w.dirs.set(HOME, { ...mine })
+    w.locked = 3
+    expect((await start()).name).toBe(HOME)
+    kept()
+  })
+  it('when storage, the folder or the database does not answer: an error, and the next start is as before', async () => {
+    for (const note of [true, false])
+      for (const what of ['storageDown', 'lookupDown', 'handleDown', 'broken'] as const) {
+        // without any note and without access there is nothing that says a diary exists
+        if (!note && what === 'handleDown') continue
+        w.files = new Map(note ? [['/.catalogue-loaded', '1']] : [])
+        w.dirs = new Map([[HOME, { ...mine, broken: what === 'broken' }]])
+        if (what !== 'broken') w[what] = true
+        await expect(start(), what).rejects.toThrow()
+        if (what !== 'broken') w[what] = false
+        w.dirs.get(HOME)!.broken = undefined
+        expect((await start()).name).toBe(HOME)
+        kept()
+      }
+  })
+})
+
+describe('restoring a backup', () => {
+  it.each([true, false])('closed at any step: the old diary or the restored one, never neither (noted: %s)', async (note) => {
+    const seen = new Set<string>()
+    for (let at = 1; at < 20; at++) {
+      Object.assign(w, { files: new Map(note ? [['/.catalogue-loaded', '1']] : []), dirs: new Map([[HOME, { ...mine }]]), die: 0 })
+      const m = await load()
+      await m.getDb()
+      Object.assign(w, { step: 0, die: at })
+      const died = await m.restore(backup()).then(() => w.dead, () => true)
+      w.die = 0
+      const { name } = await start()
+      expect(w.dirs.get(name)!.diary, `closed at step ${at}`).toBe(true)
+      expect(w.dirs.size, `closed at step ${at}`).toBe(1)
+      seen.add(name === HOME ? 'old' : 'restored')
+      if (!died) return expect(seen).toEqual(new Set(['old', 'restored']))
+    }
+    throw new Error('it never got through')
+  })
+  it('with a full disk: an error, and the app goes on with the old diary', async () => {
+    w.dirs.set(HOME, { ...mine })
+    const m = await load()
+    await m.getDb()
+    w.full = true
+    await expect(m.restore(backup())).rejects.toThrow('Quota')
+    expect(((await m.getDb()) as unknown as { name: string }).name).toBe(HOME)
+    expect([...w.dirs]).toEqual([[HOME, mine]])
+  })
+  it('when the old one cannot be deleted, the restored one counts and the next start clears up', async () => {
+    w.dirs.set(HOME, { ...mine })
+    const m = await load()
+    await m.getDb()
+    w.removeDown = true
+    await m.restore(backup())
+    w.removeDown = false
+    const { name } = await start()
+    expect(name).not.toBe(HOME)
+    expect([...w.dirs.keys()]).toEqual([name])
+  })
+})

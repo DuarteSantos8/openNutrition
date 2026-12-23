@@ -1,7 +1,7 @@
 'use client'
 // Contribute a missing product from its nutrition label. Empty fields stay unknown.
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from '@/components/AppProvider'
 import { defaultMeal } from '@/components/AddSheet'
 import { FoodSheet, sheetFoodFromFood, type SheetFood } from '@/components/FoodSheet'
@@ -11,7 +11,7 @@ import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { goBack, localISO } from '@/lib/client/format'
 import type { Food } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
-import { fromForm, keepServings, macroKcal, rescale, switchBasis, toForm } from '@/lib/client/productForm'
+import { fromForm, keepServings, macroKcal, reshow, toForm, type View } from '@/lib/client/productForm'
 import { SODIUM_TO_SALT } from '@/lib/nutrients/units'
 
 // EU labels state salt; we store sodium (salt / 2.5).
@@ -41,7 +41,9 @@ export default function ContributePage() {
   const [per, setPer] = useState<'100' | 'serving'>('100')
   const [vals, setVals] = useState<Record<string, number | null>>({})
   const [servingLabel, setServingLabel] = useState('')
-  const [servingSize, setServingSize] = useState<number | null>(null)
+  const [servingSize, setSize] = useState<number | null>(null)
+  // the size the numbers were last shown for, while the field is being emptied and typed anew
+  const lastSize = useRef<number | null>(null)
   const [pkg, setPkg] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -66,7 +68,8 @@ export default function ContributePage() {
     const s = f.servings?.[0]
     if (s && s.unit !== 'serving') {
       setServingLabel(s.label)
-      setServingSize(s.quantity)
+      lastSize.current = s.quantity
+      setSize(s.quantity)
     }
     setPkg(f.packageQuantity ?? null)
   }, [existing.data, filled, user.energyUnit])
@@ -89,6 +92,18 @@ export default function ContributePage() {
   const ai = useApi<{ enabled: boolean; consentRequired: boolean }>('/api/v1/ai/status')
   const [reading, setReading] = useState(false)
   const [readOk, setReadOk] = useState<null | { fromServing: boolean; needWeight?: boolean }>(null)
+  const kj = user.energyUnit === 'kj'
+  const view: View = { kj, basis, serving: per === 'serving' ? servingSize : null }
+  const setServingSize = (v: number | null) => {
+    const from = existing.data?.food
+    if (v && from && per === 'serving' && lastSize.current) {
+      // only the size corrected, no number typed: the numbers are the product's, so they follow
+      const was = toForm(from.nutrients, { kj, basis, serving: lastSize.current })
+      if (FIELDS.every((f) => (vals[f.key] ?? null) === was[f.key])) setVals(toForm(from.nutrients, { kj, basis, serving: v }))
+    }
+    if (v) lastSize.current = v
+    setSize(v)
+  }
   async function readLabel(file: File) {
     setReading(true)
     setError(null)
@@ -104,7 +119,7 @@ export default function ContributePage() {
       }
       // a label rarely repeats the alcohol in its table: what was typed stays
       // (in g it was per 100, which a label for one serving of unknown weight can not tell)
-      setVals((s) => ({ ...next, alcohol: label.perServing && label.basisUnit === 'g' ? null : ((label.basisUnit === basis ? s : switchBasis(s, label.basisUnit)).alcohol ?? null) }))
+      setVals((s) => ({ ...next, alcohol: label.perServing && label.basisUnit === 'g' ? null : (reshow(s, view, { kj, basis: label.basisUnit }).alcohol ?? null) }))
       // values per serving without a printed weight: the form asks for the weight
       setPer(label.perServing ? 'serving' : '100')
       setBasis(label.basisUnit)
@@ -118,14 +133,28 @@ export default function ContributePage() {
       setReading(false)
     }
   }
-  const kj = user.energyUnit === 'kj'
   // no energy typed yet, but all three macros: offered with one tap, never filled in unasked (#116)
-  const fromMacros = vals.energy == null && (per === '100' || servingSize) ? macroKcal(vals, { kj, basis, serving: per === 'serving' ? servingSize : null }) : null
+  const fromMacros = vals.energy == null && (per === '100' || servingSize) ? macroKcal(vals, view) : null
 
   /** On an empty form the switch says what the packet prints; on a saved product its numbers are known, so they follow. */
   function changePer(next: '100' | 'serving') {
-    if (next !== per && fromId && servingSize) setVals((s) => rescale(s, next === 'serving' ? servingSize / 100 : 100 / servingSize, basis))
+    const serving = servingSize ?? lastSize.current
+    if (next !== per && fromId && serving) {
+      const now: View = { kj, basis, serving: next === 'serving' ? serving : null }
+      setVals((s) => reshow(s, { ...now, serving: next === 'serving' ? null : serving }, now, existing.data?.food))
+    }
     setPer(next)
+  }
+
+  /** g or ml: alcohol changes between grams and "% vol", everything else is read off the label. */
+  function changeBasis(next: 'g' | 'ml') {
+    if (next === basis) return
+    const serving = per === 'serving' ? (servingSize ?? lastSize.current) : null
+    setVals((s) =>
+      // for one serving of a size nobody said, grams and a share have nothing to do with each other
+      per === 'serving' && !serving ? { ...s, alcohol: null } : reshow(s, { kj, basis, serving }, { kj, basis: next, serving }, existing.data?.food),
+    )
+    setBasis(next)
   }
 
   async function submit(e: React.FormEvent) {
@@ -134,7 +163,7 @@ export default function ContributePage() {
     setError(null)
     // what the form does not show (vitamins, further portions) stays as it was
     const from = existing.data?.food ?? null
-    const nutrients = fromForm(vals, { kj, basis, serving: per === 'serving' ? servingSize : null, from })
+    const nutrients = fromForm(vals, { ...view, from })
     try {
       const r = await api<{ food: Food }>(editId ? `/api/v1/foods/${editId}` : '/api/v1/foods', {
         method: editId ? 'PUT' : 'POST',
@@ -203,7 +232,7 @@ export default function ContributePage() {
           <div className="flex items-center justify-between gap-3 mb-3">
             <span className="small muted">{t('contribute.unit')}</span>
             <span style={{ width: 120 }}>
-              <Segmented label={t('contribute.unit')} value={basis} onChange={(b) => { if (b !== basis) setVals((s) => switchBasis(s, b)); setBasis(b) }} options={[{ value: 'g', label: 'g' }, { value: 'ml', label: 'ml' }]} />
+              <Segmented label={t('contribute.unit')} value={basis} onChange={changeBasis} options={[{ value: 'g', label: 'g' }, { value: 'ml', label: 'ml' }]} />
             </span>
           </div>
           {per === 'serving' && (

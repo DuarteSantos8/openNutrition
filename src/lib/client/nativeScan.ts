@@ -19,9 +19,9 @@ export function fromNativeFormat(format: string | undefined): BarcodeFormat {
 /** The person closed the scanner: not an error to show. */
 export const scanCancelled = (e: unknown) => /cancel/i.test(e instanceof Error ? e.message : String(e))
 
-/** Opens the native scanner; the first code it reads, or null when nothing was read. */
-export async function scanNative(): Promise<{ code: string; format: BarcodeFormat } | null> {
-  const r = await callNative<{ barcodes?: { rawValue?: string; format?: string }[] }>('BarcodeScanner', 'scan', { formats: NATIVE_SCAN_FORMATS })
+/** Opens the native scanner; the first code it reads, or null when nothing was read. `light` is the word on its lamp button. */
+export async function scanNative(light: string): Promise<{ code: string; format: BarcodeFormat } | null> {
+  const r = await callNative<{ barcodes?: { rawValue?: string; format?: string }[] }>('BarcodeScanner', 'scan', { formats: NATIVE_SCAN_FORMATS, light })
   const b = r.barcodes?.find((x) => x.rawValue)
   return b?.rawValue ? { code: b.rawValue, format: fromNativeFormat(b.format) } : null
 }

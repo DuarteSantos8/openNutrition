@@ -10,6 +10,7 @@ import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.Size;
 import android.util.TypedValue;
@@ -21,10 +22,12 @@ import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.camera.core.Camera;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.ImageAnalysis;
 import androidx.camera.core.ImageProxy;
 import androidx.camera.core.Preview;
+import androidx.camera.core.TorchState;
 import androidx.camera.core.resolutionselector.ResolutionSelector;
 import androidx.camera.core.resolutionselector.ResolutionStrategy;
 import androidx.camera.lifecycle.ProcessCameraProvider;
@@ -55,11 +58,13 @@ public class ScanActivity extends AppCompatActivity {
     static final String EXTRA_VALUE = "value";
     static final String EXTRA_FORMAT = "format";
     static final String EXTRA_ERROR = "error";
+    static final String EXTRA_LIGHT = "light";
 
     private final AtomicBoolean done = new AtomicBoolean(false);
     private ExecutorService analysisThread;
     private BarcodeReader scanner;
     private PreviewView preview;
+    private TextView light;
     private boolean warned;
 
     private final ActivityResultLauncher<String> askForCamera = registerForActivityResult(
@@ -93,11 +98,26 @@ public class ScanActivity extends AppCompatActivity {
         int side = dp(48);
         FrameLayout.LayoutParams closeAt = new FrameLayout.LayoutParams(side, side, Gravity.TOP | Gravity.START);
         root.addView(close, closeAt);
+        light = new TextView(this);
+        light.setText(getIntent().getStringExtra(EXTRA_LIGHT));
+        light.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        light.setGravity(Gravity.CENTER);
+        light.setMinHeight(side);
+        light.setPadding(dp(24), 0, dp(24), 0);
+        light.setFocusable(true);
+        light.setClickable(true);
+        showLight(false);
+        // only once the camera says that it has a light
+        light.setVisibility(View.GONE);
+        FrameLayout.LayoutParams lightAt = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        root.addView(light, lightAt);
         // under the status bar and beside a cutout, wherever they are on this phone
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             closeAt.setMargins(bars.left + dp(8), bars.top + dp(8), bars.right + dp(8), 0);
             close.setLayoutParams(closeAt);
+            lightAt.setMargins(bars.left + dp(8), 0, bars.right + dp(8), bars.bottom + dp(32));
+            light.setLayoutParams(lightAt);
             return insets;
         });
         setContentView(root);
@@ -139,17 +159,33 @@ public class ScanActivity extends AppCompatActivity {
                         .build();
                     analysis.setAnalyzer(analysisThread, this::read);
                     // the back camera; a device that only has another one (a tablet, a Chromebook) uses that
-                    CameraSelector camera = provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+                    CameraSelector which = provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
                         ? CameraSelector.DEFAULT_BACK_CAMERA
                         : CameraSelector.DEFAULT_FRONT_CAMERA;
                     provider.unbindAll();
-                    provider.bindToLifecycle(this, camera, view, analysis);
+                    Camera camera = provider.bindToLifecycle(this, which, view, analysis);
+                    if (camera.getCameraInfo().hasFlashUnit()) {
+                        light.setVisibility(View.VISIBLE);
+                        light.setOnClickListener(v -> camera.getCameraControl().enableTorch(!light.isSelected()));
+                        // what the lamp really does: it goes out by itself when the app is left
+                        camera.getCameraInfo().getTorchState().observe(this, on -> showLight(on == TorchState.ON));
+                    }
                 } catch (Exception e) {
                     fail("camera not available");
                 }
             },
             ContextCompat.getMainExecutor(this)
         );
+    }
+
+    /** White when the light is on, so the state is seen (and read out) at once. */
+    private void showLight(boolean on) {
+        GradientDrawable pill = new GradientDrawable();
+        pill.setCornerRadius(dp(24));
+        pill.setColor(on ? Color.WHITE : 0x59FFFFFF);
+        light.setBackground(pill);
+        light.setTextColor(on ? Color.BLACK : Color.WHITE);
+        light.setSelected(on);
     }
 
     private void read(ImageProxy frame) {

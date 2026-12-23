@@ -439,6 +439,7 @@ const zh: Record<MessageKey, string> = {
   'scan.fromLocal': '来自你的服务器',
   'scan.fromProvider': '来自 {provider}',
   'scan.hold': '把条形码放在取景框内',
+  'scan.light': "灯光",
 
   'photo.title': '餐食照片',
   'photo.intro': '拍一张你这一餐的照片。AI 会提示盘子里有什么、份量多少；保存前由你逐项确认。',

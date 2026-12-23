@@ -436,6 +436,7 @@ const en = {
   'scan.fromLocal': 'From your server',
   'scan.fromProvider': 'From {provider}',
   'scan.hold': 'Hold the barcode inside the frame',
+  'scan.light': "Light",
 
   'photo.title': 'Meal photo',
   'photo.intro': 'Take a photo of your meal. The AI suggests what is on the plate and how much; you check everything before it is saved.',

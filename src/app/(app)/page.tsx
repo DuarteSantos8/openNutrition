@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useApp } from '@/components/AppProvider'
-import { FoodSheet, lastPortion, logLast, sheetFoodFromEntry, sheetFoodFromFood } from '@/components/FoodSheet'
+import { FoodSheet, lastPortion, logLast, onceAtATime, sheetFoodFromEntry, sheetFoodFromFood } from '@/components/FoodSheet'
 import { defaultMeal } from '@/components/AddSheet'
 import { whatFits } from '@/lib/client/suggest'
 import { nutrientsFor } from '@/lib/nutrients/calc'
@@ -363,7 +363,7 @@ export default function TodayPage() {
               )
             })()}
             {m.entries.map((e) => (
-              <SwipeRow key={e.id} peek={e.id === firstEntry ? 'entry' : undefined} onDelete={() => removeEntry(e)} onCopy={() => duplicateEntry(e)} deleteLabel={t('common.delete')} copyLabel={t('common.duplicate')}>
+              <SwipeRow key={e.id} peek={e.id === firstEntry ? 'entry' : undefined} onDelete={() => removeEntry(e)} onCopy={() => void onceAtATime(e.id, () => duplicateEntry(e))} deleteLabel={t('common.delete')} copyLabel={t('common.duplicate')}>
               <button className={'lrow tap' + (e.pending ? ' opacity-70' : '')} onClick={() => (e.pending ? toast(t('sync.pending')) : setEditing(e))}>
                 <span className="lrow-m">
                   <span className="lrow-t clamp2">{e.pending && <span className="pending-dot me-1" title={t('sync.pending')}><Icon name="clock2" label={t('sync.pending')} /></span>}{e.name}</span>
@@ -378,7 +378,7 @@ export default function TodayPage() {
               </SwipeRow>
             ))}
             {comp.data?.meals[m.id]?.map((c) => (
-              <button key={c.foodId} className="lrow tap meal-again" onClick={() => void addCompanion(m.id, c)}>
+              <button key={c.foodId} className="lrow tap meal-again" onClick={() => void onceAtATime(`${m.id} ${c.foodId}`, () => addCompanion(m.id, c))}>
                 <span className="meal-again-i" aria-hidden="true"><Icon name="plus" /></span>
                 <span className="lrow-m">
                   <span className="lrow-t clamp2">{c.name}</span>
@@ -484,7 +484,7 @@ export default function TodayPage() {
               <button
                 className="btn"
                 onClick={() => {
-                  void duplicateEntry(editing)
+                  void onceAtATime(editing.id, () => duplicateEntry(editing))
                   setEditing(null)
                 }}
               >
