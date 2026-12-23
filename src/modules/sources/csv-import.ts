@@ -5,8 +5,9 @@ import { and, eq, like, sql } from 'drizzle-orm'
 import type { Db } from '@/db'
 import { foods, importRuns } from '@/db/schema'
 import { HttpError } from '@/server/http'
-import { upsertFoodsIn } from '../foods/service'
+import { stripNul, upsertFoodsIn } from '../foods/service'
 import { parseCsvText, CSV_TABLE_ID, type CsvDataset } from './csv'
+import type { NormalizedFood } from './types'
 
 export interface CsvTable extends CsvDataset {
   count: number
@@ -87,10 +88,20 @@ async function existingSourceIds(db: Db, tableId: string): Promise<Set<string>> 
   return new Set(rows.map((r) => r.sourceId))
 }
 
+/** Unique rows by source id, with NUL stripped exactly as the food store writes the id. */
+function bySourceId(foods: NormalizedFood[]): Map<string, NormalizedFood> {
+  const out = new Map<string, NormalizedFood>()
+  for (const f of foods) {
+    const sourceId = stripNul(f.sourceId)
+    out.set(sourceId, sourceId === f.sourceId ? f : { ...f, sourceId })
+  }
+  return out
+}
+
 /** What importing this text would do: counts only, nothing written. */
 export async function previewCsvImport(db: Db, ds: CsvDataset, text: string): Promise<CsvImportPreview> {
   const parsed = parseCsvText(text, ds)
-  const unique = new Map(parsed.foods.map((f) => [f.sourceId, f]))
+  const unique = bySourceId(parsed.foods)
   if (!unique.size) throw new HttpError(400, 'csv_no_rows', 'No rows with a food name and nutrients were found')
   const existing = await existingSourceIds(db, ds.id)
   const updated = [...unique.keys()].filter((id) => existing.has(id)).length
@@ -111,7 +122,7 @@ export async function previewCsvImport(db: Db, ds: CsvDataset, text: string): Pr
  *  The whole table commits in one transaction: a failure leaves neither rows nor a run behind. */
 export async function importCsvTable(db: Db, ds: CsvDataset, text: string, sourceName = 'upload.csv'): Promise<CsvImportResult> {
   const parsed = parseCsvText(text, ds)
-  const unique = [...new Map(parsed.foods.map((f) => [f.sourceId, f])).values()]
+  const unique = [...bySourceId(parsed.foods).values()]
   if (!unique.length) throw new HttpError(400, 'csv_no_rows', 'No rows with a food name and nutrients were found')
   const totalRows = parsed.foods.length + parsed.skipped
   return db.transaction(async (tx) => {

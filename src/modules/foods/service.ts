@@ -96,9 +96,15 @@ export async function upsertFoods(db: Db, list: NormalizedFood[], importRunId: n
 /** Same, on a transaction the caller already holds (so a whole CSV table import can be one transaction). */
 export async function upsertFoodsIn(t: Db, list: NormalizedFood[], importRunId: number | null = null): Promise<{ id: string; sourceId: string }[]> {
   if (list.length === 0) return []
-  // de-duplicate within the batch: ON CONFLICT cannot touch the same row twice
+  // de-duplicate within the batch: ON CONFLICT cannot touch the same row twice. Strip NUL from
+  // the source id here too: toRow() strips it before the insert, so the keys must match it
+  // (otherwise aliases map to nothing and two ids differing only by a NUL collide in the database)
   const byKey = new Map<string, NormalizedFood>()
-  for (const f of list) byKey.set(`${f.source}:${f.sourceId}`, f)
+  for (const raw of list) {
+    const sourceId = stripNul(raw.sourceId)
+    const f = sourceId === raw.sourceId ? raw : { ...raw, sourceId }
+    byKey.set(`${f.source}:${sourceId}`, f)
+  }
   const rows = [...byKey.values()].map((f) => toRow(f, importRunId))
   const excluded = (col: string) => sql.raw(`excluded."${col}"`)
   // older builds keyed a non-Latin row without an id column as `<table>:` (empty slug, each row

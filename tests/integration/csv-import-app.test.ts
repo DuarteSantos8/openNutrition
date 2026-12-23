@@ -190,6 +190,42 @@ describe('importing a CSV table from the app', () => {
     if (found.status === 'found') expect(found.food.name).toBe('Move B')
   })
 
+  it('strips NUL from CSV row ids before de-duplicating and mapping barcodes', async () => {
+    const code = '3017620422010'
+    const csv = `id,name,kcal,Barcode\nnu\0lid,Nul first,100,${code}\n`
+    const preview = await call(importCsv, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: form({ ...FIELDS, name: 'Nul Table', tableId: 'nul', dryRun: '1' }, { name: 'nul.csv', text: csv }),
+    })
+    expect(preview.status, JSON.stringify(preview.json)).toBe(200)
+    expect(preview.json).toMatchObject({ foods: 1, added: 1 })
+    const imported = await call(importCsv, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: form({ ...FIELDS, name: 'Nul Table', tableId: 'nul' }, { name: 'nul.csv', text: csv }),
+    })
+    expect(imported.status, JSON.stringify(imported.json)).toBe(201)
+    expect(imported.json).toMatchObject({ imported: 1 })
+
+    // two rows whose ids differ only by a NUL are the same row: no duplicate-key failure, last wins
+    const pair = `id,name,kcal,Barcode\nnum\0dup,First row,100,${code}\nnumdup,Second row,110,5449000000989\n`
+    const dedupedPreview = await call(importCsv, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: form({ ...FIELDS, name: 'Nul Dedupe', tableId: 'nuld', dryRun: '1' }, { name: 'nuld.csv', text: pair }),
+    })
+    expect(dedupedPreview.status, JSON.stringify(dedupedPreview.json)).toBe(200)
+    expect(dedupedPreview.json).toMatchObject({ foods: 1, added: 1 })
+    const deduped = await call(importCsv, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: form({ ...FIELDS, name: 'Nul Dedupe', tableId: 'nuld' }, { name: 'nuld.csv', text: pair }),
+    })
+    expect(deduped.status, JSON.stringify(deduped.json)).toBe(201)
+    expect(deduped.json).toMatchObject({ imported: 1 })
+
+    const found = await lookupBarcode(h.db, admin.id, code)
+    expect(found.status).toBe('found')
+    if (found.status === 'found') expect(found.food.name).toBe('Nul first')
+  })
+
   it('refuses non-admins and bad uploads with 4xx', async () => {
     const denied = await call(importCsv, 'POST', '/x', { cookie: alice.cookie, body: form({ ...FIELDS }, { name: 'a.csv', text: CSV }) })
     expect(denied.status).toBe(403)
@@ -279,6 +315,37 @@ describe('importing a CSV table from the app', () => {
     const relisted = await (await sources()).json()
     expect(relisted.sources.find((s: { tableId?: string }) => s.tableId === 'del')).toMatchObject({ enabled: true })
     expect(await findNames('gamma')).toContain('Gamma stew')
+  })
+
+  it('keeps a recipe save when the catalogue food is deleted while the editor is open', async () => {
+    await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, name: 'Vanishing', tableId: 'vanish' }, { name: 'vanish.csv', text: 'Name,kcal,Protein\nDelta soup,180,12\n' }) })
+    const [food] = (await call(search, 'GET', '/api/v1/foods?q=delta', { cookie: admin.cookie })).json.items
+    const rec = await call(createRecipe, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: { name: 'Delta bowl', servings: 1, ingredients: [{ foodId: food.id, amount: 100, unit: 'g' }] },
+    })
+    expect(rec.status, JSON.stringify(rec.json)).toBe(201)
+    const recipeId = rec.json.recipe.id
+    const saved = (await call(getRecipe, 'GET', '/x', { cookie: admin.cookie, params: { id: recipeId } })).json.recipe
+    const snapshot = { ...saved.ingredients[0].snapshot, name: 'Delta soup', brand: null, source: 'csv' }
+    expect((await call(deleteTable, 'DELETE', '/x', { cookie: admin.cookie, params: { id: 'vanish' } })).status).toBe(200)
+
+    // the editor still holds the deleted food's id; the snapshot it sends with it keeps the save
+    const put = await call(putRecipe, 'PUT', '/x', {
+      cookie: admin.cookie,
+      params: { id: recipeId },
+      body: { name: 'Delta bowl renamed', servings: 1, ingredients: [{ foodId: food.id, amount: 100, unit: 'g', snapshot }] },
+    })
+    expect(put.status, JSON.stringify(put.json)).toBe(200)
+    expect(put.json.recipe.ingredients[0]).toMatchObject({ foodId: null, amount: 100, unit: 'g', name: 'Delta soup' })
+
+    // without a snapshot a stale id is still a not-found, as before
+    const bare = await call(putRecipe, 'PUT', '/x', {
+      cookie: admin.cookie,
+      params: { id: recipeId },
+      body: { name: 'Delta bowl renamed', servings: 1, ingredients: [{ foodId: food.id, amount: 100, unit: 'g' }] },
+    })
+    expect(bare.status).toBe(404)
   })
 
   it('keeps long CSV fields in a recipe snapshot after the table is deleted', async () => {

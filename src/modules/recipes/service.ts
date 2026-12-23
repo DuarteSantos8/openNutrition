@@ -52,35 +52,47 @@ export const recipeSchema = z.object({
     .max(60),
 })
 
+type SnapshotInput = NonNullable<z.infer<typeof recipeSchema>['ingredients'][number]['snapshot']>
+
+function snapshotOf(s: SnapshotInput): FoodSnapshot {
+  return {
+    foodId: null,
+    recipeId: null,
+    source: s.source,
+    sourceId: s.sourceId ?? null,
+    name: s.name,
+    brand: s.brand ?? null,
+    basisUnit: s.basisUnit,
+    nutrients: s.nutrients,
+    flags: s.flags as unknown as FoodSnapshot['flags'],
+    density: s.density ?? null,
+    servings: s.servings,
+    defaultServingId: s.defaultServingId ?? null,
+    packageQuantity: s.packageQuantity ?? null,
+    license: s.license ?? null,
+    attribution: s.attribution ?? null,
+    capturedFrom: s.capturedFrom ?? null,
+  }
+}
+
 async function buildIngredients(db: Db, userId: string, recipeId: string, list: z.infer<typeof recipeSchema>['ingredients']) {
   const rows = []
   for (const [i, ing] of list.entries()) {
     let snapshot: FoodSnapshot
     let foodId: string | null = null
     if (ing.foodId) {
-      const food = await getFood(db, userId, ing.foodId)
-      snapshot = snapshotFromFood(food)
-      foodId = food.id
-    } else {
-      const s = ing.snapshot!
-      snapshot = {
-        foodId: null,
-        recipeId: null,
-        source: s.source,
-        sourceId: s.sourceId ?? null,
-        name: s.name,
-        brand: s.brand ?? null,
-        basisUnit: s.basisUnit,
-        nutrients: s.nutrients,
-        flags: s.flags as unknown as FoodSnapshot['flags'],
-        density: s.density ?? null,
-        servings: s.servings,
-        defaultServingId: s.defaultServingId ?? null,
-        packageQuantity: s.packageQuantity ?? null,
-        license: s.license ?? null,
-        attribution: s.attribution ?? null,
-        capturedFrom: s.capturedFrom ?? null,
+      try {
+        const food = await getFood(db, userId, ing.foodId)
+        snapshot = snapshotFromFood(food)
+        foodId = food.id
+      } catch (e) {
+        // the catalogue food was deleted while the editor was open (e.g. with an imported table):
+        // keep the ingredient from the snapshot the editor sent with it. Other lookup errors stay.
+        if (!(e instanceof HttpError && e.status === 404) || !ing.snapshot) throw e
+        snapshot = snapshotOf(ing.snapshot)
       }
+    } else {
+      snapshot = snapshotOf(ing.snapshot!)
     }
     // validates the unit against this food (throws ConversionError -> 422)
     nutrientsFor(basisFromSnapshot(snapshot), { amount: ing.amount, unit: ing.unit })
