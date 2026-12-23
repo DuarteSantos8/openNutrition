@@ -931,6 +931,7 @@ const vi: Record<MessageKey, string> = {
   'welcome.progress': 'Tiến độ thiết lập',
   'welcome.skip': 'Bỏ qua',
   'welcome.hello': 'Chào {name}!',
+  'welcome.helloNoName': "Chào bạn!",
   'welcome.intro': 'Vài câu hỏi nhanh là mọi thứ được thiết lập sẵn cho bạn: mục tiêu, bữa ăn và thực phẩm chức năng. Mất khoảng một phút.',
   'welcome.go': 'Bắt đầu nào',
   'welcome.next': 'Tiếp tục',

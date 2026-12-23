@@ -246,7 +246,7 @@ export default function WelcomePage() {
               <ActivityRings draw size={168} rings={myRings.map((r, i) => ({ value: [1, 0.8, 0.62, 0.45][i] ?? 0.5, goal: 1, color: ringColor(r.color) }))} />
               <span className="wz-hero-logo"><Mark size={52} rounded={false} /></span>
             </div>
-            <h1 className="wz-h">{t('welcome.hello', { name: user.displayName.split(' ')[0] })}</h1>
+            <h1 className="wz-h">{/* "You" stands in for a name on an account made on the phone */}{user.displayName === 'You' ? t('welcome.helloNoName') : t('welcome.hello', { name: user.displayName.split(' ')[0] })}</h1>
             <p className="wz-p">{t('welcome.intro')}</p>
             {/* six languages do not fit a segmented control: chips that wrap */}
             <div className="mt-6 mx-auto chips !flex-wrap justify-center" style={{ maxWidth: 340 }} role="radiogroup" aria-label={t('settings.language')}>

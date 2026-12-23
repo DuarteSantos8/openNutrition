@@ -958,6 +958,7 @@ const fr: Record<MessageKey, string> = {
   'welcome.progress': 'Progression',
   'welcome.skip': 'Passer',
   'welcome.hello': 'Salut {name} !',
+  'welcome.helloNoName': "Salut !",
   'welcome.intro': "Quelques questions rapides et tout est prêt pour toi : objectifs, repas et compléments. Ça prend environ une minute.",
   'welcome.go': "C'est parti",
   'welcome.next': 'Continuer',

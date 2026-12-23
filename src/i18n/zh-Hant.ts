@@ -935,6 +935,7 @@ const zhHant: Record<MessageKey, string> = {
   'welcome.progress': '設定進度',
   'welcome.skip': '略過',
   'welcome.hello': '嗨，{name}！',
+  'welcome.helloNoName': "嗨！",
   'welcome.intro': '回答幾個簡單的問題，目標、餐點和補充品就幫你設好了，大約一分鐘。',
   'welcome.go': '開始吧',
   'welcome.next': '繼續',

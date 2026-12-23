@@ -957,6 +957,7 @@ const en = {
   'welcome.progress': 'Setup progress',
   'welcome.skip': 'Skip',
   'welcome.hello': 'Hi {name}!',
+  'welcome.helloNoName': "Hi!",
   'welcome.intro': 'A few quick questions and everything is set up for you: targets, meals and supplements. Takes about a minute.',
   'welcome.go': 'Let\'s go',
   'welcome.next': 'Continue',

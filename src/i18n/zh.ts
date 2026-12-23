@@ -962,6 +962,7 @@ const zh: Record<MessageKey, string> = {
   'welcome.progress': '设置进度',
   'welcome.skip': '跳过',
   'welcome.hello': '你好，{name}！',
+  'welcome.helloNoName': "你好！",
   'welcome.intro': '回答几个简单的问题，目标、餐次和补充剂就都设置好了。大约需要一分钟。',
   'welcome.go': '开始吧',
   'welcome.next': '继续',
