@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromForm, keepServings, toForm } from '@/lib/client/productForm'
+import { fromForm, keepServings, macroKcal, toForm } from '@/lib/client/productForm'
 import { sameServingIds } from '@/modules/foods/service'
 
 const wine = { basisUnit: 'ml', nutrients: { energy: 83.4567, carbohydrate: 2.6123, protein: 0.07, fat: 0, sodium: 4.4, alcohol: 9.863, iron: 0.46, potassium: 127 } }
@@ -22,6 +22,12 @@ describe('the product form', () => {
     const glass = fromForm({ alcohol: 12, energy: 160 }, { ...o, serving: 200 })
     expect(glass.alcohol).toBeCloseTo(9.468)
     expect(glass.energy).toBe(80)
+  })
+  it('adds up the energy of the macros and the alcohol, for 100 ml and for a glass', () => {
+    const v = { protein: 0, carbohydrate: 2.6, fat: 0, alcohol: 12.5 }
+    expect(macroKcal(v, o)).toBe(79)
+    expect(macroKcal({ ...v, carbohydrate: 5.2 }, { ...o, serving: 200 })).toBe(159)
+    expect(macroKcal({ protein: 3, fat: 1 }, o)).toBeNull()
   })
   it('keeps the other portions', () => {
     const from = { ...wine, servings: [{ id: 's1', label: 'glass', quantity: 200, unit: 'ml' }, { id: 's2', label: 'bottle', quantity: 750, unit: 'ml' }] }

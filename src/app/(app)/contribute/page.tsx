@@ -11,7 +11,7 @@ import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { goBack, localISO } from '@/lib/client/format'
 import type { Food } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
-import { fromForm, keepServings, toForm } from '@/lib/client/productForm'
+import { fromForm, keepServings, macroKcal, toForm } from '@/lib/client/productForm'
 import { SODIUM_TO_SALT } from '@/lib/nutrients/units'
 
 // EU labels state salt; we store sodium (salt / 2.5).
@@ -28,7 +28,7 @@ const FIELDS: { key: string; unit: string }[] = [
 ]
 
 export default function ContributePage() {
-  const { t, user } = useApp()
+  const { t, fmt, user } = useApp()
   const router = useRouter()
   const params = useSearchParams()
   const date = params.get('date') ?? localISO()
@@ -118,6 +118,8 @@ export default function ContributePage() {
     }
   }
   const kj = user.energyUnit === 'kj'
+  // no energy typed yet, but all three macros: offered with one tap, never filled in unasked (#116)
+  const fromMacros = vals.energy == null && (per === '100' || servingSize) ? macroKcal(vals, { kj, basis, serving: per === 'serving' ? servingSize : null }) : null
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -214,6 +216,11 @@ export default function ContributePage() {
               </div>
             ))}
           </div>
+          {!!fromMacros && (
+            <button type="button" className="btn tinted mt-3" onClick={() => setVals((s) => ({ ...s, energy: kj ? Math.round(fromMacros * 4.184) : fromMacros }))}>
+              <Icon name="flame" /> {t('supp.energyFromMacros', { kcal: fmt.energy(fromMacros) })}
+            </button>
+          )}
         </div>
         <div className="card">
           <div className="form-grid">

@@ -1,6 +1,7 @@
 // The product form shows what an EU label states. A product can hold more (vitamins, more portions, a
 // density): editing or copying it must hand all of that back unchanged, and a number nobody touched
 // must not come back rounded.
+import { atwaterKcal } from '@/lib/nutrients/calc'
 import type { NutrientMap } from '@/lib/nutrients/registry'
 import { ALCOHOL_G_PER_ML, SODIUM_TO_SALT } from '@/lib/nutrients/units'
 
@@ -61,4 +62,10 @@ export function fromForm(vals: FormValues, o: FormOpts & { serving?: number | nu
 export function keepServings(first: Portion | null, from: FormSource | null): Portion[] {
   const rest = (from?.servings ?? []).slice(1).filter((s) => s.unit === 'g' || s.unit === 'ml')
   return [...(first ? [first] : []), ...rest].slice(0, 10).map(({ label, quantity, unit }) => ({ label, quantity, unit }))
+}
+
+/** The kcal the typed macros (and alcohol) add up to, for what the form is about (100 g or one serving). */
+export function macroKcal(vals: FormValues, o: FormOpts & { serving?: number | null }): number | null {
+  const kcal = atwaterKcal(fromForm(vals, o))
+  return kcal === null ? null : Math.round((kcal * (o.serving ?? 100)) / 100)
 }

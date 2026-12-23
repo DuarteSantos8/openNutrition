@@ -150,6 +150,22 @@ test('own products: edit and delete from the food sheet (Discord)', async ({ pag
   await expect.poll(async () => (await page.request.get(`/api/v1/foods/${id}`)).status()).toBe(404)
 })
 
+test('#116 a drink: % vol, and the energy its macros add up to with one tap', async ({ page }) => {
+  await account(page, 'vol')
+  await page.goto('/contribute')
+  await page.locator('#c-name').fill('House red')
+  await expect(page.locator('#c-alcohol')).toHaveCount(0)
+  await page.getByRole('radio', { name: 'ml', exact: true }).click()
+  for (const [id, v] of [['protein', '0'], ['carbohydrate', '2.6'], ['fat', '0'], ['alcohol', '12.5']]) await page.locator(`#c-${id}`).fill(v)
+  await page.getByRole('button', { name: /79 kcal from the macros/ }).click()
+  await expect(page.locator('#c-energy')).toHaveValue('79')
+  const saved = page.waitForResponse((r) => r.url().endsWith('/api/v1/foods') && r.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Save product' }).click()
+  const { food } = await (await saved).json()
+  expect(food.nutrients.alcohol).toBeCloseTo(9.86, 2)
+  expect(food.qualityFlags).toEqual([])
+})
+
 test('#36 a recipe ingredient from a typed barcode', async ({ page }) => {
   await account(page, 'rcp')
   await page.goto('/recipes/new')

@@ -24,7 +24,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - One tap less: the + for "same portion again" is on search results you have eaten before, on recipes (one portion) and on saved meals. Tap a saved meal to rename or tag it.
 - Search and Today stay quick with a year of meals.
 - Tabs and buttons no longer run into each other on small phones or with large text, and the bar is slimmer on a phone held sideways.
-- Editing or copying a product keeps its vitamins, minerals, alcohol and further portions. Drinks have a field for % vol. (#116)
+- Editing or copying a product keeps its vitamins, minerals, alcohol and further portions. Drinks have a field for % vol, and the form offers the energy its macros add up to. (#116)
 - Editing a recipe shows an ingredient whose food was deleted, instead of dropping it when you save.
 - Undo after every way of logging food and drinks. Offline too, except for a copied day or meal.
 - The first start ends at your first meal, with everyday foods to tap. A slip in height or weight is named.
