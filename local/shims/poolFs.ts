@@ -1,17 +1,16 @@
 // PGlite's files in the web view's private file system, made to survive a phone that goes off in the middle
 // of something (empty battery, crash). PGlite keeps a list in `state.txt`: which of the files in `data` is
-// which, and which are spare. That list and the files reach the disk independently of each other, so after a
-// hard stop they can disagree, and PGlite 0.5 takes that badly:
-// - a spare file in the list that is not on the disk: the start waits for it for ever, without an error;
-// - a last line that is only half there: it never starts again;
-// - no list at all (it is emptied before it is written anew, once a minute): it begins with an empty
-//   database, and the diary is gone.
-// `mend` puts list and files in order before PGlite looks at them, and a copy of the list is always kept.
+// which, and which are spare. PGlite 0.5 takes a hard stop badly:
+// - a file in the list that never reached the disk: the start waits for ever, without an error;
+// - a last line that is only half there, or no list at all (it is emptied once a minute, to be written anew):
+//   it never starts again;
+// - data that Postgres takes for written but that is not: Postgres refuses to start.
+// `mend` puts list and files in order before PGlite looks at them, and `SafeFs` sees to it that everything
+// is on the disk in the order Postgres relies on. tests/integration/power-cut.test.ts tries it out.
 import { OpfsAhpFS } from '@electric-sql/pglite/opfs-ahp'
 
 const LIST = 'state.txt'
 const COPY = 'state.copy.txt'
-const FILE = /"([0-9a-f]{8,}-[0-9a-f]{8,})"/g
 
 /** Only workers have it, so TypeScript's page types leave it out. */
 interface SyncFile {
@@ -61,24 +60,51 @@ export function readable(list: string): string | null {
   return (torn < 0 ? lines : lines.slice(0, torn)).join('\n')
 }
 
-/**
- * The files a list counts on that may be made again, empty: the spare ones, and those taken into use since
- * the list was last written as a whole (what they held is in Postgres' own log). A file that already held
- * something then is not among them: made anew, its loss would go unnoticed.
- */
-export function replaceable(list: string): Set<string> {
-  const lines = list.split('\n')
-  const { root, pool } = JSON.parse(lines[0]) as { root: object; pool: string[] }
-  const names = new Set<string>(pool)
-  const held = new Set([...JSON.stringify(root).matchAll(FILE)].map((m) => m[1]))
-  for (const line of lines.slice(1)) {
-    const gone = line.startsWith('{"opp":"deletePoolFile"')
-    for (const [, name] of line.matchAll(FILE)) {
-      if (gone) names.delete(name)
-      else if (!held.has(name)) names.add(name)
+interface Place {
+  type: string
+  backingFilename?: string
+  children?: Record<string, Place>
+}
+
+/** What a list says once all its changes are done: the files in use by their path, and the spare ones. */
+export function contents(list: string): { used: Map<string, string>; spare: Set<string>; held: Set<string> } {
+  const [first, ...changes] = list.split('\n')
+  const { root, pool } = JSON.parse(first) as { root: Place; pool: string[] }
+  const used = new Map<string, string>()
+  const walk = (place: Place, path: string) => {
+    if (place.backingFilename) used.set(path, place.backingFilename)
+    for (const [name, child] of Object.entries(place.children ?? {})) walk(child, `${path}/${name}`)
+  }
+  walk(root, '')
+  const held = new Set(used.values())
+  const spare = new Set(pool)
+  const path = (p: unknown) => '/' + String(p).split('/').filter(Boolean).join('/')
+  const drop = (p: string) => {
+    if (used.has(p)) spare.add(used.get(p)!)
+    used.delete(p)
+  }
+  for (const line of changes) {
+    if (!line) continue
+    const { opp, args } = JSON.parse(line) as { opp: string; args: unknown[] }
+    if (opp === 'createPoolFile') spare.add(args[0] as string)
+    else if (opp === 'deletePoolFile') spare.delete(args[0] as string)
+    else if (opp === 'unlink') drop(path(args[0]))
+    else if (opp === 'createFileNode') {
+      const file = (args[1] as Place).backingFilename!
+      used.set(path(args[0]), file)
+      spare.delete(file)
+    } else if (opp === 'rename') {
+      const [from, to] = [path(args[0]), path(args[1])]
+      if (from === to) continue
+      for (const [p, file] of [...used]) {
+        if (p !== from && !p.startsWith(from + '/')) continue
+        drop(to + p.slice(from.length))
+        used.delete(p)
+        used.set(to + p.slice(from.length), file)
+      }
     }
   }
-  return names
+  return { used, spare, held }
 }
 
 export class ListLostError extends Error {
@@ -105,11 +131,29 @@ export async function mend(dir: FileSystemDirectoryHandle): Promise<void> {
     return
   }
   if (list !== found) await put(dir, LIST, list)
-  for (const name of replaceable(list)) if (!there.has(name)) await data.getFileHandle(name, { create: true })
+  const { used, spare, held } = contents(list)
+  // A file that already held something when the list was last written as a whole stays missing: made anew,
+  // its loss would go unnoticed. What came after that is in Postgres' own log.
+  for (const name of [...spare, ...used.values()]) if (!there.has(name) && !held.has(name)) await data.getFileHandle(name, { create: true })
+  // a spare file has to be empty, else its old contents turn up in the next file it is used for
+  for (const name of spare) if (there.has(name) && (await there.get(name)!.getFile()).size > 0) await put(data, name, '')
 }
 
+const LOG = '/pg_wal'
+const CONTROL = '/global/pg_control'
+
+/**
+ * PGlite runs Postgres without fsync and only makes its log (WAL) safe. But Postgres throws the log away at
+ * every checkpoint, trusting that everything else is on the disk by then. Here it is, in the order Postgres
+ * needs: the log before the data it describes, all data before the control file says so, the control file
+ * before the old log goes. Between checkpoints nothing is slower than before.
+ */
 export class SafeFs extends OpfsAhpFS {
   #dir: () => Promise<FileSystemDirectoryHandle>
+  /** Files with something that is not safe yet, by path; the log is PGlite's own business. */
+  #unsafe = new Set<string>()
+  #logUnsafe = false
+  #paths = new Map<number, string>()
   constructor(name: string, options: ConstructorParameters<typeof OpfsAhpFS>[1]) {
     super(name, options)
     this.#dir = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(name)
@@ -118,5 +162,79 @@ export class SafeFs extends OpfsAhpFS {
   override async checkpointState(): Promise<void> {
     await put(await this.#dir(), COPY, JSON.stringify(this.state))
     await super.checkpointState()
+  }
+
+  override open(path: string, flags?: string, mode?: number): number {
+    const fd = super.open(path, flags, mode)
+    this.#paths.set(fd, path)
+    return fd
+  }
+
+  override close(fd: number): void {
+    super.close(fd)
+    this.#paths.delete(fd)
+  }
+
+  override write(fd: number, buffer: Uint8Array, offset: number, length: number, position: number): number {
+    const path = this.#paths.get(fd) ?? ''
+    if (path.startsWith(LOG)) {
+      this.#logUnsafe = true
+      return super.write(fd, buffer, offset, length, position)
+    }
+    if (path === CONTROL) this.settle()
+    else if (this.#logUnsafe) this.flush()
+    this.#unsafe.add(path)
+    const n = super.write(fd, buffer, offset, length, position)
+    if (path === CONTROL) this.settle()
+    return n
+  }
+
+  override writeFile(path: string, data: string | Uint8Array, options?: { encoding?: string; mode?: number; flag?: string }): void {
+    super.writeFile(path, data, options)
+    // also when it is empty: the file itself has to be there
+    this.#unsafe.add(path)
+  }
+
+  override rename(from: string, to: string): void {
+    // what takes the place of another file must be complete first
+    if (this.#unsafe.has(from)) this.settle()
+    super.rename(from, to)
+  }
+
+  override unlink(path: string): void {
+    super.unlink(path)
+    this.#unsafe.delete(path)
+  }
+
+  // Both empty the file that goes away, to use it again. Before that, the list has to say that it is gone:
+  // otherwise it would still be there after a hard stop, but empty.
+  override _renameState(from: string, to: string, live = false): void {
+    if (live) this.flush()
+    super._renameState(from, to, live)
+  }
+
+  override _unlinkState(path: string, live = false): void {
+    if (live) this.flush()
+    super._unlinkState(path, live)
+  }
+
+  override truncate(path: string, size = 0): void {
+    if (this.#logUnsafe) this.flush()
+    super.truncate(path, size)
+  }
+
+  /** The log and the list of files. */
+  override flush(): void {
+    super.flush()
+    this.#logUnsafe = false
+  }
+
+  /** Everything written so far is on the disk when this returns. */
+  settle(): void {
+    this.flush()
+    // "truncated" to the size it has is how a file gets onto PGlite's list of what to flush
+    for (const path of this.#unsafe) super.truncate(path, this.lstat(path).size)
+    super.flush()
+    this.#unsafe.clear()
   }
 }

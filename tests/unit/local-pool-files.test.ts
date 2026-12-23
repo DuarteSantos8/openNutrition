@@ -1,6 +1,6 @@
 // The list of the on-phone database's files after a phone went off in the middle of something.
 import { describe, expect, it } from 'vitest'
-import { ListLostError, mend, readable, replaceable } from '../../local/shims/poolFs'
+import { contents, ListLostError, mend, readable } from '../../local/shims/poolFs'
 
 const A = '18f0a1b2c3d-00000001', B = '18f0a1b2c3d-00000002', C = '18f0a1b2c3d-00000003', D = '18f0a1b2c3d-00000004'
 const node = (f: string) => ({ type: 'file', lastModified: 1, mode: 32768, backingFilename: f })
@@ -57,9 +57,22 @@ describe('the list of the database files', () => {
     expect(Object.keys(data)).toEqual([B, C])
   })
 
-  it('a deleted spare file is not made again', () => {
-    expect([...replaceable(`${state}\n${op('deletePoolFile', C)}`)]).toEqual([B])
-    expect([...replaceable(`${state}\n${op('createFileNode', '/base/1', node(B))}`)]).toEqual([B, C])
+  it('follows what happened to the files since the list was written', () => {
+    const after = (...ops: string[]) => {
+      const { used, spare } = contents([state, ...ops].join('\n'))
+      return [Object.fromEntries(used), [...spare].sort()]
+    }
+    expect(after(op('deletePoolFile', C))).toEqual([{ '/PG_VERSION': A }, [B]])
+    expect(after(op('createFileNode', '/base/1', node(B)))).toEqual([{ '/PG_VERSION': A, '/base/1': B }, [C]])
+    expect(after(op('unlink', '/PG_VERSION'))).toEqual([{}, [A, B, C]])
+    expect(after(op('createFileNode', '/new', node(B)), op('rename', '/new', '/PG_VERSION'))).toEqual([{ '/PG_VERSION': B }, [A, C]])
+    expect(after(op('createFileNode', '/x/1', node(B)), op('rename', '/x', '/y'))).toEqual([{ '/PG_VERSION': A, '/y/1': B }, [C]])
+  })
+
+  it('a spare file with old contents is emptied, one in use is not touched', async () => {
+    const data: Record<string, string> = { [A]: '17', [B]: 'old', [C]: 'new' }
+    await mend(folder({ 'state.txt': `${state}\n${op('createFileNode', '/base/1', node(C))}` }, data))
+    expect(data).toEqual({ [A]: '17', [B]: '', [C]: 'new' })
   })
 
   it('a torn last line is dropped, the rest stays', async () => {

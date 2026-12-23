@@ -21,7 +21,8 @@ function open(): Promise<IDBDatabase> {
 async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
   const db = await open()
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, mode)
+    // on the disk when it is done: the notes about the database must not be behind the database (see db.ts)
+    const tx = db.transaction(STORE, mode, { durability: 'strict' })
     const req = fn(tx.objectStore(STORE))
     tx.oncomplete = () => resolve(req ? req.result : undefined)
     tx.onerror = () => reject(tx.error)
