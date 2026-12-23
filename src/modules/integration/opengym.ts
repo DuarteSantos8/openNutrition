@@ -1,16 +1,17 @@
-// Body weight from openGym. The link uses openGym's own pairing: the user creates a pairing
+// Body weight and measurements from openGym. The link uses openGym's own pairing: the user creates a pairing
 // code in openGym (Settings, Account, "Pair the mobile app"), enters it here, and this server
 // redeems it for the session token a paired phone would get. With it, sync reads the openGym
-// state and copies the weigh-ins into body_weights as source 'opengym'. Rules: a weight you
-// entered here yourself is never overwritten; imported rows follow openGym (changed values are
-// updated, weigh-ins removed there are removed here). openGym is never written to.
+// state and copies the weigh-ins into body_weights and the tape into body_measurements, both as
+// source 'opengym'. Rules: a value you entered here yourself is never overwritten; imported rows
+// follow openGym (changed values are updated, entries removed there are removed here). openGym is never written to.
 
 import { PLAN_DAYS } from '@/lib/dayTargets'
+import type { MeasureKind } from '@/lib/measurements'
 import { LIFTS, e1rm, type LiftBest } from '@/lib/training'
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { bodyWeights, opengymLinks, users, type OpenGymWorkout } from '@/db/schema'
+import { bodyMeasurements, bodyWeights, opengymLinks, users, type OpenGymWorkout } from '@/db/schema'
 import { config } from '@/server/config'
 import { HttpError } from '@/server/http'
 
@@ -114,12 +115,15 @@ export async function connect(db: Db, userId: string, input: z.infer<typeof conn
 
 export async function disconnect(db: Db, userId: string, removeImported: boolean) {
   await db.delete(opengymLinks).where(eq(opengymLinks.userId, userId))
-  if (removeImported) await db.delete(bodyWeights).where(and(eq(bodyWeights.userId, userId), eq(bodyWeights.source, 'opengym')))
+  if (!removeImported) return
+  await db.delete(bodyWeights).where(and(eq(bodyWeights.userId, userId), eq(bodyWeights.source, 'opengym')))
+  await db.delete(bodyMeasurements).where(and(eq(bodyMeasurements.userId, userId), eq(bodyMeasurements.source, 'opengym')))
 }
 
 interface Remote {
   state: {
     bodyweight?: { d?: unknown; w?: unknown }[]
+    measurements?: unknown
     unit?: unknown
     targetW?: unknown
     workouts?: { d?: unknown; name?: unknown; start?: unknown; end?: unknown; prs?: unknown; entries?: { id?: unknown; sets?: { done?: unknown; w?: unknown; r?: unknown; phase?: unknown }[] }[] }[]
@@ -212,6 +216,46 @@ export function remoteWeights(data: Remote): Map<string, number> {
   return out
 }
 
+/** Where each kind comes from in an openGym check-in. Limbs are measured on both sides there, one value here. */
+const MEASURE_FROM: Record<MeasureKind, string[]> = {
+  waist: ['waist'],
+  hips: ['hips'],
+  chest: ['chest'],
+  neck: ['neck'],
+  arm: ['upperArmLeft', 'upperArmRight'],
+  thigh: ['thighLeft', 'thighRight'],
+  bodyFat: ['bodyFat'],
+}
+
+export interface RemoteMeasurement {
+  date: string
+  kind: MeasureKind
+  value: number
+}
+
+/**
+ * openGym check-ins as one value per day and kind, keyed `date|kind`. openGym stores centimetres and
+ * percent whatever the account displays, so nothing is converted. Left and right are averaged; with
+ * one side measured, that side counts. Null when the state has no measurements list at all (an openGym
+ * from before it had them), which is not the same as an empty one.
+ */
+export function remoteMeasurements(data: Remote): Map<string, RemoteMeasurement> | null {
+  const list = data.state?.measurements
+  if (!Array.isArray(list)) return null
+  const out = new Map<string, RemoteMeasurement>()
+  for (const e of list as (Record<string, unknown> | null)[]) {
+    if (typeof e?.d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(e.d)) continue
+    for (const [kind, keys] of Object.entries(MEASURE_FROM) as [MeasureKind, string[]][]) {
+      const max = kind === 'bodyFat' ? 75 : 400
+      const known = keys.map((k) => e[k]).filter((v): v is number => typeof v === 'number' && v > 0 && v <= max)
+      if (!known.length) continue
+      const value = Math.round((known.reduce((a, b) => a + b, 0) / known.length) * 100) / 100
+      out.set(`${e.d}|${kind}`, { date: e.d, kind, value })
+    }
+  }
+  return out
+}
+
 const inFlight = new Map<string, Promise<Awaited<ReturnType<typeof runSync>>>>()
 const lastAttempt = new Map<string, number>()
 const RETRY_MS = 15 * 60 * 1000
@@ -258,16 +302,38 @@ async function runSync(db: Db, userId: string) {
     }
     const gone = local.filter((w) => w.source === 'opengym' && !remote.has(w.date)).map((w) => w.id)
     if (gone.length) await db.delete(bodyWeights).where(inArray(bodyWeights.id, gone))
+    const measurements = await syncMeasurements(db, userId, remoteMeasurements(body))
     await db
       .update(opengymLinks)
       .set({ token, remoteName: meBody.user?.name ?? link.remoteName, lastSyncAt: new Date(), lastError: null, imported: [...remote.keys()].filter((d) => byDate.get(d)?.source !== 'manual').length })
       .where(eq(opengymLinks.userId, userId))
-    return { ...(await status(db, userId)), changed, removed: gone.length }
+    return { ...(await status(db, userId)), changed, removed: gone.length, measurements }
   } catch (e) {
     const msg = e instanceof HttpError ? e.message : 'Sync failed'
     await db.update(opengymLinks).set({ lastError: msg }).where(eq(opengymLinks.userId, userId))
     throw e
   }
+}
+
+/** Same rules as the weigh-ins. Returns how many values were added, changed or removed. */
+async function syncMeasurements(db: Db, userId: string, remote: Map<string, RemoteMeasurement> | null): Promise<number> {
+  if (!remote) return 0
+  const local = await db.select().from(bodyMeasurements).where(eq(bodyMeasurements.userId, userId))
+  const byKey = new Map(local.map((m) => [`${m.date}|${m.kind}`, m]))
+  let changed = 0
+  for (const [key, m] of remote) {
+    const cur = byKey.get(key)
+    if (!cur) {
+      const ins = await db.insert(bodyMeasurements).values({ userId, ...m, source: 'opengym' }).onConflictDoNothing().returning({ id: bodyMeasurements.id })
+      changed += ins.length
+    } else if (cur.source === 'opengym' && Math.abs(cur.value - m.value) > 0.001) {
+      await db.update(bodyMeasurements).set({ value: m.value }).where(eq(bodyMeasurements.id, cur.id))
+      changed++
+    }
+  }
+  const gone = local.filter((m) => m.source === 'opengym' && !remote.has(`${m.date}|${m.kind}`)).map((m) => m.id)
+  if (gone.length) await db.delete(bodyMeasurements).where(inArray(bodyMeasurements.id, gone))
+  return changed + gone.length
 }
 
 /**

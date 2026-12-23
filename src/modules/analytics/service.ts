@@ -281,7 +281,7 @@ export async function upsertMeasurement(db: Db, userId: string, input: z.infer<t
   const [row] = await db
     .insert(bodyMeasurements)
     .values({ userId, ...input })
-    .onConflictDoUpdate({ target: [bodyMeasurements.userId, bodyMeasurements.date, bodyMeasurements.kind], set: { value: input.value } })
+    .onConflictDoUpdate({ target: [bodyMeasurements.userId, bodyMeasurements.date, bodyMeasurements.kind], set: { value: input.value, source: 'manual' } })
     .returning({ id: bodyMeasurements.id, date: bodyMeasurements.date, kind: bodyMeasurements.kind, value: bodyMeasurements.value })
   return row
 }

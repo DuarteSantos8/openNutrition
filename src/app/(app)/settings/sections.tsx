@@ -1248,7 +1248,7 @@ function OpenGymSection() {
       setBusy(null)
     }
   }
-  const refresh = () => invalidate('/api/v1/integration/opengym', '/api/v1/body-weights', '/api/v1/analytics/')
+  const refresh = () => invalidate('/api/v1/integration/opengym', '/api/v1/body-weights', '/api/v1/measurements', '/api/v1/analytics/')
   return (
     <section className="sect" id="opengym">
       <span className="sect-t">openGym</span>

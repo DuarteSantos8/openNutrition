@@ -678,6 +678,8 @@ export const bodyMeasurements = pgTable(
     date: date('date', { mode: 'string' }).notNull(),
     kind: text('kind', { enum: ['waist', 'hips', 'chest', 'neck', 'arm', 'thigh', 'bodyFat'] }).notNull(),
     value: real('value').notNull(),
+    /** 'opengym' rows are kept in step with the linked openGym account; manual rows win */
+    source: text('source', { enum: ['manual', 'opengym'] }).notNull().default('manual'),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('body_measurements_user_date_kind_uq').on(t.userId, t.date, t.kind)],
