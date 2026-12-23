@@ -27,7 +27,9 @@ test('the tick on the keyboard saves a drink and a weight', async ({ page }) => 
   const amount = page.getByRole('dialog').getByRole('textbox', { name: 'Amount' })
   await amount.fill('340')
   await amount.press('Enter')
-  await expect(page.getByText('340 ml', { exact: false }).first()).toBeVisible()
-  const day = await (await page.request.get(`/api/v1/diary/${today}`)).json()
-  expect(day.drinks.entries.map((e: { amount: number }) => e.amount)).toEqual([340])
+  // the sheet names the amount before it is saved, so the diary itself is asked
+  const drinks = async () => (await (await page.request.get(`/api/v1/diary/${today}`)).json()).drinks.entries.map((e: { amount: number }) => e.amount)
+  await expect.poll(drinks).toEqual([340])
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(await drinks()).toEqual([340])
 })
