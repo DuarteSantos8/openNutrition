@@ -10,6 +10,8 @@ test('getting started: one step at a time', async ({ page }) => {
   await expect(card.getByRole('link')).toHaveCount(1)
   await expect(card.getByRole('link', { name: /Log your first meal/ })).toBeVisible()
   await card.getByRole('button', { name: 'Not now' }).click()
+  // a server with openGym next to it offers the link first
+  if (await card.getByRole('link', { name: /Link openGym/ }).isVisible()) await card.getByRole('button', { name: 'Not now' }).click()
   await card.getByRole('link', { name: /Weigh in/ }).click()
   await page.getByRole('dialog').locator('input[inputmode=decimal]').fill('70')
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
