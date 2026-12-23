@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { useApp } from '@/components/AppProvider'
 import { defaultMeal } from '@/components/AddSheet'
 import { FoodSheet, sheetFoodFromFood, type SheetFood } from '@/components/FoodSheet'
+import { EnergySuggestion, suggestedKcal } from '@/components/EnergySuggestion'
 import Icon from '@/components/Icon'
 import { Header, NumberInput, Segmented, toast, errorText } from '@/components/ui'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
@@ -12,19 +13,20 @@ import { goBack, localISO } from '@/lib/client/format'
 import type { Food } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
 import { fromForm, keepServings, toForm } from '@/lib/client/productForm'
-import { SODIUM_TO_SALT } from '@/lib/nutrients/units'
+import { alcoholGrams, SODIUM_TO_SALT } from '@/lib/nutrients/units'
 
 // EU labels state salt; we store sodium (salt / 2.5).
+// Macros and alcohol first: the energy comes after them, with what they add up to suggested.
 const FIELDS: { key: string; unit: string }[] = [
-  { key: 'energy', unit: 'kcal' },
   { key: 'fat', unit: 'g' },
   { key: 'saturated_fat', unit: 'g' },
   { key: 'carbohydrate', unit: 'g' },
   { key: 'sugars', unit: 'g' },
   { key: 'fibre', unit: 'g' },
   { key: 'protein', unit: 'g' },
-  { key: 'salt', unit: 'g' },
   { key: 'alcohol', unit: 'g' },
+  { key: 'energy', unit: 'kcal' },
+  { key: 'salt', unit: 'g' },
 ]
 
 export default function ContributePage() {
@@ -118,6 +120,10 @@ export default function ContributePage() {
     }
   }
   const kj = user.energyUnit === 'kj'
+  // alcohol in grams, for the same amount the values are typed for: 100, or one serving
+  const typedFor = per === '100' ? 100 : servingSize
+  const alcohol = vals.alcohol == null || basis === 'g' ? (vals.alcohol ?? null) : typedFor ? alcoholGrams(typedFor, vals.alcohol) : null
+  const suggested = suggestedKcal({ protein: vals.protein, carbohydrate: vals.carbohydrate, fat: vals.fat, fibre: vals.fibre, alcohol })
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -205,12 +211,15 @@ export default function ContributePage() {
             </div>
           )}
           <div className="form-grid">
-            {FIELDS.filter((f) => f.key !== 'alcohol' || basis === 'ml' || vals.alcohol != null).map((f) => (
-              <div key={f.key}>
+            {FIELDS.map((f) => (
+              <div key={f.key} className={f.key === 'energy' ? 'col-span-full' : undefined}>
                 <label className="lbl" htmlFor={'c-' + f.key}>
                   {t(`nutrient.${f.key}` as MessageKey)} ({f.key === 'energy' && kj ? 'kJ' : f.key === 'alcohol' && basis === 'ml' ? '% vol' : f.unit})
                 </label>
                 <NumberInput id={'c-' + f.key} className="field on2" value={vals[f.key] ?? null} onChange={(v) => setVals((s) => ({ ...s, [f.key]: v }))} placeholder={t('common.unknown')} />
+                {f.key === 'energy' && suggested !== null && (
+                  <EnergySuggestion text={t('add.suggestedKcal', { kcal: kj ? `${Math.round(suggested * 4.184)} kJ` : `${suggested} kcal` })} onUse={() => setVals((s) => ({ ...s, energy: kj ? Math.round(suggested * 4.184) : suggested }))} />
+                )}
               </div>
             ))}
           </div>

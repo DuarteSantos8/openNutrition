@@ -218,6 +218,7 @@ const vi: Record<MessageKey, string> = {
   'add.noneMatch': 'Không có mục nào khớp.',
   'add.quickTitle': 'Nhập nhanh',
   'add.fromMacros': "≈ {kcal} tính từ macro, ghi dưới dạng năng lượng",
+  'add.suggestedKcal': "Gợi ý từ chất đa lượng: {kcal}",
   'add.byProtein': "Nhiều đạm nhất trên mỗi kcal",
   'add.densityValue': "{g} g đạm / 100 kcal",
   'add.quickName': 'Tên (không bắt buộc)',

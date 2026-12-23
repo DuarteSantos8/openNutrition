@@ -211,6 +211,7 @@ const zhHant: Record<MessageKey, string> = {
   'add.noneMatch': '沒有符合的結果。',
   'add.quickTitle': '快速輸入',
   'add.fromMacros': '依三大營養素約 {kcal}，以熱量記錄',
+  'add.suggestedKcal': "依巨量營養素建議：{kcal}",
   'add.byProtein': '每 kcal 蛋白質最多',
   'add.densityValue': '{g} g 蛋白質 / 100 kcal',
   'add.quickName': '名稱（選填）',

@@ -217,6 +217,7 @@ const it: Record<MessageKey, string> = {
   'add.noneMatch': 'Nessun risultato.',
   'add.quickTitle': 'Inserimento veloce',
   'add.fromMacros': "≈ {kcal} dai macro, registrato come energia",
+  'add.suggestedKcal': "Suggerite dai macro: {kcal}",
   'add.byProtein': "Più proteine per kcal",
   'add.densityValue': "{g} g proteine / 100 kcal",
   'add.quickName': 'Nome (facoltativo)',

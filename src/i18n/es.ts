@@ -217,6 +217,7 @@ const es: Record<MessageKey, string> = {
   'add.noneMatch': 'No hay coincidencias.',
   'add.quickTitle': 'Entrada rápida',
   'add.fromMacros': "≈ {kcal} según los macros, registrado como energía",
+  'add.suggestedKcal': "Sugerido según los macros: {kcal}",
   'add.byProtein': "Más proteína por kcal",
   'add.densityValue': "{g} g proteína / 100 kcal",
   'add.quickName': 'Nombre (opcional)',

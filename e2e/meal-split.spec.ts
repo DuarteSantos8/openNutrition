@@ -58,6 +58,6 @@ test('quick entry with only macros counts their energy', async ({ page }) => {
   await sheet.locator('#q-carbohydrate').fill('40')
   await sheet.locator('#q-fat').fill('10')
   await expect(sheet.getByText('≈ 370 kcal from the macros')).toBeVisible()
-  await sheet.getByRole('button', { name: 'Log', exact: true }).click()
+  await sheet.getByRole('button', { name: /^Log/ }).click()
   await expect(page.locator('section[aria-label]').filter({ hasText: 'Quick entry' }).first()).toContainText('370')
 })

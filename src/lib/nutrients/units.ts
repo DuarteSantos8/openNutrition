@@ -34,6 +34,8 @@ export const kjToKcal = (kj: number) => kj / KJ_PER_KCAL
 export const SODIUM_TO_SALT = 2.5
 /** what a millilitre of alcohol weighs: "12 % vol" is 9.5 g in 100 ml */
 export const ALCOHOL_G_PER_ML = 0.789
+/** Grams of alcohol in this many ml of a drink of this strength. */
+export const alcoholGrams = (ml: number, vol: number) => (ml * vol * ALCOHOL_G_PER_ML) / 100
 export const kgToLb = (kg: number) => kg / 0.45359237
 export const lbToKg = (lb: number) => lb * 0.45359237
 

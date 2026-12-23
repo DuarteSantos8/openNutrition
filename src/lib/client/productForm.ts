@@ -18,7 +18,7 @@ interface FormOpts {
   basis: 'g' | 'ml'
 }
 
-/** `alcohol` is shown for liquids only, as the "% vol" on the bottle; every value is per 100 g or ml */
+/** `alcohol` is the "% vol" on the bottle for liquids, grams otherwise; every value is per 100 g or ml */
 export const PRODUCT_FIELDS = ['energy', 'fat', 'saturated_fat', 'carbohydrate', 'sugars', 'fibre', 'protein', 'salt', 'alcohol'] as const
 type Field = (typeof PRODUCT_FIELDS)[number]
 const codeOf = (f: Field) => (f === 'salt' ? 'sodium' : f)

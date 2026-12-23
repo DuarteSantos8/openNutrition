@@ -51,15 +51,16 @@ test('scan and log a product: ≤ 4 taps', async () => {
   expect(taps).toBeLessThanOrEqual(4)
 })
 
-test('quick entry of a number off a menu: ≤ 4 taps', async () => {
+test('quick entry of a number off a menu: ≤ 5 taps', async () => {
   await start()
   await tap(page.getByRole('button', { name: 'Track' }))
   await tap(page.getByRole('dialog').getByRole('button', { name: 'Food', exact: true }))
   await tap(page.getByRole('button', { name: 'Quick' }))
-  await page.keyboard.type('650') // the energy field has the focus
-  await tap(page.getByRole('dialog').getByRole('button', { name: 'Log', exact: true }))
+  await tap(page.locator('#q-energy')) // after the macros, which have the focus
+  await page.keyboard.type('650')
+  await tap(page.getByRole('dialog').getByRole('button', { name: /^Log/ }))
   await logged('Quick entry')
-  expect(taps).toBeLessThanOrEqual(4)
+  expect(taps).toBeLessThanOrEqual(5)
 })
 
 test('repeat yesterday: ≤ 2 taps', async () => {
