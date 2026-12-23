@@ -348,6 +348,21 @@ describe('importing a CSV table from the app', () => {
     expect(bare.status).toBe(404)
   })
 
+  it('accepts a stored food with many servings when the recipe editor sends its snapshot', async () => {
+    await call(importCsv, 'POST', '/x', { cookie: admin.cookie, body: form({ ...FIELDS, name: 'Many', tableId: 'many' }, { name: 'many.csv', text: 'Name,kcal\nMany-portion food,100\n' }) })
+    const [food] = (await call(search, 'GET', '/api/v1/foods?q=many-portion', { cookie: admin.cookie })).json.items
+    const servings = Array.from({ length: 21 }, (_, i) => ({ id: `p${i}`, label: `portion ${i + 1}`, quantity: (i + 1) * 10, unit: 'g' }))
+    const rec = await call(createRecipe, 'POST', '/x', {
+      cookie: admin.cookie,
+      body: {
+        name: 'Many bowl', servings: 1,
+        ingredients: [{ foodId: food.id, amount: 100, unit: 'g', snapshot: { name: 'Many-portion food', brand: null, source: 'csv', basisUnit: 'g', nutrients: { energy: 100 }, servings } }],
+      },
+    })
+    expect(rec.status, JSON.stringify(rec.json)).toBe(201)
+    expect(rec.json.recipe.ingredients[0].foodId).toBe(food.id)
+  })
+
   it('keeps long CSV fields in a recipe snapshot after the table is deleted', async () => {
     const longId = 'id-' + 'x'.repeat(150)
     const longName = 'Long ' + '名'.repeat(598)

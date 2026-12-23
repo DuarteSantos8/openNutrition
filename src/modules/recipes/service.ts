@@ -26,9 +26,11 @@ const snapshotSchema = z.object({
   nutrients: z.record(z.string(), z.number().min(0)),
   flags: z.record(z.string(), z.string()).default({}),
   density: z.number().nullish(),
+  // stored foods can carry many portions (USDA foodPortions); the editor now sends every food's
+  // snapshot, so keep room above the diary's custom-food limit while still bounding the request
   servings: z
     .array(z.object({ id: z.string().max(40), label: z.string(), quantity: z.number().positive(), unit: z.enum(['g', 'ml', 'serving']) }))
-    .max(20)
+    .max(200)
     .default([]),
   defaultServingId: z.string().max(40).nullish(),
   packageQuantity: z.object({ quantity: z.number(), unit: z.enum(['g', 'ml']) }).nullish(),
