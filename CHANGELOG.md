@@ -17,6 +17,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - The week can start on Sunday or Saturday: Settings, Language & units. (#139, thanks @Drawmonster)
 - Put your meals in your own order and give each one an icon: Settings, Meals. (#119, thanks @victorjagu)
 - A product from Open Food Facts can be updated by hand: open it, Estimate & source, "Get the latest from Open Food Facts".
+- Barcode scanner: a light for dark kitchens and shelves, in the apps and in browsers that allow it.
 - The "usually with" suggestions on Today can be switched off. (#143 by @Borgna02, thanks!)
 - A drink's strength from Open Food Facts counts as grams of alcohol. (#146 by @Borgna02, thanks!)
 
@@ -24,6 +25,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Protein, carbs and fat next to the calories in every food list, on your recipes, saved meals and the meals on Today. (idea from Discord, thanks!)
 - One tap less: the + for "same portion again" is on search results you have eaten before, on recipes (one portion) and on saved meals. Tap a saved meal to rename or tag it.
 - Add food shows your foods higher up: fewer rows of buttons above them. After you log a food, tap the search and type the next one, no need to clear it. Enter on the keyboard logs the amount, and what is over the day's target is no longer listed under "Left".
+- The tick on the keyboard also saves a drink, your weight and your goal weight.
 - Today shows a new account one next step instead of a list of five, and explains the protein meals when you tap them. Your meals sit higher.
 - Search and Today stay quick with a year of meals.
 - Tabs and buttons no longer run into each other on small phones or with large text, and the bar is slimmer on a phone held sideways.
@@ -34,6 +36,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - A scanned product starts with the portion you had last time, and favourites have the + too.
 - A quick entry with a wrong name or number can be corrected from the diary. (#116, thanks @Borgna02)
 - Bars instead of rings on Today, if you like them better: Settings, Today screen. (#167, thanks @alfredayeye)
+- Recipes have a field for notes, like oven temperature and time, and open the page they came from.
 - Recipes show what each ingredient brings. (#144, thanks @Tomikbobi)
 - "Add your own supplement" is at the top of the supplement search and keeps the name you typed.
 - The food search knows more everyday words in German, French, Italian, Spanish and Portuguese, one or many of something, and British names like prawns. A typo in a two-word name finds the right food.
@@ -49,6 +52,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - "2.000" typed with a thousands separator is two thousand, not 2. (#154, thanks @matheushrc)
 - Products from Open Food Facts are checked again when you scan them and they are older than a week. (#135, thanks @KuanKan410)
 - Food search is much faster with a large catalogue. (#118, thanks @COACH-MARC and @victorhobdev)
+- Searching for a few odd words, like "constructor", no longer ends in an error.
 - French names with œ, like œuf and bœuf, are found, typed either way.
 - Searches in Cyrillic and other scripts find foods with such names, instead of random ones. (#161, thanks @yarkolife)
 - The weekly check-in says what it is still waiting for, instead of "0 more days". (#110, thanks Semag)
@@ -64,7 +68,6 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - A supplement taken on a day without food counts. "Nothing logged yet" only shows for a new account. The first week and month in Stats are shown whole. (#122, #123 and #148 by @Borgna02, thanks!)
 - Searching Open Food Facts no longer takes the whole screen down when something between the app and your server, such as a proxy, answers with something unexpected. You see an error next to the search instead.
 - The weekly check-in counts a fast of 24 hours or more that you recorded, even with nothing eaten. Those days were skipped, which made your burn look too high. Automatic fasts do not count, they could be days you forgot to log.
-- Barcode scanner: a light for dark kitchens and shelves, in the apps and in browsers that allow it.
 - Small phones: long words no longer run out of the buttons on Add food, and no cut-off words next to the rings.
 - Android, on this phone only: closing the app during its very first start could leave it unable to open ever again. It now starts over by itself, also if that already happened to you.
 - On this phone only: restoring a backup keeps your diary until the restored one is ready. If the app closes in between or the phone is full, nothing is lost.

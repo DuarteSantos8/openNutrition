@@ -17,7 +17,7 @@ import { SwipeRow } from '@/components/SwipeRow'
 import { MeasurementsCard } from '@/components/MeasurementsCard'
 import { PatternsCard } from '@/components/PatternsCard'
 import { LineChart, type ChartPoint } from '@/components/LineChart'
-import { DatePill, Empty, ErrorBox, Header, Segmented, SelectRow, Sheet, Skeleton, Stepper, toast, errorText } from '@/components/ui'
+import { DatePill, Empty, ErrorBox, Header, onEnter, Segmented, SelectRow, Sheet, Skeleton, Stepper, toast, errorText } from '@/components/ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { addDays, localISO, relDay } from '@/lib/client/format'
 import { ringColor, userRings, type RingMetric, type RingValues } from '@/lib/client/rings'
@@ -466,14 +466,14 @@ function WeightCard({ weights, goalInfo, user, short, monthName }: { weights: { 
             <DatePill value={date} onChange={setDate} label={t('common.date')} max={localISO()} format={(d) => relDay(d, t, fmt.date)} />
           </div>
         </div>
-        <div className="mb-4"><Stepper value={w} onChange={setW} step={0.1} min={20} max={900} unit={fmt.weightUnit} ariaLabel={t('insights.weight')} /></div>
+        <div className="mb-4" onKeyDown={onEnter(save, !!w)}><Stepper value={w} onChange={setW} step={0.1} min={20} max={900} unit={fmt.weightUnit} ariaLabel={t('insights.weight')} /></div>
         <button className="btn primary" disabled={!w} onClick={save}>{t('common.save')}</button>
       </Sheet>
 
       <Sheet open={goalOpen} onClose={() => setGoalOpen(false)} title={t('insights.goalWeight')}>
         <p className="small muted mb-3">{t('insights.goalHint')}</p>
         {fromOpenGym && <div className="banner info"><Icon name="repeat" /><span>{t('og.goalFromOpenGym')}</span></div>}
-        <div className="mb-4"><Stepper value={goal} onChange={setGoal} step={0.5} min={20} max={900} unit={fmt.weightUnit} ariaLabel={t('insights.goalWeight')} /></div>
+        <div className="mb-4" onKeyDown={onEnter(() => saveGoal(goal), !!goal)}><Stepper value={goal} onChange={setGoal} step={0.5} min={20} max={900} unit={fmt.weightUnit} ariaLabel={t('insights.goalWeight')} /></div>
         <button className="btn primary mb-2" disabled={!goal} onClick={() => saveGoal(goal)}>{t('common.save')}</button>
         {target && <button className="btn danger" onClick={() => saveGoal(null)}>{t('insights.removeGoal')}</button>}
       </Sheet>

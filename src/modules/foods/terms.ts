@@ -163,6 +163,8 @@ const ZH: Record<string, string[]> = {
 }
 
 // Traditional (Taiwan) words; a word written the same in both scripts keeps the entry above
+// what people type is looked up in these: without a prototype, "constructor" is a word like any other
+for (const words of [DE, VI, ZH]) Object.setPrototypeOf(words, null)
 for (const [k, v] of Object.entries(ZH_HANT)) if (!ZH[k]) ZH[k] = v
 
 /** Longest Chinese word in ZH, in characters: the most a run is worth looking at in one step. */

@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { useApp } from './AppProvider'
 import { undoToast, type Logged } from './undo'
 import Icon from './Icon'
-import { Sheet, Stepper, toast, errorText } from './ui'
+import { onEnter, Sheet, Stepper, toast, errorText } from './ui'
 import { api, invalidate } from '@/lib/client/api'
 import { DRINKS, drinkEntry, isPlain, type DrinkKind } from '@/lib/client/drinks'
 import type { MessageKey } from '@/i18n'
@@ -61,7 +61,7 @@ export function DrinkSheet({ open, onClose, date }: { open: boolean; onClose: ()
           </button>
         ))}
       </div>
-      <div className="mb-3"><Stepper value={ml === null ? null : fmt.fromMl(ml)} onChange={(v) => setMl(v === null ? null : Math.round(fmt.toMl(v)))} step={fmt.volumeUnit === 'ml' ? (kind.sizes[0] <= 40 ? 10 : 50) : 1} min={0} max={fmt.fromMl(5000)} unit={fmt.volumeUnit} ariaLabel={t('drinks.amount')} /></div>
+      <div className="mb-3" onKeyDown={onEnter(log, !busy && !!ml)}><Stepper value={ml === null ? null : fmt.fromMl(ml)} onChange={(v) => setMl(v === null ? null : Math.round(fmt.toMl(v)))} step={fmt.volumeUnit === 'ml' ? (kind.sizes[0] <= 40 ? 10 : 50) : 1} min={0} max={fmt.fromMl(5000)} unit={fmt.volumeUnit} ariaLabel={t('drinks.amount')} /></div>
 
       {!isPlain(kind) && (
         <div className="fs-sum !py-3">

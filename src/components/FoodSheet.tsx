@@ -16,7 +16,7 @@ import { useApp } from './AppProvider'
 import { mealIcon } from '@/lib/client/icons'
 import Icon from './Icon'
 import { NutrientRows } from './NutrientRows'
-import { DatePill, Sheet, Stepper, Switch, toast, errorText } from './ui'
+import { DatePill, onEnter, Sheet, Stepper, Switch, toast, errorText } from './ui'
 import { addDays, localISO, PLAN_DAYS, relDay } from '@/lib/client/format'
 import { convertAmount, defaultAmount, quickAmounts, stepFor, unitOptions } from './units'
 
@@ -358,12 +358,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
       <div
         className="fs-amount"
         data-tour="food-amount"
-        // the ✓ on the keyboard logs it, without closing the keyboard first to reach the button
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' || e.repeat || !(e.target instanceof HTMLInputElement)) return
-          e.preventDefault()
-          if (!busy) void submit()
-        }}
+        onKeyDown={onEnter(submit, !busy)}
       >
         <div className="flex-1 min-w-0">
           <Stepper value={amount} onChange={setAmount} step={stepFor(unit)} min={0} max={100000} ariaLabel={t('food.amount')} />

@@ -134,6 +134,13 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
 }
 
 /** Decimal input that accepts "1.5", "1,5" and thousands separators (lib/decimal.ts), and reports null for empty. */
+/** For the box around the one number of a sheet: the ✓ on the keyboard does what the sheet's button does, without closing the keyboard first. */
+export const onEnter = (run: () => unknown, ready = true) => (e: React.KeyboardEvent) => {
+  if (e.key !== 'Enter' || e.repeat || !(e.target instanceof HTMLInputElement)) return
+  e.preventDefault()
+  if (ready) void run()
+}
+
 export function NumberInput({
   value,
   onChange,
