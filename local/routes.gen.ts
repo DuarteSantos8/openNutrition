@@ -34,6 +34,7 @@ export const ROUTES: [string, () => Promise<unknown>][] = [
   ["/api/v1/diary/entries/[id]", () => import("../src/app/api/v1/diary/entries/[id]/route")],
   ["/api/v1/diary/entries/[id]/split", () => import("../src/app/api/v1/diary/entries/[id]/split/route")],
   ["/api/v1/diary/entries", () => import("../src/app/api/v1/diary/entries/route")],
+  ["/api/v1/diary/entries/unsplit", () => import("../src/app/api/v1/diary/entries/unsplit/route")],
   ["/api/v1/diary/shopping", () => import("../src/app/api/v1/diary/shopping/route")],
   ["/api/v1/fasts/[id]", () => import("../src/app/api/v1/fasts/[id]/route")],
   ["/api/v1/fasts/end", () => import("../src/app/api/v1/fasts/end/route")],

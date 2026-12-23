@@ -88,7 +88,7 @@ function words(s: string) {
     .split(/[^a-z]+/)
     .filter((w) => w.length > 1)
     .map(singular)
-    .map((w) => SAME[w] ?? w)
+    .map((w) => (Object.hasOwn(SAME, w) ? SAME[w] : w))
 }
 
 const describes = (w: string) => FORM.has(w) || COOK.has(w) || DRY.has(w)

@@ -7,5 +7,5 @@ import { json, route } from '@/server/http'
 export const POST = route<Params<{ id: string }>>(async (req, { params }) => {
   const { db, user } = await withUser(req)
   const { id } = await params
-  return json({ entries: (await splitEntry(db, user.id, id)).map(entryDto) }, { status: 201 })
+  return json({ entries: (await splitEntry(db, user, id)).map(entryDto) }, { status: 201 })
 })

@@ -3,7 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { call, freshDb, signUp } from '../helpers'
 import { POST as contribute } from '@/app/api/v1/foods/route'
 import { POST as addEntry } from '@/app/api/v1/diary/entries/route'
+import { DELETE as remove } from '@/app/api/v1/diary/entries/[id]/route'
 import { POST as split } from '@/app/api/v1/diary/entries/[id]/split/route'
+import { POST as unsplit } from '@/app/api/v1/diary/entries/unsplit/route'
+import { GET as search } from '@/app/api/v1/foods/route'
 import { GET as day } from '@/app/api/v1/diary/[date]/route'
 import { GET as getRecipe, PUT as putRecipe } from '@/app/api/v1/recipes/[id]/route'
 import { POST as createRecipe } from '@/app/api/v1/recipes/route'
@@ -82,5 +85,40 @@ describe('a logged recipe split into its ingredients', () => {
     expect((await lunch(date)).entries).toHaveLength(1)
     expect((await put({ notes: 'less salt', ingredients: [{ foodId: rice.id, amount: 100, unit: 'g' }] })).status).toBe(200)
     expect((await splitIt(e.id)).status).toBe(201)
+  })
+  it('a pinch of salt more is a changed recipe too', async () => {
+    const [dough, salt] = [await food('Salt dough'), await food('Table salt', { nutrients: { energy: 0, sodium: 38758 } })]
+    const id = await recipe({ name: 'Bread', servings: 1, ingredients: [{ foodId: dough.id, amount: 1000, unit: 'g' }] })
+    const e = await log('2026-12-05', { recipeId: id, amount: 1000, unit: 'g' })
+    await call(putRecipe, 'PUT', `/api/v1/recipes/${id}`, { cookie: alice.cookie, params: { id }, body: { name: 'Bread', servings: 1, ingredients: [{ foodId: dough.id, amount: 1000, unit: 'g' }, { foodId: salt.id, amount: 4, unit: 'g' }] } })
+    expect((await splitIt(e.id)).status).toBe(409)
+  })
+  it('undo puts the very same entry back, once, whatever happened to the ingredients', async () => {
+    const date = '2026-12-06'
+    const [a, b] = [await food('Undo pasta'), await food('Undo sauce')]
+    const id = await recipe({ name: 'Undo dish', servings: 2, ingredients: [{ foodId: a.id, amount: 300, unit: 'g' }, { foodId: b.id, amount: 100, unit: 'g' }] })
+    const e = await log(date, { recipeId: id, amount: 200, unit: 'g', note: 'my note', estimated: true })
+    await log(date, { foodId: a.id, amount: 7, unit: 'g' })
+    const before = await lunch(date)
+    const made = (await splitIt(e.id)).json.entries as { id: string }[]
+    const back = (who = alice) => call(unsplit, 'POST', '/x', { cookie: who.cookie, body: { ...Object.fromEntries(['recipeId', 'date', 'mealSlot', 'position', 'amount', 'unit', 'estimated', 'note', 'savedMealId', 'createdAt'].map((k) => [k, e[k]])), remove: made.map((x) => x.id) } })
+    // somebody else's ids do nothing, and one ingredient was already taken out by hand
+    expect((await back(bob)).status).toBe(404)
+    expect((await lunch(date)).entries).toHaveLength(3)
+    await call(remove, 'DELETE', `/api/v1/diary/entries/${made[1].id}`, { cookie: alice.cookie, params: { id: made[1].id } })
+    expect((await back()).status).toBe(201)
+    const plain = (x: { entries: Record<string, unknown>[] }) => x.entries.map(({ id: _i, updatedAt: _u, sourceKind: _s, snapshot: _n, ...rest }) => rest)
+    const after = await lunch(date)
+    expect(plain(after)).toEqual(plain(before))
+    expect(after.totals).toEqual(before.totals)
+    expect((await back()).status).toBe(404)
+    expect((await lunch(date)).entries).toHaveLength(2)
+  })
+  it('words every object knows are just words, in the search and as a unit', async () => {
+    for (const q of ['constructor', 'constructor milk', '__proto__']) expect((await call(search, 'GET', `/api/v1/foods?q=${q}`, { cookie: alice.cookie })).status).toBe(200)
+    const f = await food('Unit food')
+    const r = await call(addEntry, 'POST', '/api/v1/diary/entries', { cookie: alice.cookie, body: { date: '2026-12-07', mealSlot: 'lunch', foodId: f.id, amount: 1, unit: 'constructor', sourceKind: 'search' } })
+    expect(r.status).toBeGreaterThanOrEqual(400)
+    expect(r.status).toBeLessThan(500)
   })
 })

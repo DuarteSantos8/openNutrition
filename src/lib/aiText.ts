@@ -97,7 +97,10 @@ const KEY: Record<string, PasteCode | 'kj' | 'name' | 'grams'> = {
   sodium: 'sodium', sodium_mg: 'sodium',
   grams: 'grams', weight: 'grams', weight_g: 'grams', amount_g: 'grams', grams_estimated: 'grams', quantity_g: 'grams', portion_g: 'grams',
 }
-const keyOf = (k: string) => KEY[k.toLowerCase().trim().replace(/[\s()-]+/g, '_').replace(/_+$/, '')]
+const keyOf = (k: string) => {
+  const key = k.toLowerCase().trim().replace(/[\s()-]+/g, '_').replace(/_+$/, '')
+  return Object.hasOwn(KEY, key) ? KEY[key] : undefined
+}
 const valueOf = (v: unknown): number | null => {
   const n = typeof v === 'number' ? v : typeof v === 'string' ? num((/\d+(?:[.,]\d+)?/.exec(v) ?? [''])[0] || 'x') : NaN
   return Number.isFinite(n) && n >= 0 && n < 100000 ? n : null

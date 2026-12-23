@@ -11,10 +11,10 @@ export type MassUnit = keyof typeof MASS_UNITS
 export type VolumeUnit = keyof typeof VOLUME_UNITS
 
 export function isMassUnit(u: string): u is MassUnit {
-  return u in MASS_UNITS
+  return Object.hasOwn(MASS_UNITS, u)
 }
 export function isVolumeUnit(u: string): u is VolumeUnit {
-  return u in VOLUME_UNITS
+  return Object.hasOwn(VOLUME_UNITS, u)
 }
 
 export class ConversionError extends Error {

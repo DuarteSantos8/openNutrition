@@ -122,7 +122,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
       const r = await api<{ name: string; servings: number | null; url: string | null; ingredients: { line: string; query: string; food: Food | null; amount: number | null; unit: string }[] }>('/api/v1/recipes/import', { body: /^https?:\/\//i.test(link.trim()) ? { url: link.trim() } : { text: link } })
       if (!name.trim()) setName(r.name)
       if (r.servings) setServings(r.servings)
-      if (r.url) setNotes((n) => (n?.includes(r.url!) ? n : [n?.trim(), r.url].filter(Boolean).join('\n')))
+      if (r.url) setNotes((n) => (n?.includes(r.url!) ? n : [n?.trim().slice(0, 3999 - r.url!.length), r.url].filter(Boolean).join('\n')))
       const matched = r.ingredients.filter((i) => i.food)
       setIngs((s) => [...s, ...matched.map((i) => ({ key: uuid(), foodId: i.food!.id, name: i.food!.name, brand: i.food!.brand, basis: sheetFoodFromFood(i.food!).basis, amount: i.amount, unit: i.unit, line: i.line }))])
       setUnplaced(r.ingredients.filter((i) => !i.food).map((i) => ({ line: i.line, query: i.query })))
@@ -207,7 +207,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   }
 
   // the page a recipe was taken from is kept in its notes
-  const page = notes?.match(/https?:\/\/[^\s<>"]+/i)?.[0]
+  const page = notes?.match(/https?:\/\/[^\s<>"]+/i)?.[0].replace(/[.,;:!?)\]]+$/, '')
 
   return (
     <>

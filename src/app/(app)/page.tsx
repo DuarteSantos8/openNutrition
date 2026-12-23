@@ -829,7 +829,7 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
   const patchMe = usePatchMe()
   const router = useRouter()
   const [name, setName] = useState('')
-  const [targets, setTargets] = useState<string[]>([])
+  const [picked, setTargets] = useState<string[]>([])
   // meal plan: this meal again on these weekdays (today's weekday ticked to start with)
   const [planDays, setPlanDays] = useState<number[]>(() => [weekdayOf(date)])
   const [planning, setPlanning] = useState(false)
@@ -837,6 +837,8 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
   // meal prep: the same meal on the next days (up to the end of the planning window)
   const lastDay = addDays(localISO(), PLAN_DAYS)
   const nextDays = Array.from({ length: 7 }, (_, i) => addDays(date, i + 1)).filter((d) => d <= lastDay)
+  // picked for another day before: only those that can still be seen count
+  const targets = picked.filter((d) => nextDays.includes(d))
   const meal = day?.meals.find((m) => m.id === mealId)
   if (!meal) return null
   async function save() {

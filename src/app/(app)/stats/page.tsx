@@ -60,6 +60,8 @@ interface History {
 const RANGES = ['7', '30', '90', '365'] as const
 const MICROS: NutrientCode[] = ['fibre', 'sugars', 'sodium', 'potassium', 'calcium', 'magnesium', 'iron', 'zinc', 'vitamin_c', 'vitamin_d', 'vitamin_b12', 'caffeine', 'saturated_fat']
 const MACRO_FALLBACK: Record<string, string> = { protein: 'var(--protein)', carbohydrate: 'var(--carbs)', fat: 'var(--fat)' }
+/** Below 20 (kg or lb) a number is still being typed. */
+const isWeight = (v: number | null): v is number => v !== null && v >= 20
 const ms = (iso: string) => Date.parse(iso + 'T12:00:00Z')
 
 export default function StatsPage() {
@@ -466,15 +468,15 @@ function WeightCard({ weights, goalInfo, user, short, monthName }: { weights: { 
             <DatePill value={date} onChange={setDate} label={t('common.date')} max={localISO()} format={(d) => relDay(d, t, fmt.date)} />
           </div>
         </div>
-        <div className="mb-4" onKeyDown={onEnter(save, !!w)}><Stepper value={w} onChange={setW} step={0.1} min={20} max={900} unit={fmt.weightUnit} ariaLabel={t('insights.weight')} /></div>
-        <button className="btn primary" disabled={!w} onClick={save}>{t('common.save')}</button>
+        <div className="mb-4" onKeyDown={onEnter(save, isWeight(w))}><Stepper value={w} onChange={setW} step={0.1} max={900} unit={fmt.weightUnit} ariaLabel={t('insights.weight')} /></div>
+        <button className="btn primary" disabled={!isWeight(w)} onClick={save}>{t('common.save')}</button>
       </Sheet>
 
       <Sheet open={goalOpen} onClose={() => setGoalOpen(false)} title={t('insights.goalWeight')}>
         <p className="small muted mb-3">{t('insights.goalHint')}</p>
         {fromOpenGym && <div className="banner info"><Icon name="repeat" /><span>{t('og.goalFromOpenGym')}</span></div>}
-        <div className="mb-4" onKeyDown={onEnter(() => saveGoal(goal), !!goal)}><Stepper value={goal} onChange={setGoal} step={0.5} min={20} max={900} unit={fmt.weightUnit} ariaLabel={t('insights.goalWeight')} /></div>
-        <button className="btn primary mb-2" disabled={!goal} onClick={() => saveGoal(goal)}>{t('common.save')}</button>
+        <div className="mb-4" onKeyDown={onEnter(() => saveGoal(goal), isWeight(goal))}><Stepper value={goal} onChange={setGoal} step={0.5} max={900} unit={fmt.weightUnit} ariaLabel={t('insights.goalWeight')} /></div>
+        <button className="btn primary mb-2" disabled={!isWeight(goal)} onClick={() => saveGoal(goal)}>{t('common.save')}</button>
         {target && <button className="btn danger" onClick={() => saveGoal(null)}>{t('insights.removeGoal')}</button>}
       </Sheet>
 

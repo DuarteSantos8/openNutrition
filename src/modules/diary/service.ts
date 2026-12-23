@@ -114,7 +114,7 @@ export function waterMl(e: WaterEntry): number {
   return (e.nutrients.energy ?? 0) / ml > DRINK_MAX_KCAL_PER_ML ? 0 : ml
 }
 
-function assertSlot(user: User, slot: string) {
+export function assertSlot(user: User, slot: string) {
   if (slot === DRINKS_SLOT) return
   if (!user.settings.mealSlots.some((s) => s.id === slot)) throw new HttpError(400, 'unknown_meal', `Unknown meal "${slot}"`)
 }

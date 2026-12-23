@@ -6,6 +6,10 @@ test('the tick on the keyboard saves a drink and a weight', async ({ page }) => 
   await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true } } })
   await page.goto('/stats?weigh=1')
   const weight = page.getByRole('dialog').getByRole('textbox', { name: 'Body weight' })
+  // half-typed is not a weight yet
+  await weight.fill('7')
+  await weight.press('Enter')
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Save' })).toBeDisabled()
   await weight.fill('70')
   await weight.press('Enter')
   await expect(page.getByRole('dialog')).toHaveCount(0)

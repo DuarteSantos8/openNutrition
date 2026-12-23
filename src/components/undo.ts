@@ -36,20 +36,21 @@ export async function logAgain(e: Entry) {
       unit: e.unit,
       sourceKind: 'copy',
       estimated: e.estimated,
+      note: e.note,
       ...(e.recipeId ? { recipeId: e.recipeId } : e.foodId ? { foodId: e.foodId } : { snapshot: { name: e.name, brand: e.brand, source: s.source, basisUnit: s.basisUnit, nutrients: s.nutrients, servings: s.servings, defaultServingId: s.defaultServingId, license: s.license, attribution: s.attribution } }),
     },
   })
   foodChanged()
 }
 
-/** A logged recipe becomes its ingredients. Undo puts the recipe back before it takes them out. */
+/** A logged recipe becomes its ingredients. Undo puts it back where it was, in one step on the server. */
 export async function splitRecipe(e: Entry, t: T) {
   const { entries } = await api<{ entries: { id: string }[] }>(`/api/v1/diary/entries/${e.id}/split`, { method: 'POST' })
   foodChanged()
   const undo = async () => {
     try {
-      await logAgain(e)
-      await Promise.all(entries.map((x) => api(`/api/v1/diary/entries/${x.id}`, { method: 'DELETE' })))
+      const { recipeId, date, mealSlot, position, amount, unit, estimated, note, savedMealId, createdAt } = e
+      await api('/api/v1/diary/entries/unsplit', { body: { remove: entries.map((x) => x.id), recipeId, date, mealSlot, position, amount, unit, estimated, note, savedMealId, createdAt } })
     } catch (err) {
       toast(errorText(err, t), true)
     } finally {

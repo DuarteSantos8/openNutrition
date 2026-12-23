@@ -106,6 +106,8 @@ export interface Entry {
   pending?: boolean
   date: string
   mealSlot: string
+  position: number
+  createdAt: string
   foodId: string | null
   recipeId: string | null
   /** the saved meal it came from (a planned meal is eaten when one is there) */

@@ -275,7 +275,7 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     const head = tokens.find((t) => !/^[\d%.,/]+$/.test(t) && !PREPARED.has(t)) ?? tokens[0]
     const first = whole[0] ?? englishFor(head, locale)[0] ?? head
     const unusual = UNUSUAL.filter((w) => !key.includes(w.slice(0, 5)))
-    const staple = [...STAPLE, ...(STAPLE_FOR[head] ?? [])].filter((w) => !key.includes(w))
+    const staple = [...STAPLE, ...(Object.hasOwn(STAPLE_FOR, head) ? STAPLE_FOR[head] : [])].filter((w) => !key.includes(w))
     // names compared without commas, word by word: "chicken breast" is the start of "Chicken, breast, raw",
     // and "salmon" is not the start of "Salmonberries"
     const plain = sql`regexp_replace(${foods.searchText}, ',', '', 'g')`

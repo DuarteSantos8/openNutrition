@@ -276,6 +276,8 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
       await splitRecipe(e, t)
       onClose()
     } catch (err) {
+      // the answer may have got lost on the way: show what the diary really holds now
+      foodChanged()
       toast(err instanceof ApiError && err.code === 'recipe_changed' ? t('recipe.splitChanged') : errorText(err, t), true)
     } finally {
       setBusy(false)
@@ -490,7 +492,8 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
           {busy ? t('common.loading') : entry ? t('food.update') : t('food.log')}
           {!busy && energy !== undefined && <span className="opacity-70 font-medium">· {fmt.energy(energy)}</span>}
         </button>
-        {entry?.recipeId && !entry.pending && (
+        {/* what is changed here and not saved yet would get lost */}
+        {entry?.recipeId && !entry.pending && amount === entry.amount && unit === entry.unit && mealSlot === entry.mealSlot && day === entry.date && estimated === entry.estimated && (
           <button className="btn plain mt-2" disabled={busy} onClick={() => void split(entry)}><Icon name="book" /> {t('recipe.split')}</button>
         )}
         {food.recipeId && !entry && (
