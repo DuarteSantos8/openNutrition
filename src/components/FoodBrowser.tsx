@@ -65,6 +65,11 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
     if (multi) setPicked((p) => (p.some((x) => x.id === f.id) ? p.filter((x) => x.id !== f.id) : [...p, f]))
     else setSelected({ food: sheetFoodFromFood(f), kind })
   }
+  const several = (
+    <button type="button" className={'chip inline-flex items-center gap-1.5' + (multi ? ' on' : '')} aria-pressed={multi} onClick={() => { setMulti(!multi); setPicked([]) }}>
+      <Icon name="checkCircle" /> {t('add.multi')}
+    </button>
+  )
   const pickedIds = multi ? new Set(picked.map((f) => f.id)) : null
   const qs = `?date=${date}&meal=${meal}`
 
@@ -125,18 +130,12 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
         </div>
       )}
 
-      {(mode === 'log' || searching) && (
+      {searching && (
         <div className="mb-3 flex gap-2 flex-wrap">
-          {mode === 'log' && (
-            <button className={'chip inline-flex items-center gap-1.5' + (multi ? ' on' : '')} aria-pressed={multi} onClick={() => { setMulti(!multi); setPicked([]) }}>
-              <Icon name="checkCircle" /> {t('add.multi')}
-            </button>
-          )}
-          {searching && (
-            <button className={'chip inline-flex items-center gap-1.5' + (byProtein ? ' on' : '')} aria-pressed={byProtein} onClick={() => setByProtein(!byProtein)}>
-              <Icon name="drumstick" /> {t('add.byProtein')}
-            </button>
-          )}
+          {mode === 'log' && several}
+          <button className={'chip inline-flex items-center gap-1.5' + (byProtein ? ' on' : '')} aria-pressed={byProtein} onClick={() => setByProtein(!byProtein)}>
+            <Icon name="drumstick" /> {t('add.byProtein')}
+          </button>
         </div>
       )}
 
@@ -157,9 +156,12 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
           </div>
           {view === 'categories' && <Categories onPick={setCategory} />}
           {view === 'recent' && (
-            <div className="chips mb-2" role="group" aria-label={t('add.order')}>
-              <button type="button" className={'chip' + (often ? '' : ' on')} aria-pressed={!often} onClick={() => setOften(false)}>{t('add.order.latest')}</button>
-              <button type="button" className={'chip' + (often ? ' on' : '')} aria-pressed={often} onClick={() => setOften(true)}>{t('add.order.often')}</button>
+            <div className="mb-2 flex gap-2 flex-wrap justify-between">
+              <div className="flex gap-2" role="group" aria-label={t('add.order')}>
+                <button type="button" className={'chip' + (often ? '' : ' on')} aria-pressed={!often} onClick={() => setOften(false)}>{t('add.order.latest')}</button>
+                <button type="button" className={'chip' + (often ? ' on' : '')} aria-pressed={often} onClick={() => setOften(true)}>{t('add.order.often')}</button>
+              </div>
+              {mode === 'log' && several}
             </div>
           )}
           {view === 'recent' && (
@@ -186,6 +188,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
               onQuick={(f) => void logLast(f, date, meal, t, user.locale).catch((e) => toast(errorText(e, t), true))}
             />
           )}
+          {view === 'favourites' && mode === 'log' && <div className="mb-2">{several}</div>}
           {view === 'favourites' && <FoodList path="/api/v1/favourites" favIds={favIds} empty={t('add.noFavourites')} icon="star" onPick={(f) => pick(f, 'favourite')} pickedIds={pickedIds} onQuick={(f) => void logLast(f, date, meal, t, user.locale).catch((e) => toast(errorText(e, t), true))} />}
           {view === 'mine' && <FoodList path="/api/v1/foods?mine=true&pageSize=50" favIds={favIds} empty={t('foods.noMine')} icon="plusCircle" onPick={(f) => pick(f, 'search')} action={<Link href="/contribute" className="btn tinted sm">{t('foods.addProduct')}</Link>} />}
           {view === 'recipes' && <Recipes date={date} meal={meal} onPick={(food) => setSelected({ food, kind: 'recipe' })} />}
@@ -432,7 +435,6 @@ function FoodList({ path, empty, icon, onPick, onQuick, action, tip, favIds, pic
   // swipe: toward the end logs it again (recent foods), toward the start (un)marks a favourite
   return (
     <>
-    {tip}
     <section className="sect-b">
       {r.data.items.map((f, idx) => (
         <SwipeRow
@@ -450,6 +452,8 @@ function FoodList({ path, empty, icon, onPick, onQuick, action, tip, favIds, pic
         </SwipeRow>
       ))}
     </section>
+    {/* under the foods: they are what this screen is opened for */}
+    {tip && <div className="mt-3">{tip}</div>}
     </>
   )
 }

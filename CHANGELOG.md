@@ -22,6 +22,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 **Changed**
 - Protein, carbs and fat next to the calories in every food list, on your recipes, saved meals and the meals on Today. (idea from Discord, thanks!)
 - One tap less: the + for "same portion again" is on search results you have eaten before, on recipes (one portion) and on saved meals. Tap a saved meal to rename or tag it.
+- Add food shows your foods higher up: fewer rows of buttons above them.
 - Search and Today stay quick with a year of meals.
 - Tabs and buttons no longer run into each other on small phones or with large text, and the bar is slimmer on a phone held sideways.
 - Editing or copying a product keeps its vitamins, minerals, alcohol, allergens and further portions. Drinks have a field for % vol, and the form offers the energy its macros add up to. (#116)

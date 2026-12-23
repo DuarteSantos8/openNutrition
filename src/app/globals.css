@@ -743,9 +743,10 @@ button.hm-c { cursor: pointer; }
 .fb-clear { position: absolute; inset-inline-end: 12px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 50%; background: var(--surface-3); color: var(--label); display: flex; align-items: center; justify-content: center; font-size: 0.8125rem; cursor: pointer; }
 .fb-search input::-webkit-search-cancel-button { display: none; }
 .fb-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-.fb-action { flex: 1 1 0; min-width: min-content; display: flex; flex-direction: column; align-items: center; gap: 7px; background: var(--surface); border-radius: var(--r-card); padding: 12px 6px; font-size: 0.8125rem; text-align: center; cursor: pointer; transition: transform var(--fast) var(--ease); }
+.fb-action { flex: 1 1 0; min-width: min-content; display: flex; flex-direction: column; align-items: center; gap: 5px; background: var(--surface); border-radius: var(--r-card); padding: 9px 6px; font-size: 0.8125rem; text-align: center; cursor: pointer; transition: transform var(--fast) var(--ease); }
 /* "Beschreiben" is wider than a fifth of a 320 px phone */
 @media (max-width: 359px) { .fb-actions { gap: 6px; } .fb-action { padding-inline: 2px; font-size: min(0.6875rem, 12px); letter-spacing: -0.02em; } }
+@media (min-width: 360px) and (max-width: 420px) { .fb-actions { gap: 6px; } .fb-action { padding-inline: 3px; font-size: 0.75rem; letter-spacing: -0.01em; } }
 .fb-action:active { transform: scale(var(--press-scale)); }
 .fb-action .qa-i { width: 36px; height: 36px; font-size: 1.1875rem; border-radius: 10px; }
 

@@ -1774,7 +1774,7 @@ const zhHant: Record<MessageKey, string> = {
   'add.searchIn': '在 Open Food Facts 搜尋{country}的商品',
   'add.searchEverywhere': '搜尋所有地區',
   'add.order': '排序',
-  'add.order.latest': '最近',
+  'add.order.latest': '最新',
   'add.order.often': '最常吃',
   'add.noFrequent': '90 天內記錄過至少兩次的食物會出現在這裡，最常吃的排在最前面。',
   'add.noFrequentMeal': '90 天內在這一餐記錄過至少兩次的食物會出現在這裡。',
