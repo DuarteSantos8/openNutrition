@@ -4,7 +4,6 @@
 // scripts/local/build.mjs), so nothing has to be imported on the phone. Every start after that
 // runs the migrations a newer app brought along; the person's data stays where it is.
 import { PGlite } from '@electric-sql/pglite'
-import { OpfsAhpFS } from '@electric-sql/pglite/opfs-ahp'
 import { drizzle } from 'drizzle-orm/pglite'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import * as schema from '../../src/db/schema'
@@ -12,6 +11,7 @@ import { MIGRATIONS } from '../migrations.gen'
 import { sha256 } from './crypto'
 import { LocalBuffer } from './buffer'
 import { readFile, rm, writeFile } from './fs'
+import { mend, SafeFs } from './poolFs'
 
 export type Db = PostgresJsDatabase<typeof schema>
 
@@ -141,11 +141,13 @@ const after = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms))
 async function start(name: string, loadDataDir?: Blob, spare = 150): Promise<Started> {
   const where = await pickStore(name)
   mark('store ' + where)
+  if (where === 'opfs' && (await opfsExists(name))) await mend(await (await navigator.storage.getDirectory()).getDirectoryHandle(name))
+  mark('files checked')
   // a Postgres data directory with the catalogue is about 1,100 files; the pool of open file
   // handles must hold all of them and what comes on top (the default of 1,000 is too small). After
   // opening it is trimmed to `spare` free ones, and all migrations together run on those: from an
   // empty database that is about 170 new files, and running out of them stops Postgres for good
-  const fs = where === 'opfs' ? new OpfsAhpFS(name, { initialPoolSize: 1250, maintainedPoolSize: spare }) : null
+  const fs = where === 'opfs' ? new SafeFs(name, { initialPoolSize: 1250, maintainedPoolSize: spare }) : null
   const client = new PGlite({ ...(fs ? { fs } : { dataDir: `idb://${name}` }), extensions: { pg_trgm }, ...(loadDataDir ? { loadDataDir } : {}) })
   const close = async () => {
     // a Postgres that crashed rejects or never answers, and then keeps its files locked for the next try

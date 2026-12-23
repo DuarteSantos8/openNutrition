@@ -1,0 +1,87 @@
+// The list of the on-phone database's files after a phone went off in the middle of something.
+import { describe, expect, it } from 'vitest'
+import { ListLostError, mend, readable, replaceable } from '../../local/shims/poolFs'
+
+const A = '18f0a1b2c3d-00000001', B = '18f0a1b2c3d-00000002', C = '18f0a1b2c3d-00000003', D = '18f0a1b2c3d-00000004'
+const node = (f: string) => ({ type: 'file', lastModified: 1, mode: 32768, backingFilename: f })
+const state = JSON.stringify({ root: { type: 'directory', lastModified: 1, mode: 16384, children: { PG_VERSION: node(A) } }, pool: [B, C] })
+const op = (opp: string, ...args: unknown[]) => JSON.stringify({ opp, args })
+
+/** A folder on the phone: names and what is in them. */
+function folder(files: Record<string, string>, data?: Record<string, string>) {
+  const dir = (of: Record<string, string>, sub?: unknown) => ({
+    getDirectoryHandle: async () => {
+      if (!sub) throw Object.assign(new Error('no folder'), { name: 'NotFoundError' })
+      return sub
+    },
+    getFileHandle: async (n: string, o?: { create?: boolean }) => {
+      if (!(n in of)) {
+        if (!o?.create) throw Object.assign(new Error('no file'), { name: 'NotFoundError' })
+        of[n] = ''
+      }
+      return handle(of, n)
+    },
+    async *[Symbol.asyncIterator]() {
+      for (const n of Object.keys(of)) yield [n, handle(of, n)]
+    },
+  })
+  const handle = (of: Record<string, string>, n: string) => ({
+    getFile: async () => ({ size: of[n].length, text: async () => of[n] }),
+    createSyncAccessHandle: async () => ({
+      truncate: () => void (of[n] = ''),
+      write: (d: Uint8Array) => ((of[n] = new TextDecoder().decode(d)), d.length),
+      flush() {},
+      close() {},
+    }),
+  })
+  return dir(files, data && dir(data)) as unknown as FileSystemDirectoryHandle
+}
+
+describe('the list of the database files', () => {
+  it('in order: nothing is touched', async () => {
+    const files = { 'state.txt': state }, data = { [A]: '17', [B]: '', [C]: '' }
+    await mend(folder(files, data))
+    expect(files).toEqual({ 'state.txt': state })
+    expect(data).toEqual({ [A]: '17', [B]: '', [C]: '' })
+  })
+
+  it('a spare file that never reached the disk is made again', async () => {
+    const data: Record<string, string> = { [A]: '17', [B]: '' }
+    await mend(folder({ 'state.txt': `${state}\n${op('createPoolFile', D)}` }, data))
+    expect(data).toEqual({ [A]: '17', [B]: '', [C]: '', [D]: '' })
+  })
+
+  it('one that held data and is gone is not replaced by an empty one', async () => {
+    const data: Record<string, string> = { [B]: 'x', [C]: '' }
+    await mend(folder({ 'state.txt': `${state}\n${op('setLastModified', '/PG_VERSION', 5)}\n${op('createFileNode', '/again', node(A))}` }, data))
+    expect(Object.keys(data)).toEqual([B, C])
+  })
+
+  it('a deleted spare file is not made again', () => {
+    expect([...replaceable(`${state}\n${op('deletePoolFile', C)}`)]).toEqual([B])
+    expect([...replaceable(`${state}\n${op('createFileNode', '/base/1', node(B))}`)]).toEqual([B, C])
+  })
+
+  it('a torn last line is dropped, the rest stays', async () => {
+    const good = `${state}\n${op('mkdir', '/x', {})}`
+    const files = { 'state.txt': `${good}\n{"opp":"createFil` }
+    await mend(folder(files, { [A]: '17', [B]: '', [C]: '' }))
+    expect(files['state.txt']).toBe(good)
+    expect(readable('')).toBeNull()
+    expect(readable(state.slice(0, 40))).toBeNull()
+  })
+
+  it('an emptied list comes back from the copy', async () => {
+    for (const broken of ['', state.slice(0, 50)]) {
+      const files = { 'state.txt': broken, 'state.copy.txt': state }
+      await mend(folder(files, { [A]: '17', [B]: '', [C]: '' }))
+      expect(files['state.txt']).toBe(state)
+    }
+  })
+
+  it('without list and copy: an error when there is data, a fresh start when there is none', async () => {
+    await expect(mend(folder({ 'state.txt': '' }, { [A]: '17' }))).rejects.toThrow(ListLostError)
+    await mend(folder({ 'state.txt': '' }, { [A]: '' }))
+    await mend(folder({}))
+  })
+})

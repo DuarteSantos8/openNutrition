@@ -30,6 +30,8 @@ vi.mock('../../local/shims/fs', () => ({
   rm: async (p: string) => { step(); w.files.delete(p) },
 }))
 vi.mock('@electric-sql/pglite/opfs-ahp', () => ({ OpfsAhpFS: class { constructor(public name: string, public o: { maintainedPoolSize: number }) {} closeFs = async () => {} } }))
+// what it does has its own tests (local-pool-files)
+vi.mock('../../local/shims/poolFs', async (real) => ({ ...(await real<object>()), mend: async () => {} }))
 vi.mock('@electric-sql/pglite', () => ({
   PGlite: class {
     waitReady: Promise<void>
