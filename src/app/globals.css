@@ -971,6 +971,10 @@ body:has(.multi-bar) .app-stack > .page { padding-bottom: calc(170px + var(--sab
 .pmeals { margin-top: 14px; padding-top: 12px; border-top: 0.5px solid var(--sep); }
 .pmeals-h { display: flex; align-items: center; gap: 10px; font-size: 0.9375rem; }
 .pmeals-h > span:first-child { flex: 1; min-width: 0; }
+.pmeals summary { list-style: none; cursor: pointer; position: relative; }
+.pmeals summary::before { content: ''; position: absolute; inset: -12px 0; }
+.pmeals summary::-webkit-details-marker { display: none; }
+.pmeals summary .icn { display: inline-block; color: var(--label-2); font-size: 0.875rem; vertical-align: -0.1em; }
 .pmeals-dots { display: inline-flex; gap: 5px; }
 .pmeals-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--surface-3); }
 .pmeals-dots i.on { background: var(--protein); }

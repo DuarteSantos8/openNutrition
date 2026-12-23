@@ -261,6 +261,7 @@ const vi: Record<MessageKey, string> = {
   'fits.title': 'Món hợp lúc này',
   'start.title': 'Bắt đầu',
   'start.sub': 'Đã xong {n} trên {of}. Mỗi việc chỉ mất một phút.',
+  'start.later': "Để sau",
   'start.meal': 'Ghi bữa ăn đầu tiên',
   'start.meal.sub': 'Tìm, quét, chụp ảnh hoặc chỉ cần mô tả',
   'start.weight': 'Ghi cân nặng',

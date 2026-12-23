@@ -260,6 +260,7 @@ const de: Record<MessageKey, string> = {
   'fits.title': 'Was jetzt passt',
   'start.title': 'Los geht’s',
   'start.sub': '{n} von {of} erledigt. Jedes dauert eine Minute.',
+  'start.later': "Nicht jetzt",
   'start.meal': 'Erste Mahlzeit eintragen',
   'start.meal.sub': 'Suchen, scannen, fotografieren oder einfach beschreiben',
   'start.weight': 'Wiegen',

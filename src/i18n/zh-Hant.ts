@@ -253,6 +253,7 @@ const zhHant: Record<MessageKey, string> = {
   'fits.title': '現在適合吃什麼',
   'start.title': '開始使用',
   'start.sub': '已完成 {n}/{of} 項，每項只要一分鐘。',
+  'start.later': "以後再說",
   'start.meal': '記錄你的第一餐',
   'start.meal.sub': '搜尋、掃描、拍照，或直接描述',
   'start.weight': '量體重',

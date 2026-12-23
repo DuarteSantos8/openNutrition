@@ -260,6 +260,7 @@ const es: Record<MessageKey, string> = {
   'fits.title': 'Lo que aún cabe',
   'start.title': 'Para empezar',
   'start.sub': '{n} de {of} hechos. Cada uno lleva un minuto.',
+  'start.later': "Ahora no",
   'start.meal': 'Registra tu primera comida',
   'start.meal.sub': 'Busca, escanea, haz una foto o simplemente descríbela',
   'start.weight': 'Pésate',

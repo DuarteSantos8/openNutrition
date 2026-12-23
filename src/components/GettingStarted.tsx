@@ -1,8 +1,8 @@
 'use client'
-// A short checklist for a new account: each step ticks itself off from real data. Gone for good once
-// everything is done or the person closes it.
+// The next step for a new account, one at a time, so the meals stay in reach: each ticks itself off from
+// real data or can be put off. Gone for good once everything is done or put off, or the card is closed.
 import Link from 'next/link'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from './AppProvider'
 import Icon from './Icon'
 import { toast, errorText } from './ui'
@@ -24,13 +24,21 @@ export function GettingStarted() {
   const { t, user, setUser } = useApp()
   const hidden = !!user.settings.gettingStartedDone
   const r = useApi<Progress>(hidden ? null : '/api/v1/me/progress')
+  const skipKey = `on.startLater.${user.id}`
+  const [skipped, setSkipped] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(skipKey) ?? '[]')
+    } catch {
+      return [] // on the server too
+    }
+  })
   if (hidden || !r.data) return null
   const p = r.data
   const steps: { key: string; done: boolean; href: string; icon: string }[] = [
     { key: 'meal', done: p.logged, href: '/add', icon: 'magnifier' },
     // the sister app first among the setup steps: it fills weigh-ins, training days and the plan
     ...(p.opengym ? [{ key: 'opengym', done: p.opengym === 'linked', href: '/settings/data', icon: 'dumbbell' }] : []),
-    { key: 'weight', done: p.weighedIn, href: '/stats', icon: 'scale' },
+    { key: 'weight', done: p.weighedIn, href: '/stats?weigh=1', icon: 'scale' },
     { key: 'passkey', done: p.passkey, href: '/settings/account', icon: 'key' },
     { key: 'reminder', done: p.reminder, href: '/settings/notifications', icon: 'bell' },
     { key: 'import', done: p.imported || p.loggedDays >= 7, href: '/settings/import', icon: 'download' },
@@ -45,6 +53,18 @@ export function GettingStarted() {
     }
   }
   if (!left) return <MarkDone onDone={close} />
+  const next = steps.find((s) => !s.done && !skipped.includes(s.key))
+  // each one was put off: the card has nothing more to say
+  if (!next) return <MarkDone onDone={close} />
+  function later(key: string) {
+    const list = [...skipped, key]
+    setSkipped(list)
+    try {
+      localStorage.setItem(skipKey, JSON.stringify(list))
+    } catch {
+      // private mode: it is asked again next time
+    }
+  }
   return (
     <section className="card" aria-labelledby="gs-h">
       <div className="row-between">
@@ -52,15 +72,14 @@ export function GettingStarted() {
         <button className="iconbtn" onClick={() => void close()} aria-label={t('common.close')}><Icon name="xmark" /></button>
       </div>
       <p className="small muted mt-1">{t('start.sub', { n: steps.length - left, of: steps.length })}</p>
-      <div className="sect-b !bg-surface-2 mt-2">
-        {steps.map((s) => (
-          <Link key={s.key} href={s.href} className={'lrow tap' + (s.done ? ' opacity-60' : '')}>
-            <span className={'pick-box' + (s.done ? ' on' : '')} aria-hidden="true">{s.done && <Icon name="check" />}</span>
-            <span className="lrow-m"><span className={'lrow-t' + (s.done ? ' line-through' : '')}>{t(`start.${s.key}` as MessageKey)}</span><span className="lrow-s">{t(`start.${s.key}.sub` as MessageKey)}</span></span>
-            {!s.done && <span className="lrow-c"><Icon name="chevronRight" /></span>}
-          </Link>
-        ))}
+      <div className="sect-b !bg-surface-2 mt-2 !mb-0">
+        <Link href={next.href} className="lrow tap">
+          <span className="lrow-i" style={{ '--tint': 'var(--acc)' } as React.CSSProperties}><Icon name={next.icon} /></span>
+          <span className="lrow-m"><span className="lrow-t">{t(`start.${next.key}` as MessageKey)}</span><span className="lrow-s">{t(`start.${next.key}.sub` as MessageKey)}</span></span>
+          <span className="lrow-c"><Icon name="chevronRight" /></span>
+        </Link>
       </div>
+      <button type="button" className="btn plain xs mt-1" onClick={() => later(next.key)}>{t('start.later')}</button>
     </section>
   )
 }

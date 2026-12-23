@@ -261,6 +261,7 @@ const zh: Record<MessageKey, string> = {
   'fits.title': '现在还能吃多少',
   'start.title': '开始使用',
   'start.sub': '已完成 {n} / {of}。每项只需一分钟。',
+  'start.later': "以后再说",
   'start.meal': '记录你的第一餐',
   'start.meal.sub': '搜索、扫描、拍照，或者直接描述',
   'start.weight': '称体重',

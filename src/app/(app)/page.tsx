@@ -1195,14 +1195,18 @@ function ProteinMeals({ day, weightKg, target, date }: { day: Day; weightKg: num
   const lifted = !!r.data?.workouts.some((w) => w.d === date)
   return (
     <div className="pmeals" role="group" aria-label={`${t('pmeals.title')}: ${t('pmeals.count', { n: Math.min(f.count, f.goal), goal: f.goal })}`}>
-      <div className="pmeals-h">
-        <span>{t('pmeals.title')}</span>
+      {/* what a dot stands for is one tap away, not on the screen every day */}
+      <details>
+      <summary className="pmeals-h">
+        <span>{t('pmeals.title')} <Icon name="info" /></span>
         <span className="pmeals-dots" aria-hidden="true">
           {Array.from({ length: f.goal }, (_, i) => <i key={i} className={i < f.count ? 'on' : undefined} />)}
         </span>
         <span className="num muted">{t('pmeals.count', { n: Math.min(f.count, f.goal), goal: f.goal })}</span>
-      </div>
-      <p className="small dim">{t('pmeals.per', { g: fmt.num(f.per) })}{lifted && f.count < f.goal ? ` ${t('pmeals.lift')}` : ''}</p>
+      </summary>
+      <p className="small dim">{t('pmeals.per', { g: fmt.num(f.per) })}</p>
+      </details>
+      {lifted && f.count < f.goal && <p className="small dim">{t('pmeals.lift')}</p>}
     </div>
   )
 }

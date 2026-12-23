@@ -259,6 +259,7 @@ const en = {
   'fits.title': 'What fits now',
   'start.title': 'Getting started',
   'start.sub': '{n} of {of} done. Each one takes a minute.',
+  'start.later': "Not now",
   'start.meal': 'Log your first meal',
   'start.meal.sub': 'Search, scan, snap or just describe it',
   'start.weight': 'Weigh in',

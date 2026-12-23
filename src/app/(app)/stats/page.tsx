@@ -3,7 +3,7 @@
 // heatmap of the last twelve months, then curves drawn by openGym's line chart. Averages count
 // logged days; incomplete days say so in the tooltip and the table.
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Fragment, useMemo, useState } from 'react'
 import { weekStartOf } from '@/lib/week'
 import { missingText } from '@/lib/client/checkin'
@@ -350,7 +350,8 @@ function ExpenditureRow() {
 
 function WeightCard({ weights, goalInfo, user, short, monthName }: { weights: { date: string; weightKg: number }[]; goalInfo: History['weightGoal']; user: User; short: (d: string) => string; monthName: (m: number) => string }) {
   const { t, fmt, setUser } = useApp()
-  const [log, setLog] = useState(false)
+  // /stats?weigh=1 (Today, Getting started) goes straight to the scale
+  const [log, setLog] = useState(useSearchParams().has('weigh'))
   const [goalOpen, setGoalOpen] = useState(false)
   const [all, setAll] = useState(false)
   const last = weights[weights.length - 1]
