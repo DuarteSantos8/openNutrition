@@ -121,7 +121,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
               </span>
               {/* "Supplement" and "Integratore" are wider than a quarter of a 320 px phone; four tiles in a row
                   also cannot take Text size "Largest", so these labels stop growing at 13 px and may break */}
-              <span className="text-[min(0.8125rem,13px)] max-[359px]:text-[min(0.6875rem,12px)] max-[359px]:tracking-[-0.02em] leading-tight text-center max-w-full [overflow-wrap:anywhere]">{i.label}</span>
+              <span className="text-[min(0.8125rem,13px)] max-[380px]:text-[min(0.75rem,12px)] max-[380px]:tracking-[-0.02em] max-[359px]:text-[min(0.6875rem,12px)] max-[359px]:tracking-[-0.02em] leading-tight text-center max-w-full [overflow-wrap:anywhere]">{i.label}</span>
             </button>
           ))}
         </div>

@@ -373,6 +373,8 @@ textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 /* equal parts, but never narrower than the word: with large text they wrap instead of running into each other */
 .seg > button { flex: 1 1 0; min-width: min-content; position: relative; z-index: 1; padding: 7px 8px; font-size: 0.875rem; font-weight: 500; letter-spacing: -0.006em; color: var(--label); display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; border-radius: 7px; cursor: pointer; }
 @media (max-width: 350px) { .seg > button { padding-inline: 5px; font-size: 0.8125rem; } }
+/* five tabs next to each other on a phone: tighter, before one falls into a second row */
+@media (max-width: 420px) { .seg:has(> button:nth-child(5)) > button { padding-inline: 2px; letter-spacing: -0.02em; } .seg:has(> button:nth-child(5)) span { font-size: 0.75rem; } }
 .seg > button.on { background: var(--surface); box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 1px 1px rgba(0,0,0,.06); }
 :root[data-theme="light"] .seg > button.on { background: #fff; }
 .seg > button:not(.on) { color: var(--label-2); font-weight: 400; }
