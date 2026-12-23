@@ -11,7 +11,7 @@ import * as schema from '../../src/db/schema'
 import { MIGRATIONS } from '../migrations.gen'
 import { sha256 } from './crypto'
 import { LocalBuffer } from './buffer'
-import { readFile, writeFile } from './fs'
+import { readFile, rm, writeFile } from './fs'
 
 export type Db = PostgresJsDatabase<typeof schema>
 
@@ -28,7 +28,7 @@ const pg_trgm = {
   setup: async () => ({ bundlePath: new URL('../pg_trgm.bundle', import.meta.url) }),
 }
 
-const NAME = 'opennutrition'
+let NAME = 'opennutrition'
 
 /** How far the start has come, for the page's first screen. */
 export type BootStep = 'opening' | 'catalogue' | 'migrating' | 'ready'
@@ -120,19 +120,27 @@ async function migrate(db: Db) {
 
 let current: PGlite | null = null
 
-async function open(loadDataDir?: Blob): Promise<DbHandle> {
+async function open(loadDataDir?: Blob, spare = 150): Promise<DbHandle> {
   const where = await pickStore()
   mark('store ' + where)
   // a Postgres data directory with the catalogue is about 1,100 files; the pool of open file
-  // handles must hold all of them and what comes on top (the default of 1,000 is too small)
-  const place = where === 'opfs' ? { fs: new OpfsAhpFS(NAME, { initialPoolSize: 1250, maintainedPoolSize: 150 }) } : { dataDir: `idb://${NAME}` }
+  // handles must hold all of them and what comes on top (the default of 1,000 is too small). After
+  // opening it is trimmed to `spare` free ones, and all migrations together run on those: from an
+  // empty database that is about 170 new files, and running out of them stops Postgres for good
+  const place = where === 'opfs' ? { fs: new OpfsAhpFS(NAME, { initialPoolSize: 1250, maintainedPoolSize: spare }) } : { dataDir: `idb://${NAME}` }
   const client = new PGlite({ ...place, extensions: { pg_trgm }, ...(loadDataDir ? { loadDataDir } : {}) })
-  await client.waitReady
-  mark('postgres up')
-  current = client
   const db = drizzle(client, { schema }) as unknown as Db
-  onStep('migrating')
-  await migrate(db)
+  try {
+    await client.waitReady
+    mark('postgres up')
+    onStep('migrating')
+    await migrate(db)
+  } catch (e) {
+    // give the files back, for another try in this same start; a Postgres that crashed may never answer
+    await Promise.race([client.close().catch(() => {}), new Promise((ok) => setTimeout(ok, 3000))])
+    throw e
+  }
+  current = client
   mark('migrated')
   onStep('ready')
   // A Postgres on a server counts its rows in the background; here nobody does, and with a year of meals
@@ -148,6 +156,47 @@ async function open(loadDataDir?: Blob): Promise<DbHandle> {
 }
 
 const SEEDED = '/.catalogue-loaded'
+/** There while a database is being made. Still there at the next start: it never was finished, so nobody used it. */
+const MAKING = '/.database-in-the-making'
+/** The name of the database, when it is not the usual one (see startAgain). */
+const NAMED = '/.database-name'
+const EMPTY_SPARE = 400
+
+/** What a mark says, null without it. Storage that does not answer is an error, never "no mark". */
+const read = (path: string) =>
+  readFile(path, 'utf8').catch((e: { code?: string }) => {
+    if (e.code === 'ENOENT') return null
+    throw e
+  })
+const has = async (path: string) => (await read(path)) !== null
+
+/** A new database, with the catalogue or from a backup. Broken off half-way, the next start makes it again. */
+async function make(packed: Blob | null): Promise<DbHandle> {
+  await writeFile(MAKING, '1')
+  await deleteDatabases()
+  const h = await open(packed ?? undefined, EMPTY_SPARE)
+  if (packed) await writeFile(SEEDED, '1')
+  await rm(MAKING, { force: true })
+  return h
+}
+
+/**
+ * A database that does not open and has no mark that its first start was finished. Most likely that start
+ * broke off before the mark existed (up to 0.3.3), and it would fail on every start from then on. That
+ * is no proof that it is empty, so it stays where it is and a new one is made beside it.
+ */
+async function startAgain(): Promise<DbHandle> {
+  NAME = `opennutrition-${Date.now()}`
+  await writeFile(NAMED, NAME)
+  return make(await catalogue())
+}
+
+async function catalogue(): Promise<Blob | null> {
+  onStep('catalogue')
+  const packed = await seed()
+  mark('catalogue fetched')
+  return packed
+}
 
 /** Nothing of the person's own in it yet: a database a first start left behind half-made. */
 async function untouched(db: Db): Promise<boolean> {
@@ -159,31 +208,27 @@ async function untouched(db: Db): Promise<boolean> {
 
 export async function createDb(): Promise<DbHandle> {
   onStep('opening')
-  const fresh = !(await exists())
-  if (fresh) {
-    onStep('catalogue')
-    const packed = await seed()
-    mark('catalogue fetched')
-    const h = await open(packed ?? undefined)
-    if (packed) await writeFile(SEEDED, '1')
+  NAME = (await read(NAMED)) ?? 'opennutrition'
+  if ((await has(MAKING)) || !(await exists())) return make(await catalogue())
+  if (await has(SEEDED)) return open()
+  let h: DbHandle
+  try {
+    h = await open(undefined, EMPTY_SPARE)
+  } catch (e) {
+    if ((await pickStore()) !== 'opfs') throw e
+    return startAgain()
+  }
+  // A first start without the catalogue (it did not load) leaves an empty database behind. As long
+  // as nothing was logged, start over with the catalogue.
+  if (!(await untouched(h.db))) {
+    // it opens and is in use: from here on it is a finished one, whatever happens later
+    await writeFile(SEEDED, '1')
     return h
   }
-  const h = await open()
-  // A first start that broke off (the app was closed, the catalogue did not load) leaves an empty
-  // database behind. As long as nothing was logged, start over with the catalogue.
-  const marked = await readFile(SEEDED).then(() => true, () => false)
-  if (!marked && (await untouched(h.db))) {
-    const packed = await seed()
-    if (packed) {
-      onStep('catalogue')
-      await h.close()
-      await deleteDatabases()
-      const again = await open(packed)
-      await writeFile(SEEDED, '1')
-      return again
-    }
-  }
-  return h
+  const packed = await catalogue()
+  if (!packed) return h
+  await h.close()
+  return make(packed)
 }
 
 const g = globalThis as unknown as { __onDb?: Promise<DbHandle> }
@@ -199,7 +244,9 @@ export async function backup(): Promise<Blob> {
 async function deleteDatabases(): Promise<void> {
   if ((await pickStore()) === 'opfs') {
     const root = await opfsRoot()
-    await root?.removeEntry(NAME, { recursive: true }).catch(() => {})
+    await root?.removeEntry(NAME, { recursive: true }).catch((e: Error) => {
+      if (e.name !== 'NotFoundError') throw e
+    })
     return
   }
   const all = await indexedDB.databases()
@@ -265,8 +312,7 @@ export async function restore(file: Blob): Promise<void> {
   const old = g.__onDb
   g.__onDb = undefined
   if (old) await (await old).close().catch(() => {})
-  await deleteDatabases()
-  g.__onDb = open(file).catch((e) => {
+  g.__onDb = make(file).catch((e) => {
     g.__onDb = undefined
     throw e
   })

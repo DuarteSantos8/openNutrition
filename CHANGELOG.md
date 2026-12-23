@@ -64,6 +64,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Searching Open Food Facts no longer takes the whole screen down when something between the app and your server, such as a proxy, answers with something unexpected. You see an error next to the search instead.
 - The weekly check-in counts a fast of 24 hours or more that you recorded, even with nothing eaten. Those days were skipped, which made your burn look too high. Automatic fasts do not count, they could be days you forgot to log.
 - Small phones: long words no longer run out of the buttons on Add food, and no cut-off words next to the rings.
+- Android, on this phone only: closing the app during its very first start could leave it unable to open ever again. It now starts over by itself, also if that already happened to you.
 - "This screen did not load" shows what went wrong, so a screenshot helps to find it.
 - API: pausing a supplement no longer resets its favourite and its "counts toward totals". (#164, thanks @toaksoy)
 - Self-hosting: the Swiss import says so when the workbook is not the German one, instead of importing nothing. (#114, thanks @TheJotra and @victorhobdev)
