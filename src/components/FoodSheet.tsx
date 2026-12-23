@@ -355,7 +355,16 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
       {food.qualityFlags?.includes('implausible') && <div className="banner"><Icon name="warning" /><span>{t('food.implausible')}</span></div>}
 
       {/* amount: stepper, unit, one-tap amounts */}
-      <div className="fs-amount" data-tour="food-amount">
+      <div
+        className="fs-amount"
+        data-tour="food-amount"
+        // the ✓ on the keyboard logs it, without closing the keyboard first to reach the button
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.repeat || !(e.target instanceof HTMLInputElement)) return
+          e.preventDefault()
+          if (!busy) void submit()
+        }}
+      >
         <div className="flex-1 min-w-0">
           <Stepper value={amount} onChange={setAmount} step={stepFor(unit)} min={0} max={100000} ariaLabel={t('food.amount')} />
         </div>

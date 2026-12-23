@@ -25,8 +25,15 @@ test('save my own portion and log with it', async ({ page }) => {
   await expect.poll(() => search.evaluate((e: HTMLInputElement) => e.selectionEnd! - e.selectionStart!)).toBeGreaterThan(0)
   await page.keyboard.type('milk')
   await expect(search).toHaveValue('milk')
+  await page.locator('button.lrow', { hasText: 'Milk' }).first().click()
+  await sheet.getByLabel('Unit', { exact: true }).selectOption('g')
+  await sheet.getByLabel('Amount', { exact: true }).fill('210')
+  // Enter on the keyboard logs it
+  await page.keyboard.press('Enter')
+  await expect(sheet).toBeHidden()
   await page.goto('/')
   await expect(page.locator('section[aria-label="Breakfast"]')).toContainText('my bowl')
+  await expect(page.locator('section[aria-label="Breakfast"]')).toContainText('210 g')
 })
 
 test('pick several foods and log them with one button', async ({ page }) => {

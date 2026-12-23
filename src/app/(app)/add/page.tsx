@@ -43,7 +43,7 @@ export default function AddPage() {
 /**
  * What is left of the day's targets, so logging does not mean a trip back to Today to look at
  * the rings. Same totals as Today (food and supplements); refreshes after every log because the
- * diary cache is invalidated. Over a target shows "+n" in the warning colour.
+ * diary cache is invalidated. What is over its target stands apart, with its own word.
  */
 function LeftOver({ date }: { date: string }) {
   const { t, fmt } = useApp()
@@ -64,12 +64,15 @@ function LeftOver({ date }: { date: string }) {
   if (!items.length) return null
   return (
     <p className="add-left small" aria-live="polite" data-tour="add-left">
-      <span className="muted">{t('add.left')}</span>
-      {items.map((i) => (
-        <span key={i.k} className={`num${i.left < 0 ? ' over' : ''}`}>
-          {i.label && <b>{i.label} </b>}
-          {i.left < 0 ? '+' : ''}
-          {i.text(Math.abs(Math.round(i.left)))}
+      {([['add.left', items.filter((i) => i.left >= 0)], ['add.over', items.filter((i) => i.left < 0)]] as const).map(([word, list]) => list.length > 0 && (
+        <span key={word} className={`add-left-g${word === 'add.over' ? ' over' : ''}`}>
+          <span className="muted">{t(word)}</span>
+          {list.map((i) => (
+            <span key={i.k} className="num">
+              {i.label && <b>{i.label} </b>}
+              {i.text(Math.abs(Math.round(i.left)))}
+            </span>
+          ))}
         </span>
       ))}
     </p>

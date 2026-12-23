@@ -187,6 +187,7 @@ const en = {
   'add.title': 'Add food',
 
   'add.left': "Left",
+  'add.over': "Over",
   'add.to': 'to {meal}',
   'add.searchPlaceholder': 'Search foods and brands',
   'add.tab.search': 'Search',

@@ -172,6 +172,7 @@ export function NumberInput({
       id={id}
       className={className}
       inputMode="decimal"
+      enterKeyHint="done"
       autoComplete="off"
       placeholder={placeholder}
       aria-label={ariaLabel}

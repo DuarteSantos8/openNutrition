@@ -188,6 +188,7 @@ const it: Record<MessageKey, string> = {
   'add.title': 'Aggiungi cibo',
 
   'add.left': "Restano",
+  'add.over': "Superati",
   'add.to': 'a {meal}',
   'add.searchPlaceholder': 'Cerca cibi e marche',
   'add.tab.search': 'Cerca',

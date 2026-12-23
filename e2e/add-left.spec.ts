@@ -16,6 +16,6 @@ test('add food: what is left of the day, and over in orange', async ({ page }) =
   await expect(left).toContainText('500 kcal')
   await expect(left).toContainText('P 90 g')
   await expect(left).toContainText('C 50 g')
-  await expect(left.locator('.over')).toHaveText('F +10 g')
+  await expect(left.locator('.over')).toHaveText('OverF 10 g')
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/add-left.png` })
 })

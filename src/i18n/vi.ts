@@ -189,6 +189,7 @@ const vi: Record<MessageKey, string> = {
   'add.title': 'Thêm thực phẩm',
 
   'add.left': "Còn lại",
+  'add.over': "Vượt",
   'add.to': 'vào {meal}',
   'add.searchPlaceholder': 'Tìm thực phẩm và thương hiệu',
   'add.tab.search': 'Tìm kiếm',

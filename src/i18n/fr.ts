@@ -188,6 +188,7 @@ const fr: Record<MessageKey, string> = {
   'add.title': 'Ajouter un aliment',
 
   'add.left': "Reste",
+  'add.over': "Dépassé",
   'add.to': 'à {meal}',
   'add.searchPlaceholder': 'Chercher aliments et marques',
   'add.tab.search': 'Recherche',

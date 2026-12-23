@@ -189,6 +189,7 @@ const zh: Record<MessageKey, string> = {
   'add.title': '添加食物',
 
   'add.left': "剩余",
+  'add.over': "超出",
   'add.to': '到 {meal}',
   'add.searchPlaceholder': '搜索食物和品牌',
   'add.tab.search': '搜索',
