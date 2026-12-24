@@ -66,6 +66,7 @@ export const ROUTES: [string, () => Promise<unknown>][] = [
   ["/api/v1/integration/pair", () => import("../src/app/api/v1/integration/pair/route")],
   ["/api/v1/integration/summary", () => import("../src/app/api/v1/integration/summary/route")],
   ["/api/v1/me/export", () => import("../src/app/api/v1/me/export/route")],
+  ["/api/v1/me/plan/[id]/skip", () => import("../src/app/api/v1/me/plan/[id]/skip/route")],
   ["/api/v1/me/progress", () => import("../src/app/api/v1/me/progress/route")],
   ["/api/v1/me", () => import("../src/app/api/v1/me/route")],
   ["/api/v1/me/servings/[id]", () => import("../src/app/api/v1/me/servings/[id]/route")],
