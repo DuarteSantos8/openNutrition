@@ -1207,6 +1207,7 @@ const zh: Record<MessageKey, string> = {
   'nutr.month': '最近 30 天',
   'nutr.noDays': '这个时间段还没有记录。',
   'nutr.intro': '你在 {n} 个记录日中的每日平均值，含食物和补充剂，并与按性别和年龄给出的参考值对比。点任意一项查看详情。',
+  'nutr.introOne': "目前只有 1 个记录日，含食物和补充剂，并与按性别和年龄给出的参考值对比。点任意一项查看详情。",
   'nutr.status.low': '偏低',
   'nutr.status.close': '接近达标',
   'nutr.status.good': '已满足',

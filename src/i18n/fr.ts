@@ -1203,6 +1203,7 @@ const fr: Record<MessageKey, string> = {
   'nutr.month': '30 derniers jours',
   'nutr.noDays': 'Rien enregistré sur cette période.',
   'nutr.intro': 'Ta moyenne par jour sur {n} jours enregistrés, aliments et compléments, comparée à la référence pour ton sexe et ton âge. Touche pour les détails.',
+  'nutr.introOne': "D'après 1 jour enregistré pour l'instant, aliments et compléments, comparé à la référence pour ton sexe et ton âge. Touche pour les détails.",
   'nutr.status.low': 'Trop peu',
   'nutr.status.close': 'Presque',
   'nutr.status.good': 'Couvert',

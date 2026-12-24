@@ -1203,6 +1203,7 @@ const de: Record<MessageKey, string> = {
   'nutr.month': 'Letzte 30 Tage',
   'nutr.noDays': 'In diesem Zeitraum ist noch nichts erfasst.',
   'nutr.intro': 'Dein Tagesschnitt über {n} erfasste Tage, Essen und Supplements, verglichen mit dem Referenzwert für dein Geschlecht und Alter. Tippen für Details.',
+  'nutr.introOne': "Aus bisher 1 erfassten Tag, Essen und Supplements, verglichen mit dem Referenzwert für dein Geschlecht und Alter. Tippen für Details.",
   'nutr.status.low': 'Zu wenig',
   'nutr.status.close': 'Fast geschafft',
   'nutr.status.good': 'Gedeckt',

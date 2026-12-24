@@ -1203,6 +1203,7 @@ const pt: Record<MessageKey, string> = {
   'nutr.month': 'Últimos 30 dias',
   'nutr.noDays': 'Ainda nada registado neste período.',
   'nutr.intro': 'A tua média diária em {n} dias registados, comida e suplementos, comparada com a referência para o teu sexo e idade. Toca num para ver detalhes.',
+  'nutr.introOne': "De 1 dia registado até agora, comida e suplementos, comparado com a referência para o teu sexo e idade. Toca num para ver detalhes.",
   'nutr.status.low': 'Em falta',
   'nutr.status.close': 'Quase',
   'nutr.status.good': 'Coberto',

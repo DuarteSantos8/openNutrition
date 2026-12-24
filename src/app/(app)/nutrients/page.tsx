@@ -56,7 +56,7 @@ export default function NutrientsPage() {
       {r.data && r.data.days === 0 && <p className="muted small px-1">{t('nutr.noDays')}</p>}
       {r.data && r.data.days > 0 && (
         <>
-          <p className="small muted px-1 mb-3">{t('nutr.intro', { n: r.data.days })}</p>
+          <p className="small muted px-1 mb-3">{r.data.days === 1 ? t('nutr.introOne') : t('nutr.intro', { n: r.data.days })}</p>
           {groups.map((g) => (
             <Section key={g.s} title={t(`nutr.status.${g.s}` as MessageKey)} footer={g.s === 'unknown' ? t('nutr.unknownFoot') : undefined}>
               {g.items.map((i) => (

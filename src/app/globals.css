@@ -930,6 +930,8 @@ body:has(.multi-bar) .app-stack > .page { padding-bottom: calc(170px + var(--sab
 /* nutrient report */
 .nutr-row { align-items: flex-start; text-align: start; }
 .nutr-row .bar { margin-top: 7px; }
+/* every bar as long as the others: 100 % is at the same place in every row */
+.nutr-row > .lrow-v { flex: none; min-width: 5.5rem; }
 .nutr-more { display: block; margin-top: 6px; }
 
 /* describe your meal */

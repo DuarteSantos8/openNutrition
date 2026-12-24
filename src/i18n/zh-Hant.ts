@@ -1180,6 +1180,7 @@ const zhHant: Record<MessageKey, string> = {
   'nutr.month': '最近 30 天',
   'nutr.noDays': '這段期間還沒有記錄。',
   'nutr.intro': '以你 {n} 個已記錄日的每日平均（食物加補充品），對照你的性別與年齡的參考攝取量。點選任一項可看詳情。',
+  'nutr.introOne': "目前只有 1 個已記錄日（食物加補充品），對照你的性別與年齡的參考攝取量。點選任一項可看詳情。",
   'nutr.status.low': '偏低',
   'nutr.status.close': '快達標了',
   'nutr.status.good': '已足夠',

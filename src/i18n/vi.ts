@@ -1092,6 +1092,7 @@ const vi: Record<MessageKey, string> = {
   'nutr.month': '30 ngày qua',
   'nutr.noDays': 'Chưa ghi gì trong khoảng thời gian này.',
   'nutr.intro': 'Mức trung bình mỗi ngày của bạn trong {n} ngày đã ghi, gồm thực phẩm và thực phẩm chức năng, so với mức tham chiếu theo giới tính và độ tuổi. Chạm vào từng mục để xem chi tiết.',
+  'nutr.introOne': "Từ 1 ngày đã ghi cho đến nay, gồm thực phẩm và thực phẩm chức năng, so với mức tham chiếu theo giới tính và độ tuổi. Chạm vào từng mục để xem chi tiết.",
   'nutr.status.low': 'Đang thiếu',
   'nutr.status.close': 'Gần đủ',
   'nutr.status.good': 'Đã đủ',

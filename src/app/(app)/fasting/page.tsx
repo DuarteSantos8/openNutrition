@@ -6,7 +6,7 @@ import { FastingCard } from '@/components/FastingCard'
 import { FastSheet, fastError, fastsPath, useFastTime, type FastSheetMode } from '@/components/FastSheet'
 import Icon from '@/components/Icon'
 import { SwipeRow } from '@/components/SwipeRow'
-import { Empty, ErrorBox, Header, Row, Section, Skeleton, toast } from '@/components/ui'
+import { ErrorBox, Header, Row, Section, Skeleton, toast } from '@/components/ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { PENDING } from '@/lib/client/outbox'
 import { clock, hoursBetween, reachedGoal, type Fast, type FastsAnswer } from '@/lib/fasting'
@@ -98,14 +98,13 @@ export default function FastingPage() {
       )}
       {d && (
         <>
-          <Section title={t('fast.past')}>
+          <Section title={t('fast.past')} footer={items.length ? undefined : t('fast.empty')}>
             {items.map(row)}
             <button type="button" className="lrow tap acc" onClick={() => setSheet({ kind: 'add' })}>
               <span className="lrow-i"><Icon name="plus" /></span>
               <span className="lrow-t">{t('fast.addPast')}</span>
             </button>
           </Section>
-          {!items.length && <Empty icon="moon" title={t('fast.empty')} />}
           {next && <button type="button" className="btn mb-4" disabled={busy} onClick={() => void more()}>{t('common.loadMore')}</button>}
           {on && <Section><Row icon="gear" tint="var(--grey)" title={t('settings.title')} chevron href="/settings/fasting" /></Section>}
         </>

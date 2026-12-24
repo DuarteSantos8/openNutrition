@@ -1202,6 +1202,7 @@ const en = {
   'nutr.month': 'Last 30 days',
   'nutr.noDays': 'Nothing logged in this range yet.',
   'nutr.intro': 'Your daily average over {n} logged days, food and supplements, against the reference for your sex and age. Tap one for details.',
+  'nutr.introOne': "From 1 logged day so far, food and supplements, against the reference for your sex and age. Tap one for details.",
   'nutr.status.low': 'Running low',
   'nutr.status.close': 'Nearly there',
   'nutr.status.good': 'Covered',
