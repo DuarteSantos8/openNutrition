@@ -14,6 +14,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Your own goals for vitamins, minerals and everything else, with a minimum, a maximum or both: Settings, Daily targets. They show on Today under More nutrients and count in the vitamins report. (#101 and #160, thanks @Gitoffomalawn and @jessicamrbr)
 - Meal photos: add a note about what the photo cannot show, type the weighed total, or say what is wrong and let the AI look again. A food without a match can use the AI's own estimate, marked as one, and "Only my own foods" keeps the AI to foods you added. (#69, thanks @heller-adrian, @2104k0 and @jeroenwjb)
 - Bring your own recipes and foods from another app: Settings, Import from another app. Fill in the template, see what comes over and which ingredient becomes which food, and undo it with one tap. (#163, thanks @steffen-heublein)
+- No numbers for a meal and no AI set up? Quick entry copies a question for the AI chat you already use, and the answer you paste fills in the numbers. (#142, thanks @Borgna02 and @DavidGomez-dev)
 - The week can start on Sunday or Saturday: Settings, Language & units. (#139, thanks @Drawmonster)
 - Put your meals in your own order and give each one an icon: Settings, Meals. (#119, thanks @victorjagu)
 - A product from Open Food Facts can be updated by hand: open it, Estimate & source, "Get the latest from Open Food Facts".
@@ -67,7 +68,6 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Searching for a few odd words, like "constructor", no longer ends in an error.
 - French names with œ, like œuf and bœuf, are found, typed either way.
 - Logged without a connection, and the meal it belongs to was removed on another device meanwhile: the entry is kept, in your snacks or last meal, instead of being refused.
-- Quick entry can ask the AI chat you already use: it copies a question with what you wrote about the meal, and the pasted answer fills in the numbers (#142, thanks @Borgna02 and @DavidGomez-dev).
 - A pasted AI answer is read more reliably: "1,200 kcal" is 1200 and no longer 1, a total under the foods is not added again, and tables, one value per line, kJ and the words of all app languages are understood.
 - Copying a day also brings the food of a meal you have since removed from your settings.
 - A planned meal you will not eat today: tap the × and it is gone for that day only, the plan stays. Travelling? Pause the plan from one date to another. (#170, thanks @weygu)
