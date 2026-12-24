@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { splitOpenTail } from '@/lib/client/chart'
+import { axisSteps, splitOpenTail } from '@/lib/client/chart'
 
 const p = (y: number, open?: boolean) => ({ y, open })
 
@@ -22,4 +22,26 @@ describe('splitOpenTail', () => {
     const r = splitOpenTail([p(1, true), p(2)])
     expect(r.tail).toEqual([])
   })
+})
+
+describe('axisSteps', () => {
+  it('gives a small range of weights more than one line', () => {
+    expect(axisSteps(67.51, 68.39)).toEqual([67.6, 67.8, 68, 68.2])
+  })
+  it('keeps round numbers for calories and through zero', () => {
+    expect(axisSteps(-120, 2500)).toEqual([0, 1000, 2000])
+    expect(axisSteps(-1, 1)).toEqual([-1, 0, 1])
+  })
+  it('always two to seven lines, inside the range', () => {
+    for (let i = 0; i < 5000; i++) {
+      const min = ((i * 7919) % 1000) / 7
+      const range = 10 ** (((i * 104729) % 700) / 100 - 2)
+      const lines = axisSteps(min, min + range)
+      expect(lines.length, `${min} + ${range}`).toBeGreaterThanOrEqual(2)
+      expect(lines.length, `${min} + ${range}`).toBeLessThanOrEqual(7)
+      expect(lines[0]).toBeGreaterThanOrEqual(min - 1e-6)
+      expect(lines.at(-1)!).toBeLessThanOrEqual(min + range + 1e-6 * (1 + min + range))
+    }
+  })
+  it('has nothing to say about no range at all', () => expect(axisSteps(5, 5)).toEqual([]))
 })

@@ -8,7 +8,7 @@
 // tooltip) and the first series is drawn widest underneath so equal values show as stripes.
 // Trailing points flagged `open` (today, still being logged) are drawn dashed with a hollow dot.
 import { useLayoutEffect, useRef, useState } from 'react'
-import { splitOpenTail } from '@/lib/client/chart'
+import { axisSteps, splitOpenTail } from '@/lib/client/chart'
 
 const W = 340 // viewBox width; the svg stretches to its container, height comes from `h`
 
@@ -102,22 +102,17 @@ export function LineChart({
 
   const grid: React.ReactNode[] = []
   if (axes) {
-    const range = ymax - ymin
-    const raw = range / 3
-    const pow = Math.pow(10, Math.floor(Math.log10(raw)))
-    let step = 10 * pow
-    for (const m of [1, 2, 2.5, 5, 10])
-      if (raw <= m * pow) {
-        step = m * pow
-        break
-      }
-    for (let v0 = Math.ceil(ymin / step) * step; v0 <= ymax + 1e-9; v0 += step) {
-      const v = Math.round(v0 / step) * step || 0
+    let above = ''
+    for (const v of axisSteps(ymin, ymax)) {
+      // whole numbers over a tiny range: the same label twice says nothing
+      const text = formatValue(v)
+      if (text === above) continue
+      above = text
       const y = Y(v)
       grid.push(
         <g key={'y' + v}>
           <line x1={P.l} y1={y} x2={W - P.r} y2={y} stroke="var(--sep-op)" strokeWidth="1" strokeDasharray="2 4" />
-          <text x={P.l - 5} y={y + 3.5} textAnchor="end" fontSize="9.5" fill="var(--label-2)">{formatValue(v)}</text>
+          <text x={P.l - 5} y={y + 3.5} textAnchor="end" fontSize="9.5" fill="var(--label-2)">{text}</text>
         </g>,
       )
     }
