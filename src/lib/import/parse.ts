@@ -5,41 +5,90 @@
 import type { NutrientCode, NutrientMap } from '@/lib/nutrients/registry'
 import { readFatSecret } from './fatsecret'
 
-/** RFC 4180 CSV (also ; or tab separated), quotes and line breaks inside quotes included. */
-export function parseCsv(text: string): string[][] {
-  const src = text.replace(/^﻿/, '')
-  const first = src.split(/\r?\n/, 1)[0] ?? ''
+/** A file with more rows than anyone's diary has: reading stops there instead of filling the memory. */
+export class TooManyRows extends Error {}
+const MAX_LINES = 200_000
+/** no table is this wide; what is beyond is not kept */
+const MAX_COLUMNS = 200
+/** nor is a name or a number this long */
+const MAX_CELL = 10_000
+
+/** The first line with something in it: the header, even under empty lines or a row of separators. */
+function firstLine(src: string): string {
+  const i = Math.max(src.search(/[^\s,;"]/), 0)
+  const from = Math.max(src.lastIndexOf('\n', i), src.lastIndexOf('\r', i)) + 1
+  let to = i
+  while (to < src.length && src[to] !== '\n' && src[to] !== '\r') to++
+  return src.slice(from, to)
+}
+
+/**
+ * RFC 4180 CSV (also ; or tab separated), quotes and line breaks inside quotes included. Empty rows are left
+ * out; `at` says which row of the spreadsheet each one is (1 is the first).
+ */
+export function parseRows(text: string, maxRows = MAX_LINES): { rows: string[][]; at: number[] } {
+  const src = text.replace(/^\ufeff/, '')
+  const first = firstLine(src)
   const sep = [',', ';', '\t'].map((s) => [s, first.split(s).length] as const).sort((a, b) => b[1] - a[1])[0][0]
   const rows: string[][] = []
+  const at: number[] = []
   let row: string[] = []
   let cell = ''
   let quoted = false
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i]
-    if (quoted) {
-      if (c === '"' && src[i + 1] === '"') {
-        cell += '"'
-        i++
-      } else if (c === '"') quoted = false
-      else cell += c
-    } else if (c === '"') quoted = true
-    else if (c === sep) {
-      row.push(cell)
-      cell = ''
-    } else if (c === '\n' || c === '\r') {
-      if (c === '\r' && src[i + 1] === '\n') i++
-      row.push(cell)
-      if (row.some((x) => x.trim() !== '')) rows.push(row)
-      row = []
-      cell = ''
-    } else cell += c
+  let line = 1
+  const add = (text: string) => {
+    if (cell.length < MAX_CELL) cell += text.slice(0, MAX_CELL)
   }
-  row.push(cell)
-  if (row.some((x) => x.trim() !== '')) rows.push(row)
-  return rows
+  const endCell = () => {
+    if (row.length < MAX_COLUMNS) row.push(cell)
+    cell = ''
+  }
+  const endRow = () => {
+    endCell()
+    if (row.some((x) => x && x.trim())) {
+      if (rows.length >= maxRows) throw new TooManyRows(`More than ${maxRows} rows`)
+      rows.push(row)
+      at.push(line)
+    }
+    row = []
+    line++
+  }
+  // whole stretches at a time: a cell put together letter by letter is slow and takes many times its size
+  const special = sep === ',' ? /[",\r\n]/g : sep === ';' ? /[";\r\n]/g : /["\t\r\n]/g
+  let i = 0
+  while (i < src.length) {
+    if (quoted) {
+      const q = src.indexOf('"', i)
+      const end = q < 0 ? src.length : q
+      if (end > i) add(src.slice(i, end))
+      if (src[end + 1] === '"') add('"')
+      else quoted = false
+      i = end + (quoted ? 2 : 1)
+      continue
+    }
+    let end = i
+    if (src[i] !== '\n' && src[i] !== '\r' && src[i] !== sep) {
+      special.lastIndex = i
+      end = special.exec(src)?.index ?? src.length
+    }
+    if (end > i) add(src.slice(i, end))
+    const c = src[end]
+    i = end + 1
+    if (c === '"') quoted = true
+    else if (c === sep) endCell()
+    else if (c !== undefined) {
+      if (c === '\r' && src[i] === '\n') i++
+      // an empty line costs nothing
+      if (!row.length && !cell) line++
+      else endRow()
+    }
+  }
+  endRow()
+  return { rows, at }
 }
+export const parseCsv = (text: string): string[][] => parseRows(text).rows
 
-export type ImportApp = 'myfitnesspal' | 'cronometer' | 'loseit' | 'fatsecret' | 'lifesum' | 'generic'
+export type ImportApp = 'myfitnesspal' | 'cronometer' | 'loseit' | 'fatsecret' | 'lifesum' | 'generic' | 'library'
 
 export interface FoodRow {
   date: string

@@ -40,7 +40,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { href: '/settings/stats', key: 'stats.custom.title', page: 'look.title' },
   ...page('photos', 'settings.ai', ['settings.aiProvider', 'settings.aiConsent', 'ai.ownOnly', 'settings.retention', ['ai.setup', { admin: true }], ['ai.cost.title', { admin: true }], ['ai.cc.title', { admin: true, local: 'never' }]]),
   ...page('data', 'settings.data', ['settings.export', 'settings.privacy', 'settings.tokens', 'share.settingsTitle', 'pair.row', ['local.backupTitle', { local: 'only' }]]),
-  ...page('import', 'import.title', []),
+  ...page('import', 'import.title', ['lib.title', 'lib.template']),
   ...page('account', 'settings.account', ['auth.displayName', ['settings.passkeys', { local: 'never' }], ['device.row', { local: 'never' }], ['settings.sessions', { local: 'never' }], ['settings.password', { local: 'never' }], 'settings.delete', ['settings.invites', { admin: true, local: 'never' }]]),
   { href: '/welcome?from=settings', key: 'settings.rerunSetup' },
   ...page('tutorials', 'tour.tutorials', ['tour.flow.tour', 'tour.flow.meal', 'tour.flow.recipe', 'tour.flow.supps']),

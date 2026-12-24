@@ -55,6 +55,7 @@ export const ROUTES: [string, () => Promise<unknown>][] = [
   ["/api/v1/health", () => import("../src/app/api/v1/health/route")],
   ["/api/v1/imports/[id]", () => import("../src/app/api/v1/imports/[id]/route")],
   ["/api/v1/imports", () => import("../src/app/api/v1/imports/route")],
+  ["/api/v1/imports/template", () => import("../src/app/api/v1/imports/template/route")],
   ["/api/v1/intakes/[id]", () => import("../src/app/api/v1/intakes/[id]/route")],
   ["/api/v1/intakes", () => import("../src/app/api/v1/intakes/route")],
   ["/api/v1/integration/opengym/discover", () => import("../src/app/api/v1/integration/opengym/discover/route")],
