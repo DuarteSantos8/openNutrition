@@ -366,3 +366,45 @@ describe('Postgres dies while the app is open', () => {
     expect([...w.dirs.keys()]).toEqual([name])
   })
 })
+
+describe('two pages at once (Android makes the screen anew while the diary opens)', () => {
+  /** The web view's locks: one holder, the others wait in line. `leave` is a page that goes away. */
+  function pages() {
+    let held = false
+    const line: (() => void)[] = []
+    const request = (_: string, run: () => Promise<unknown>) =>
+      new Promise<void>((_ok, no) => {
+        const go = () => ((held = true), void run().catch(no))
+        if (held) line.push(go)
+        else go()
+      })
+    Object.assign(navigator, { locks: { request } })
+    return { leave: () => ((held = false), line.shift()?.()) }
+  }
+  it('the second one waits, also while the first one is still making the database', async () => {
+    const { leave } = pages()
+    const first = await load()
+    await first.getDb()
+    // as if the first page was still at it
+    w.files.set('/.database-in-the-making', w.files.get('/.database-name')!)
+    const before = JSON.stringify([[...w.dirs], [...w.files]])
+    const second = await load()
+    const opening = second.getDb()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(JSON.stringify([[...w.dirs], [...w.files]])).toBe(before)
+    w.files.delete('/.database-in-the-making')
+    leave()
+    expect(((await opening) as unknown as { name: string }).name).toBe(w.files.get('/.database-name'))
+  })
+  it('a first page that never goes: the second one says so, touches nothing, and works once it is gone', async () => {
+    const { leave } = pages()
+    await (await load()).getDb()
+    const second = await load()
+    const opening = expect(second.getDb()).rejects.toThrow('another page')
+    await vi.advanceTimersByTimeAsync(31_000)
+    await opening
+    expect(second.bootTimes.at(-1)?.[0]).toContain('another page')
+    leave()
+    expect(((await second.getDb()) as unknown as { name: string }).name).toBe(w.files.get('/.database-name'))
+  })
+})
