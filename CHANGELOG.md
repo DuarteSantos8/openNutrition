@@ -40,6 +40,9 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - The first start ends at your first meal, with everyday foods to tap. A slip in height or weight is named.
 - A scanned product starts with the portion you had last time, and favourites have the + too.
 - A quick entry with a wrong name or number can be corrected from the diary. (#116, thanks @Borgna02)
+- Supplements without a time show on Today too, and one tap takes them. (#178, thanks @Gitoffomalawn)
+- Looking for an ingredient starts with your recent foods and can search online, like the food search. The notes of a recipe are now called Preparation and notes, which is what they are for. (#179 and #180, thanks @Gitoffomalawn)
+- Online results come into view by themselves, and a short word like "oat" no longer brings chicken.
 - Bars instead of rings on Today, if you like them better: Settings, Today screen. (#167, thanks @alfredayeye)
 - All nutrients of one meal: tap the three dots next to it on Today.
 - Split a logged recipe into its ingredients, to change or leave one out this time: tap it on Today.

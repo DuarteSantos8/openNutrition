@@ -9,7 +9,7 @@ test('a recipe keeps its notes and links back to its page', async ({ page }) => 
   const notes = async () => (await (await page.request.get('/api/v1/recipes')).json()).items.find((x: { id: string }) => x.id === id).notes
 
   await page.goto(`/recipes/${id}`)
-  await page.getByLabel('Notes').fill('220 °C, 40 minutes\nhttps://example.test/bread')
+  await page.getByLabel('Preparation and notes').fill('220 °C, 40 minutes\nhttps://example.test/bread')
   await expect(page.getByRole('link', { name: 'Open the original page' })).toHaveAttribute('href', 'https://example.test/bread')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect.poll(notes).toBe('220 °C, 40 minutes\nhttps://example.test/bread')
@@ -17,8 +17,8 @@ test('a recipe keeps its notes and links back to its page', async ({ page }) => 
   await page.waitForURL('about:blank')
 
   await page.goto(`/recipes/${id}`)
-  await expect(page.getByLabel('Notes')).toHaveValue(/220 °C/)
-  await page.getByLabel('Notes').fill('')
+  await expect(page.getByLabel('Preparation and notes')).toHaveValue(/220 °C/)
+  await page.getByLabel('Preparation and notes').fill('')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect.poll(notes).toBeNull()
 })

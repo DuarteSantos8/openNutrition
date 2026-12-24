@@ -357,7 +357,10 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     })
   // look-alikes always rank below foods with every word, so while those fill the page they change nothing
   let items = await page(exact!)
-  if (items.length <= input.pageSize) items = await page(alike!)
+  // a word of three letters is like far too many others: "oat" is no Oaxaca cheese and no "meat only". Once a few
+  // foods really have it, those are the answer (asked the same way on every page)
+  const sure = key.length <= 3 && (await db.select({ id: foods.id }).from(foods).where(and(...where, exact!)).limit(3)).length === 3
+  if (items.length <= input.pageSize && !sure) items = await page(alike!)
   return { items: items.slice(0, input.pageSize), hasMore: items.length > input.pageSize }
 }
 

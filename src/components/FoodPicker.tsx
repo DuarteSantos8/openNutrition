@@ -8,8 +8,9 @@ import { normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
 import { useApp } from './AppProvider'
 import { FoodRow } from './FoodRow'
 import Icon from './Icon'
+import { OnlineSearch } from './OnlineSearch'
 import { ScanBox } from './ScanBox'
-import { Empty, Sheet, Skeleton } from './ui'
+import { Empty, ErrorBox, Sheet, Skeleton } from './ui'
 
 export function FoodPicker({ open, onClose, onPick, initialQuery = '', scan = false }: { open: boolean; onClose: () => void; onPick: (f: Food) => void; initialQuery?: string; scan?: boolean }) {
   const { t } = useApp()
@@ -32,6 +33,8 @@ function PickerBody({ initialQuery, onPick, scan }: { initialQuery: string; onPi
     return () => clearTimeout(id)
   }, [q])
   const r = useApi<{ items: Food[] }>(dq.length >= 2 ? `/api/v1/foods?q=${encodeURIComponent(dq)}&pageSize=15` : null)
+  // before anything is typed: what was eaten lately, often the very thing that is looked for
+  const recent = useApi<{ items: Food[] }>(dq.length < 2 ? '/api/v1/foods/recent' : null)
 
   const lookup = useCallback(
     async (raw: string, format?: BarcodeFormat) => {
@@ -72,9 +75,17 @@ function PickerBody({ initialQuery, onPick, scan }: { initialQuery: string; onPi
       {scanning && (
         <ScanBox onCode={(c, f) => void lookup(c, f)} note={note} />
       )}
+      {!scanning && !q.trim() && !!recent.data?.items.length && (
+        <>
+          <div className="sec-t"><span>{t('add.tab.recent')}</span></div>
+          <section className="sect-b">{recent.data.items.slice(0, 15).map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} />)}</section>
+        </>
+      )}
       {r.loading && <Skeleton h={56} />}
+      {r.error && !r.data && <ErrorBox error={r.error} onRetry={r.reload} t={t} />}
       {r.data && r.data.items.length === 0 && <Empty icon="magnifier" title={t('add.noResults')} />}
       {r.data && r.data.items.length > 0 && <section className="sect-b">{r.data.items.map((f) => <FoodRow key={f.id} food={f} onClick={() => onPick(f)} />)}</section>}
+      {r.data && dq.length >= 2 && <OnlineSearch key={dq} q={dq} onPick={onPick} />}
     </>
   )
 }

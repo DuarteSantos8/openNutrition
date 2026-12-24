@@ -895,7 +895,7 @@ const zh: Record<MessageKey, string> = {
   'recipe.cookedWeight': '成品重量（g）',
   'recipe.cookedWeightHint': '可选。称量做好的成品，就可以按克记录。',
   'recipe.ingredients': '配料',
-  'recipe.notes': "备注",
+  'recipe.notes': "做法和备注",
   'recipe.split': "拆分为食材",
   'recipe.splitDone': "已将{name}拆分为食材",
   'recipe.splitChanged': "记录之后食谱已更改，因此无法拆分。",

@@ -879,7 +879,7 @@ const zhHant: Record<MessageKey, string> = {
   'recipe.cookedWeight': '熟重（g）',
   'recipe.cookedWeightHint': '選填。稱一下完成的菜餚重量，就能用公克記錄。',
   'recipe.ingredients': '食材',
-  'recipe.notes': "備註",
+  'recipe.notes': "做法和備註",
   'recipe.split': "拆分為食材",
   'recipe.splitDone': "已將{name}拆分為食材",
   'recipe.splitChanged': "記錄之後食譜已變更，因此無法拆分。",

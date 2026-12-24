@@ -800,7 +800,7 @@ const vi: Record<MessageKey, string> = {
   'recipe.cookedWeight': 'Khối lượng sau khi nấu (g)',
   'recipe.cookedWeightHint': 'Không bắt buộc. Cân món đã nấu xong để ghi theo gam.',
   'recipe.ingredients': 'Nguyên liệu',
-  'recipe.notes': "Ghi chú",
+  'recipe.notes': "Cách làm và ghi chú",
   'recipe.split': "Tách thành nguyên liệu",
   'recipe.splitDone': "Đã tách {name} thành nguyên liệu",
   'recipe.splitChanged': "Công thức đã thay đổi từ khi bạn ghi, nên không thể tách.",

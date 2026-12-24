@@ -776,11 +776,14 @@ function SupplementsToday({ items, date }: { items?: StackItem[]; date: string }
   }
   if (!items) return null
   const due = items.filter((i) => i.today.doses.length > 0)
-  if (!due.length) return null
-  const allTaken = due.every((i) => i.today.doses.every((d) => d.taken))
+  // one without a time is never due, but can be taken here as well (#178); a long list stays on the Supplements page
+  const anytime = items.filter((i) => i.active && !i.schedule?.times.length).filter((i, n) => n < 5 || i.today.intakeCount > 0)
+  if (!due.length && !anytime.length) return null
+  const allTaken = due.length > 0 && due.every((i) => i.today.doses.every((d) => d.taken))
   const doses = due.flatMap((i) => i.today.doses)
   // doses by time of day, so a morning stack can be taken in one tap
   const groups = [...due.flatMap((i) => i.today.doses.map((d) => ({ i, d }))).reduce((m, x) => m.set(x.d.time, [...(m.get(x.d.time) ?? []), x]), new Map<string, { i: StackItem; d: StackItem['today']['doses'][number] }[]>())].sort((a, b) => a[0].localeCompare(b[0]))
+  const changed = () => invalidate('/api/v1/stack', '/api/v1/diary/', '/api/v1/intakes', '/api/v1/analytics/')
   async function takeAll(list: { i: StackItem; d: StackItem['today']['doses'][number] }[]) {
     try {
       for (const { i, d } of list) await api('/api/v1/intakes', { body: { supplementId: i.supplementId, servings: d.servings, date, scheduledTime: d.time } })
@@ -790,11 +793,12 @@ function SupplementsToday({ items, date }: { items?: StackItem[]; date: string }
       toast(errorText(e, t), true)
     }
   }
-  async function take(i: StackItem, time: string, servings: number) {
+  async function take(i: StackItem, time: string | null, servings: number) {
     try {
-      await api('/api/v1/intakes', { body: { supplementId: i.supplementId, servings, date, scheduledTime: time } })
-      invalidate('/api/v1/stack', '/api/v1/diary/', '/api/v1/intakes', '/api/v1/analytics/')
-      toast(t('supp.taken'))
+      const r = await api<{ intake?: { id?: string } }>('/api/v1/intakes', { body: { supplementId: i.supplementId, servings, date, scheduledTime: time } })
+      changed()
+      const id = r?.intake?.id
+      toast(t('supp.taken'), false, id ? { label: t('common.undo'), run: () => void api(`/api/v1/intakes/${id}`, { method: 'DELETE' }).catch((e) => toast(errorText(e, t), true)).finally(changed) } : undefined)
     } catch (e) {
       toast(errorText(e, t), true)
     }
@@ -804,7 +808,7 @@ function SupplementsToday({ items, date }: { items?: StackItem[]; date: string }
       <div className="sec-t" data-tour="today-supps">
         <button type="button" className="h-ic press" aria-expanded={!folded} onClick={() => fold(!folded)}>
           <Icon name="pill" />{t('dash.supplementsToday')}
-          <span className="num muted font-normal">{t('dash.suppCount', { taken: doses.filter((d) => d.taken).length, n: doses.length })}</span>
+          {doses.length > 0 && <span className="num muted font-normal">{t('dash.suppCount', { taken: doses.filter((d) => d.taken).length, n: doses.length })}</span>}
           <Icon name={folded ? 'chevronRight' : 'chevronDown'} className="dim" />
         </button>
         <Link href="/supplements" className="hit text-acc-ink">{t('common.more')}</Link>
@@ -836,6 +840,25 @@ function SupplementsToday({ items, date }: { items?: StackItem[]; date: string }
                 </SwipeRow>
               ))}
             </Fragment>
+          )
+        })}
+        {anytime.map((i) => {
+          const servings = i.schedule?.servings ?? 1
+          const again = () => take(i, null, servings)
+          return (
+            <SwipeRow key={i.id} onCopy={again} copyIcon="check" copyLabel={t('supp.take')}>
+              <div className="lrow">
+                <span className="lrow-m">
+                  <span className="lrow-t clamp2">{i.supplement.name}</span>
+                  <span className="lrow-s">{servings} × {i.supplement.servingQuantity} {unitWord(i.supplement.servingUnit, t)}</span>
+                </span>
+                {i.today.intakeCount > 0 ? (
+                  <span className="tag acc"><Icon name="check" /> {t('supp.taken')}{i.today.intakeCount > 1 ? ` ${i.today.intakeCount}×` : ''}</span>
+                ) : (
+                  <button className="btn tinted xs" onClick={again}>{t('supp.take')}</button>
+                )}
+              </div>
+            </SwipeRow>
           )
         })}
       </section>}

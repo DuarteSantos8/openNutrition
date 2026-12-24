@@ -9,6 +9,7 @@ let id: string
 const NAMES = [
   'Peanuts, raw', 'Peanut butter, smooth style', 'Milk, reduced fat, fluid, 2% milkfat', 'Hot chocolate, made with 2% milk', 'Shrimp, raw', 'Fried eggplant', 'Egg, whole, cooked, fried',
   'Mushrooms, white, raw', 'Watermelon, raw', 'Fast foods, beef sandwich, plain', 'Strawberries, raw', 'Pâté de foie, canned', 'Potato, raw', 'Apple, raw', 'Pasta, cooked',
+  'Oats, whole grain, rolled', 'Oat milk, plain', 'Flour, oat, whole grain', 'Cheese, oaxaca, solid', 'Chicken, drumstick, meat only, cooked, braised', 'Tuna, meat only',
 ]
 beforeAll(async () => {
   h = await freshDb()
@@ -37,5 +38,13 @@ describe('food search, the words people type', () => {
     ['pâté', 'fr', 'Pâté de foie, canned'],
   ])('%s (%s) finds %s', async (q, locale, name) => {
     expect(await first(q, locale)).toBe(name)
+  })
+  it('a short word brings what has it, no look-alikes', async () => {
+    const all = async (q: string, page = 1, pageSize = 25) => (await searchFoods(h.db, id, searchSchema.parse({ q, page, pageSize }), 'en')).items.map((f) => f.name).sort()
+    expect(await all('oat')).toEqual(['Flour, oat, whole grain', 'Oat milk, plain', 'Oats, whole grain, rolled'])
+    expect(await all('oat', 2, 2)).toHaveLength(1)
+    expect(await all('oat', 3, 2)).toEqual([])
+    // too few that really have it: a slip still finds the word that was meant
+    expect(await all('tua')).toContain('Tuna, meat only')
   })
 })

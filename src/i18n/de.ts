@@ -892,7 +892,7 @@ const de: Record<MessageKey, string> = {
   'recipe.cookedWeight': 'Gewicht gekocht (g)',
   'recipe.cookedWeightHint': 'Optional. Wieg das fertige Gericht, um es in Gramm einzutragen.',
   'recipe.ingredients': 'Zutaten',
-  'recipe.notes': "Notizen",
+  'recipe.notes': "Zubereitung und Notizen",
   'recipe.split': "In Zutaten aufteilen",
   'recipe.splitDone': "{name} steht jetzt als Zutaten da",
   'recipe.splitChanged': "Das Rezept hat sich seit dem Eintragen geändert und lässt sich darum nicht aufteilen.",

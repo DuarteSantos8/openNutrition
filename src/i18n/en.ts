@@ -891,7 +891,7 @@ const en = {
   'recipe.cookedWeight': 'Cooked weight (g)',
   'recipe.cookedWeightHint': 'Optional. Weigh the finished dish to log it by grams.',
   'recipe.ingredients': 'Ingredients',
-  'recipe.notes': "Notes",
+  'recipe.notes': "Preparation and notes",
   'recipe.split': "Split into ingredients",
   'recipe.splitDone': "{name} is now its ingredients",
   'recipe.splitChanged': "The recipe has changed since you logged this, so it cannot be split.",
