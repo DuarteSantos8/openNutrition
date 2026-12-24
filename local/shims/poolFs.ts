@@ -134,9 +134,13 @@ export async function mend(dir: FileSystemDirectoryHandle): Promise<void> {
   const { used, spare, held } = contents(list)
   // A file that already held something when the list was last written as a whole stays missing: made anew,
   // its loss would go unnoticed. What came after that is in Postgres' own log.
-  for (const name of [...spare, ...used.values()]) if (!there.has(name) && !held.has(name)) await data.getFileHandle(name, { create: true })
+  const lost = [...spare, ...used.values()].filter((name) => !there.has(name) && !held.has(name))
+  await Promise.all(lost.map((name) => data.getFileHandle(name, { create: true })))
   // a spare file has to be empty, else its old contents turn up in the next file it is used for
-  for (const name of spare) if (there.has(name) && (await there.get(name)!.getFile()).size > 0) await put(data, name, '')
+  await Promise.all([...spare].map(async (name) => {
+    const h = there.get(name)
+    if (h && (await h.getFile()).size > 0) await put(data, name, '')
+  }))
 }
 
 const LOG = '/pg_wal'
