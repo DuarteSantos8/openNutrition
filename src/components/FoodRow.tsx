@@ -25,7 +25,7 @@ export function FoodRow({ food, onClick, onQuick, checked, showDensity }: { food
       {checked !== undefined && <span className={'pick-box' + (checked ? ' on' : '')} aria-hidden="true">{checked && <Icon name="check" />}</span>}
       <span className="lrow-m">
         <span className="lrow-t clamp2" title={food.name}>{foodName(food, user.locale)}</span>
-        <Macros n={n} after={[from, food.status === 'pending' && t('food.pending').split('.')[0]].filter(Boolean).join(' · ')} />
+        <Macros n={n} after={from || undefined} />
         {(food.times || dense) && (
           <span className="lrow-s truncate num text-acc-ink">
             {[food.times && t('add.times', { n: food.times }), dense].filter(Boolean).join(' · ')}
