@@ -18,7 +18,11 @@ export default function AddPage() {
   const date = params.get('date') ?? localISO()
   const slots = user.settings.mealSlots
   // a link to a meal that was removed since would be refused when logging
-  const meal = slots.find((s) => s.id === params.get('meal'))?.id ?? defaultMeal(slots)
+  const asked = params.get('meal')
+  const meal = asked === 'drinks' ? asked : (slots.find((s) => s.id === asked)?.id ?? defaultMeal(slots))
+  // drinks are a list of their own, not one of the person's meals
+  const names = meal === 'drinks' ? [{ id: 'drinks', name: t('drinks.title') }, ...slots] : slots
+  const here = names.find((m) => m.id === meal)
   const set = (next: { date?: string; meal?: string }) => window.history.replaceState(null, '', `/add?date=${next.date ?? date}&meal=${next.meal ?? meal}`)
   return (
     <>
@@ -26,11 +30,11 @@ export default function AddPage() {
         <Header title={t('add.title')} back={{ label: t('common.back'), to: '/' }} />
         <div className="fs-where -mt-2" data-tour="add-where">
           <label className="pill-select">
-            <Icon name={mealIcon(meal, user.settings.mealSlots.find((m) => m.id === meal)?.name, user.settings.mealSlots.find((m) => m.id === meal)?.icon)} />
-            <span className="truncate">{user.settings.mealSlots.find((m) => m.id === meal)?.name ?? meal}</span>
+            <Icon name={mealIcon(meal, here?.name, slots.find((m) => m.id === meal)?.icon)} />
+            <span className="truncate">{here?.name ?? meal}</span>
             <Icon name="chevronDown" />
             <select value={meal} onChange={(e) => set({ meal: e.target.value })} aria-label={t('food.meal')}>
-              {user.settings.mealSlots.map((m) => (
+              {names.map((m) => (
                 <option key={m.id} value={m.id}>{m.name}</option>
               ))}
             </select>

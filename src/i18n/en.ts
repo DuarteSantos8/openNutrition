@@ -226,6 +226,7 @@ const en = {
   'add.askCopied': "Question copied. Paste it into your AI chat, then bring the answer back here.",
   'add.askPaste': "Paste the answer here",
   'add.askFilled': "Filled in from the answer. Check it, then log.",
+  'add.askSum': "Added up: {list}.",
   'add.askUnreadable': "No numbers found in that. Copy the whole answer and paste it again.",
   'add.askMore': "Also logged: {list}",
   'add.filters': 'Filters',

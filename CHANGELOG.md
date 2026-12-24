@@ -68,7 +68,8 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - French names with œ, like œuf and bœuf, are found, typed either way.
 - Logged without a connection, and the meal it belongs to was removed on another device meanwhile: the entry is kept, in your snacks or last meal, instead of being refused.
 - Quick entry can ask the AI chat you already use: it copies a question with what you wrote about the meal, and the pasted answer fills in the numbers (#142, thanks @Borgna02 and @DavidGomez-dev).
-- A pasted AI answer with "1,200 kcal" is read as 1200, no longer as 1.
+- A pasted AI answer is read more reliably: "1,200 kcal" is 1200 and no longer 1, a total under the foods is not added again, and tables, one value per line, kJ and the words of all app languages are understood.
+- Copying a day also brings the food of a meal you have since removed from your settings.
 - A planned meal you will not eat today: tap the × and it is gone for that day only, the plan stays. Travelling? Pause the plan from one date to another. (#170, thanks @weygu)
 - Undo after deleting brings the entry back exactly as it was: its place, its time, its numbers and its tick in the meal plan. The same goes for a supplement you took.
 - Searches in Cyrillic and other scripts find foods with such names, instead of random ones. (#161, thanks @yarkolife)

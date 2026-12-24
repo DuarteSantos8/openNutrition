@@ -159,6 +159,13 @@ export function assertSlot(user: User, slot: string) {
   if (!user.settings.mealSlots.some((s) => s.id === slot)) throw new HttpError(400, 'unknown_meal', `Unknown meal "${slot}"`)
 }
 
+/** The meal, or when it was removed from the settings the snacks, or without those the last one. */
+export function keptSlot(user: Pick<User, 'settings'>, slot: string): string {
+  const slots = user.settings.mealSlots
+  if (slot === DRINKS_SLOT || !slots.length || slots.some((s) => s.id === slot)) return slot
+  return (slots.find((s) => s.id === 'snacks') ?? slots[slots.length - 1]).id
+}
+
 /** The food or recipe of an entry that comes back, or null when it is gone by now. */
 const stillThere = (load: Promise<unknown>, id: string) =>
   load.then(() => id, (e) => { if (e instanceof HttpError && e.status === 404) return null; throw e })
@@ -311,8 +318,9 @@ function cloneValues(e: DiaryEntry, date: string, slot: string, position: number
 export async function duplicateEntry(db: Db, user: User, id: string, target: { date?: string; mealSlot?: string }, at = new Date()) {
   const e = await ownEntry(db, user.id, id)
   const date = target.date ?? e.date
+  // once more where it already is: also at a meal that is no longer in the settings
   const slot = target.mealSlot ?? e.mealSlot
-  assertSlot(user, slot)
+  if (target.mealSlot) assertSlot(user, slot)
   const [row] = await db.insert(diaryEntries).values(cloneValues(e, date, slot, await nextPosition(db, user.id, date, slot), 'copy', at)).returning()
   return row
 }
@@ -333,8 +341,7 @@ export async function copyEntries(db: Db, user: User, input: z.infer<typeof copy
   if (input.toMeal) assertSlot(user, input.toMeal)
   const out: DiaryEntry[] = []
   for (const e of src) {
-    const slot = input.toMeal ?? e.mealSlot
-    if (slot !== DRINKS_SLOT && !user.settings.mealSlots.some((s) => s.id === slot)) continue
+    const slot = input.toMeal ?? keptSlot(user, e.mealSlot)
     const [row] = await db.insert(diaryEntries).values(cloneValues(e, input.toDate, slot, await nextPosition(db, user.id, input.toDate, slot), 'copy', at)).returning()
     out.push(row)
   }

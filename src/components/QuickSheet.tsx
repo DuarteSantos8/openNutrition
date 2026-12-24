@@ -5,7 +5,7 @@ import { useApp } from './AppProvider'
 import { undoToast, type Logged } from './undo'
 import Icon from './Icon'
 import { errorText, NumberInput, Sheet, toast } from './ui'
-import { mealPrompt, parsePasted, sumPasted } from '@/lib/aiText'
+import { mealPrompt, NO_NAME, parsePasted, sumPasted, type PastedItem } from '@/lib/aiText'
 import { api, invalidate } from '@/lib/client/api'
 import { copyText } from '@/lib/client/clipboard'
 import { localISO } from '@/lib/client/format'
@@ -42,9 +42,11 @@ function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: 
   const [busy, setBusy] = useState(false)
   // the answer of the person's own AI chat (#142): null until the question was copied
   const [answer, setAnswer] = useState<string | null>(null)
-  const [read, setRead] = useState<'copied' | 'filled' | 'unreadable' | null>(null)
+  const [read, setRead] = useState<PastedItem[] | null>(null)
   /** what that answer knows and this form has no field for: shown, and logged with the rest */
   const [more, setMore] = useState<Record<string, number>>({})
+  /** name and numbers from before the answer: what it does not say stays, and another answer starts from here */
+  const [typed, setTyped] = useState({ name: '', vals: first })
   // 4 kcal per g protein and carbs, 9 per g fat, when the energy was left empty
   // only with all three: a missing one is unknown, not zero
   const fromMacros = vals.energy === null && vals.protein !== null && vals.carbohydrate !== null && vals.fat !== null ? Math.round(vals.protein * 4 + vals.carbohydrate * 4 + vals.fat * 9 + (more.alcohol ?? 0) * 7) : null
@@ -89,26 +91,32 @@ function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: 
     } catch {}
     const ok = await copyText(mealPrompt(language, name))
     if (!ok) return toast(t('common.copyFailed'), true)
+    setTyped({ name, vals })
     setAnswer('')
-    setRead('copied')
   }
+  /** Read again with every change: an answer may come in pieces, or a better one after it. */
   function take(text: string) {
+    setAnswer(text)
     const items = parsePasted(text)
-    if (!items) return setRead(text.trim() ? 'unreadable' : 'copied')
-    const { energy, protein, carbohydrate, fat, ...rest } = sumPasted(items)
-    const shown = (v: number | undefined) => v ?? null
-    setVals({ energy: energy === undefined ? null : Math.round(energy * (kj ? 4.184 : 1)), protein: shown(protein), carbohydrate: shown(carbohydrate), fat: shown(fat) })
+    setRead(items)
+    const { energy, protein, carbohydrate, fat, ...rest } = items ? sumPasted(items) : {}
+    const or = (v: number | undefined, k: Field) => v ?? typed.vals[k]
+    setVals({ energy: or(energy === undefined ? undefined : Math.round(energy * (kj ? 4.184 : 1)), 'energy'), protein: or(protein, 'protein'), carbohydrate: or(carbohydrate, 'carbohydrate'), fat: or(fat, 'fat') })
     setMore(Object.fromEntries(Object.entries(rest).filter(([, v]) => v > 0)))
     // what the person wrote stays: it is their word for the meal
-    if (!name.trim() && items.length === 1) setName(items[0].name)
-    setAnswer(null)
-    setRead('filled')
+    if (!typed.name.trim()) setName(items?.length === 1 && items[0].name !== NO_NAME ? items[0].name : '')
+  }
+  function edit(k: Field, v: number | null) {
+    const next = { ...vals, [k]: v }
+    setVals(next)
+    // all of them emptied: starting over, without what is left of the answer
+    if (Object.values(next).every((x) => x === null)) setMore({})
   }
 
   const field = (k: Field, label: string) => (
     <label key={k} className="lrow t-row" htmlFor={'q-' + k}>
       <span className="lrow-m"><span className="lrow-t">{label}</span></span>
-      <NumberInput id={'q-' + k} value={vals[k]} onChange={(v) => setVals((s) => ({ ...s, [k]: v }))} placeholder="–" className="t-in num" autoFocus={!entry && k === 'energy'} />
+      <NumberInput id={'q-' + k} value={vals[k]} onChange={(v) => edit(k, v)} placeholder="–" className="t-in num" autoFocus={!entry && k === 'energy'} />
       <span className="t-u">{k === 'energy' ? (kj ? 'kJ' : 'kcal') : 'g'}</span>
     </label>
   )
@@ -116,31 +124,33 @@ function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: 
     <>
       <p className="small muted mb-3">{t(entry ? 'entry.correctHint' : 'add.quickHint')}</p>
       <input className="field on2 mb-3" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder={t('add.quickName')} aria-label={t('common.name')} />
-      {!entry && (answer === null ? (
-        read !== 'filled' && (
-          <div className="flex items-center gap-2 mb-3">
-            <span className="small muted flex-1">{t('add.askHint')}</span>
-            <button type="button" className="btn tinted xs !w-auto shrink-0" onClick={() => void ask()}><Icon name="copy" /> {t('add.askAi')}</button>
-          </div>
-        )
-      ) : (
-        <textarea
-          className="field on2 mb-1"
-          rows={2}
-          autoFocus
-          value={answer}
-          placeholder={t('add.askPaste')}
-          aria-label={t('add.askPaste')}
-          onChange={(e) => {
-            const next = e.target.value
-            setAnswer(next)
-            // a paste arrives in one go, also from the keyboard's own clipboard; typing is read when the field is left
-            if (next.length - answer.length > 8) take(next)
-          }}
-          onBlur={(e) => take(e.target.value)}
-        />
-      ))}
-      {read && <p className={'small mb-3 ' + (read === 'unreadable' ? 'text-[var(--red-t)]' : 'muted')} role="status">{t(read === 'copied' ? 'add.askCopied' : read === 'filled' ? 'add.askFilled' : 'add.askUnreadable')}</p>}
+      {!entry && answer === null && (
+        <div className="flex flex-wrap items-center gap-2 mb-3">
+          <span className="small muted flex-1">{t('add.askHint')}</span>
+          <button type="button" className="btn tinted xs !w-auto shrink-0" onClick={() => void ask()}><Icon name="copy" /> {t('add.askAi')}</button>
+        </div>
+      )}
+      {answer !== null && (
+        <>
+          <textarea
+            className="field on2 mb-1"
+            rows={2}
+            autoFocus
+            value={answer}
+            placeholder={t('add.askPaste')}
+            aria-label={t('add.askPaste')}
+            onChange={(e) => {
+              take(e.target.value)
+              // pasted and read: the keyboard makes room for the numbers
+              if ((e.nativeEvent as InputEvent).inputType === 'insertFromPaste' && parsePasted(e.target.value)) e.target.blur()
+            }}
+          />
+          <p className={'small mb-3 ' + (!read && answer.trim().length > 8 ? 'text-[var(--red-t)]' : 'muted')} role="status">
+            {read ? t('add.askFilled') : t(answer.trim().length > 8 ? 'add.askUnreadable' : 'add.askCopied')}
+            {read && read.length > 1 && ' ' + t('add.askSum', { list: read.map((i) => `${i.name} ${fmt.energy(i.nutrients.energy ?? 0)}`).join(', ') })}
+          </p>
+        </>
+      )}
       <div className="sect-b !bg-surface mb-1">
         {field('energy', t('nutrient.energy'))}
         {field('protein', t('nutrient.protein'))}

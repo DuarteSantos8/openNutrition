@@ -227,6 +227,7 @@ const de: Record<MessageKey, string> = {
   'add.askCopied': "Frage kopiert. Füge sie in deinen KI-Chat ein und bring die Antwort hierher.",
   'add.askPaste': "Antwort hier einfügen",
   'add.askFilled': "Aus der Antwort übernommen. Kurz prüfen, dann eintragen.",
+  'add.askSum': "Zusammengezählt: {list}.",
   'add.askUnreadable': "Darin sind keine Werte zu finden. Kopiere die ganze Antwort und füge sie nochmals ein.",
   'add.askMore': "Wird auch eingetragen: {list}",
   'add.filters': 'Filter',

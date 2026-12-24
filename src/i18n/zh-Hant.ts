@@ -221,6 +221,7 @@ const zhHant: Record<MessageKey, string> = {
   'add.askCopied': "問題已複製。貼到你的 AI 聊天中，再把回答帶回這裡。",
   'add.askPaste': "把回答貼到這裡",
   'add.askFilled': "已按回答填好。檢查後再記錄。",
+  'add.askSum': "已合計：{list}。",
   'add.askUnreadable': "沒有找到數值。請複製完整回答再貼一次。",
   'add.askMore': "也會記錄：{list}",
   'add.filters': '篩選',

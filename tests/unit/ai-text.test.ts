@@ -44,13 +44,78 @@ describe('pasting an AI answer', () => {
     expect(parsePasted('Here you go:\n{\n "name": "Pizza",\n "kcal": 900\n}\nEnjoy!')).toEqual([{ name: 'Pizza', grams: null, nutrients: { energy: 900 } }])
     expect(parsePasted('- Beer: 0 g protein, 10 g carbs, 0 g fat, 20 g alcohol')?.[0].nutrients.energy).toBe(180)
   })
+  const one = (text: string) => {
+    const r = parsePasted(text)
+    expect(r, text).toHaveLength(1)
+    return r![0]
+  }
+  const LASAGNE = { energy: 650, protein: 35, carbohydrate: 60, fat: 25 }
+
+  it('thousands with a space, an apostrophe or a decimal part', () => {
+    for (const n of ['1 200', '1\u202f200', '1\u00a0200', "1'200", '1’200', '1,200.4', '1.200,4']) expect(Math.round(one(`- Pizza: ${n} kcal`).nutrients.energy!), n).toBe(1200)
+    expect(one('- Pizza: 5 020 kJ').nutrients.energy).toBe(1200)
+  })
+  it('a total under the foods is not eaten a second time, and counts when it stands alone', () => {
+    const foods = '- Pasta: 400 kcal, 12 g protein\n- Sauce: 250 kcal, 8 g protein\n'
+    for (const total of ['**Total: 650 kcal, 20 g protein**', 'Gesamt: 650 kcal', 'Au total : 650 kcal', 'Totale: 650 kcal', '合计：650 kcal', '- **Total for the meal:** 650 kcal, 20 g protein', 'Total (approx.): 650 kcal'])
+      expect(sumPasted(parsePasted(foods + total)!).energy, total).toBe(650)
+    expect(one('Total: 650 kcal, 20 g protein').nutrients).toEqual({ energy: 650, protein: 20 })
+    expect(one('- Total yogurt (170 g): 90 kcal, 18 g protein').name).toBe('Total yogurt')
+    expect(parsePasted('[{"name":"Pasta","kcal":400},{"name":"Sauce","kcal":250},{"name":"Total","kcal":650}]')).toHaveLength(2)
+  })
+  it('sentences around the line are no foods', () => {
+    const line = '- Lasagne: 650 kcal, 35 g protein, 60 g carbs, 25 g fat'
+    for (const t of [`Your meal has roughly 650 kcal. Here is the line:\n${line}`, `${line}\nNote: with extra olive oil add about 120 kcal.`, `${line}\nPer 100 g: 186 kcal, 10 g protein, 17 g carbs, 7 g fat`]) expect(one(t)).toMatchObject({ name: 'Lasagne', nutrients: LASAGNE })
+    // a drink without macros in the list stays
+    expect(parsePasted(`${line}\n- Black coffee: 2 kcal`)).toHaveLength(2)
+  })
+  it('reads tables: tabs, Markdown, quoted CSV, units in the title or the cells', () => {
+    expect(sumPasted(parsePasted('Food\tCalories\tProtein (g)\nPasta\t400\t12\nBeef\t370\t30\nTotal\t770\t42')!)).toEqual({ energy: 770, protein: 42 })
+    expect(parsePasted('Here it is:\n\n| Food | Calories | Protein |\n|---|---:|---:|\n| Pasta | 400 kcal | 12 g |\n| Beef | 370 kcal | 30 g |\n| **Total** | **770 kcal** | **42 g** |\n\nEnjoy!')).toEqual([
+      { name: 'Pasta', grams: null, nutrients: { energy: 400, protein: 12 } },
+      { name: 'Beef', grams: null, nutrients: { energy: 370, protein: 30 } },
+    ])
+    expect(one('name,kcal,protein,carbs,fat\nLasagne,"1,200",35,60,25').nutrients).toEqual({ ...LASAGNE, energy: 1200 })
+    expect(one('Gericht;Energie (kcal);Eiweiss (g);Kohlenhydrate (g);Fett (g)\nLasagne;650;35;60;25')).toMatchObject({ name: 'Lasagne', nutrients: LASAGNE })
+  })
+  it('kJ next to kcal, whichever comes first', () => {
+    for (const t of ['Pizza: Energy: 2720 kJ (650 kcal)', 'Pizza: 650 kcal / 2720 kJ', 'Pizza, energy 2720 kJ, protein 30 g']) expect(one(t).nutrients.energy, t).toBe(650)
+    expect(one('{"name":"Pizza","energy":"2720 kJ"}').nutrients.energy).toBe(650)
+  })
+  it('one value per line is one food, with its title', () => {
+    for (const t of ['**Lasagne**\n- Calories: 650 kcal\n- Protein: 35 g\n- Carbs: 60 g\n- Fat: 25 g', '### Lasagne\nEnergy: ~650 kcal\nProtein: 35 g\nCarbohydrates: 60 g\nFat: 25 g', 'Lasagne:\n* **Kalorien:** 650 kcal\n* **Eiweiß:** 35 g\n* **Kohlenhydrate:** 60 g\n* **Fett:** 25 g'])
+      expect(one(t)).toMatchObject({ name: 'Lasagne', nutrients: LASAGNE })
+    expect(one('Calories: 650 kcal\nProtein: 35 g')).toEqual({ name: 'Food', grams: null, nutrients: { energy: 650, protein: 35 } })
+  })
+  it('understands the words of the app’s languages, short ones, and either order', () => {
+    for (const t of [
+      '- Lasagne: 650 kcal, 35 g Eiweiss, 60 g Kohlenhydrate, 25 g Fett',
+      '- Lasagne : 650 kcal, 35 g de protéines, 60 g de glucides, 25 g de lipides',
+      '- Lasagne: 650 kcal, 35 g di proteine, 60 g di carboidrati, 25 g di grassi',
+      '- Lasagne: 650 kcal, 35 g de proteínas, 60 g de carbohidratos, 25 g de grasas',
+      '- Lasagne: 650 kcal, 35 g de proteína, 60 g de hidratos de carbono, 25 g de gordura',
+      '- Lasagne: 650 kcal, 35 g chất đạm, 60 g tinh bột, 25 g chất béo',
+      '- Lasagne：650 kcal，蛋白质 35 g，碳水化合物 60 g，脂肪 25 g',
+      'Lasagne: 650 kcal | P: 35 g | C: 60 g | F: 25 g',
+      'Lasagne 650 kcal Protein 35 g Carbs 60 g Fat 25 g',
+      'Lasagne - 650 calories (35g protein, 60g carbs, 25g fat)',
+    ]) expect(one(t), t).toMatchObject({ name: 'Lasagne', nutrients: LASAGNE })
+    expect(one('Protein 50 g bar: 180 kcal, 20 g protein').nutrients).toEqual({ energy: 180, protein: 20 })
+    expect(one('- Meal with rice: 650 kcal, 20 g protein').name).toBe('Meal with rice')
+    expect(one('- Summer rolls: 250 kcal').name).toBe('Summer rolls')
+  })
+  it('a line inside a code block counts; the question itself does not', () => {
+    expect(one('```\n- Lasagne: 650 kcal, 35 g protein, 60 g carbs, 25 g fat\n```').nutrients).toEqual(LASAGNE)
+    for (const p of [mealPrompt('English', 'Burger 540 kcal and fries'), `${aiPrompt('English')} burger 540 kcal`]) expect(parsePasted(p)).toBeNull()
+    expect(one(`${mealPrompt('English', 'Lasagne')}\n\n- Lasagne: 650 kcal, 35 g protein, 60 g carbs, 25 g fat`).nutrients).toEqual(LASAGNE)
+  })
   it('adds several foods up to one, without making up what one of them lacks', () => {
     expect(sumPasted(parsePasted('- Rice: 200 kcal, 4 g protein, 1 g fibre\n- Curry: 400.4 kcal, 20 g protein')!)).toEqual({ energy: 600.4, protein: 24 })
   })
   it('the prompt for a whole meal carries the description, and its form reads back', () => {
     const p = mealPrompt('German', 'Lasagne,\n big plate')
     expect(p.endsWith('My meal: Lasagne, big plate')).toBe(true)
-    expect(parsePasted(p.split('\n').find((l) => l.startsWith('- Name'))!)?.[0].name).toBe('Name')
+    expect(parsePasted(p.split('\n').find((l) => l.startsWith('- Name'))!)?.[0].nutrients).toEqual({ energy: 0, protein: 0, carbohydrate: 0, fat: 0, fibre: 0, alcohol: 0 })
     expect(mealPrompt('German', ' ').endsWith('My meal:')).toBe(true)
   })
   it('leaves ordinary descriptions alone', () => {

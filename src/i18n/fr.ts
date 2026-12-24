@@ -227,6 +227,7 @@ const fr: Record<MessageKey, string> = {
   'add.askCopied': "Question copiée. Colle-la dans ton chat IA, puis rapporte la réponse ici.",
   'add.askPaste': "Colle la réponse ici",
   'add.askFilled': "Rempli avec la réponse. Vérifie, puis enregistre.",
+  'add.askSum': "Additionné : {list}.",
   'add.askUnreadable': "Aucune valeur trouvée. Copie toute la réponse et colle-la à nouveau.",
   'add.askMore': "Aussi enregistré : {list}",
   'add.filters': 'Filtres',

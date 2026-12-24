@@ -228,6 +228,7 @@ const zh: Record<MessageKey, string> = {
   'add.askCopied': "问题已复制。粘贴到你的 AI 聊天中，再把回答带回这里。",
   'add.askPaste': "把回答粘贴到这里",
   'add.askFilled': "已按回答填好。检查后再记录。",
+  'add.askSum': "已合计：{list}。",
   'add.askUnreadable': "没有找到数值。请复制完整回答再粘贴一次。",
   'add.askMore': "也会记录：{list}",
   'add.filters': '筛选',

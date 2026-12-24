@@ -372,6 +372,24 @@ describe('a queued write whose meal was removed on another device meanwhile', ()
   })
 })
 
+describe('a meal that was removed from the settings', () => {
+  it('its entries can still be copied and duplicated, nothing is left out without a word', async () => {
+    const { user } = (await call(getMe, 'GET', '/x', { cookie: bob.cookie })).json
+    const slots = user.settings.mealSlots
+    const put = (mealSlots: unknown) => call(patchMe, 'PATCH', '/x', { cookie: bob.cookie, body: { settings: { mealSlots } } })
+    await put([...slots, { id: 'late', name: 'Late' }])
+    const made = []
+    for (const mealSlot of ['late', 'lunch']) made.push((await call(add, 'POST', '/x', { cookie: bob.cookie, body: { date: '2026-05-01', mealSlot, foodId: oats, amount: 40, unit: 'g', sourceKind: 'search' } })).json.entry.id)
+    await put(slots)
+    // the app sends no meal with a duplicate
+    const d = await call(dup, 'POST', '/x', { cookie: bob.cookie, body: {}, headers: { 'idempotency-key': 'late-1', 'x-outbox-user': bob.id }, params: { id: made[0] } })
+    expect([d.status, d.json.entry.mealSlot]).toEqual([201, 'late'])
+    const c = await call(copy, 'POST', '/x', { cookie: bob.cookie, body: { fromDate: '2026-05-01', toDate: '2026-05-02' } })
+    expect(c.json.entries).toHaveLength(3)
+    expect(new Set(c.json.entries.map((e: { mealSlot: string }) => e.mealSlot))).toEqual(new Set(['lunch', slots.at(-1).id]))
+  })
+})
+
 describe('meal plan: one meal left out on one day', () => {
   it('changes that date only, on the plan as it is stored, also with two at once', async () => {
     const line = (id: string, slot: string) => ({ id, mealId: '00000000-0000-4000-8000-000000000001', slot, days: [0, 1, 2, 3, 4, 5, 6] })
