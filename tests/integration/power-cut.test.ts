@@ -17,7 +17,7 @@ it.each(Array.from({ length: runs }, (_, i) => from + i))('three power cuts, see
   vi.stubGlobal('navigator', { storage: { getDirectory: async () => phone.dir() } })
   const start = async () => {
     if (phone.dirs.has('db')) await mend(await phone.dir().getDirectoryHandle('db'))
-    const db = new PGlite({ fs: new SafeFs('db', { initialPoolSize: 1250, maintainedPoolSize: 150 }) })
+    const db = new PGlite({ fs: new SafeFs('db', { initialPoolSize: 1250, maintainedPoolSize: 150 }), debug: (process.env.DBG ? 1 : 0) as 0 })
     await db.waitReady
     return db
   }
@@ -47,6 +47,7 @@ it.each(Array.from({ length: runs }, (_, i) => from + i))('three power cuts, see
       else await db.exec(`create table if not exists t${id} (a int); insert into t${id} values (1)`)
     }
     phone.restart()
+    await db.close().catch(() => {})
     db = await start()
     const there = new Map((await db.query<{ id: number; kcal: number }>('select id, kcal from meals')).rows.map((r) => [r.id, r.kcal]))
     for (const [meal, kcal] of saved) if (meal !== open) expect(there.get(meal) ?? null, `meal ${meal}, cut ${round + 1}`).toBe(kcal)
@@ -55,4 +56,5 @@ it.each(Array.from({ length: runs }, (_, i) => from + i))('three power cuts, see
     const [, viaIndex] = await db.exec('set enable_seqscan = off; select count(*)::int as n from meals where kcal > 0; reset enable_seqscan')
     expect(viaIndex.rows[0].n).toBe(there.size)
   }
+  await db.close()
 }, 120_000)

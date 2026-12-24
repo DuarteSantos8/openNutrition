@@ -77,7 +77,9 @@ export class Phone {
   }
 
   private handle(path: string) {
-    const get = () => this.files.get(path)!
+    // an app from before the power cut keeps what it had open and does not reach the files of the next one
+    const file = this.files.get(path)!
+    const get = () => file
     return {
       kind: 'file',
       name: path.split('/').pop()!,

@@ -80,6 +80,10 @@ describe('the list of the database files', () => {
     const files = { 'state.txt': `${good}\n{"opp":"createFil` }
     await mend(folder(files, { [A]: '17', [B]: '', [C]: '' }))
     expect(files['state.txt']).toBe(good)
+    // the last line arrived, what came after it did not
+    expect(readable(`${good}\0\0\0`)).toBe(good)
+    expect(readable(`${state}\0`)).toBe(state)
+    expect(readable('\0\0')).toBeNull()
     expect(readable('')).toBeNull()
     expect(readable(state.slice(0, 40))).toBeNull()
   })

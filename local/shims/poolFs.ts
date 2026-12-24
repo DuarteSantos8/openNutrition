@@ -52,9 +52,13 @@ const parses = (line: string) => {
   }
 }
 
-/** The part of a list that can be read: the first line is the whole state, each further one a change. Null without a state. */
+/**
+ * The part of a list that can be read: the first line is the whole state, each further one a change. Null
+ * without a state. Where the last write only half arrived there are zeros, right behind a line that is fine.
+ */
 export function readable(list: string): string | null {
-  const lines = list.split('\n')
+  const [good] = list.split('\0', 1)
+  const lines = good.split('\n')
   if (!parses(lines[0])) return null
   const torn = lines.findIndex((l) => l !== '' && !parses(l))
   return (torn < 0 ? lines : lines.slice(0, torn)).join('\n')
