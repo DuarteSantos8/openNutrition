@@ -1814,6 +1814,8 @@ const pt: Record<MessageKey, string> = {
   'mplan.planned': "Planeada",
   'mplan.tick': "Comida: registar {name}",
   'mplan.logged': "{name} registada",
+  'mplan.skip': "Desta vez não: {name}",
+  'mplan.skipped': "{name}: omitido neste dia",
   'mplan.every': "Planear esta refeição à",
   'mplan.go': "Planear",
   'mplan.hint': "Fica guardada como refeição e espera em Hoje nesses dias, um toque para registar.",

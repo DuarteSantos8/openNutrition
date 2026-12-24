@@ -11,9 +11,13 @@ export interface MealPlanItem {
   slot: string
   /** weekdays, 0 = Sunday */
   days: number[]
+  /** dates it is left out on, the plan itself stays ("not today") */
+  skip?: string[]
 }
 
 export const MAX_PLAN = 40
+/** Dates left out are kept for the latest ones only: older days are not looked at any more. */
+const MAX_SKIP = 31
 
 /** The weekday of an ISO date, 0 = Sunday, the same everywhere on earth. */
 export const weekdayOf = (date: string) => new Date(Date.parse(date + 'T12:00:00Z')).getUTCDay()
@@ -21,8 +25,12 @@ export const weekdayOf = (date: string) => new Date(Date.parse(date + 'T12:00:00
 /** What the plan puts on this date, in plan order. */
 export function plannedOn(plan: MealPlanItem[] | null | undefined, date: string): MealPlanItem[] {
   const d = weekdayOf(date)
-  return (plan ?? []).filter((p) => p.days.includes(d))
+  return (plan ?? []).filter((p) => p.days.includes(d) && !p.skip?.includes(date))
 }
+
+/** The plan with this line left out on that date, or back on it. */
+export const withSkip = (plan: MealPlanItem[], id: string, date: string, skip: boolean): MealPlanItem[] =>
+  plan.map((p) => (p.id === id ? { ...p, skip: [...(p.skip ?? []).filter((d) => d !== date), ...(skip ? [date] : [])] } : p))
 
 /** Logged already: an entry from that saved meal sits in that meal on that day. */
 export const isLogged = (item: Pick<MealPlanItem, 'mealId' | 'slot'>, entries: { savedMealId?: string | null; mealSlot: string }[]) =>
@@ -36,7 +44,11 @@ export function cleanPlan(plan: MealPlanItem[]): MealPlanItem[] {
     if (!days.length) continue
     const same = out.find((o) => o.mealId === p.mealId && o.slot === p.slot)
     if (same) same.days = [...new Set([...same.days, ...days])].sort((a, b) => a - b)
-    else out.push({ ...p, days })
+    else {
+      const { skip, ...line } = p
+      const dates = [...new Set(skip ?? [])].sort().slice(-MAX_SKIP)
+      out.push({ ...line, days, ...(dates.length ? { skip: dates } : {}) })
+    }
   }
   return out.slice(0, MAX_PLAN)
 }

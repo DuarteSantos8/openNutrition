@@ -1813,6 +1813,8 @@ const en = {
   'mplan.planned': "Planned",
   'mplan.tick': "Eaten: log {name}",
   'mplan.logged': "{name} logged",
+  'mplan.skip': "Not this time: {name}",
+  'mplan.skipped': "{name} left out on this day",
   'mplan.every': "Plan this meal on",
   'mplan.go': "Plan it",
   'mplan.hint': "It is saved as a meal and waits on Today on those days, one tap to log.",

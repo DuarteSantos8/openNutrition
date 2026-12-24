@@ -1820,6 +1820,8 @@ const zh: Record<MessageKey, string> = {
   'mplan.planned': "已计划",
   'mplan.tick': "吃过了：记录 {name}",
   'mplan.logged': "已记录 {name}",
+  'mplan.skip': "这次不吃：{name}",
+  'mplan.skipped': "这一天已跳过{name}",
   'mplan.every': "把这餐计划在",
   'mplan.go': "加入计划",
   'mplan.hint': "它会保存为一餐，并在这些日子出现在“今天”里，点一下即可记录。",

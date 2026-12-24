@@ -240,7 +240,7 @@ export const updateMeSchema = z.object({
       offCountry: z.string().regex(/^[A-Z]{2}$/).refine((c) => offCountryTag(c) !== null, 'Unknown country').nullable().optional(),
       /** saved meals on certain weekdays, shown on Today until eaten (lib/mealPlan.ts) */
       mealPlan: z
-        .array(z.object({ id: z.string().regex(/^[a-z0-9]{1,12}$/), mealId: z.uuid(), slot: z.string().regex(/^[a-z0-9_-]{1,32}$/), days: z.array(z.number().int().min(0).max(6)).max(7) }))
+        .array(z.object({ id: z.string().regex(/^[a-z0-9]{1,12}$/), mealId: z.uuid(), slot: z.string().regex(/^[a-z0-9_-]{1,32}$/), days: z.array(z.number().int().min(0).max(6)).max(7), skip: z.array(z.iso.date()).max(100).optional() }))
         .max(MAX_PLAN * 2)
         .transform((p) => cleanPlan(p))
         .optional(),

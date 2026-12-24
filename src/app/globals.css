@@ -883,6 +883,7 @@ button.train-chip::after { content: ''; position: absolute; inset: -9px 0; }
 /* large text: once the longest word and the calories do not fit side by side, the calories go below */
 .meal-again { flex-wrap: wrap; row-gap: 4px; }
 .meal-again .lrow-m { min-width: min-content; }
+.plan-row .lrow-m { min-width: 6rem; }
 .meal-again .lrow-s { width: 0; min-width: 100%; }
 .meal-again .lrow-v { margin-inline-start: auto; }
 .meal-h { display: flex; align-items: center; gap: 12px; padding-inline: 16px; }
@@ -893,6 +894,10 @@ button.train-chip::after { content: ''; position: absolute; inset: -9px 0; }
 .plan-line + .plan-line { border-top: 0.5px solid var(--sep); }
 .plan-edit { display: flex; flex-direction: column; gap: 10px; padding: 0 16px 14px; }
 /* a planned meal (meal plan): an open circle to tick; the tick logs it */
+/* waiting on Today: tap it to log it, the x leaves it out on this day only */
+.plan-wait { display: flex; align-items: center; border-top: 0.5px solid var(--sep); }
+.plan-wait > .lrow { flex: 1; min-width: 0; border-top: 0; padding-inline-end: 4px; }
+.plan-wait > .iconbtn { width: 44px; height: 44px; margin-inline-end: 4px; background: none; color: var(--label-3); font-size: 0.875rem; }
 .plan-tick { width: 26px; height: 26px; border-radius: 50%; flex: none; display: grid; place-items: center; border: 2px solid var(--acc); color: transparent; font-size: 0.8125rem; margin-inline-end: 11px; transition: background 0.15s, color 0.15s; }
 .plan-row:active .plan-tick, .plan-row:disabled .plan-tick { background: var(--acc); color: var(--on-acc); }
 @media (hover: hover) { .plan-row:hover .plan-tick { color: var(--acc-ink); } }

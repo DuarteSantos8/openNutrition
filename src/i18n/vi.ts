@@ -1700,6 +1700,8 @@ const vi: Record<MessageKey, string> = {
   'mplan.planned': "Đã lên kế hoạch",
   'mplan.tick': "Đã ăn: ghi {name}",
   'mplan.logged': "Đã ghi {name}",
+  'mplan.skip': "Lần này không: {name}",
+  'mplan.skipped': "Đã bỏ qua {name} trong ngày này",
   'mplan.every': "Lên kế hoạch bữa này vào",
   'mplan.go': "Lên kế hoạch",
   'mplan.hint': "Bữa này được lưu lại và chờ sẵn ở Hôm nay vào những ngày đó, chạm một lần để ghi.",

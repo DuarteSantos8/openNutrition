@@ -1814,6 +1814,8 @@ const de: Record<MessageKey, string> = {
   'mplan.planned': "Geplant",
   'mplan.tick': "Gegessen: {name} eintragen",
   'mplan.logged': "{name} eingetragen",
+  'mplan.skip': "Diesmal nicht: {name}",
+  'mplan.skipped': "{name} für diesen Tag ausgelassen",
   'mplan.every': "Diese Mahlzeit planen am",
   'mplan.go': "Planen",
   'mplan.hint': "Sie wird als Mahlzeit gespeichert und wartet an diesen Tagen auf Heute, ein Tipp zum Eintragen.",

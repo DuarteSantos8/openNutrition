@@ -43,7 +43,7 @@ import { proteinFeedings, sessionKcal, usualStartMinutes } from '@/lib/training'
 import { todayHidden, todayVisible, type TodayCard } from '@/lib/todayLayout'
 import { moreNutrients, overviewColumns, overviewTiles, type OverviewTile, COMPACT_ROWS, hasBars, isCompact } from '@/lib/overviewLayout'
 import { NUTRIENT_BY_CODE } from '@/lib/nutrients/registry'
-import { isLogged, newPlanId, plannedOn, weekdayOf, type MealPlanItem } from '@/lib/mealPlan'
+import { isLogged, newPlanId, plannedOn, weekdayOf, withSkip, type MealPlanItem } from '@/lib/mealPlan'
 import { usePatchMe } from './settings/usePatchMe'
 import { markPeeked, peekDue, tourOpen, useTour } from '@/lib/client/tour'
 import { nudgeSideways } from '@/lib/client/peek'
@@ -150,6 +150,18 @@ export default function TodayPage() {
       const m = p.slot === slot && day.data && !isLogged(p, day.data.meals.flatMap((x) => x.entries)) ? savedMeals.data?.items.find((x) => x.id === p.mealId) : undefined
       return m ? [{ p, m }] : []
     })
+  const patchPlan = usePatchMe()
+  // Undo comes a few seconds later: it changes the plan as it is then
+  const planNow = useRef(user.settings.mealPlan)
+  useEffect(() => {
+    planNow.current = user.settings.mealPlan
+  })
+  async function skipPlanned(p: MealPlanItem, name: string) {
+    const skip = (on: boolean) => patchPlan({ settings: { mealPlan: withSkip(planNow.current ?? [], p.id, date, on) } })
+    setTicking(p.id)
+    if (await skip(true)) toast(t('mplan.skipped', { name }), false, { label: t('common.undo'), run: () => void skip(false) })
+    setTicking(null)
+  }
   async function logPlanned(p: MealPlanItem, name: string, nutrients: Totals['totals']) {
     setTicking(p.id)
     try {
@@ -320,7 +332,8 @@ export default function TodayPage() {
               </Link>
             </div>
             {plan.map(({ p, m: sm }) => (
-              <button key={p.id} className="lrow tap meal-again plan-row" disabled={ticking === p.id} onClick={() => void logPlanned(p, sm.name, sm.totals.totals)} aria-label={t('mplan.tick', { name: sm.name })}>
+              <div key={p.id} className="plan-wait">
+              <button className="lrow tap meal-again plan-row" disabled={ticking === p.id} onClick={() => void logPlanned(p, sm.name, sm.totals.totals)} aria-label={t('mplan.tick', { name: sm.name })}>
                 <span className="plan-tick" aria-hidden="true"><Icon name="check" /></span>
                 <span className="lrow-m">
                   <span className="lrow-t clamp2">{sm.name}</span>
@@ -328,6 +341,10 @@ export default function TodayPage() {
                 </span>
                 {sm.totals.totals.energy !== undefined && <span className="lrow-v num muted">{fmt.energy(sm.totals.totals.energy)}</span>}
               </button>
+              <button className="iconbtn" disabled={ticking === p.id} onClick={() => void skipPlanned(p, sm.name)} aria-label={t('mplan.skip', { name: sm.name })}>
+                <Icon name="xmark" />
+              </button>
+              </div>
             ))}
             {m.entries.length === 0 && !plan.length && (() => {
               // an empty meal offers what was eaten there the day before: one tap, done

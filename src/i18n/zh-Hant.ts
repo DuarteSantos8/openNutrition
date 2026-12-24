@@ -1891,6 +1891,8 @@ const zhHant: Record<MessageKey, string> = {
   'mplan.planned': '已排定',
   'mplan.tick': '吃過了：記錄{name}',
   'mplan.logged': '已記錄{name}',
+  'mplan.skip': "這次不吃：{name}",
+  'mplan.skipped': "這一天已略過{name}",
   'mplan.every': '把這一餐排在',
   'mplan.go': '加入計畫',
   'mplan.hint': '它會存成常用餐點，並在這些日子出現在「今天」，點一下就能記錄。',
