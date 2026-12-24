@@ -1801,6 +1801,7 @@ const zh: Record<MessageKey, string> = {
   'local.boot.failed': '应用无法打开它的数据库。请完全关闭后重新打开。',
   'local.notOpen': "你的日记打不开",
   'local.notOpenHint': "请完全关闭应用后重新打开。如果还是不行，请恢复最近的备份。",
+  'local.wentBack': "恢复的备份无法打开。你现在看到的是恢复之前的日记。请再恢复一次备份。",
   'settings.search': '搜索设置',
   'settings.searchNone': '没有找到“{q}”的结果。',
   'ai.cost.title': '费用',

@@ -1715,6 +1715,7 @@ const zhHant: Record<MessageKey, string> = {
   'local.boot.failed': 'App 無法開啟它的資料庫。請完全關閉後再重新開啟。',
   'local.notOpen': "你的日記打不開",
   'local.notOpenHint': "請完全關閉應用程式後重新開啟。如果還是不行，請還原最近的備份。",
+  'local.wentBack': "還原的備份無法開啟。你現在看到的是還原之前的日記。請再還原一次備份。",
   'settings.search': '搜尋設定',
   'settings.searchNone': '找不到「{q}」的結果。',
   'ai.cost.title': '費用',

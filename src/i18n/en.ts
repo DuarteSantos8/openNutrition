@@ -1794,6 +1794,7 @@ const en = {
   'local.boot.failed': 'The app could not open its database. Close it fully and open it again.',
   'local.notOpen': "Your diary did not open",
   'local.notOpenHint': "Close the app fully and open it again. If that does not help, go back to your last backup.",
+  'local.wentBack': "The backup you restored does not open. You see your diary from before it again. Please restore the backup once more.",
   'settings.search': 'Search settings',
   'settings.searchNone': 'Nothing found for “{q}”.',
   'ai.cost.title': 'What it costs',

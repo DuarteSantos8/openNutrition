@@ -1795,6 +1795,7 @@ const it: Record<MessageKey, string> = {
   'local.boot.failed': 'L\'app non è riuscita ad aprire il suo database. Chiudila del tutto e riaprila.',
   'local.notOpen': "Il tuo diario non si è aperto",
   'local.notOpenHint': "Chiudi del tutto l'app e riaprila. Se non basta, torna al tuo ultimo backup.",
+  'local.wentBack': "Il backup ripristinato non si apre. Vedi di nuovo il diario di prima. Ripristina il backup ancora una volta.",
   'settings.search': 'Cerca nelle impostazioni',
   'settings.searchNone': 'Nessun risultato per «{q}».',
   'ai.cost.title': 'Quanto costa',
