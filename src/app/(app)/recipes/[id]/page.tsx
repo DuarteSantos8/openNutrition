@@ -178,6 +178,11 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
     setPlacing(null)
   }
 
+  // what the form holds: a saved recipe shows Save as soon as that is something else
+  const now = JSON.stringify([name.trim(), servings, cooked, tags, tagDraft.trim(), notes?.trim() || null, ings.map((i) => [i.key, i.foodId, i.amount, i.unit]), unplaced.length])
+  const [saved] = useState(now)
+  const canSave = !busy && !!name.trim() && !!servings && (ings.some((i) => i.amount) || kept.length > 0)
+
   async function save() {
     if (!servings) return
     setBusy(true)
@@ -212,6 +217,9 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   return (
     <>
       <Header title={recipe ? recipe.name : t('recipe.new')} back={{ label: t('common.back'), to: '/' }} />
+      {recipe && calc && !('error' in calc) && (
+        <p className="small muted -mt-2 mb-3 flex flex-wrap items-baseline gap-x-2">{t('recipe.perPortion')} <Macros n={calc.perServing} lead={<b className="font-semibold">{calc.perServing.energy !== undefined ? fmt.energy(calc.perServing.energy) : '?'}</b>} /></p>
+      )}
       <div className="card">
         <label className="lbl" htmlFor="r-name">{t('recipe.name')}</label>
         <input id="r-name" data-tour="recipe-name" className="field on2 mb-3" value={name} onChange={(e) => setName(e.target.value)} />
@@ -311,7 +319,13 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
       )}
       {!ings.length && <p className="small muted mb-3">{t('recipe.empty')}</p>}
 
-      <button className="btn primary mb-2" data-tour="recipe-save" onClick={save} disabled={busy || !name.trim() || !servings || !(ings.some((i) => i.amount) || kept.length)}>{t('common.save')}</button>
+      {recipe ? (
+        <div className={'save-bar' + (now !== saved ? ' show' : '')}>
+          <button className="btn primary" onClick={save} disabled={!canSave || now === saved}>{t('common.save')}</button>
+        </div>
+      ) : (
+        <button className="btn primary mb-2" data-tour="recipe-save" onClick={save} disabled={!canSave}>{t('common.save')}</button>
+      )}
       {recipe && <button className="btn mb-2" onClick={() => router.push(`/recipes/new?copy=${recipe.id}`)}><Icon name="copy" /> {t('common.duplicate')}</button>}
       {recipe && <button className="btn danger" onClick={remove}><Icon name="trash" /> {t('common.delete')}</button>}
       <FoodPicker open={picking} onClose={() => { setPicking(false); setPlacing(null) }} onPick={add} initialQuery={placing?.query ?? ''} scan />
