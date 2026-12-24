@@ -268,7 +268,7 @@ export async function upsertWeight(db: Db, userId: string, input: z.infer<typeof
   const [row] = await db
     .insert(bodyWeights)
     .values({ userId, date: input.date, weightKg: input.weightKg, note: input.note ?? null })
-    .onConflictDoUpdate({ target: [bodyWeights.userId, bodyWeights.date], set: { weightKg: input.weightKg, note: input.note ?? null, source: 'manual' } })
+    .onConflictDoUpdate({ target: [bodyWeights.userId, bodyWeights.date], set: { weightKg: input.weightKg, note: input.note ?? null, source: 'manual', importId: null } }) // typed: no import's any more
     .returning()
   return row
 }

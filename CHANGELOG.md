@@ -62,7 +62,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Meal photos find foods whose main name is not English. (#155, thanks @alexis-morain)
 - Meal photos understand AI servers that answer in several parts, such as Mistral's reasoning models. (found by @alexis-morain in #157, thanks!)
 - "Use on this phone only" really works without internet: what you log is saved at once instead of waiting for a connection.
-- Undoing an import no longer takes along meals you copied from it.
+- Undoing an import no longer takes along meals you copied from it, or a weight you typed over an imported one.
 - Saving a meal photo twice by a double tap no longer logs it twice.
 - Editing a recipe no longer erases its notes.
 - Food logged offline keeps the time it was logged, and saved meals can be logged offline.

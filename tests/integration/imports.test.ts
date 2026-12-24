@@ -11,7 +11,7 @@ import { GET as pending } from '@/app/api/v1/admin/contributions/route'
 import { GET as me } from '@/app/api/v1/me/route'
 import { resetRateLimits } from '@/server/ratelimit'
 import { eq } from 'drizzle-orm'
-import { diaryEntries } from '@/db/schema'
+import { bodyWeights, diaryEntries } from '@/db/schema'
 
 let h: Awaited<ReturnType<typeof freshDb>>
 let alice: Awaited<ReturnType<typeof signUp>>
@@ -101,10 +101,13 @@ describe('importing another app', () => {
     expect((await call(duplicate, 'POST', '/x', { cookie: alice.cookie, params: { id: src.id }, body: { date: '2026-09-20' } })).status).toBe(201)
     const old = (await call(duplicate, 'POST', '/x', { cookie: alice.cookie, params: { id: src.id }, body: { date: '2026-09-21' } })).json.entry.id
     await h.db.update(diaryEntries).set({ importId: first.id }).where(eq(diaryEntries.id, old))
+    // a weight typed over the imported one of that day is the person's own from then on
+    await call(weigh, 'POST', '/x', { cookie: alice.cookie, body: { date: '2026-09-03', weightKg: 80.5 } })
     const u = await call(undo, 'DELETE', '/x', { cookie: alice.cookie, params: { id: first.id } })
     for (const date of ['2026-09-20', '2026-09-21']) expect((await call(day, 'GET', '/x', { cookie: alice.cookie, params: { date } })).json.meals.flatMap((m: { entries: unknown[] }) => m.entries)).toHaveLength(1)
     // the two foods with a weight in their amount (oats 80 g, chicken 200 g) were made for the rows and go with them
-    expect(u.json).toEqual({ entries: 3, weights: 1, foods: 2 })
+    expect(u.json).toEqual({ entries: 3, weights: 0, foods: 2 })
+    expect((await h.db.select().from(bodyWeights).where(eq(bodyWeights.userId, alice.id))).map((x) => x.weightKg).sort()).toEqual([80.5, 81.8])
     const d = (await call(day, 'GET', '/x', { cookie: alice.cookie, params: { date: '2026-09-04' } })).json
     expect(d.meals.flatMap((m: { entries: unknown[] }) => m.entries)).toHaveLength(0)
     // the manual weigh-in of that day was never part of the import and stays
