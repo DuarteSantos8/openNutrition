@@ -22,7 +22,17 @@ test('plan tomorrow and see the shopping list', async ({ page }) => {
   await sheet.getByRole('button', { name: 'Copy to 2 days' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Copied to 2 days' })).toBeVisible()
   await page.getByRole('link', { name: 'Shopping list' }).click()
-  await expect(page.locator('button.lrow', { hasText: 'Oats' })).toContainText('270 g')
+  const row = page.locator('button.lrow', { hasText: 'Oats' })
+  await expect(row).toContainText('270 g')
+  // ticked off in the shop, and still so after the phone has thrown the app out
+  await row.click()
+  await page.reload()
+  await expect(row).toHaveAttribute('aria-pressed', 'true')
+  await page.goto('/')
+  await page.goto('/shopping')
+  await row.click()
+  await page.reload()
+  await expect(row).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('plan a day from your own meals', async ({ page }) => {

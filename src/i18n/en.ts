@@ -378,6 +378,7 @@ const en = {
   'plan.next7': 'Next 7 days',
   'plan.empty': 'Nothing planned yet',
   'plan.emptyHint': 'Swipe Today to tomorrow and add what you will eat. It shows up here, added up.',
+  'plan.tomorrow': "Plan tomorrow",
   'plan.hint': 'Planned meals count when their day comes. Raw weights as logged; check the fridge before the shop.',
   'plan.copied': 'List copied',
   'fits.protein': '{g} g protein to go. These are foods you actually eat:',

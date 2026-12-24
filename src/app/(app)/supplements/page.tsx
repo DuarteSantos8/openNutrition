@@ -189,8 +189,9 @@ export default function SupplementsPage() {
 
       {items.some((i) => i.schedule?.times.length) && <ReminderRow />}
 
-      <div className="sec-t"><span>{t('supp.history')}</span><span>{fmt.date(addDays(date, -13), { day: 'numeric', month: 'short' })} – {fmt.date(date, { day: 'numeric', month: 'short' })}</span></div>
-      {history.data && !history.data.items.length && <p className="small muted px-1">{t('supp.noHistory')}</p>}
+      {/* nothing in the stack and nothing taken: one empty state is enough */}
+      {(items.length > 0 || !!history.data?.items.length) && <div className="sec-t"><span>{t('supp.history')}</span><span>{fmt.date(addDays(date, -13), { day: 'numeric', month: 'short' })} – {fmt.date(date, { day: 'numeric', month: 'short' })}</span></div>}
+      {items.length > 0 && history.data && !history.data.items.length && <p className="small muted px-1">{t('supp.noHistory')}</p>}
       {history.data && history.data.items.length > 0 && (
         <section className="sect-b mb-3">
           {history.data.items.slice(0, 40).map((h) => {

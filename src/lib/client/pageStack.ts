@@ -28,6 +28,7 @@ const PARENT_TAB: [string, string][] = [
   ['/settings', '/'],
   ['/calendar', '/'],
   ['/shopping', '/'],
+  ['/fasting', '/'],
   ['/add', '/'],
   ['/scan', '/'],
   ['/photo', '/'],

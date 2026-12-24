@@ -377,6 +377,7 @@ const vi: Record<MessageKey, string> = {
   'plan.next7': '7 ngày tới',
   'plan.empty': 'Chưa có kế hoạch nào',
   'plan.emptyHint': 'Vuốt màn hình Hôm nay sang ngày mai và thêm những gì bạn sẽ ăn. Chúng sẽ hiện ở đây, đã được cộng lại.',
+  'plan.tomorrow': "Lên kế hoạch cho ngày mai",
   'plan.hint': 'Bữa ăn đã lên kế hoạch được tính khi đến ngày. Khối lượng sống như đã ghi; hãy xem tủ lạnh trước khi đi chợ.',
   'plan.copied': 'Đã sao chép danh sách',
   'fits.protein': 'Còn thiếu {g} g đạm. Đây là những món bạn thường ăn:',

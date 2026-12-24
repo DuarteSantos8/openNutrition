@@ -381,6 +381,7 @@ const zh: Record<MessageKey, string> = {
   'plan.next7': '未来 7 天',
   'plan.empty': '还没有任何计划',
   'plan.emptyHint': '在“今天”页滑到明天，加进你要吃的东西。它会汇总显示在这里。',
+  'plan.tomorrow': "计划明天",
   'plan.hint': '计划好的餐到那天才会计入。按记录的生重计算；采购前先看看冰箱。',
   'plan.copied': '清单已复制',
   'fits.protein': '还差 {g} g 蛋白质。这些是你真正会吃的食物：',

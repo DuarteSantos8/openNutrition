@@ -290,6 +290,8 @@ body {
 .hdr .btn.hdr-back::after { content: ''; position: absolute; inset: -8px -8px; }
 .hdr h1 { font-size: 2.125rem; line-height: 1.06; font-weight: 700; letter-spacing: -0.028em; overflow-wrap: break-word; }
 @media (max-width: 420px) { .hdr h1 { font-size: min(1.875rem, 10.4vw); } }
+/* a button next to the title is a little taller than it: without this the title sits lower on the tabs that have one */
+.hdr > .iconbtn { margin-block: -4px 0; }
 .hdr .sub { color: var(--label-2); font-size: 0.9375rem; margin-top: 4px; }
 
 .card { background: var(--surface); border-radius: var(--r-card); padding: 16px; margin-bottom: 12px; }
@@ -447,7 +449,8 @@ textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 
 /* ============================================================== calendar == */
 .cal-hdr { display: flex; justify-content: space-between; align-items: center; min-height: 36px; margin-top: 4px; }
-.cal-title { font-size: 2.125rem; line-height: 1.06; font-weight: 700; letter-spacing: -0.028em; margin: 6px 0 14px; text-transform: capitalize; }
+.cal-title { font-size: 2.125rem; line-height: 1.06; font-weight: 700; letter-spacing: -0.028em; text-transform: capitalize; }
+@media (max-width: 420px) { .cal-title { font-size: min(1.875rem, 7.2vw); } }
 .cal-pager { will-change: transform; user-select: none; -webkit-user-select: none; }
 .cal-month { margin: 0 -6px 12px; }
 .cal-wk { display: grid; grid-template-columns: repeat(7, 1fr); }
@@ -831,7 +834,7 @@ button.hm-c { cursor: pointer; }
 
 .ov-v b.over { color: var(--orange-t); }
 
-.cal-titlebar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cal-titlebar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 12px; }
 .cal-titlebar .iconbtn:disabled { opacity: .3; }
 .cal-day.future .cal-n { color: var(--label-3); }
 

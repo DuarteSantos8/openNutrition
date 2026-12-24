@@ -372,6 +372,7 @@ const zhHant: Record<MessageKey, string> = {
   'plan.next7': '未來 7 天',
   'plan.empty': '還沒有任何規劃',
   'plan.emptyHint': '在「今天」滑到明天，加入你打算吃的東西。它們會彙整顯示在這裡。',
+  'plan.tomorrow': "計劃明天",
   'plan.hint': '規劃的餐點會在當天計入。重量為記錄時的生重；採買前請先看看冰箱。',
   'plan.copied': '已複製清單',
   'fits.protein': '還差 {g} g 蛋白質。這些是你真的會吃的食物：',

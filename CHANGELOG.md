@@ -21,6 +21,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - A drink's strength from Open Food Facts counts as grams of alcohol. (#146 by @Borgna02, thanks!)
 
 **Changed**
+- The shopping list remembers what you ticked off when you leave it, and an empty one takes you straight to planning tomorrow.
 - Protein, carbs and fat next to the calories in every food list, on your recipes, saved meals and the meals on Today. (idea from Discord, thanks!)
 - One tap less: the + for "same portion again" is on search results you have eaten before, on recipes (one portion) and on saved meals. Tap a saved meal to rename or tag it.
 - Add food shows your foods higher up: fewer rows of buttons above them. After you log a food, tap the search and type the next one, no need to clear it. Enter on the keyboard logs the amount, and what is over the day's target is no longer listed under "Left".

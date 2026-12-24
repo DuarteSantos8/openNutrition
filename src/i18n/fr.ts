@@ -379,6 +379,7 @@ const fr: Record<MessageKey, string> = {
   'plan.next7': '7 prochains jours',
   'plan.empty': 'Rien de planifié',
   'plan.emptyHint': "Glisse Aujourd'hui vers demain et ajoute ce que tu vas manger. Tout s'additionne ici.",
+  'plan.tomorrow': "Planifier demain",
   'plan.hint': 'Les repas planifiés comptent quand leur jour arrive. Poids tels qu’enregistrés ; jette un œil au frigo avant les courses.',
   'plan.copied': 'Liste copiée',
   'fits.protein': "Encore {g} g de protéines. Des aliments que tu manges vraiment :",
