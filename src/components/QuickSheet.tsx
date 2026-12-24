@@ -45,8 +45,10 @@ function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: 
   const [read, setRead] = useState<PastedItem[] | null>(null)
   /** what that answer knows and this form has no field for: shown, and logged with the rest */
   const [more, setMore] = useState<Record<string, number>>({})
-  /** name and numbers from before the answer: what it does not say stays, and another answer starts from here */
-  const [typed, setTyped] = useState({ name: '', vals: first })
+  /** the numbers from before the question: what the answer does not say stays */
+  const [before, setBefore] = useState(first)
+  /** typed or corrected since: no answer changes these again */
+  const [mine, setMine] = useState<Partial<Record<Field | 'name', boolean>>>({})
   // 4 kcal per g protein and carbs, 9 per g fat, when the energy was left empty
   // only with all three: a missing one is unknown, not zero
   const fromMacros = vals.energy === null && vals.protein !== null && vals.carbohydrate !== null && vals.fat !== null ? Math.round(vals.protein * 4 + vals.carbohydrate * 4 + vals.fat * 9 + (more.alcohol ?? 0) * 7) : null
@@ -91,7 +93,8 @@ function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: 
     } catch {}
     const ok = await copyText(mealPrompt(language, name))
     if (!ok) return toast(t('common.copyFailed'), true)
-    setTyped({ name, vals })
+    setBefore(vals)
+    setMine(name.trim() ? { name: true } : {})
     setAnswer('')
   }
   /** Read again with every change: an answer may come in pieces, or a better one after it. */
@@ -100,15 +103,20 @@ function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: 
     const items = parsePasted(text)
     setRead(items)
     const { energy, protein, carbohydrate, fat, ...rest } = items ? sumPasted(items) : {}
-    const or = (v: number | undefined, k: Field) => v ?? typed.vals[k]
+    const or = (v: number | undefined, k: Field) => (mine[k] ? vals[k] : (v ?? before[k]))
     setVals({ energy: or(energy === undefined ? undefined : Math.round(energy * (kj ? 4.184 : 1)), 'energy'), protein: or(protein, 'protein'), carbohydrate: or(carbohydrate, 'carbohydrate'), fat: or(fat, 'fat') })
     setMore(Object.fromEntries(Object.entries(rest).filter(([, v]) => v > 0)))
     // what the person wrote stays: it is their word for the meal
-    if (!typed.name.trim()) setName(items?.length === 1 && items[0].name !== NO_NAME ? items[0].name : '')
+    if (!mine.name) setName(items?.length === 1 && items[0].name !== NO_NAME ? items[0].name : '')
+  }
+  function rename(to: string) {
+    setName(to)
+    setMine((m) => ({ ...m, name: !!to.trim() }))
   }
   function edit(k: Field, v: number | null) {
     const next = { ...vals, [k]: v }
     setVals(next)
+    setMine((m) => ({ ...m, [k]: v !== null }))
     // all of them emptied: starting over, without what is left of the answer
     if (Object.values(next).every((x) => x === null)) setMore({})
   }
@@ -123,7 +131,7 @@ function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: 
   return (
     <>
       <p className="small muted mb-3">{t(entry ? 'entry.correctHint' : 'add.quickHint')}</p>
-      <input className="field on2 mb-3" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder={t('add.quickName')} aria-label={t('common.name')} />
+      <input className="field on2 mb-3" value={name} maxLength={200} onChange={(e) => rename(e.target.value)} placeholder={t('add.quickName')} aria-label={t('common.name')} />
       {!entry && answer === null && (
         <div className="flex flex-wrap items-center gap-2 mb-3">
           <span className="small muted flex-1">{t('add.askHint')}</span>

@@ -109,6 +109,42 @@ describe('pasting an AI answer', () => {
     for (const p of [mealPrompt('English', 'Burger 540 kcal and fries'), `${aiPrompt('English')} burger 540 kcal`]) expect(parsePasted(p)).toBeNull()
     expect(one(`${mealPrompt('English', 'Lasagne')}\n\n- Lasagne: 650 kcal, 35 g protein, 60 g carbs, 25 g fat`).nutrients).toEqual(LASAGNE)
   })
+  it('either order in one line, words between, and grams written out', () => {
+    for (const t of [
+      '- Lasagne: 650 kcal, 35 g protein, carbs 60 g, fat 25 g',
+      '- Lasagne: 650 kcal, protein 35 g, 60 g carbs, 25 g fat',
+      '- Lasagne: 650 kcal, 35 g high-quality protein, 60 g carbs, 25 g fat',
+      '- Lasagne: 650 kcal, ~35 g of animal protein, 60 g of carbs, 25 g fat',
+      '- Lasagne: 650 kcal, 35 grams protein, 60 grams of carbs, 25 gr fat',
+      '- Lasagne: 650 kcal, 35 Gramm Eiweiss, 60 Gramm Kohlenhydrate, 25 Gramm Fett',
+      '- Lasagne : 650 kcal, 35 grammes de protéines, 60 grammes de glucides, 25 grammes de lipides',
+      '- Lasagne: 650 kcal; protein: 35 g; carbs: 60 g; fat: 25 g',
+      '**Lasagne** (~400 g)\nCalories: 650 kcal\nProtein: 35 g | Carbs: 60 g | Fat: 25 g',
+      '**Lasagne**\n- Calories: 650 kcal (about a third of your day)\n- Protein: 35 g (mostly from the beef, cheese)\n- Carbs: 60 g\n- Fat: 25 g',
+      'Lasagne\nCalories: 650\nMacros: 35 g protein, 60 g carbs, 25 g fat',
+      'Lasagne\n650 kcal\n35 g protein\n60 g carbs\n25 g fat',
+      '**Lasagne**\n\n| Nutrient | Amount |\n|---|---|\n| Calories | 650 kcal |\n| Protein | 35 g |\n| Carbs | 60 g |\n| Fat | 25 g |',
+      'Lasagne: 600-650 kcal, protein: 30-35 g, 55–60 g carbs, 25 g fat',
+    ]) expect(one(t), t).toMatchObject({ name: 'Lasagne', nutrients: LASAGNE })
+    expect(one('- Soup: 300 kcal, 10 g protein, 8 g fat, sodium 1,250 mg, alcohol: 0 g').nutrients).toEqual({ energy: 300, protein: 10, fat: 8, sodium: 1250, alcohol: 0 })
+    expect(one('**Lasagne**\n- Calories: 650 kcal\n- Fat: 25 g\n- of which saturated: 12 g\n- Fibre: 6 g').nutrients).toEqual({ energy: 650, fat: 25, saturated_fat: 12, fibre: 6 })
+    expect(one('| Calories | Protein | Carbs | Fat |\n|---|---|---|---|\n| 650 | 35 g | 60 g | 25 g |')).toMatchObject({ name: 'Food', nutrients: LASAGNE })
+    expect(one('100 calorie pack crackers: 100 kcal, 2 g protein').name).toBe('100 calorie pack crackers')
+  })
+  it('foods without a bullet stay, other words for the whole meal do not count again', () => {
+    for (const t of ['Pasta: 400 kcal, 12 g protein, 70 g carbs, 5 g fat\nButter: 74 kcal, 8 g fat', '☕ Espresso: 3 kcal\n🥐 Croissant: 270 kcal, 5 g protein, 31 g carbs, 14 g fat', 'Pasta: 400 kcal\nSauce: 250 kcal\nEstimated total: 650 kcal', '- Pasta: 400 kcal\n- Sauce: 250 kcal\n**Whole meal:** 650 kcal', 'Pasta: 400 kcal\nSauce: 250 kcal\nGesamte Mahlzeit: 650 kcal']) expect(parsePasted(t), t).toHaveLength(2)
+  })
+  it('what somebody would type to look up foods stays a description', () => {
+    for (const t of ['fat free yoghurt 200 g, protein bar 50 g', 'energy bar 40 g', 'low fat quark 250 g and 1 scoop protein powder 30 g', 'protein pudding 200 g, low carb bar 35 g', 'an energy ball 25 g and a coffee', 'Red Bull energy drink 1 can', '1 Energie Riegel 40 g', 'barretta energia 40 g', 'calorie counted lunch 1 portion', '200 g yoghurt, whey protein 30 g', 'whey protein 30 g', '2 protein bars', '3 Protein Riegel und 1 Banane', 'Eiweiss 3 Stück', '2 fat sausages and 1 beer', 'C 3 bars and F 1 thing', '300 ml milk 3.5% fat', '2 eggs, 200 g skyr and 1 banana', 'Fettuccine 200 g; 1 Glas Wein', '200 g Magerquark (0.2 % Fett), 30 g Eiweisspulver', 'yaourt sans sucre 125 g, 2 œufs', '100 g 糖醋里脊, 1 碗米饭'])
+      expect(parsePasted(t), t).toBeNull()
+  })
+  it('long and odd text is read quickly', () => {
+    for (const c of [' ', '(', '-', '~', '*', '\u00a0', '9', '1,', '```  ', 'a ', '|', '\t', 'g 1 ']) {
+      const at = performance.now()
+      parsePasted(`Soup${c.repeat(30_000 / c.length)}x: 200 kcal`)
+      expect(performance.now() - at, JSON.stringify(c)).toBeLessThan(1500)
+    }
+  })
   it('adds several foods up to one, without making up what one of them lacks', () => {
     expect(sumPasted(parsePasted('- Rice: 200 kcal, 4 g protein, 1 g fibre\n- Curry: 400.4 kcal, 20 g protein')!)).toEqual({ energy: 600.4, protein: 24 })
   })

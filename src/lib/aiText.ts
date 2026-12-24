@@ -99,13 +99,13 @@ const L = String.raw`(?<![\p{L}\p{M}])`
 const R = String.raw`(?![\p{L}\p{M}])`
 /** What the chats call them, in the languages of the app: a prompt in English is often answered in the person's own. */
 const WORDS: [Read, string][] = [
-  ['saturated_fat', String.raw`(?:of which )?sat(?:urated|\.)?\s*fats?|saturates|gesättigte\s*(?:fette|fettsäuren)|(?:acides\s*)?gras\s*saturés|grassi\s*saturi|grasas?\s*saturadas?|gorduras?\s*saturadas?`],
+  ['saturated_fat', String.raw`(?:of which )?sat(?:urated|\.)?\s*fats?|saturates|gesättigte\s*(?:fette|fettsäuren)|(?:acides\s*)?gras\s*saturés|grassi\s*saturi|grasas?\s*saturadas?|gorduras?\s*saturadas?|(?:davon\s*)?gesättigte?|saturated|saturés|saturi|saturadas?`],
   ['protein', String.raw`proteins?|proteine|eiweiss|eiweiß|protéines?|proteínas?|(?:chất\s*)?đạm`],
   ['carbohydrate', String.raw`carb(?:ohydrate)?s?|kohlenhydraten?|kohlenhydrate|glucides|carboidrati|carboidratos?|carbohidratos?|h?idratos?(?:\s*de\s*carbono)?|tinh\s*bột`],
   ['fat', String.raw`(?:total\s*)?fats?|fett|lipides|matières\s*grasses|grassi|grasas?|gorduras?|lípidos|lipídios|(?:chất\s*)?béo`],
   ['fibre', String.raw`(?:dietary\s*)?fib(?:re|er)s?|fibres|fibra|fibras|ballaststoffe?|chất\s*xơ`],
   ['sugars', String.raw`sugars?|zucker|sucres?|zuccheri|azúcar(?:es)?|açúcar(?:es)?|đường`],
-  ['alcohol', String.raw`alcohol|alkohol|alcool|álcool`],
+  ['alcohol', String.raw`alcohol|alkohol|alcool|alcol|álcool`],
   ['sodium', String.raw`sodium|natrium|sodio|sódio|natri`],
   ['energy', String.raw`kcal|calories|calorie|cals?|energy|energie|énergie|energia|energía|kalorien|calorías|calorie|calorias|năng\s*lượng`],
 ]
@@ -114,7 +114,7 @@ const HAN: [Read, string][] = [
   ['saturated_fat', '饱和脂肪|飽和脂肪'], ['protein', '蛋白质|蛋白質'], ['carbohydrate', '碳水化合物|碳水'], ['fat', '脂肪'], ['fibre', '膳食纤维|膳食纖維|纤维|纖維'],
   ['sugars', '糖'], ['alcohol', '酒精'], ['sodium', '钠|鈉'], ['energy', '热量|熱量|能量|大卡|千卡'],
 ]
-const LABEL = [...WORDS.map(([c, w]) => `(?<${c}>${L}(?:${w})${R})`), ...HAN.map(([c, w]) => `(?<h_${c}>${w})`), String.raw`(?<short>${L}[PCF](?=\s*[:=]?\s*\d))`].join('|')
+const LABEL = [...WORDS.map(([c, w]) => `(?<${c}>${L}(?:${w})${R})`), ...HAN.map(([c, w]) => `(?<h_${c}>${w})`), String.raw`(?<short>${L}[PCF](?=\s*[:=]\s*\d|\s*\d{1,3}(?:[.,]\d)?\s*g${R}))`].join('|')
 const SHORT: Record<string, PasteCode> = { P: 'protein', C: 'carbohydrate', F: 'fat' }
 
 // "1,200", "1.200", "1 200", "1'200", "1,234.5", "35", "6.5"; the groups come first, or "1 200" would be 1 and 200
@@ -161,7 +161,7 @@ function finish(name: string, grams: number | null, n: PastedItem['nutrients'], 
   if (n.energy === undefined && macros.length >= 2) n.energy = Math.round((n.protein ?? 0) * 4 + (n.carbohydrate ?? 0) * 4 + (n.fat ?? 0) * 9 + (n.alcohol ?? 0) * 7)
   if (n.energy === undefined) return null
   for (const k of Object.keys(n) as PasteCode[]) n[k] = round1(n[k]!)
-  const clean = name.replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').replace(/^[\s,;:|–-]+|[\s,;:|–-]+$/g, '').slice(0, 120)
+  const clean = name.replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').replace(/^[\s,;:|–—-]+|[\s,;:|–—-]+$/g, '').slice(0, 120)
   return { name: clean || NO_NAME, grams, nutrients: n }
 }
 /** An answer with numbers and no name. */
@@ -189,8 +189,9 @@ function fromObject(o: Record<string, unknown>): PastedItem | null {
   return finish(name, grams, n, kj)
 }
 
-/** "Total: 650 kcal", "Gesamt", "Au total": the foods above it once more. ("Total yogurt" is a food.) */
-const TOTAL = /^[\s*_#|-]*(?:(?:grand|overall|meal)\s+)?(?:totals?|sum|overall|gesamt(?:summe)?|insgesamt|summe|au\s+total|totale|en\s+total|no\s+total|tổng(?:\s+cộng)?|总计|总共|合计|總計|總共|合計)(?:\s+(?:for|of|pour|für|del?|do|da|per|estimated|calories|nutrition|energy|meal)(?![\p{L}]).*)?[\s*_]*(?:$|[:：=(|–-]|\d)/iu
+const MEAL = String.raw`(?:whole|entire|full|complete)\s+meal|gesamte\s+mahlzeit|repas\s+(?:complet|entier)|pasto\s+(?:intero|completo)|comida\s+(?:completa|entera)|refeição\s+(?:completa|inteira)`
+/** "Total: 650 kcal", "Gesamt", "Whole meal": the foods above it once more. ("Total yogurt" is a food.) */
+const TOTAL = new RegExp(String.raw`^[\s*_#|-]{0,6}(?:(?:grand|overall|meal|estimated|approximate|approx\.?|geschätzte?s?|ungefähre?s?)\s+)?(?:totals?|sum|overall|gesamt(?:summe|wert|werte)?|insgesamt|summe|au\s+total|totale|en\s+total|no\s+total|tổng(?:\s+cộng)?|总计|总共|合计|總計|總共|合計|${MEAL})(?:\s+(?:for|of|pour|für|del?|do|da|per|estimated|estimé|estimado|stimato|calories|nutrition|energy|meal)(?![\p{L}]).*)?[\s*_]{0,4}(?:$|[:：=(|–-]|\d)`, 'iu')
 /** Not something eaten: goals, and the same food once more per 100 g. */
 const ASIDE = /^[\s*_#|-]*(?:(?:target|goal|eaten|ziel)s?\s*[:=]|(?:per|pro|je|pour|por|par)\s*100\s*(?:g|ml))/iu
 /** The totals only count when there is nothing else. */
@@ -237,7 +238,7 @@ function fromTable(text: string): PastedItem[] | null {
     const at = rows.findIndex((r) => r.length > 1 && r.some((h) => ['energy', 'kj', 'protein'].includes(keyOf(h) ?? '')) && r.every((h) => !/^\W*\d/.test(h)))
     if (at < 0) continue
     // the first column is the food, whatever it is called
-    const head = rows[at].some((h) => keyOf(h) === 'name') ? rows[at] : ['name', ...rows[at].slice(1)]
+    const head = rows[at].some((h) => keyOf(h) === 'name') || keyOf(rows[at][0]) ? rows[at] : ['name', ...rows[at].slice(1)]
     if (head.filter((h) => keyOf(h)).length < 2) continue
     const out = withoutTotals(rows.slice(at + 1).filter((r) => r.length > 1).map((r) => fromObject(Object.fromEntries(r.map((c, i) => [head[i] ?? `c${i}`, c])))).filter((x): x is PastedItem => !!x))
     if (out.length) return out
@@ -245,95 +246,161 @@ function fromTable(text: string): PastedItem[] | null {
   return null
 }
 
-const TOKEN = new RegExp(String.raw`(?<n>${NUM})\s*(?<unit>%|(?:kcal|cals?|calories|kalorien|calorías|calorie|calorias|kj|mg|g|ml)${R}|大卡|千卡|克|毫克)?|${LABEL}`, 'giu')
+const TOKEN = new RegExp(String.raw`(?<n>${NUM})\s?(?<unit>%|(?:kcal|kilocalories|cals?|calories|kalorien|calorías|calorie|calorias|kj|mg|milligrams?|g|grams?|gramm?|grammes?|grammi|gramos?|gramas?|gr\.?|ml)${R}|大卡|千卡|毫克|克)?|${LABEL}`, 'giu')
 interface Tok {
   at: number
   end: number
   code?: Read
   value?: string
-  unit?: string
+  unit?: 'kcal' | 'kj' | 'mg' | 'g' | 'other'
 }
+const unitOf = (u: string): Tok['unit'] => (!u ? undefined : /^(?:%|ml)$/.test(u) ? 'other' : u === 'kj' ? 'kj' : /^(?:mg|milli|毫克)/.test(u) ? 'mg' : /^(?:g|克)/.test(u) ? 'g' : 'kcal')
 const tokens = (s: string): Tok[] =>
-  [...s.matchAll(TOKEN)].map((m) => ({ at: m.index, end: m.index + m[0].length, ...(m.groups?.n !== undefined ? { value: m.groups.n, unit: (m.groups.unit ?? '').toLowerCase() } : { code: codeOf(m) }) }))
-const isKcal = (u?: string) => !!u && !['kj', 'mg', 'g', 'ml', '%', '克', '毫克'].includes(u)
+  [...s.matchAll(TOKEN)].map((m) => ({ at: m.index, end: m.index + m[0].length, ...(m.groups?.n !== undefined ? { value: m.groups.n, unit: unitOf((m.groups.unit ?? '').toLowerCase()) } : { code: codeOf(m) }) }))
+const isEnergy = (x: Tok) => x.unit === 'kcal' || x.unit === 'kj'
 
-/** The numbers of a line: "35 g protein, 60 g carbs" as well as "Protein 35 g, Carbs 60 g". */
-function numbers(s: string): { n: PastedItem['nutrients']; kj: number | null } {
+/** Right next to each other, but for "of" or a colon: "6.5 g of protein", "Protein: about 35 g" */
+const NEXT_TO = /^[\s:：=~≈]*(?:of|de|di|d['’]|about|approx\.?|ca\.?|circa|etwa|environ)?[\s~≈]*$/iu
+
+/** A word and its number, both ways round. They belong together only within their own part of the line. */
+function pairs(s: string, toks: Tok[]): { word: Tok; number: Tok; close: boolean }[] {
+  const out: { word: Tok; number: Tok; close: boolean }[] = []
+  let part: Tok[] = []
+  const flush = () => {
+    for (let i = 0; i + 1 < part.length; i++) {
+      const [a, b] = [part[i], part[i + 1]]
+      if (!a.code === !b.code) continue
+      const [word, number] = a.code ? [a, b] : [b, a]
+      out.push({ word, number, close: NEXT_TO.test(s.slice(a.end, b.at)) })
+      i++
+    }
+    part = []
+  }
+  // energy says itself what it is; its word must not take the number after it
+  const list = toks.filter((x) => !isEnergy(x) && x.unit !== 'other' && !(x.code === 'energy' && toks.some(isEnergy)))
+  for (const x of list) {
+    const last = part.at(-1)
+    if (last && /[,;|()/•·，、；]|\s[-–]\s|\n/.test(s.slice(last.end, x.at))) flush()
+    part.push(x)
+  }
+  flush()
+  return out
+}
+
+/** The numbers of a line: "35 g protein, carbs: 60 g". Without an energy in it, only what is written closely together counts. */
+function numbers(s: string, toks = tokens(s)): { n: PastedItem['nutrients']; kj: number | null } {
   const n: PastedItem['nutrients'] = {}
   let kj: number | null = null
-  const rest: Tok[] = []
-  for (const x of tokens(s)) {
-    if (isKcal(x.unit)) n.energy ??= readNum(x.value!, true)
+  for (const x of toks) {
+    if (x.unit === 'kcal') n.energy ??= readNum(x.value!, true)
     else if (x.unit === 'kj') kj ??= readNum(x.value!, true)
-    else if (x.unit !== '%' && x.unit !== 'ml') rest.push(x)
   }
-  // "Energy: 2720 kJ" is done; its word must not take the next number
-  const list = n.energy !== undefined || kj !== null ? rest.filter((x) => x.code !== 'energy') : rest
-  // "6.5 g of protein": a number right before a word belongs to it, and so do the rest; otherwise the word leads
-  const next = list.findIndex((x) => x.code)
-  const before = next > 0 && list[next - 1].value !== undefined && /^\s*(?:of|de|di|d['’])?\s*$/i.test(s.slice(list[next - 1].end, list[next].at))
-  const wordFirst = !before
-  for (let i = 0; i + 1 < list.length; i++) {
-    const [word, number] = wordFirst ? [list[i], list[i + 1]] : [list[i + 1], list[i]]
-    if (!word.code || number.value === undefined || word.code === 'kj') continue
-    const v = readNum(number.value, BIG.has(word.code))
-    const mg = number.unit === 'mg' || number.unit === '毫克'
-    if (!sane(v) || (word.code === 'sodium' ? !number.unit : mg)) continue
-    n[word.code] ??= word.code === 'sodium' && !mg ? v * 1000 : v
+  const known = toks.some(isEnergy)
+  for (const { word, number, close } of pairs(s, toks)) {
+    const code = word.code!
+    // "1 Energie Riegel 40 g": a bare number before a word counts things, and energy has no grams
+    if (code === 'kj' || (!known && (!close || (!number.unit && number.at < word.at))) || (code === 'energy' && number.unit)) continue
+    const v = readNum(number.value!, BIG.has(code))
+    if (!sane(v) || (code === 'sodium' ? !number.unit : number.unit === 'mg')) continue
+    n[code] ??= code === 'sodium' && number.unit === 'g' ? v * 1000 : v
   }
   if (n.energy !== undefined && !sane(n.energy)) delete n.energy
   return { n, kj: kj !== null && sane(kj) ? kj : null }
 }
 
-const BULLET = /^\s*(?:[-*•·]\s|[-•·]|\d+[.)]\s)\s*/
+const BULLET = /^\s?(?:[-*•·]\s|[-•·]|\d{1,2}[.)]\s|\p{Extended_Pictographic}\ufe0f?\s?)\s?/u
 const plain = (l: string) => l.replace(BULLET, '').replace(/\*\*|__|`/g, '').trim()
 
-function fromLine(raw: string): PastedItem | null {
-  const line = plain(raw)
-  if (!line || line.startsWith('#') || ASIDE.test(line)) return null
+/** One line as it stands; `name` is empty when it starts with a value ("Protein: 35 g"). */
+interface Line {
+  name: string
+  grams: number | null
+  n: PastedItem['nutrients']
+  kj: number | null
+  listed: boolean
+  /** "Your meal has about 650 kcal." */
+  sentence: boolean
+}
+
+function readLine(raw: string): Line | null {
+  // "30-35 g": the upper one, like for the energy. "(mostly from the beef, cheese)" says nothing to read.
+  const line = plain(raw).replace(/\([^()\d]{0,120}\)/g, ' ').replace(/(?<![\d.,-])\d{1,5}(?:[.,]\d{1,2})?\s?[-–]\s?(?=\d{1,5}(?:[.,]\d{1,3})?\s?(?:k|g|m|c|\())/gi, '').replace(/^(?:of which|davon|dont|di cui|de los cuales|dos quais)\s/i, '')
   const toks = tokens(line)
-  // the name is what comes before the numbers: "Costco samples: (136 calories, ...)"
+  const { n, kj } = numbers(line, toks)
+  if (!Object.keys(n).length && kj === null) return null
+  const known = toks.some(isEnergy)
+  const first = Math.min(...pairs(line, toks).filter((p) => p.close || known).map((p) => Math.min(p.word.at, p.number.at)), ...toks.filter((x) => isEnergy(x)).map((x) => x.at), ...toks.filter((x, i) => x.code === 'energy' && (toks[i + 1]?.value !== undefined)).map((x) => x.at))
+  let cut = first
   const colon = /[:：]|\s[-–|]\s/.exec(line)
-  const pair = toks.findIndex((x, i) => isKcal(x.unit) || x.unit === 'kj' || (x.unit === 'g' && !!toks[i + 1]?.code) || (!!x.code && toks[i + 1]?.value !== undefined))
-  const energy = toks.find((x) => isKcal(x.unit) || x.unit === 'kj')
-  let cut = pair < 0 ? line.length : toks[pair].at
-  if (colon && toks.some((x) => x.at > colon.index && x.value !== undefined) && !toks.some((x) => x.at < colon.index && (isKcal(x.unit) || x.unit === 'kj'))) {
-    // "Protein: 35 g" has no name before its colon
-    const before = line.slice(0, colon.index)
-    cut = WHOLE_LABEL.test(before.trim()) || pair >= 0 && toks[pair].code && toks[pair].at > 0 && toks[pair].at < colon.index && toks[pair].end >= colon.index - 1 ? cut : colon.index
-  } else if (cut === 0 && energy && energy.at > 0 && !toks[0].code) cut = energy.at
-  let name = line.slice(0, cut).replace(/[\s(~≈]+$/, '').replace(/\s*(?:ca\.?|about|around|approx\.?|etwa|environ|circa)$/i, '')
-  const { n, kj } = numbers(line.slice(cut))
+  if (colon && colon.index > 0) {
+    const [before, after] = [line.slice(0, colon.index).trim(), line.slice(colon.index)]
+    // "100 calorie pack: 100 kcal" is named up to its colon, "Protein: 35 g" is not named at all
+    if (!WHOLE_LABEL.test(before) && (cut >= colon.index || tokens(after).some((x) => isEnergy(x) || x.code === 'energy'))) cut = colon.index
+  } else if (cut === 0 && !isEnergy(toks[0])) {
+    // "Protein 50 g bar 180 kcal"
+    const energy = toks.find(isEnergy)
+    const between = energy && line.slice(toks[1]?.end ?? 0, energy.at)
+    if (between && /\p{L}/u.test(between) && toks.filter((x) => x.at < energy!.at).length <= 2) cut = energy!.at
+  }
+  const rest = line.slice(cut)
+  const own = cut === first ? { n, kj } : numbers(rest)
+  let name = line.slice(0, cut).trim().replace(/[\s(~≈]{1,8}$/, '').replace(/\s(?:ca\.?|about|around|approx\.?|etwa|environ|circa)$/i, '')
   // "Oats (60 g)": the weight in brackets after the name
   let grams: number | null = null
-  const g = new RegExp(String.raw`\(\s*~?(${NUM})\s*(?:g|ml)\s*\)?\s*$`, 'iu').exec(name)
+  const g = new RegExp(String.raw`\(\s?~?(${NUM})\s?(?:g|ml)\s?\)?$`, 'iu').exec(name)
   if (g) {
     grams = readNum(g[1], false)
     name = name.slice(0, g.index).trim()
   }
-  return finish(name, grams, n, kj)
+  if (/^(?:macros?|makros?|macronutrients?|nutrition|nährwerte?|makronährstoffe|macronutriments|macronutrienti|macronutrientes)$/i.test(name)) name = ''
+  const sentence = /[.:!?。！？]$/.test(line) || /^(?:note|notes|tip|hinweis|remarque|nota|ghi chú|备注|備註)(?![\p{L}])/iu.test(line)
+  return { name, grams, ...own, listed: BULLET.test(raw), sentence }
 }
 
-const ONE_VALUE = new RegExp(String.raw`^(?:${LABEL})[^\d,;]{0,16}~?${NUM}[^,;]{0,24}$|^~?${NUM}\s*(?:g|mg|kcal|kj)\s*(?:${LABEL})$`.replaceAll(/\(\?<(?![=!])[a-z_]+>/g, '(?:'), 'iu')
-/** "Lasagne", then "Calories: 650", "Protein: 35 g" each on a line of its own: put back on one. */
-function joinBlocks(lines: string[]): string[] {
-  const out: string[] = []
-  let open = false
-  let title: string | null = null
-  for (const raw of lines) {
-    const line = plain(raw)
-    if (ONE_VALUE.test(line)) {
-      if (open) out[out.length - 1] += `, ${line}`
-      else out.push(`- ${title ?? ''}: ${line}`)
-      open = true
-      title = null
-    } else if (line) {
-      open = false
-      title = /\d/.test(line.replace(/\([^)]*\)/g, '')) || /[.!?]$/.test(line) || line.length > 80 ? null : line.replace(/^#+\s*/, '').replace(/[:：]$/, '')
-      out.push(raw)
+/** The foods in lines of text, with values that stand on lines of their own put back to their food. */
+function fromLines(text: string): PastedItem[] {
+  const lines = text.split(/\r?\n/).flatMap((l) => l.split(/;\s?/).reduce<string[]>((out, part) => {
+    // "Oats: 228 kcal; Milk: 60 kcal" are two foods, "650 kcal; protein: 35 g" is one
+    if (out.length && !/\d\s?(?:k?cal|kj)/i.test(part)) out[out.length - 1] += `, ${part}`
+    else out.push(part)
+    return out
+  }, []))
+  const items: Line[] = []
+  let title: { name: string; grams: number | null } | null = null
+  let open: Line | null = null
+  for (const l of lines) {
+    // "| Protein | 35 g |"
+    const cellsOf = l.trim().replace(/^\||\|$/g, '').split(/\t|\|/).map((c) => c.trim())
+    const raw = /[|\t]/.test(l) && cellsOf.length === 2 ? cellsOf.join(': ') : l
+    const text = plain(raw)
+    if (!/[\p{L}\d]/u.test(text)) continue
+    const heading = /^#/.test(text)
+    const x = heading && /\d/.test(text) ? null : readLine(raw)
+    if (!x) {
+      if (/[|\t]/.test(l)) continue
+      open = null
+      const w = new RegExp(String.raw`\(\s?~?(${NUM})\s?(?:g|ml)\s?\)`, 'iu').exec(text)
+      const bare = text.replace(/\([^()]{0,60}\)/g, '').replace(/^#{1,6}\s?/, '').replace(/[:：]$/, '').trim()
+      title = /\d/.test(bare) || /[.!?]$/.test(bare) || bare.length > 80 ? null : { name: bare, grams: w ? readNum(w[1], false) : null }
+      continue
     }
+    if (!x.name && open && !Object.keys(x.n).some((k) => k in open!.n)) {
+      Object.assign(open.n, x.n)
+      open.kj ??= x.kj
+      continue
+    }
+    open = !x.name && title ? { ...x, ...title } : x
+    title = null
+    items.push(open)
   }
-  return out
+  // "Your meal has about 650 kcal:" above a line with everything is a sentence, not another food
+  const full = (x: Line) => Object.keys(x.n).length > 2
+  // "200 g yoghurt, whey protein 30 g" is food to look up: one lone value and no energy is no answer
+  if (!items.some((x) => x.kj !== null || x.n.energy !== undefined || Object.keys(x.n).length > 1)) return []
+  return items
+    .filter((x) => x.listed || full(x) || !x.sentence || !items.some(full))
+    .map((x) => finish(x.name, x.grams, x.n, x.kj))
+    .filter((x): x is PastedItem => !!x)
 }
 
 /** The question itself, pasted back alone or with the answer under it. */
@@ -344,24 +411,28 @@ const dropQuestion = (t: string) => t.replace(/I track my food in openNutrition\
  * description and goes to the search or the AI as before).
  */
 export function parsePasted(text: string): PastedItem[] | null {
-  const own = dropQuestion(text)
-  const fenced = /```[a-z]*\s*\n?([\s\S]*?)```/i.exec(own)?.[1]
-  const t = (fenced && /\d/.test(fenced) ? fenced : own.replace(/```[a-z]*/gi, '')).trim()
+  const own = tidy(dropQuestion(text.slice(0, MAX_TEXT)))
+  const fence = own.split('```')
+  const fenced = fence.length > 2 ? fence[1].replace(/^[a-z]{1,12}(?=\s)/i, '') : ''
+  const t = (/\d/.test(fenced) ? fenced : fence.join('\n').replace(/^json$/gim, '')).trim()
   if (!t || !/\d/.test(t)) return null
   if (/^[[{]/.test(t)) return fromJson(t)
   // "Here is my estimate: { … }"
-  const json = /[{[]\s*["{]/.test(t) ? fromJson(t) : null
+  const json = /[{[]\s?["{]/.test(t.replace(/\n/g, ' ')) ? fromJson(t) : null
   if (json) return json
-  const table = fromTable(t)
-  if (table) return table
-  const read = joinBlocks(t.split(/\r?\n|;(?=\s*[A-Za-zÀ-ÿ])/)).flatMap((l) => {
-    const item = fromLine(l)
-    return item ? [{ item, listed: BULLET.test(l), full: Object.keys(item.nutrients).length > 2 }] : []
-  })
-  // "Your meal has about 650 kcal:" above a line with everything is a sentence, not another food
-  const items = withoutTotals(read.filter((x) => x.listed || x.full || !read.some((y) => y.full)).map((x) => x.item))
+  const items = fromTable(t) ?? withoutTotals(fromLines(t))
   return items.length ? items : null
 }
+
+const MAX_TEXT = 40_000
+/** Long runs of blanks and decoration, and endless lines, are nothing to read and slow to look through. */
+const tidy = (t: string) =>
+  t
+    .replace(/ {2,}|[\u00a0\u202f]{2,}/g, ' ')
+    .replace(/([(~≈*_=.-])\1{3,}/g, '$1$1$1')
+    .split('\n')
+    .map((l) => l.trim().slice(0, 1000))
+    .join('\n')
 
 /** Several foods as one entry: a number only when every one of them has it, unknown is not zero. */
 export function sumPasted(items: PastedItem[]): PastedItem['nutrients'] {
