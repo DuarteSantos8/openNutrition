@@ -456,9 +456,9 @@ function WeightCard({ weights, goalInfo, user, short, monthName }: { weights: { 
           {trend.eta && ` · ${t('weight.eta', { date: fmt.date(trend.eta, { day: 'numeric', month: 'long' }) })}`}
         </p>
       )}
-      <div className="row-between mt-1">
+      <div className="row-between flex-wrap gap-x-2 mt-1">
         <OpenGymHint />
-        <button className="btn plain xs !px-0 flex-none" onClick={() => setAll(true)}>{t('insights.allWeighIns')} <Icon name="chevronRight" /></button>
+        <button className="btn plain xs !px-0 flex-none ms-auto" onClick={() => setAll(true)}>{t('insights.allWeighIns')} <Icon name="chevronRight" /></button>
       </div>
 
       <Sheet open={log} onClose={() => setLog(false)} title={t('insights.logWeight')}>
@@ -508,7 +508,7 @@ function OpenGymHint() {
   const st = useApi<{ linked: boolean; remoteName?: string | null }>('/api/v1/integration/opengym')
   if (!st.data) return <span />
   return (
-    <Link href="/settings/data#opengym" className="small flex items-center gap-1.5 text-acc-ink">
+    <Link href="/settings/data#opengym" className="small flex flex-[1_1_9rem] items-center gap-1.5 text-acc-ink">
       <Icon name={st.data.linked ? 'checkCircle' : 'repeat'} />
       {st.data.linked ? t('og.fromOpenGym') : t('og.connectHint')}
     </Link>
