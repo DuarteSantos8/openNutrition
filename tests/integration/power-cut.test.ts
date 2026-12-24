@@ -1,8 +1,8 @@
 // The on-phone database on a phone that goes off in the middle of writing, again and again (real Postgres,
 // pretend storage): it opens every time, and everything the app said was saved is there. PGlite's own
 // storage fails this at the first power cut. POWER_CUTS=<how many> POWER_FROM=<seed> for a longer run.
-import { PGlite } from '@electric-sql/pglite'
 import { afterEach, expect, it, vi } from 'vitest'
+import { LivePGlite } from '../../local/shims/pg'
 import { mend, SafeFs } from '../../local/shims/poolFs'
 import { Phone, random } from '../helpers/crash-opfs'
 
@@ -25,7 +25,7 @@ it.each(Array.from({ length: runs }, (_, i) => from + i))('three power cuts, see
   const start = async () => {
     if (phone.dirs.has('db')) await mend(await phone.dir().getDirectoryHandle('db'))
     fs = new SafeFs('db', { initialPoolSize: 1250, maintainedPoolSize: 150 })
-    const db = new PGlite({ fs, debug: (process.env.DBG ? 1 : 0) as 0 })
+    const db = new LivePGlite({ fs, debug: (process.env.DBG ? 1 : 0) as 0 })
     await db.waitReady
     return db
   }
@@ -49,7 +49,14 @@ it.each(Array.from({ length: runs }, (_, i) => from + i))('three power cuts, see
       open = null
       if (what < 0.7 || !old.length) {
         open = ++id
-        await db.query('insert into meals values ($1, $1, $2)', [id, 'x'.repeat(Math.floor(rand() * 3000))])
+        const meal = [id, 'x'.repeat(Math.floor(rand() * 3000))]
+        // most of what the app saves is several statements
+        if (rand() < 0.5) await db.query('insert into meals values ($1, $1, $2)', meal)
+        else
+          await db.transaction(async (tx) => {
+            await tx.query('insert into meals values ($1, 0, $2)', meal)
+            await tx.query('update meals set kcal = id where id = $1', [id])
+          })
         if (!phone.off) saved.set(id, id)
       } else if (what < 0.9) {
         const [meal, kcal] = old[Math.floor(rand() * old.length)]
@@ -71,3 +78,29 @@ it.each(Array.from({ length: runs }, (_, i) => from + i))('three power cuts, see
   }
   await db.close()
 }, 120_000)
+
+it.each(['a single statement', 'several statements in one go'])('%s, answered, and off it goes', async (how) => {
+  // a phone that keeps nothing it was not told to make safe
+  const phone = new Phone(() => 0.1)
+  let passed = 0
+  const real = Date.now
+  vi.spyOn(Date, 'now').mockImplementation(() => real() + passed)
+  vi.stubGlobal('navigator', { storage: { getDirectory: async () => phone.dir() } })
+  const start = async () => {
+    if (phone.dirs.has('db')) await mend(await phone.dir().getDirectoryHandle('db'))
+    const db = new LivePGlite({ fs: new SafeFs('db', { initialPoolSize: 1250, maintainedPoolSize: 150 }) })
+    await db.waitReady
+    return db
+  }
+  const db = await start()
+  await db.exec('create table meals (id int primary key)')
+  passed += 180_000
+  await db.query('insert into meals values (1)')
+  if (how === 'a single statement') await db.query('insert into meals values (2)')
+  else await db.transaction((tx) => tx.query('insert into meals values (2)'))
+  phone.restart()
+  await db.close().catch(() => {})
+  const again = await start()
+  expect((await again.query('select id from meals order by id')).rows).toEqual([{ id: 1 }, { id: 2 }])
+  await again.close()
+}, 60_000)
