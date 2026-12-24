@@ -142,7 +142,7 @@ export default function TodayPage() {
   // "Nothing logged yet" and the way in from another app are for an account that has never logged, not for every empty day
   const progress = useApi<{ logged: boolean }>(day.data && day.data.totals.food.count === 0 ? '/api/v1/me/progress' : null)
   // the meal plan: saved meals set to this weekday, each in its meal until eaten
-  const onPlan = plannedOn(user.settings.mealPlan, date)
+  const onPlan = plannedOn(user.settings.mealPlan, date, user.settings.mealPlanPause)
   const savedMeals = useApi<{ items: { id: string; name: string; items: { name: string }[]; totals: Totals }[] }>(onPlan.length ? '/api/v1/saved-meals' : null)
   const [ticking, setTicking] = useState<string | null>(null)
   const openPlan = (slot: string) =>
@@ -953,7 +953,7 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
       {meal.entries.length > 0 && (
         <div className="mt-3">
           <span className="lbl">{t('mplan.every')}</span>
-          <div className="chips !flex-wrap">
+          <div className="day-chips">
             {weekOrder(weekStartOf(user.settings)).map((d) => (
               <button key={d} className={'chip' + (planDays.includes(d) ? ' on' : '')} aria-pressed={planDays.includes(d)} onClick={() => setPlanDays((s) => (s.includes(d) ? s.filter((x) => x !== d) : [...s, d]))}>
                 {fmt.date(`2026-10-${18 + d}`, { weekday: 'short' })}

@@ -15,6 +15,12 @@ export interface MealPlanItem {
   skip?: string[]
 }
 
+/** Away for a while: nothing planned from the first to the last day, then the plan goes on by itself. */
+export interface PlanPause {
+  from: string
+  to: string
+}
+
 export const MAX_PLAN = 40
 /** Dates left out are kept for the latest ones only: older days are not looked at any more. */
 const MAX_SKIP = 31
@@ -23,7 +29,8 @@ const MAX_SKIP = 31
 export const weekdayOf = (date: string) => new Date(Date.parse(date + 'T12:00:00Z')).getUTCDay()
 
 /** What the plan puts on this date, in plan order. */
-export function plannedOn(plan: MealPlanItem[] | null | undefined, date: string): MealPlanItem[] {
+export function plannedOn(plan: MealPlanItem[] | null | undefined, date: string, pause?: PlanPause | null): MealPlanItem[] {
+  if (pause && pause.from <= date && date <= pause.to) return []
   const d = weekdayOf(date)
   return (plan ?? []).filter((p) => p.days.includes(d) && !p.skip?.includes(date))
 }

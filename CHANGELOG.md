@@ -66,7 +66,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Food search is much faster with a large catalogue. (#118, thanks @COACH-MARC and @victorhobdev)
 - Searching for a few odd words, like "constructor", no longer ends in an error.
 - French names with œ, like œuf and bœuf, are found, typed either way.
-- A planned meal you will not eat today: tap the × and it is gone for that day only, the plan stays. (#170, thanks @weygu)
+- A planned meal you will not eat today: tap the × and it is gone for that day only, the plan stays. Travelling? Pause the plan from one date to another. (#170, thanks @weygu)
 - Undo after deleting brings the entry back exactly as it was: its place, its time, its numbers and its tick in the meal plan. The same goes for a supplement you took.
 - Searches in Cyrillic and other scripts find foods with such names, instead of random ones. (#161, thanks @yarkolife)
 - The weekly check-in says what it is still waiting for, instead of "0 more days". (#110, thanks Semag)

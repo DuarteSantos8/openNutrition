@@ -49,4 +49,9 @@ describe('meal plan', () => {
     expect(line.skip!.at(-1)).toBe('2026-02-09')
     expect(cleanPlan([{ ...plan[0], skip: [] }])[0]).not.toHaveProperty('skip')
   })
+
+  it('rests from the first to the last day of a pause', () => {
+    const pause = { from: '2026-12-07', to: '2026-12-08' }
+    expect(['2026-12-04', '2026-12-07', '2026-12-08', '2026-12-09'].map((d) => plannedOn(plan, d, pause).length)).toEqual([1, 0, 0, 2])
+  })
 })

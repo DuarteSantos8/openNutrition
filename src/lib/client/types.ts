@@ -34,6 +34,8 @@ export interface User {
     stats?: { order: string[]; hidden: string[] } | null
     offCountry?: string | null
     mealPlan?: { id: string; mealId: string; slot: string; days: number[]; skip?: string[] }[]
+    /** no planned meals from the first to the last day */
+    mealPlanPause?: { from: string; to: string } | null
     quietHours?: { enabled: boolean; from: string; to: string }
     proteinNudge?: { enabled: boolean; time: string }
     weighInReminder?: { enabled: boolean; time: string }

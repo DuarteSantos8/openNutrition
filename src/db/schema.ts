@@ -90,6 +90,8 @@ export interface UserSettings {
   offCountry?: string | null
   /** saved meals on certain weekdays (lib/mealPlan.ts) */
   mealPlan?: { id: string; mealId: string; slot: string; days: number[]; skip?: string[] }[]
+  /** no planned meals from the first to the last day */
+  mealPlanPause?: { from: string; to: string } | null
   /** no push is sent between `from` and `to` (local time, may run over midnight) */
   quietHours?: { enabled: boolean; from: string; to: string }
   /** allergens to warn about on a food */

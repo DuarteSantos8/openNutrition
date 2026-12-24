@@ -244,6 +244,8 @@ export const updateMeSchema = z.object({
         .max(MAX_PLAN * 2)
         .transform((p) => cleanPlan(p))
         .optional(),
+      /** the plan rests on these days, the last one included */
+      mealPlanPause: z.object({ from: z.iso.date(), to: z.iso.date() }).refine((p) => p.from <= p.to, 'The end is before the start').nullable().optional(),
       /** no push inside this window, in the person's own time zone */
       quietHours: z.object({ enabled: z.boolean(), from: z.string().regex(CLOCK), to: z.string().regex(CLOCK) }).optional(),
       mealSplit: z.object({ enabled: z.boolean(), pct: z.record(z.string().max(32), z.number().int().min(0).max(100)).refine((p) => Object.keys(p).length <= 12, 'At most 12 meals') }).optional(),

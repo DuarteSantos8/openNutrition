@@ -49,4 +49,14 @@ test('plan a meal and tick it off', async ({ page }) => {
 
   await page.goto('/settings/plan')
   await expect(page.getByText('Breakfast · every day')).toBeVisible()
+
+  // travelling: nothing planned on these days, and the plan is still there
+  await page.getByRole('switch', { name: 'Pause the plan' }).click()
+  await expect(page.getByText('The plan goes on by itself on')).toBeVisible()
+  await page.goto(`/?date=${iso(1)}`)
+  await expect(page.locator('section[aria-label="Breakfast"]')).toBeVisible()
+  await expect(page.getByText('Overnight oats').first()).toBeVisible()
+  await expect(tick).toHaveCount(0)
+  await page.goto(`/?date=${iso(7)}`)
+  await expect(tick).toBeVisible()
 })

@@ -892,6 +892,9 @@ button.train-chip::after { content: ''; position: absolute; inset: -9px 0; }
 .meal-again-i { width: 28px; height: 28px; border-radius: 8px; flex: none; display: grid; place-items: center; color: var(--acc-ink); background: var(--acc-soft); font-size: 0.9375rem; margin-inline-end: 10px; }
 /* Settings, Meal plan: a line and its meal and days under it */
 .plan-line + .plan-line { border-top: 0.5px solid var(--sep); }
+/* the seven days in one row; with large text in as many as they need */
+.day-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(2rem, 1fr)); gap: 4px; }
+.day-chips .chip { padding-inline: 0; justify-content: center; text-align: center; }
 .plan-edit { display: flex; flex-direction: column; gap: 10px; padding: 0 16px 14px; }
 /* a planned meal (meal plan): an open circle to tick; the tick logs it */
 /* waiting on Today: tap it to log it, the x leaves it out on this day only */
