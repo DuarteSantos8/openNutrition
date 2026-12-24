@@ -1037,7 +1037,6 @@ function DataPage() {
   return (
     <>
       {IS_LOCAL && <PhoneBackup />}
-      <OpenGymSection />
       <Section>
         {EXPORTS.map((x) => (
           // in the on-phone app a link to /api would leave the app: the file is handed over instead
@@ -1045,6 +1044,7 @@ function DataPage() {
         ))}
         <Row icon="shield" tint="var(--teal)" title={t('settings.privacy')} chevron href="/privacy" />
       </Section>
+      <OpenGymSection />
       <CoachShare />
       <Section title={t('settings.tokens')} footer={t('settings.tokensHint')}>
         <LinkOpenGym />
@@ -1272,6 +1272,11 @@ function OpenGymSection() {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [found, setFound] = useState<boolean | null>(null)
+  // most people come to this page for their export: the form opens on a tap, or for who was sent to it
+  // (the address only changes after the first render, hence not a plain look at it)
+  const sent = useSyncExternalStore(() => () => {}, () => window.location.hash === '#opengym', () => false)
+  const [tapped, setTapped] = useState(false)
+  const open = sent || tapped
   const data = st.data
   const shownUrl = url ?? (data && !data.linked ? (data.suggestion ?? '') : '')
   const run = async (what: string, fn: () => Promise<unknown>) => {
@@ -1290,7 +1295,7 @@ function OpenGymSection() {
       <span className="sect-t">openGym</span>
       <div className="sect-b">
         {!data ? (
-          <div className="skeleton" style={{ height: 120 }} />
+          <div className="skeleton" style={{ height: 61 }} />
         ) : data.linked ? (
           <>
             <Row icon="scale" tint="var(--green)" title={t('og.linked', { name: data.remoteName ?? 'openGym' })} subtitle={new URL(data.baseUrl).host} />
@@ -1303,6 +1308,8 @@ function OpenGymSection() {
             />
             <Row title={<span className="text-[var(--red-t)]">{t('og.disconnect')}</span>} onClick={() => window.confirm(t('og.disconnectConfirm')) && run('off', async () => { await api('/api/v1/integration/opengym?removeImported=1', { method: 'DELETE' }); refresh() })} />
           </>
+        ) : !open ? (
+          <Row icon="dumbbell" tint="var(--acc)" title={t('og.connect')} subtitle={t('og.connectHint')} chevron onClick={() => setTapped(true)} />
         ) : (
           <div className="p-4">
             <p className="small muted mb-3">{t('og.intro')}</p>
@@ -1326,7 +1333,7 @@ function OpenGymSection() {
           </div>
         )}
       </div>
-      <div className="sect-f">{t('og.footer')}</div>
+      {(open || data?.linked) && <div className="sect-f">{t('og.footer')}</div>}
     </section>
   )
 }

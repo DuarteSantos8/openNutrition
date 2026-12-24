@@ -19,6 +19,7 @@ test('pair openGym, see training on Today and strength in the check-in', async (
   await page.request.post('/api/v1/diary/entries', { data: { date: daysAgo(0), mealSlot: 'lunch', custom: { name: 'Salad', nutrients: { energy: 300, protein: 9 } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })
 
   await page.goto('/settings/data')
+  await page.getByRole('button', { name: /^Connect openGym/ }).click()
   await page.getByLabel('openGym address').fill('http://localhost:3298')
   await page.getByLabel('Pairing code').fill('GYM12345')
   await page.getByRole('button', { name: 'Connect openGym' }).click()

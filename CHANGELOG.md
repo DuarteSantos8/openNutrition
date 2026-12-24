@@ -21,6 +21,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - A drink's strength from Open Food Facts counts as grams of alcohol. (#146 by @Borgna02, thanks!)
 
 **Changed**
+- Settings, Your data starts with your exports. Connecting openGym is one row below them.
 - The shopping list remembers what you ticked off when you leave it, and an empty one takes you straight to planning tomorrow.
 - Protein, carbs and fat next to the calories in every food list, on your recipes, saved meals and the meals on Today. (idea from Discord, thanks!)
 - One tap less: the + for "same portion again" is on search results you have eaten before, on recipes (one portion) and on saved meals. Tap a saved meal to rename or tag it.
