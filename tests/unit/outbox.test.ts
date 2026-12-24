@@ -155,3 +155,55 @@ describe('a saved meal logged offline', () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe('the answer got lost on the way', () => {
+  // the server keeps the first version of a key and answers every repeat with it
+  function server() {
+    const stored = new Map<string, { id: string; amount: number }>()
+    const calls: string[] = []
+    let lose = true
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      const path = String(url).replace(/^https?:\/\/[^/]+/, '')
+      const key = (init.headers as Record<string, string>)['idempotency-key']
+      calls.push(`${init.method} ${path}`)
+      const body = init.body ? (JSON.parse(String(init.body)) as { amount: number }) : { amount: 0 }
+      let e = stored.get(key)
+      if (init.method === 'POST' && !e) stored.set(key, (e = { id: `srv-${stored.size + 1}`, amount: body.amount }))
+      if (init.method === 'PATCH') for (const x of stored.values()) if (path.endsWith(x.id)) x.amount = body.amount
+      if (init.method === 'DELETE') for (const [k, x] of stored) if (path.endsWith(x.id)) stored.delete(k)
+      if (lose) throw new TypeError('network')
+      return new Response(JSON.stringify({ entry: e }), { status: 201 })
+    }))
+    return { stored, calls, back: () => (lose = false) }
+  }
+  const body = { date: '2026-05-01', mealSlot: 'lunch', foodId: 'x', amount: 100, unit: 'g' }
+  const at = (id: string) => `/api/v1/diary/entries/${encodeURIComponent(id)}`
+
+  it('an entry deleted before the repeat does not come back', async () => {
+    const [{ flush }, { api }] = [await import('@/lib/client/outbox'), await import('@/lib/client/api')]
+    const s = server()
+    const a = await api<{ entry: { id: string } }>('/api/v1/diary/entries', { body, hint: { name: 'Reis', nutrients: { energy: 130 } } })
+    expect(s.stored.size).toBe(1) // it did arrive
+    expect(view().totals.food.totals.energy).toBe(430)
+    await api(at(a.entry.id), { method: 'DELETE' })
+    expect(view().totals.food.totals.energy).toBe(300)
+    s.back()
+    await flush(true)
+    expect(s.stored.size).toBe(0)
+    expect(pendingOps()).toHaveLength(0)
+    vi.unstubAllGlobals()
+  })
+  it('a corrected amount is not lost, also when the repeat failed too', async () => {
+    const [{ flush }, { api }] = [await import('@/lib/client/outbox'), await import('@/lib/client/api')]
+    const s = server()
+    const a = await api<{ entry: { id: string } }>('/api/v1/diary/entries', { body, hint: { name: 'Reis', nutrients: { energy: 130 } } })
+    await flush(true)
+    await api(at(a.entry.id), { method: 'PATCH', body: { amount: 200, unit: 'g' } })
+    expect(view().totals.food.totals.energy).toBe(560)
+    s.back()
+    await flush(true)
+    expect([...s.stored.values()]).toEqual([{ id: 'srv-1', amount: 200 }])
+    expect(pendingOps()).toHaveLength(0)
+    vi.unstubAllGlobals()
+  })
+})

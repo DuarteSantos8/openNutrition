@@ -33,6 +33,8 @@ export interface Op {
   label?: string
   /** on its way to the server right now (from this or another tab) */
   sending?: boolean
+  /** went out once without an answer: the server may have it already, and its key brings back that first version */
+  tried?: boolean
 }
 
 export const PENDING = 'pending:'
@@ -134,15 +136,15 @@ function retarget(op: Op, opId: string, serverId: string): Op {
 
 /**
  * Store a write for later. A write about an entry that is itself still waiting changes that
- * entry's queued request, unless it is being sent right now: then it waits behind it and is
- * pointed at the server's id once that is known.
+ * entry's queued request, unless that one is being sent right now or went out before without an
+ * answer: then it waits behind it and is pointed at the server's id once that is known.
  */
 export function enqueue(op: Op): unknown {
   load()
   const waiting = pendingTarget(op.path)
   if (waiting) {
     const orig = ops.find((o) => o.id === waiting)
-    if (orig && !orig.sending) {
+    if (orig && !orig.sending && !orig.tried) {
       if (op.method === 'DELETE') ops = ops.filter((o) => o.id !== orig.id)
       else if (op.method === 'PATCH') {
         const b = op.body as { amount?: number; unit?: string; mealSlot?: string; date?: string; custom?: { name: string; nutrients: NutrientMap } }
@@ -390,7 +392,7 @@ async function send(): Promise<void> {
   }
   const release = (id: string) => {
     load()
-    ops = ops.map((o) => (o.id === id ? { ...o, sending: false } : o))
+    ops = ops.map((o) => (o.id === id ? { ...o, sending: false, tried: true } : o))
     save()
   }
   try {

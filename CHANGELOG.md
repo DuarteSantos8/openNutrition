@@ -67,6 +67,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Food search is much faster with a large catalogue. (#118, thanks @COACH-MARC and @victorhobdev)
 - Searching for a few odd words, like "constructor", no longer ends in an error.
 - French names with œ, like œuf and bœuf, are found, typed either way.
+- Logged with a bad connection, then changed or deleted before it had gone through: the change is kept now. Before, the deleted food could come back, or the old amount.
 - Logged without a connection, and the meal it belongs to was removed on another device meanwhile: the entry is kept, in your snacks or last meal, instead of being refused.
 - A pasted AI answer is read more reliably: "1,200 kcal" is 1200 and no longer 1, a total under the foods is not added again, and tables, one value per line, kJ and the words of all app languages are understood.
 - Copying a day also brings the food of a meal you have since removed from your settings.

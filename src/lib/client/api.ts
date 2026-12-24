@@ -67,7 +67,8 @@ async function queued(method: string, path: string, opts: Opts) {
   try {
     return await send(path, { ...opts, method, key: op.id, timeout: 15000 })
   } catch (e) {
-    if (e instanceof ApiError && e.offline) return enqueue(op)
+    // it may have arrived all the same, only the answer got lost
+    if (e instanceof ApiError && e.offline) return enqueue({ ...op, tried: true })
     throw e
   }
 }
