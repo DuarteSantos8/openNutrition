@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aiPrompt, dayText, parsePasted } from '@/lib/aiText'
+import { aiPrompt, dayText, mealPrompt, parsePasted, sumPasted } from '@/lib/aiText'
 
 describe('pasting an AI answer', () => {
   it('reads our own line format', () => {
@@ -32,6 +32,26 @@ describe('pasting an AI answer', () => {
   it('reads a CSV with a header row', () => {
     const csv = 'name;kcal;protein;carbs;fat\nToast;80;3;15;1\nButter;72;0;0;8'
     expect(parsePasted(csv)!.map((i) => [i.name, i.nutrients.energy])).toEqual([['Toast', 80], ['Butter', 72]])
+  })
+  it('reads thousands as thousands, in lines and in JSON; grams stay as written', () => {
+    for (const kcal of ['1,200', '1.200', '1200']) expect(parsePasted(`- Pizza: ${kcal} kcal, 6.5 g fat`)?.[0].nutrients).toEqual({ energy: 1200, fat: 6.5 })
+    expect(parsePasted('- Pizza: 5,020 kJ, 1,150 mg sodium')?.[0].nutrients).toEqual({ energy: 1200, sodium: 1150 })
+    expect(parsePasted('{"name":"Pizza","kcal":"1,200","protein":"0.125"}')?.[0].nutrients).toEqual({ energy: 1200, protein: 0.1 })
+    expect(parsePasted('- Tea: 0.125 kcal')?.[0].nutrients.energy).toBe(0.1)
+  })
+  it('reads alcohol, bold names, and JSON with a sentence around it', () => {
+    expect(parsePasted('- **Wine** (150 ml): 125 kcal, 4 g carbs, 15 g alcohol')).toEqual([{ name: 'Wine', grams: 150, nutrients: { energy: 125, carbohydrate: 4, alcohol: 15 } }])
+    expect(parsePasted('Here you go:\n{\n "name": "Pizza",\n "kcal": 900\n}\nEnjoy!')).toEqual([{ name: 'Pizza', grams: null, nutrients: { energy: 900 } }])
+    expect(parsePasted('- Beer: 0 g protein, 10 g carbs, 0 g fat, 20 g alcohol')?.[0].nutrients.energy).toBe(180)
+  })
+  it('adds several foods up to one, without making up what one of them lacks', () => {
+    expect(sumPasted(parsePasted('- Rice: 200 kcal, 4 g protein, 1 g fibre\n- Curry: 400.4 kcal, 20 g protein')!)).toEqual({ energy: 600.4, protein: 24 })
+  })
+  it('the prompt for a whole meal carries the description, and its form reads back', () => {
+    const p = mealPrompt('German', 'Lasagne,\n big plate')
+    expect(p.endsWith('My meal: Lasagne, big plate')).toBe(true)
+    expect(parsePasted(p.split('\n').find((l) => l.startsWith('- Name'))!)?.[0].name).toBe('Name')
+    expect(mealPrompt('German', ' ').endsWith('My meal:')).toBe(true)
   })
   it('leaves ordinary descriptions alone', () => {
     for (const t of ['2 eggs, a banana and 200 g skyr', 'pizza', '', '200 g chicken']) expect(parsePasted(t)).toBeNull()

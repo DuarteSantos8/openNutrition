@@ -9,7 +9,7 @@
 // CSV with a header row, because that is what models answer when asked for "structured".
 import type { NutrientMap } from './nutrients/registry'
 
-export type PasteCode = 'energy' | 'protein' | 'carbohydrate' | 'fat' | 'fibre' | 'sugars' | 'saturated_fat' | 'sodium'
+export type PasteCode = 'energy' | 'protein' | 'carbohydrate' | 'fat' | 'fibre' | 'sugars' | 'saturated_fat' | 'sodium' | 'alcohol'
 export interface PastedItem {
   name: string
   /** the weight the line gives, if any */
@@ -21,6 +21,9 @@ export interface PastedItem {
 const MAX_ITEMS = 40
 const NUM = String.raw`(\d+(?:[.,]\d+)?)`
 const num = (s: string) => Number(s.replace(',', '.'))
+/** kcal, kJ and mg run into the thousands: "1,200 kcal" and "1.200 kcal" are not 1.2 (grams stay as written) */
+const BIG = new Set(['energy', 'kj', 'sodium'])
+const big = (s: string) => (/^[1-9]\d{0,2}[.,]\d{3}$/.test(s) ? Number(s.replace(/[.,]/, '')) : num(s))
 const round1 = (v: number) => Math.round(v * 10) / 10
 
 // ------------------------------------------------------------------ out --
@@ -70,6 +73,18 @@ export function dayText(d: DayTextInput): string {
   return lines.join('\n')
 }
 
+/** The whole meal as one line, for the quick entry: with what the person already wrote about it. */
+export function mealPrompt(language: string, meal: string): string {
+  return [
+    'I track my food in openNutrition. Estimate the whole meal I describe below (or the photo I send), everything I ate and drank together.',
+    'Answer with one line in exactly this form and nothing else:',
+    '- Name: 000 kcal, 00 g protein, 00 g carbs, 00 g fat, 0 g fibre, 0 g alcohol',
+    `Write the name in ${language}.`,
+    '',
+    `My meal: ${meal.replace(/\s+/g, ' ').trim()}`.trim(),
+  ].join('\n')
+}
+
 /** What to ask any AI chat for, so its answer pastes straight back in. */
 export function aiPrompt(language: string): string {
   return [
@@ -95,25 +110,26 @@ const KEY: Record<string, PasteCode | 'kj' | 'name' | 'grams'> = {
   sugar: 'sugars', sugars: 'sugars', sugar_g: 'sugars', sugars_g: 'sugars',
   saturated_fat: 'saturated_fat', sat_fat: 'saturated_fat', saturated_fat_g: 'saturated_fat', saturates: 'saturated_fat',
   sodium: 'sodium', sodium_mg: 'sodium',
+  alcohol: 'alcohol', alcohol_g: 'alcohol',
   grams: 'grams', weight: 'grams', weight_g: 'grams', amount_g: 'grams', grams_estimated: 'grams', quantity_g: 'grams', portion_g: 'grams',
 }
 const keyOf = (k: string) => {
   const key = k.toLowerCase().trim().replace(/[\s()-]+/g, '_').replace(/_+$/, '')
   return Object.hasOwn(KEY, key) ? KEY[key] : undefined
 }
-const valueOf = (v: unknown): number | null => {
-  const n = typeof v === 'number' ? v : typeof v === 'string' ? num((/\d+(?:[.,]\d+)?/.exec(v) ?? [''])[0] || 'x') : NaN
+const valueOf = (v: unknown, read = num): number | null => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? read((/\d+(?:[.,]\d+)?/.exec(v) ?? [''])[0] || 'x') : NaN
   return Number.isFinite(n) && n >= 0 && n < 100000 ? n : null
 }
 
-/** Energy when only the macros are given (4/4/9), so an item never logs as 0 kcal by accident. */
+/** Energy when only the macros are given (4/4/9, alcohol 7), so an item never logs as 0 kcal by accident. */
 function finish(name: string, grams: number | null, n: PastedItem['nutrients'], kj?: number | null): PastedItem | null {
   if (n.energy === undefined && kj) n.energy = Math.round(kj / 4.184)
   const macros = (['protein', 'carbohydrate', 'fat'] as const).filter((c) => n[c] !== undefined)
-  if (n.energy === undefined && macros.length >= 2) n.energy = Math.round((n.protein ?? 0) * 4 + (n.carbohydrate ?? 0) * 4 + (n.fat ?? 0) * 9)
+  if (n.energy === undefined && macros.length >= 2) n.energy = Math.round((n.protein ?? 0) * 4 + (n.carbohydrate ?? 0) * 4 + (n.fat ?? 0) * 9 + (n.alcohol ?? 0) * 7)
   if (n.energy === undefined) return null
   for (const k of Object.keys(n) as PasteCode[]) n[k] = round1(n[k]!)
-  const clean = name.replace(/\s+/g, ' ').trim().slice(0, 120)
+  const clean = name.replace(/\*\*|__/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
   return { name: clean || 'Food', grams, nutrients: n }
 }
 
@@ -126,9 +142,9 @@ function fromObject(o: Record<string, unknown>): PastedItem | null {
     const key = keyOf(k)
     if (key === 'name') name = typeof v === 'string' ? v : name
     else if (key === 'grams') grams = valueOf(v)
-    else if (key === 'kj') kj = valueOf(v)
+    else if (key === 'kj') kj = valueOf(v, big)
     else if (key) {
-      const x = valueOf(v)
+      const x = valueOf(v, BIG.has(key) ? big : num)
       if (x !== null) n[key] = x
     } else if (v && typeof v === 'object' && !Array.isArray(v) && /nutri|macro/i.test(k)) {
       // { name, nutrients: { kcal, protein, ... } }
@@ -182,6 +198,7 @@ const LINE_PATTERNS: [PasteCode | 'kj', RegExp][] = [
   ['fat', new RegExp(String.raw`${NUM}\s*g?\s*(?:of\s+)?(?<!sat(?:urated|\.)?\s{0,2})fats?\b|(?<!sat(?:urated|\.)?\s{0,2})\bfats?\s*[:=]?\s*${NUM}`, 'i')],
   ['fibre', new RegExp(String.raw`${NUM}\s*g?\s*(?:of\s+)?fib(?:re|er)\b|\bfib(?:re|er)\s*[:=]?\s*${NUM}`, 'i')],
   ['sugars', new RegExp(String.raw`${NUM}\s*g?\s*(?:of\s+)?sugars?\b|\bsugars?\s*[:=]?\s*${NUM}`, 'i')],
+  ['alcohol', new RegExp(String.raw`${NUM}\s*g\s*(?:of\s+)?alcohol\b|\balcohol\s*[:=]?\s*${NUM}\s*g`, 'i')],
   ['sodium', new RegExp(String.raw`${NUM}\s*mg\s*(?:of\s+)?sodium\b|\bsodium\s*[:=]?\s*${NUM}\s*mg`, 'i')],
 ]
 
@@ -194,7 +211,7 @@ function fromLine(raw: string): PastedItem | null {
   for (const [code, re] of LINE_PATTERNS) {
     const m = re.exec(line)
     if (!m) continue
-    const v = num(m[1] ?? m[2])
+    const v = (BIG.has(code) ? big : num)(m[1] ?? m[2])
     if (code === 'kj') kj = v
     else n[code] = v
   }
@@ -219,8 +236,21 @@ export function parsePasted(text: string): PastedItem[] | null {
   const t = text.trim()
   if (!t || !/\d/.test(t)) return null
   if (/^\s*(```|\[|\{)/.test(t) || /```json/i.test(t)) return fromJson(t)
+  // "Here is my estimate: { … }"
+  if (/[{[]\s*["{]/.test(t)) {
+    const json = fromJson(t)
+    if (json) return json
+  }
   const csv = fromCsv(t)
   if (csv) return csv
   const items = t.split(/\r?\n|;(?=\s*[A-Za-zÀ-ÿ])/).map(fromLine).filter((x): x is PastedItem => !!x)
   return items.length ? items.slice(0, MAX_ITEMS) : null
+}
+
+/** Several foods as one entry: a number only when every one of them has it, unknown is not zero. */
+export function sumPasted(items: PastedItem[]): PastedItem['nutrients'] {
+  const out: PastedItem['nutrients'] = {}
+  for (const code of Object.keys(items[0]?.nutrients ?? {}) as PasteCode[])
+    if (items.every((i) => i.nutrients[code] !== undefined)) out[code] = round1(items.reduce((a, i) => a + i.nutrients[code]!, 0))
+  return out
 }

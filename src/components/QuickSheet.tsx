@@ -3,8 +3,11 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { useApp } from './AppProvider'
 import { undoToast, type Logged } from './undo'
+import Icon from './Icon'
 import { errorText, NumberInput, Sheet, toast } from './ui'
+import { mealPrompt, parsePasted, sumPasted } from '@/lib/aiText'
 import { api, invalidate } from '@/lib/client/api'
+import { copyText } from '@/lib/client/clipboard'
 import { localISO } from '@/lib/client/format'
 import type { Entry } from '@/lib/client/types'
 
@@ -29,7 +32,7 @@ export function QuickSheet({ open, onClose, date, meal, entry }: { open: boolean
 }
 
 function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: string; meal: string; entry?: Entry }) {
-  const { t, user } = useApp()
+  const { t, fmt, user } = useApp()
   const router = useRouter()
   const kj = user.energyUnit === 'kj'
   const had = entry?.snapshot.nutrients ?? {}
@@ -37,13 +40,18 @@ function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: 
   const [first] = useState<Values>(() => Object.fromEntries(FIELDS.map((k) => [k, had[k] === undefined ? null : Math.round(had[k]! * (k === 'energy' && kj ? 4.184 : 1) * 10) / 10])) as Values)
   const [vals, setVals] = useState<Values>(first)
   const [busy, setBusy] = useState(false)
+  // the answer of the person's own AI chat (#142): null until the question was copied
+  const [answer, setAnswer] = useState<string | null>(null)
+  const [read, setRead] = useState<'copied' | 'filled' | 'unreadable' | null>(null)
+  /** what that answer knows and this form has no field for: shown, and logged with the rest */
+  const [more, setMore] = useState<Record<string, number>>({})
   // 4 kcal per g protein and carbs, 9 per g fat, when the energy was left empty
   // only with all three: a missing one is unknown, not zero
-  const fromMacros = vals.energy === null && vals.protein !== null && vals.carbohydrate !== null && vals.fat !== null ? Math.round(vals.protein * 4 + vals.carbohydrate * 4 + vals.fat * 9) : null
+  const fromMacros = vals.energy === null && vals.protein !== null && vals.carbohydrate !== null && vals.fat !== null ? Math.round(vals.protein * 4 + vals.carbohydrate * 4 + vals.fat * 9 + (more.alcohol ?? 0) * 7) : null
 
   async function save() {
     // what is not on this form (fibre, iron) stays as it was, and so does a number nobody touched
-    const nutrients: Record<string, number> = { ...(had as Record<string, number>) }
+    const nutrients: Record<string, number> = { ...(had as Record<string, number>), ...more }
     for (const k of FIELDS) {
       const v = vals[k]
       if (v === first[k] && v !== null) continue
@@ -74,6 +82,29 @@ function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: 
       setBusy(false)
     }
   }
+  async function ask() {
+    let language = 'English'
+    try {
+      language = new Intl.DisplayNames(['en'], { type: 'language' }).of(user.locale) ?? language
+    } catch {}
+    const ok = await copyText(mealPrompt(language, name))
+    if (!ok) return toast(t('common.copyFailed'), true)
+    setAnswer('')
+    setRead('copied')
+  }
+  function take(text: string) {
+    const items = parsePasted(text)
+    if (!items) return setRead(text.trim() ? 'unreadable' : 'copied')
+    const { energy, protein, carbohydrate, fat, ...rest } = sumPasted(items)
+    const shown = (v: number | undefined) => v ?? null
+    setVals({ energy: energy === undefined ? null : Math.round(energy * (kj ? 4.184 : 1)), protein: shown(protein), carbohydrate: shown(carbohydrate), fat: shown(fat) })
+    setMore(Object.fromEntries(Object.entries(rest).filter(([, v]) => v > 0)))
+    // what the person wrote stays: it is their word for the meal
+    if (!name.trim() && items.length === 1) setName(items[0].name)
+    setAnswer(null)
+    setRead('filled')
+  }
+
   const field = (k: Field, label: string) => (
     <label key={k} className="lrow t-row" htmlFor={'q-' + k}>
       <span className="lrow-m"><span className="lrow-t">{label}</span></span>
@@ -85,12 +116,38 @@ function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: 
     <>
       <p className="small muted mb-3">{t(entry ? 'entry.correctHint' : 'add.quickHint')}</p>
       <input className="field on2 mb-3" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder={t('add.quickName')} aria-label={t('common.name')} />
+      {!entry && (answer === null ? (
+        read !== 'filled' && (
+          <div className="flex items-center gap-2 mb-3">
+            <span className="small muted flex-1">{t('add.askHint')}</span>
+            <button type="button" className="btn tinted xs !w-auto shrink-0" onClick={() => void ask()}><Icon name="copy" /> {t('add.askAi')}</button>
+          </div>
+        )
+      ) : (
+        <textarea
+          className="field on2 mb-1"
+          rows={2}
+          autoFocus
+          value={answer}
+          placeholder={t('add.askPaste')}
+          aria-label={t('add.askPaste')}
+          onChange={(e) => {
+            const next = e.target.value
+            setAnswer(next)
+            // a paste arrives in one go, also from the keyboard's own clipboard; typing is read when the field is left
+            if (next.length - answer.length > 8) take(next)
+          }}
+          onBlur={(e) => take(e.target.value)}
+        />
+      ))}
+      {read && <p className={'small mb-3 ' + (read === 'unreadable' ? 'text-[var(--red-t)]' : 'muted')} role="status">{t(read === 'copied' ? 'add.askCopied' : read === 'filled' ? 'add.askFilled' : 'add.askUnreadable')}</p>}
       <div className="sect-b !bg-surface mb-1">
         {field('energy', t('nutrient.energy'))}
         {field('protein', t('nutrient.protein'))}
         {field('carbohydrate', t('nutrient.carbohydrate'))}
         {field('fat', t('nutrient.fat'))}
       </div>
+      {Object.keys(more).length > 0 && <p className="small muted mb-1">{t('add.askMore', { list: Object.entries(more).map(([k, v]) => `${t(`nutrient.${k}` as 'nutrient.fibre')} ${fmt.num(v)} ${k === 'sodium' ? 'mg' : 'g'}`).join(', ') })}</p>}
       {fromMacros !== null && <p className="small muted mb-1">{t('add.fromMacros', { kcal: kj ? `${Math.round(fromMacros * 4.184)} kJ` : `${fromMacros} kcal` })}</p>}
       <div className="sheet-foot">
         <button className="btn primary" disabled={busy || Object.values(vals).every((v) => v === null)} onClick={() => void save()}>{t(entry ? 'common.save' : 'food.log')}</button>
