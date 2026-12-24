@@ -44,6 +44,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Portions like "1 slice" or "1 cup" are translated in every language, not only German.
 - Scan a supplement: a known barcode opens it, a new one starts the label form with the code filled in. The form can also add the energy its macros add up to. The number of servings stays, even without a time. (#124)
 - "Show more" in the food search adds to the list instead of replacing it.
+- On a phone held sideways, Add food shows your foods without scrolling.
 - Meal photos split a mixed dish into its ingredients, and plain foods come first when matching. (#103 and #104 by @jeroenwjb, thanks!)
 - "Describe a meal" works out calories and macros step by step before it answers.
 - The period picker in Stats stays at the top while you scroll. (#150 by @Borgna02, thanks!)

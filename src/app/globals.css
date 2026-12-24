@@ -286,8 +286,8 @@ body {
 .hdr { position: relative; z-index: var(--z-above-search); display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 8px 0 18px; }
 .hdr > div { min-width: 0; }
 /* the way up, above the title: plain accent text, with a hit area of 44 px */
-.hdr .hdr-back { padding: 4px 0; margin-bottom: 6px; margin-inline-start: -4px; position: relative; }
-.hdr .hdr-back::after { content: ''; position: absolute; inset: -8px -8px; }
+.hdr .btn.hdr-back { padding: 4px 0; margin-bottom: 6px; margin-inline-start: -4px; position: relative; }
+.hdr .btn.hdr-back::after { content: ''; position: absolute; inset: -8px -8px; }
 .hdr h1 { font-size: 2.125rem; line-height: 1.06; font-weight: 700; letter-spacing: -0.028em; overflow-wrap: break-word; }
 @media (max-width: 420px) { .hdr h1 { font-size: min(1.875rem, 10.4vw); } }
 .hdr .sub { color: var(--label-2); font-size: 0.9375rem; margin-top: 4px; }
@@ -724,7 +724,7 @@ button.hm-c { cursor: pointer; }
 .fs-where { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 /* Only the page-level row sits in the search fill band; the same class inside a sheet must keep the
    sheet header above it. */
-.page-in > .fs-where { position: relative; z-index: var(--z-above-search); }
+:is(.page-in, .add-top) > .fs-where { position: relative; z-index: var(--z-above-search); }
 .fs-where .pill-select { max-width: 60%; }
 /* /add: what is left of the day, one quiet line under the meal and date pills */
 .add-left, .add-left-g { display: flex; flex-wrap: wrap; gap: 4px 12px; }
@@ -805,7 +805,8 @@ button.hm-c { cursor: pointer; }
 .swpane .lab b { font-weight: 500; }
 .swpane.armed .lab .icn { transform: scale(1); }
 .swpane.armed .lab b { font-weight: 800; }
-.swrow + .swrow .lrow::before { content: ''; position: absolute; inset-inline-start: 14px; inset-inline-end: 0; top: 0; height: 0.5px; background: var(--sep); }
+/* a row with a + draws its own line across both parts (.lrow-quick below): a second one on top shows darker */
+.swrow + .swrow .lrow:not(.lrow-quick > .lrow)::before { content: ''; position: absolute; inset-inline-start: 14px; inset-inline-end: 0; top: 0; height: 0.5px; background: var(--sep); }
 .toast .toast-act { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--acc-ink); font-weight: 700; padding: 8px 12px; border-radius: 14px; min-height: 36px; cursor: pointer; }
 .toast .toast-act .icn { font-size: 1rem; }
 
@@ -1021,6 +1022,14 @@ body:has(.multi-bar) .app-stack > .page { padding-bottom: calc(170px + var(--sab
   #tabbar .tab-add { margin-top: 0; }
   #tabbar .tab-add .add-dot { width: 34px; height: 34px; box-shadow: none; }
   #tabbar .tab-add .add-dot .icn { font-size: 1.25rem; }
+  .hdr:has(.hdr-back) > div { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+  .hdr:has(.hdr-back) .sub { flex-basis: 100%; }
+  .hdr h1 { font-size: 1.5rem; }
+  .add-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; }
+  .add-top > .hdr, .add-top > .fs-where { margin-block: 0 10px; }
+  .add-top > .add-left { flex-basis: 100%; margin: 0 0 8px; }
+  .fb-action { flex-direction: row; justify-content: center; gap: 8px; padding-block: 6px; min-height: 44px; }
+  .fb-action .qa-i { width: 28px; height: 28px; font-size: 1rem; border-radius: 8px; }
 }
 
 /* "How your numbers are calculated": the rule, then the same rule with your numbers */

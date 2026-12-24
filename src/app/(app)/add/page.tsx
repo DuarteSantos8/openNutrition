@@ -20,21 +20,23 @@ export default function AddPage() {
   const set = (next: { date?: string; meal?: string }) => window.history.replaceState(null, '', `/add?date=${next.date ?? date}&meal=${next.meal ?? meal}`)
   return (
     <>
-      <Header title={t('add.title')} back={{ label: t('common.back'), to: '/' }} />
-      <div className="fs-where -mt-2" data-tour="add-where">
-        <label className="pill-select">
-          <Icon name={mealIcon(meal, user.settings.mealSlots.find((m) => m.id === meal)?.name, user.settings.mealSlots.find((m) => m.id === meal)?.icon)} />
-          <span className="truncate">{user.settings.mealSlots.find((m) => m.id === meal)?.name ?? meal}</span>
-          <Icon name="chevronDown" />
-          <select value={meal} onChange={(e) => set({ meal: e.target.value })} aria-label={t('food.meal')}>
-            {user.settings.mealSlots.map((m) => (
-              <option key={m.id} value={m.id}>{m.name}</option>
-            ))}
-          </select>
-        </label>
-        <DatePill value={date} onChange={(d) => set({ date: d })} label={t('food.date')} max={addDays(localISO(), PLAN_DAYS)} format={(d) => relDay(d, t, fmt.date)} />
+      <div className="add-top">
+        <Header title={t('add.title')} back={{ label: t('common.back'), to: '/' }} />
+        <div className="fs-where -mt-2" data-tour="add-where">
+          <label className="pill-select">
+            <Icon name={mealIcon(meal, user.settings.mealSlots.find((m) => m.id === meal)?.name, user.settings.mealSlots.find((m) => m.id === meal)?.icon)} />
+            <span className="truncate">{user.settings.mealSlots.find((m) => m.id === meal)?.name ?? meal}</span>
+            <Icon name="chevronDown" />
+            <select value={meal} onChange={(e) => set({ meal: e.target.value })} aria-label={t('food.meal')}>
+              {user.settings.mealSlots.map((m) => (
+                <option key={m.id} value={m.id}>{m.name}</option>
+              ))}
+            </select>
+          </label>
+          <DatePill value={date} onChange={(d) => set({ date: d })} label={t('food.date')} max={addDays(localISO(), PLAN_DAYS)} format={(d) => relDay(d, t, fmt.date)} />
+        </div>
+        <LeftOver date={date} />
       </div>
-      <LeftOver date={date} />
       <FoodBrowser mode="log" date={date} meal={meal} />
     </>
   )
