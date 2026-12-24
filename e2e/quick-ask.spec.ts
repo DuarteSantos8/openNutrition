@@ -44,6 +44,7 @@ test('quick entry: the pasted question is no answer, and a drink stays a drink',
   await sheet.getByLabel('Protein').fill('3')
   await sheet.getByRole('button', { name: 'Ask your AI chat' }).click()
   const box = sheet.getByLabel('Paste the answer here')
+  await expect(box).toBeFocused()
   await page.keyboard.press('Control+V')
   await expect(sheet.getByRole('status')).toContainText('No numbers found')
   await expect(sheet.getByLabel('Energy')).toHaveValue('')
