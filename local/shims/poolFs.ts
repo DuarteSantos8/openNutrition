@@ -17,6 +17,9 @@ const COPY = 'state.copy.txt'
 /** After this long the system has written down by itself that a file is there (Linux: some 35 s), in ms. */
 export const SETTLED = 120_000
 
+/** So long without a single new file means that there will be none, in ms. */
+const NO_FILES = 10_000
+
 /** When PGlite made a file: the first part of its name. */
 const madeAt = (name: string) => parseInt(name, 16) + 1704063600
 const settled = (name: string) => Math.abs(Date.now() - madeAt(name)) > SETTLED
@@ -216,6 +219,8 @@ export class SafeFs extends OpfsAhpFS {
   #unsafe = new Set<string>()
   #logUnsafe = false
   #paths = new Map<number, string>()
+  /** No new files before this time (`performance.now()`): the storage did not make any just now. */
+  #noFilesUntil = 0
   /** When the copy of the list was made, if that was just now. */
   #copyMade: number | null = null
   constructor(name: string, options: ConstructorParameters<typeof OpfsAhpFS>[1]) {
@@ -236,11 +241,42 @@ export class SafeFs extends OpfsAhpFS {
     else this.lastCheckpoint = Date.now()
   }
 
-  /** New spare files wait at the back until all older ones are used, and none is ever removed. */
+  /**
+   * New spare files wait at the back until all older ones are used, and none is ever removed. When the storage
+   * makes no more files (a full phone), PGlite would wait for them for ever: it goes on with those that are there.
+   */
   override async maintainPool(size = this.maintainedPoolSize): Promise<void> {
-    if (this.state.pool.length >= size) return
-    await super.maintainPool(size)
+    if (this.state.pool.length >= size || performance.now() < this.#noFilesUntil) return
+    let done = false
+    const all = super.maintainPool(size).finally(() => (done = true))
+    for (let had = -1; !done; ) {
+      if (this.state.pool.length === had) {
+        this.#noFilesUntil = performance.now() + 60_000
+        break
+      }
+      had = this.state.pool.length
+      let stop: ReturnType<typeof setTimeout>
+      await Promise.race([all, new Promise((ok) => (stop = setTimeout(ok, NO_FILES)))]).finally(() => clearTimeout(stop))
+    }
     this.state.pool.sort(newestFirst)
+  }
+
+  /** PGlite closes the list last, and not at all when it cannot be flushed: nobody could open the database again then. */
+  override closeFs(): Promise<void> {
+    const handle = (globalThis as { FileSystemSyncAccessHandle?: { prototype: SyncFile } }).FileSystemSyncAccessHandle?.prototype
+    const flush = handle?.flush
+    if (!handle || !flush) return super.closeFs()
+    handle.flush = function () {
+      try {
+        flush.call(this)
+      } catch {
+        // closed all the same
+      }
+    }
+    // it does all of its work before it first waits for something
+    const closed = super.closeFs()
+    handle.flush = flush
+    return closed
   }
 
   override open(path: string, flags?: string, mode?: number): number {

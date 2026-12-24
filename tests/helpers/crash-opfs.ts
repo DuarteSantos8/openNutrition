@@ -29,7 +29,17 @@ class Entry {
   open = false
 }
 
+/** What the web view calls FileSystemSyncAccessHandle, as far as its `flush` matters. */
+export class SyncHandle {
+  constructor(private work: () => void) {}
+  flush() {
+    this.work()
+  }
+}
+
 export class Phone {
+  /** No room for new files, and no flushing. */
+  refuses = { files: false, flush: false }
   files = new Map<string, Entry>()
   dirs = new Set<string>([''])
   flushes = 0
@@ -102,7 +112,13 @@ export class Phone {
         if (f.hollow) throw named('NotFoundError')
         if (f.open) throw named('NoModificationAllowedError')
         f.open = true
-        return {
+        const flush = () => {
+          if (this.refuses.flush) throw new DOMException('it does not flush', 'InvalidStateError')
+          this.flushes++
+          if (f.dirty.size || f.resized) f.disk = f.now.slice(0, f.size)
+          Object.assign(f, { dirty: new Set(), resized: false, low: f.size })
+        }
+        return Object.assign(new SyncHandle(flush), {
           getSize: () => f.size,
           read: (into: ArrayBuffer | Uint8Array, o?: { at?: number }) => {
             const to = into instanceof ArrayBuffer ? new Uint8Array(into) : into
@@ -133,13 +149,8 @@ export class Phone {
             next.set(f.now.subarray(0, Math.min(size, f.size)))
             Object.assign(f, { now: next, size, resized: true, low: Math.min(f.low, size) })
           },
-          flush: () => {
-            this.flushes++
-            if (f.dirty.size || f.resized) f.disk = f.now.slice(0, f.size)
-            Object.assign(f, { dirty: new Set(), resized: false, low: f.size })
-          },
           close: () => void (f.open = false),
-        }
+        })
       },
     }
   }
@@ -162,6 +173,7 @@ export class Phone {
       getFileHandle: async (n: string, o?: { create?: boolean }) => {
         if (!this.files.has(at(n))) {
           if (!o?.create) throw named('NotFoundError')
+          if (this.refuses.files) throw new DOMException('no space', 'QuotaExceededError')
           this.files.set(at(n), new Entry())
           this.folder.push({ at: Date.now(), path: at(n), removed: false })
         }

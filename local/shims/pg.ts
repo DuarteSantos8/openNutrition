@@ -2,7 +2,7 @@
 // carries on. After a panic (no space left for a checkpoint) or a crash (out of memory) every further question gets
 // an empty answer without an error: the diary would look empty, and what is written would seem to be saved. It even
 // ends the statement that broke off, so half of it could stay.
-import { PGlite } from '@electric-sql/pglite'
+import { PGlite, type Transaction } from '@electric-sql/pglite'
 
 export class DatabaseDiedError extends Error {
   override name = 'DatabaseDiedError'
@@ -20,11 +20,6 @@ export class LivePGlite extends PGlite {
   died = false
   onDeath: () => void = () => {}
   #watched: Mod | null = null
-
-  /** Lets go of its memory (a few hundred MB). */
-  bury() {
-    this.mod = undefined
-  }
 
   /** PGlite asks for this status only after something was thrown. Anything but an ordinary error is the end. */
   #watch() {
@@ -48,9 +43,17 @@ export class LivePGlite extends PGlite {
     try {
       return super.execProtocolRawSync(message) as Uint8Array<ArrayBuffer>
     } catch (e) {
-      if (!this.died) throw e
+      // an ordinary error is an answer and does not come out here: whatever does left Postgres in the middle of something
+      this.died = true
       this.onDeath()
       throw new DatabaseDiedError('the database stopped', { cause: e })
     }
+  }
+
+  /** PGlite makes single statements safe before it answers, but forgets the COMMIT of a transaction. */
+  override async transaction<T>(callback: (tx: Transaction) => Promise<T>): Promise<T> {
+    const result = await super.transaction(callback)
+    await this.syncToFs()
+    return result
   }
 }

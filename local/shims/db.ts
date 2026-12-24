@@ -130,6 +130,8 @@ async function migrate(db: Db) {
 }
 
 let current: PGlite | null = null
+/** The databases that were open since the app started. Such a one is good, whatever happens later: never go back behind it. */
+const proven = new Set<string>()
 
 interface Started {
   client: LivePGlite
@@ -151,12 +153,8 @@ async function start(name: string, loadDataDir?: Blob, spare = 150): Promise<Sta
   const fs = where === 'opfs' ? new SafeFs(name, { initialPoolSize: 1250, maintainedPoolSize: spare }) : null
   const client = new LivePGlite({ ...(fs ? { fs } : { dataDir: `idb://${name}` }), extensions: { pg_trgm }, ...(loadDataDir ? { loadDataDir } : {}) })
   const close = async () => {
-    // one that died is not asked to put anything away: that is up to the next one, from its log
-    if (client.died) {
-      await fs?.closeFs().catch(() => {})
-      return client.bury()
-    }
-    // a Postgres that crashed rejects or never answers, and then keeps its files locked for the next try
+    // one that died only lets go of its files and its memory: LivePGlite asks it nothing any more, and the next one
+    // finds all that was saved in the log. Should it not even manage that, its files must not stay locked for the next try
     const done = await Promise.race([client.close().then(() => true, () => false), after(5000).then(() => false)])
     if (!done) await fs?.closeFs().catch(() => {})
   }
@@ -183,7 +181,7 @@ async function startPatiently(name: string, spare?: number): Promise<Started> {
 }
 
 /** Brings it up to date and makes it the one the app works with. */
-async function ready({ client, close }: Started): Promise<DbHandle> {
+async function ready({ client, close }: Started, name: string): Promise<DbHandle> {
   const db = drizzle(client, { schema }) as unknown as Db
   onStep('migrating')
   try {
@@ -193,6 +191,7 @@ async function ready({ client, close }: Started): Promise<DbHandle> {
     throw e
   }
   current = client
+  proven.add(name)
   client.onDeath = () => {
     if (current === client) reopen(close)
   }
@@ -268,8 +267,9 @@ async function tidyReplaced(name: string): Promise<void> {
   if (note === null) return
   const left = Number(note.split(' ')[1] ?? 0) + SETTLED - Date.now()
   if (left <= 0 || left > SETTLED) return tidy(name, REPLACED)
-  // unless yet another one has taken over by then, which notes its own
-  setTimeout(() => void read(REPLACED).then((now) => (now === note ? tidy(name, REPLACED) : undefined)).catch(() => {}), left)
+  // Unless yet another one has taken over by then, which notes its own. And only while the new one is open: should
+  // it be opened anew just then, this comes round again at the end of that.
+  setTimeout(() => void (current ? read(REPLACED) : Promise.resolve(null)).then((now) => (now === note ? tidy(name, REPLACED) : undefined)).catch(() => {}), left)
 }
 
 /**
@@ -278,13 +278,14 @@ async function tidyReplaced(name: string): Promise<void> {
  */
 async function openNamed(name: string, there: boolean): Promise<DbHandle | null> {
   try {
-    if (there) return await ready(await startPatiently(name))
+    if (there) return await ready(await startPatiently(name), name)
   } catch (e) {
+    if (proven.has(name)) throw e
     const before = (await read(REPLACED))?.split(' ')[0]
     if ((e as Error).name === 'NoModificationAllowedError' || !before || before === name || !(await exists(before))) throw e
     await after(1000)
     try {
-      return await ready(await startPatiently(name))
+      return await ready(await startPatiently(name), name)
     } catch {
       return goBack(name, before)
     }
@@ -294,7 +295,7 @@ async function openNamed(name: string, there: boolean): Promise<DbHandle | null>
 }
 
 async function goBack(from: string, to: string): Promise<DbHandle> {
-  const h = await ready(await startPatiently(to))
+  const h = await ready(await startPatiently(to), to)
   await writeFile(NAMED, to)
   await remove(from).catch(() => {})
   await rm(REPLACED, { force: true })
@@ -313,7 +314,7 @@ async function make(packed: Blob | null, old: string | null, diary = false): Pro
   await writeFile(MAKING, name)
   let h: DbHandle | null = null
   try {
-    h = await ready(await start(name, packed ?? undefined, EMPTY_SPARE))
+    h = await ready(await start(name, packed ?? undefined, EMPTY_SPARE), name)
     if (packed) {
       if (old !== null) {
         await tidy(old, REPLACED)
@@ -390,12 +391,12 @@ export async function createDb(): Promise<DbHandle> {
     throw e
   }
   if (!empty) {
-    const h = await ready(old)
+    const h = await ready(old, HOME)
     await writeFile(NAMED, HOME)
     return h
   }
   const packed = await catalogue()
-  if (!packed) return ready(old)
+  if (!packed) return ready(old, HOME)
   await old.close()
   return make(packed, HOME)
 }
@@ -443,13 +444,15 @@ async function looksLikeBackup(file: Blob): Promise<boolean> {
 export async function restore(file: Blob): Promise<void> {
   // PGlite is only handed something that is at least a packed data directory
   if (!(await looksLikeBackup(file))) throw new Error('not_a_backup')
-  let probe: PGlite | null = null
+  let probe: LivePGlite | null = null
   try {
     probe = new LivePGlite({ extensions: { pg_trgm }, loadDataDir: file })
     await probe.waitReady
     await probe.query('select 1 from users limit 1')
     await probe.query('select 1 from diary_entries limit 1')
-  } catch {
+  } catch (e) {
+    // too little memory to look into it says nothing about the file
+    if (probe?.died) throw e
     throw new Error('not_a_backup')
   } finally {
     await probe?.close().catch(() => {})
