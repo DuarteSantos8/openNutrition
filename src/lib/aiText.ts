@@ -9,7 +9,7 @@
 // CSV with a header row, because that is what models answer when asked for "structured".
 import type { NutrientMap } from './nutrients/registry'
 
-export type PasteCode = 'energy' | 'protein' | 'carbohydrate' | 'fat' | 'fibre' | 'sugars' | 'saturated_fat' | 'sodium'
+export type PasteCode = 'energy' | 'protein' | 'carbohydrate' | 'fat' | 'alcohol' | 'fibre' | 'sugars' | 'saturated_fat' | 'sodium'
 export interface PastedItem {
   name: string
   /** the weight the line gives, if any */
@@ -82,6 +82,28 @@ export function aiPrompt(language: string): string {
   ].join('\n')
 }
 
+/** What to ask any AI chat for one meal in a single answer (the quick entry's "estimate with AI"). */
+export function estimatePrompt(language: string, meal: string): string {
+  return [
+    'Estimate the nutrition of the meal below, for the whole portion eaten.',
+    'Reply with only this JSON object and nothing else. Numbers only, 0 where there is none:',
+    '{"name": "short name of the meal", "kcal": 0, "protein_g": 0, "carbs_g": 0, "fat_g": 0, "alcohol_g": 0}',
+    `Write the name in ${language}.`,
+    '',
+    `Meal: ${meal.trim()}`,
+  ].join('\n')
+}
+
+/** The answer to estimatePrompt as one entry: foods listed one by one are added up. `skipped`: rows left out of the sum (unreadable, or past the limit). */
+export function parseEstimate(text: string): (PastedItem & { skipped: number }) | null {
+  const r = read(text)
+  if (!r) return null
+  const nutrients: PastedItem['nutrients'] = {}
+  for (const i of r.items) for (const [k, v] of Object.entries(i.nutrients) as [PasteCode, number][]) nutrients[k] = round1((nutrients[k] ?? 0) + v)
+  const names = r.items.map((i) => i.name).join(', ').slice(0, 120)
+  return { name: names, grams: null, nutrients, skipped: r.rejected + r.cut }
+}
+
 // ------------------------------------------------------------------- in --
 
 const KEY: Record<string, PasteCode | 'kj' | 'name' | 'grams'> = {
@@ -91,6 +113,7 @@ const KEY: Record<string, PasteCode | 'kj' | 'name' | 'grams'> = {
   protein: 'protein', protein_g: 'protein', proteins: 'protein',
   carbs: 'carbohydrate', carb: 'carbohydrate', carbs_g: 'carbohydrate', carbohydrate: 'carbohydrate', carbohydrates: 'carbohydrate', carbohydrate_g: 'carbohydrate', carbohydrates_g: 'carbohydrate',
   fat: 'fat', fat_g: 'fat', fats: 'fat', total_fat: 'fat',
+  alcohol: 'alcohol', alcohol_g: 'alcohol', ethanol: 'alcohol', ethanol_g: 'alcohol',
   fibre: 'fibre', fiber: 'fibre', fibre_g: 'fibre', fiber_g: 'fibre',
   sugar: 'sugars', sugars: 'sugars', sugar_g: 'sugars', sugars_g: 'sugars',
   saturated_fat: 'saturated_fat', sat_fat: 'saturated_fat', saturated_fat_g: 'saturated_fat', saturates: 'saturated_fat',
@@ -110,7 +133,7 @@ const valueOf = (v: unknown): number | null => {
 function finish(name: string, grams: number | null, n: PastedItem['nutrients'], kj?: number | null): PastedItem | null {
   if (n.energy === undefined && kj) n.energy = Math.round(kj / 4.184)
   const macros = (['protein', 'carbohydrate', 'fat'] as const).filter((c) => n[c] !== undefined)
-  if (n.energy === undefined && macros.length >= 2) n.energy = Math.round((n.protein ?? 0) * 4 + (n.carbohydrate ?? 0) * 4 + (n.fat ?? 0) * 9)
+  if (n.energy === undefined && macros.length >= 2) n.energy = Math.round((n.protein ?? 0) * 4 + (n.carbohydrate ?? 0) * 4 + (n.fat ?? 0) * 9 + (n.alcohol ?? 0) * 7)
   if (n.energy === undefined) return null
   for (const k of Object.keys(n) as PasteCode[]) n[k] = round1(n[k]!)
   const clean = name.replace(/\s+/g, ' ').trim().slice(0, 120)
@@ -139,9 +162,23 @@ function fromObject(o: Record<string, unknown>): PastedItem | null {
   return finish(name, grams, n, kj)
 }
 
-function fromJson(text: string): PastedItem[] | null {
+/** What a reader found: the items, the rows that held no readable food, and the rows left off by the limit. */
+interface Read {
+  items: PastedItem[]
+  rejected: number
+  cut: number
+}
+/** A row that is a total, not a food (the models add one: "Total", "Totale"). */
+const SUMMARY_ROW = /^\s*(?:grand\s+)?(?:total|totale|totaal|sum|summe|somme|suma|overall|gesamt)\b/i
+
+function limit(items: PastedItem[], rejected: number): Read | null {
+  return items.length ? { items: items.slice(0, MAX_ITEMS), rejected, cut: Math.max(0, items.length - MAX_ITEMS) } : null
+}
+
+function fromJson(text: string): Read | null {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text)?.[1] ?? text
-  const start = fenced.search(/[[{]/)
+  // after a sentence of introduction the JSON starts at its first key or object, not at any bracket
+  const start = fenced.search(/\{\s*"|\[\s*\{/) >= 0 ? fenced.search(/\{\s*"|\[\s*\{/) : fenced.search(/[[{]/)
   if (start < 0) return null
   let data: unknown
   try {
@@ -154,11 +191,16 @@ function fromJson(text: string): PastedItem[] | null {
     : data && typeof data === 'object'
       ? (Object.values(data as Record<string, unknown>).find((v) => Array.isArray(v)) as unknown[] | undefined) ?? [data]
       : []
-  const out = list.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object').map(fromObject).filter((x): x is PastedItem => !!x)
-  return out.length ? out.slice(0, MAX_ITEMS) : null
+  const objs = list.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
+  const read = objs.map((o) => ({ o, item: fromObject(o) }))
+  const name = (o: Record<string, unknown>) => String(Object.entries(o).find(([k]) => keyOf(k) === 'name')?.[1] ?? '')
+  // a total next to the foods would count twice; a total on its own is the meal
+  const foods = read.filter((r) => !SUMMARY_ROW.test(name(r.o)))
+  const use = foods.some((r) => r.item) ? foods : read
+  return limit(use.flatMap((r) => (r.item ? [r.item] : [])), use.filter((r) => !r.item).length)
 }
 
-function fromCsv(text: string): PastedItem[] | null {
+function fromCsv(text: string): Read | null {
   const rows = text.trim().split(/\r?\n/).filter((l) => l.trim())
   if (rows.length < 2) return null
   const sep = [',', ';', '\t'].map((s) => [s, rows[0].split(s).length] as const).sort((a, b) => b[1] - a[1])[0][0]
@@ -167,9 +209,9 @@ function fromCsv(text: string): PastedItem[] | null {
   if (!head.some((h) => keyOf(h) === 'name') || !head.some((h) => keyOf(h) === 'energy' || keyOf(h) === 'kj' || keyOf(h) === 'protein')) return null
   const out = rows
     .slice(1)
+    .filter((l) => !SUMMARY_ROW.test(split(l)[0] ?? ''))
     .map((l) => fromObject(Object.fromEntries(split(l).map((c, i) => [head[i] ?? `c${i}`, c]))))
-    .filter((x): x is PastedItem => !!x)
-  return out.length ? out.slice(0, MAX_ITEMS) : null
+  return limit(out.filter((x): x is PastedItem => !!x), out.filter((x) => !x).length)
 }
 
 // "136 kcal", "136 calories", "kcal 136"; "6.5 g protein", "6.5 protein", "protein 6.5 g", "P: 6.5"
@@ -180,15 +222,19 @@ const LINE_PATTERNS: [PasteCode | 'kj', RegExp][] = [
   ['carbohydrate', new RegExp(String.raw`${NUM}\s*g?\s*(?:of\s+)?carb(?:ohydrate)?s?\b|\bcarb(?:ohydrate)?s?\s*[:=]?\s*${NUM}`, 'i')],
   ['saturated_fat', new RegExp(String.raw`${NUM}\s*g?\s*(?:of\s+)?sat(?:urated|\.)?\s*fats?\b|\bsat(?:urated|\.)?\s*fats?\s*[:=]?\s*${NUM}`, 'i')],
   ['fat', new RegExp(String.raw`${NUM}\s*g?\s*(?:of\s+)?(?<!sat(?:urated|\.)?\s{0,2})fats?\b|(?<!sat(?:urated|\.)?\s{0,2})\bfats?\s*[:=]?\s*${NUM}`, 'i')],
+  ['alcohol', new RegExp(String.raw`${NUM}\s*g?\s*(?:of\s+)?(?:alcohol|ethanol)\b|\b(?:alcohol|ethanol)\s*[:=]?\s*${NUM}`, 'i')],
   ['fibre', new RegExp(String.raw`${NUM}\s*g?\s*(?:of\s+)?fib(?:re|er)\b|\bfib(?:re|er)\s*[:=]?\s*${NUM}`, 'i')],
   ['sugars', new RegExp(String.raw`${NUM}\s*g?\s*(?:of\s+)?sugars?\b|\bsugars?\s*[:=]?\s*${NUM}`, 'i')],
   ['sodium', new RegExp(String.raw`${NUM}\s*mg\s*(?:of\s+)?sodium\b|\bsodium\s*[:=]?\s*${NUM}\s*mg`, 'i')],
 ]
 
+const LINE_BULLET = /^\s*(?:[-*•·]|\d+[.)])\s*/
+const SUMMARY_LINE = /^(#|total|sum|overall|target|goal|eaten|meal\b)/i
+
 function fromLine(raw: string): PastedItem | null {
-  const line = raw.replace(/^\s*(?:[-*•·]|\d+[.)])\s*/, '').trim()
+  const line = raw.replace(LINE_BULLET, '').trim()
   // summary and heading lines: ours start with "#", the models' with "Total" and the like
-  if (!line || /^(#|total|sum|overall|target|goal|eaten|meal\b)/i.test(line)) return null
+  if (!line || SUMMARY_LINE.test(line)) return null
   const n: PastedItem['nutrients'] = {}
   let kj: number | null = null
   for (const [code, re] of LINE_PATTERNS) {
@@ -211,16 +257,45 @@ function fromLine(raw: string): PastedItem | null {
   return finish(name, grams, n, kj)
 }
 
-/**
- * The foods in a pasted AI answer, or null when the text is not one (then it is an ordinary
- * description and goes to the search or the AI as before).
- */
-export function parsePasted(text: string): PastedItem[] | null {
+function read(text: string): Read | null {
   const t = text.trim()
   if (!t || !/\d/.test(t)) return null
   if (/^\s*(```|\[|\{)/.test(t) || /```json/i.test(t)) return fromJson(t)
   const csv = fromCsv(t)
   if (csv) return csv
-  const items = t.split(/\r?\n|;(?=\s*[A-Za-zÀ-ÿ])/).map(fromLine).filter((x): x is PastedItem => !!x)
-  return items.length ? items.slice(0, MAX_ITEMS) : null
+  // text around a JSON answer ("Here is the estimate: {...}"): try it before reading line by line
+  if (/\{\s*"|\[\s*\{/.test(t)) {
+    const json = fromJson(t)
+    if (json) return json
+  }
+  const rows = t.split(/\r?\n|;(?=\s*[A-Za-zÀ-ÿ])/)
+  const items = rows.map(fromLine).filter((x): x is PastedItem => !!x)
+  // rows with numbers that gave no food (headings and totals do not count)
+  const wanted = rows.filter((r) => /\d/.test(r) && !SUMMARY_LINE.test(r.replace(LINE_BULLET, '').trim())).length
+  return limit(items, Math.max(0, wanted - items.length))
+}
+
+/**
+ * The foods in a pasted AI answer, or null when the text is not one (then it is an ordinary
+ * description and goes to the search or the AI as before).
+ */
+export function parsePasted(text: string): PastedItem[] | null {
+  return read(text)?.items ?? null
+}
+
+/**
+ * Links that open an AI chat with the prompt already typed in, not sent (claude.ai/new?q=, chatgpt.com/?q=).
+ * Neither parameter is documented: tested on iOS, Android and desktop in Nov 2026 (AIL compatibility
+ * table, ail-spec.github.io/ail), and verified only up to about 2000 encoded characters, so a longer
+ * prompt gets no links and stays on copy and paste. Signed out, ChatGPT may send at once and Claude may
+ * lose the text at its login: the prompt is copied as well, so it can be pasted there.
+ */
+export const CHAT_LINK_MAX = 2000
+export function chatLinks(prompt: string): { id: 'chatgpt' | 'claude'; name: string; url: string }[] {
+  const q = encodeURIComponent(prompt)
+  if (!prompt.trim() || q.length > CHAT_LINK_MAX) return []
+  return [
+    { id: 'chatgpt', name: 'ChatGPT', url: `https://chatgpt.com/?q=${q}` },
+    { id: 'claude', name: 'Claude', url: `https://claude.ai/new?q=${q}` },
+  ]
 }

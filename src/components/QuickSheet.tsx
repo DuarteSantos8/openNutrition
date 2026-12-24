@@ -1,7 +1,9 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { AiEstimateStep } from './AiEstimateStep'
 import { useApp } from './AppProvider'
+import Icon from './Icon'
 import { undoToast, type Logged } from './undo'
 import { errorText, NumberInput, Sheet, toast } from './ui'
 import { api, invalidate } from '@/lib/client/api'
@@ -21,14 +23,16 @@ export const canCorrect = (e: Entry) => !e.foodId && !e.recipeId && e.snapshot?.
  */
 export function QuickSheet({ open, onClose, date, meal, entry }: { open: boolean; onClose: () => void; date: string; meal: string; entry?: Entry }) {
   const { t } = useApp()
+  const [estimating, setEstimating] = useState(false)
+  const close = () => { setEstimating(false); onClose() }
   return (
-    <Sheet open={open} onClose={onClose} title={t(entry ? 'entry.correct' : 'add.quickTitle')}>
-      {open && <QuickForm key={entry?.id ?? 'new'} onClose={onClose} date={date} meal={meal} entry={entry} />}
+    <Sheet open={open} onClose={close} title={t(estimating ? 'estimate.title' : entry ? 'entry.correct' : 'add.quickTitle')}>
+      {open && <QuickForm key={entry?.id ?? 'new'} onClose={close} date={date} meal={meal} entry={entry} estimating={estimating} setEstimating={setEstimating} />}
     </Sheet>
   )
 }
 
-function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: string; meal: string; entry?: Entry }) {
+function QuickForm({ onClose, date, meal, entry, estimating, setEstimating }: { onClose: () => void; date: string; meal: string; entry?: Entry; estimating: boolean; setEstimating: (on: boolean) => void }) {
   const { t, user } = useApp()
   const router = useRouter()
   const kj = user.energyUnit === 'kj'
@@ -41,7 +45,7 @@ function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: 
   // only with all three: a missing one is unknown, not zero
   const fromMacros = vals.energy === null && vals.protein !== null && vals.carbohydrate !== null && vals.fat !== null ? Math.round(vals.protein * 4 + vals.carbohydrate * 4 + vals.fat * 9) : null
 
-  async function save() {
+  function save() {
     // what is not on this form (fibre, iron) stays as it was, and so does a number nobody touched
     const nutrients: Record<string, number> = { ...(had as Record<string, number>) }
     for (const k of FIELDS) {
@@ -52,10 +56,12 @@ function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: 
     }
     // only macros off a label or a menu: the energy follows from them
     if (nutrients.energy === undefined && fromMacros !== null) nutrients.energy = fromMacros
+    // no name needed: "Quick entry" is a fine label for a number off a menu
+    return log(name.trim() || t('add.quickTitle'), nutrients)
+  }
+  async function log(label: string, nutrients: Record<string, number>) {
     setBusy(true)
     try {
-      // no name needed: "Quick entry" is a fine label for a number off a menu
-      const label = name.trim() || t('add.quickTitle')
       if (entry) {
         await api(`/api/v1/diary/entries/${encodeURIComponent(entry.id)}`, { method: 'PATCH', body: { custom: { name: label, nutrients } } })
         invalidate('/api/v1/diary/', '/api/v1/analytics/')
@@ -81,9 +87,31 @@ function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: 
       <span className="t-u">{k === 'energy' ? (kj ? 'kJ' : 'kcal') : 'g'}</span>
     </label>
   )
+  if (estimating) {
+    return (
+      <AiEstimateStep
+        onBack={() => setEstimating(false)}
+        busy={busy}
+        onLog={(x) => void log(x.name, x.nutrients)}
+        onUse={(x) => {
+          // the AI's numbers go into the form, to look over before logging
+          const n = x.nutrients
+          setName(x.name)
+          setVals({
+            energy: n.energy !== undefined ? Math.round(kj ? n.energy * 4.184 : n.energy) : null,
+            protein: n.protein ?? null,
+            carbohydrate: n.carbohydrate ?? null,
+            fat: n.fat ?? null,
+          })
+          setEstimating(false)
+        }}
+      />
+    )
+  }
   return (
     <>
       <p className="small muted mb-3">{t(entry ? 'entry.correctHint' : 'add.quickHint')}</p>
+      {!entry && <button type="button" className="btn tinted mb-3" onClick={() => setEstimating(true)}><Icon name="sparkles" /> {t('estimate.button')}</button>}
       <input className="field on2 mb-3" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder={t('add.quickName')} aria-label={t('common.name')} />
       <div className="sect-b !bg-surface mb-1">
         {field('energy', t('nutrient.energy'))}
