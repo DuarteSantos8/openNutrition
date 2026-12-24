@@ -66,7 +66,7 @@ export default function SupplementsPage() {
       toast(t('supp.removed', { name: i.supplement.name }), false, {
         label: t('common.undo'),
         run: () =>
-          void api('/api/v1/stack', { body: { supplementId: i.supplementId, schedule: i.schedule, countsTowardTotals: i.countsTowardTotals, favourite: i.favourite } })
+          void api('/api/v1/stack', { body: { supplementId: i.supplementId, schedule: i.schedule, countsTowardTotals: i.countsTowardTotals, favourite: i.favourite, notes: i.notes } })
             .then(refresh)
             .catch((e) => toast(errorText(e, t), true)),
       })
@@ -78,15 +78,14 @@ export default function SupplementsPage() {
   async function removeIntake(h: Intake) {
     try {
       await api(`/api/v1/intakes/${h.id}`, { method: 'DELETE' })
-      toast(t('common.deleted'), false, {
+      // a product that is gone by now cannot be logged again, so no Undo is offered for it
+      toast(t('common.deleted'), false, h.supplementId ? {
         label: t('common.undo'),
         run: () =>
-          void (h.supplementId
-            ? api('/api/v1/intakes', { body: { supplementId: h.supplementId, servings: h.servings, date: h.date, scheduledTime: h.scheduledTime ?? undefined, countsTowardTotals: h.countsTowardTotals } })
-                .then(refresh)
-                .catch((e) => toast(errorText(e, t), true))
-            : undefined),
-      })
+          void api('/api/v1/intakes', { body: { supplementId: h.supplementId, servings: h.servings, date: h.date, takenAt: h.takenAt, scheduledTime: h.scheduledTime ?? undefined, countsTowardTotals: h.countsTowardTotals, notes: h.notes } })
+            .then(refresh)
+            .catch((e) => toast(errorText(e, t), true)),
+      } : undefined)
       refresh()
     } catch (e) {
       toast(errorText(e, t), true)

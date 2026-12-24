@@ -112,6 +112,7 @@ export interface Entry {
   recipeId: string | null
   /** the saved meal it came from (a planned meal is eaten when one is there) */
   savedMealId?: string | null
+  aiAnalysisId?: string | null
   sourceKind: string
   name: string
   brand: string | null
@@ -148,6 +149,7 @@ export interface Intake {
   scheduledTime: string | null
   servings: number
   countsTowardTotals: boolean
+  notes?: string | null
   nutrients: NutrientMap
   snapshot: { name: string; brand: string | null; servingQuantity: number; servingUnit: string; ingredients: SupplementIngredient[] }
 }

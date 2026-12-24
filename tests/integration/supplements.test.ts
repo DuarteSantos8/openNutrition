@@ -85,6 +85,13 @@ describe("a user's own product: compound weight vs elemental amount", () => {
     const s = await call(search, 'GET', '/api/v1/supplements?q=magnesium', { cookie: bob.cookie })
     expect(s.json.items.map((i: { id: string }) => i.id)).not.toContain(mgId)
   })
+  it('keeps the servings per container when an edit does not mention them', async () => {
+    const body = { name: 'Zinc', category: 'mineral', form: 'tablet', servingQuantity: 1, servingUnit: 'tablet', ingredients: [] }
+    const { id } = (await call(create, 'POST', '/x', { cookie: alice.cookie, body: { ...body, servingsPerContainer: 90 } })).json.supplement
+    const edit = async (b: Record<string, unknown>) => (await call(putSupp, 'PUT', '/x', { cookie: alice.cookie, params: { id }, body: { ...body, ...b } })).json.supplement.servingsPerContainer
+    expect(await edit({ name: 'Zinc 15' })).toBe(90)
+    expect(await edit({ servingsPerContainer: null })).toBeNull()
+  })
   it('logs an intake whose contribution uses the elemental amount', async () => {
     const r = await call(logIntake, 'POST', '/x', { cookie: alice.cookie, body: { supplementId: mgId, servings: 2, date: D } })
     expect(r.status).toBe(201)

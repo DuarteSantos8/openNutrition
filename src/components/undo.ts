@@ -24,22 +24,25 @@ export function undoToast(answers: Logged[], text: string, t: T) {
   toast(text, false, ids.length ? { label: t('common.undo'), run: () => void undo() } : undefined)
 }
 
-/** Undo a delete: the same food, amount, meal and day again (from the entry's own snapshot). */
-export async function logAgain(e: Entry) {
+/** Undo a delete: the entry comes back as it was, in its place and with its time, numbers and plan (`was`; an older server reads the rest). */
+export function againBody(e: Entry) {
   const s = e.snapshot
-  await api('/api/v1/diary/entries', {
-    hint: { name: e.name, nutrients: e.nutrients },
-    body: {
-      date: e.date,
-      mealSlot: e.mealSlot,
-      amount: e.amount,
-      unit: e.unit,
-      sourceKind: 'copy',
-      estimated: e.estimated,
-      note: e.note,
-      ...(e.recipeId ? { recipeId: e.recipeId } : e.foodId ? { foodId: e.foodId } : { snapshot: { name: e.name, brand: e.brand, source: s.source, basisUnit: s.basisUnit, nutrients: s.nutrients, servings: s.servings, defaultServingId: s.defaultServingId, license: s.license, attribution: s.attribution } }),
-    },
-  })
+  return {
+    date: e.date,
+    mealSlot: e.mealSlot,
+    amount: e.amount,
+    unit: e.unit,
+    // no longer part of an import: undoing that one leaves it alone
+    sourceKind: e.sourceKind === 'import' ? 'copy' : e.sourceKind,
+    aiAnalysisId: e.aiAnalysisId,
+    estimated: e.estimated,
+    note: e.note,
+    was: { position: e.position, createdAt: e.createdAt, savedMealId: e.savedMealId, snapshot: s },
+    ...(e.recipeId ? { recipeId: e.recipeId } : e.foodId ? { foodId: e.foodId } : { snapshot: { name: e.name, brand: e.brand, source: s.source, basisUnit: s.basisUnit, nutrients: s.nutrients, servings: s.servings, defaultServingId: s.defaultServingId, license: s.license, attribution: s.attribution } }),
+  }
+}
+export async function logAgain(e: Entry) {
+  await api('/api/v1/diary/entries', { hint: { name: e.name, nutrients: e.nutrients }, body: againBody(e) })
   foodChanged()
 }
 

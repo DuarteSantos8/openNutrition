@@ -41,6 +41,33 @@ const clientSnapshot = z.object({
   attribution: z.string().max(300).nullish(),
 })
 
+/**
+ * Undo of a delete: how the entry was. Its own numbers count, not what the food says by now, and it
+ * goes back to its place, its time and its plan. The limits are wide: whatever was in the diary
+ * must be able to return to it.
+ */
+const wasSchema = z.object({
+  position: z.number().int().min(0),
+  createdAt: z.iso.datetime({ offset: true }),
+  savedMealId: z.uuid().nullish(),
+  snapshot: z.object({
+    source: z.string(),
+    sourceId: z.string().nullish(),
+    name: z.string().min(1).max(2000),
+    brand: z.string().max(2000).nullish(),
+    basisUnit: z.enum(['g', 'ml', 'serving']),
+    nutrients: z.record(z.string(), z.number()),
+    flags: z.record(z.string(), z.enum(['trace', 'estimated', 'derived', 'calculated', 'partial'])).default({}),
+    density: z.number().positive().nullish(),
+    servings: z.array(z.object({ id: z.string(), label: z.string(), quantity: z.number(), unit: z.enum(['g', 'ml', 'serving']) })).max(500).default([]),
+    defaultServingId: z.string().nullish(),
+    packageQuantity: z.object({ quantity: z.number(), unit: z.enum(['g', 'ml']) }).nullish(),
+    license: z.string().nullish(),
+    attribution: z.string().nullish(),
+    capturedFrom: z.string().nullish(),
+  }),
+})
+
 const customSchema = z.object({ name: z.string().trim().min(1).max(200), nutrients: z.record(z.string(), z.number().min(0).max(100000)) })
 
 export const addEntrySchema = z.object({
@@ -57,6 +84,7 @@ export const addEntrySchema = z.object({
   estimated: z.boolean().default(false),
   note: z.string().max(500).nullish(),
   aiAnalysisId: z.uuid().nullish(),
+  was: wasSchema.nullish(),
 })
 export type AddEntryInput = z.infer<typeof addEntrySchema>
 
@@ -119,7 +147,21 @@ export function assertSlot(user: User, slot: string) {
   if (!user.settings.mealSlots.some((s) => s.id === slot)) throw new HttpError(400, 'unknown_meal', `Unknown meal "${slot}"`)
 }
 
+/** The food or recipe of an entry that comes back, or null when it is gone by now. */
+const stillThere = (load: Promise<unknown>, id: string) =>
+  load.then(() => id, (e) => { if (e instanceof HttpError && e.status === 404) return null; throw e })
+
 async function resolveSnapshot(db: Db, user: User, input: AddEntryInput): Promise<FoodSnapshot> {
+  if (input.was) {
+    const s = input.was.snapshot
+    return {
+      foodId: input.foodId ? await stillThere(getFood(db, user.id, input.foodId), input.foodId) : null,
+      recipeId: input.recipeId ? await stillThere(getOwnRecipe(db, user.id, input.recipeId), input.recipeId) : null,
+      source: s.source, sourceId: s.sourceId ?? null, name: s.name, brand: s.brand ?? null, basisUnit: s.basisUnit,
+      nutrients: cleanNutrients(s.nutrients), flags: s.flags, density: s.density ?? null, servings: s.servings, defaultServingId: s.defaultServingId ?? null,
+      packageQuantity: s.packageQuantity ?? null, license: s.license ?? null, attribution: s.attribution ?? null, capturedFrom: s.capturedFrom ?? null,
+    }
+  }
   if (input.foodId) {
     const food = await getFood(db, user.id, input.foodId)
     const snap = withMyServings(snapshotFromFood(food), await listMyServings(db, user.id, input.foodId))
@@ -168,13 +210,16 @@ export async function addEntry(db: Db, user: User, input: AddEntryInput, at = ne
   assertSlot(user, input.mealSlot)
   const snapshot = await resolveSnapshot(db, user, input)
   const computed = computeEntry(snapshot, input.amount, input.unit)
+  const { was } = input
+  const [meal] = was?.savedMealId ? await db.select({ id: savedMeals.id }).from(savedMeals).where(and(eq(savedMeals.id, was.savedMealId), eq(savedMeals.userId, user.id))) : []
   const [row] = await db
     .insert(diaryEntries)
     .values({
       userId: user.id,
       date: input.date,
       mealSlot: input.mealSlot,
-      position: await nextPosition(db, user.id, input.date, input.mealSlot),
+      position: was?.position ?? (await nextPosition(db, user.id, input.date, input.mealSlot)),
+      savedMealId: meal?.id ?? null,
       foodId: snapshot.foodId,
       recipeId: snapshot.recipeId ?? null,
       sourceKind: input.sourceKind as EntrySourceKind,
@@ -184,10 +229,10 @@ export async function addEntry(db: Db, user: User, input: AddEntryInput, at = ne
       unit: input.unit,
       ...computed,
       snapshot,
-      estimated: input.estimated || input.sourceKind === 'ai_photo',
+      estimated: input.estimated || (!was && input.sourceKind === 'ai_photo'),
       aiAnalysisId: input.aiAnalysisId ?? null,
       note: input.note ?? null,
-      createdAt: at,
+      createdAt: was ? new Date(was.createdAt) : at,
     })
     .returning()
   return row

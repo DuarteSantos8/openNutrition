@@ -173,7 +173,9 @@ async function ownSupplement(db: Db, userId: string, id: string) {
 
 export async function updateUserSupplement(db: Db, user: User, id: string, input: z.infer<typeof userSupplementSchema>) {
   const { supplement } = await ownSupplement(db, user.id, id)
-  await upsertSupplements(db, [fromUserInput(input, supplement.sourceId)], user.id)
+  // the form has no field for it: what it does not send stays
+  const servingsPerContainer = input.servingsPerContainer === undefined ? supplement.servingsPerContainer : input.servingsPerContainer
+  await upsertSupplements(db, [fromUserInput({ ...input, servingsPerContainer }, supplement.sourceId)], user.id)
   return getSupplement(db, user.id, id)
 }
 
