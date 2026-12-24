@@ -3,7 +3,7 @@
 // First start: the catalogue arrives as a ready-made database (seed.tar.gz, built by
 // scripts/local/build.mjs), so nothing has to be imported on the phone. Every start after that
 // runs the migrations a newer app brought along; the person's data stays where it is.
-import { PGlite } from '@electric-sql/pglite'
+import type { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import * as schema from '../../src/db/schema'
@@ -11,6 +11,7 @@ import { MIGRATIONS } from '../migrations.gen'
 import { sha256 } from './crypto'
 import { LocalBuffer } from './buffer'
 import { readFile, rm, writeFile } from './fs'
+import { LivePGlite } from './pg'
 import { mend, SafeFs, SETTLED } from './poolFs'
 
 export type Db = PostgresJsDatabase<typeof schema>
@@ -131,7 +132,7 @@ async function migrate(db: Db) {
 let current: PGlite | null = null
 
 interface Started {
-  client: PGlite
+  client: LivePGlite
   close: () => Promise<void>
 }
 
@@ -148,8 +149,13 @@ async function start(name: string, loadDataDir?: Blob, spare = 150): Promise<Sta
   // opening it is trimmed to `spare` free ones, and all migrations together run on those: from an
   // empty database that is about 170 new files, and running out of them stops Postgres for good
   const fs = where === 'opfs' ? new SafeFs(name, { initialPoolSize: 1250, maintainedPoolSize: spare }) : null
-  const client = new PGlite({ ...(fs ? { fs } : { dataDir: `idb://${name}` }), extensions: { pg_trgm }, ...(loadDataDir ? { loadDataDir } : {}) })
+  const client = new LivePGlite({ ...(fs ? { fs } : { dataDir: `idb://${name}` }), extensions: { pg_trgm }, ...(loadDataDir ? { loadDataDir } : {}) })
   const close = async () => {
+    // one that died is not asked to put anything away: that is up to the next one, from its log
+    if (client.died) {
+      await fs?.closeFs().catch(() => {})
+      return client.bury()
+    }
     // a Postgres that crashed rejects or never answers, and then keeps its files locked for the next try
     const done = await Promise.race([client.close().then(() => true, () => false), after(5000).then(() => false)])
     if (!done) await fs?.closeFs().catch(() => {})
@@ -187,6 +193,9 @@ async function ready({ client, close }: Started): Promise<DbHandle> {
     throw e
   }
   current = client
+  client.onDeath = () => {
+    if (current === client) reopen(close)
+  }
   mark('migrated')
   onStep('ready')
   // A Postgres on a server counts its rows in the background; here nobody does, and with a year of meals
@@ -436,7 +445,7 @@ export async function restore(file: Blob): Promise<void> {
   if (!(await looksLikeBackup(file))) throw new Error('not_a_backup')
   let probe: PGlite | null = null
   try {
-    probe = new PGlite({ extensions: { pg_trgm }, loadDataDir: file })
+    probe = new LivePGlite({ extensions: { pg_trgm }, loadDataDir: file })
     await probe.waitReady
     await probe.query('select 1 from users limit 1')
     await probe.query('select 1 from diary_entries limit 1')
@@ -446,22 +455,42 @@ export async function restore(file: Blob): Promise<void> {
     await probe?.close().catch(() => {})
   }
   const before = g.__onDb
+  restoring = true
   // everything that asks for the database from here on waits for the restored one
   const restored = (async () => {
     await (await before?.catch(() => null))?.close()
+    await putAway
     const old = (await read(NAMED)) ?? ((await exists(HOME)) ? HOME : null)
     return make(file, old, true)
   })()
   g.__onDb = restored
-  await restored.catch((e) => {
+  try {
+    await restored
+  } catch (e) {
     // the old one is still there: the next request opens it again
     g.__onDb = undefined
     throw e
-  })
+  } finally {
+    restoring = false
+  }
+}
+
+/** How often Postgres has died since the app was opened (see worker.ts). */
+export let deaths = 0
+let putAway: Promise<void> = Promise.resolve()
+/** A backup is on its way in: requests wait for that one. */
+let restoring = false
+
+/** Postgres died while the app was running: the next request opens the database anew, which brings back all that was saved. */
+function reopen(close: () => Promise<void>) {
+  deaths++
+  current = null
+  if (!restoring) g.__onDb = undefined
+  putAway = close()
 }
 
 export function getDb(): Promise<Db> {
-  g.__onDb ??= createDb().catch((e) => {
+  g.__onDb ??= putAway.then(createDb).catch((e) => {
     g.__onDb = undefined
     throw e
   })

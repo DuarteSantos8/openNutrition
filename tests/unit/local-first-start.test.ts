@@ -10,6 +10,7 @@ const w = vi.hoisted(() => ({
   opened: [] as { name: string; spare: number; packed: boolean }[],
   locked: 0, seed: true, storageDown: false, handleDown: false, lookupDown: false, removeDown: false, full: false,
   step: 0, die: 0, dead: false,
+  clients: [] as { onDeath: () => void; died: boolean }[],
 }))
 /** Every change on the phone is a step; from step `die` on nothing happens any more. */
 const step = vi.hoisted(() => () => {
@@ -37,6 +38,7 @@ vi.mock('@electric-sql/pglite', () => ({
     waitReady: Promise<void>
     name = ''
     constructor(o: { fs?: { name: string; o: { maintainedPoolSize: number } }; loadDataDir?: Blob }) {
+      w.clients.push(this as never)
       if (!o.fs) { this.waitReady = Promise.resolve(); this.name = '(probe)'; return }
       this.name = o.fs.name
       w.opened.push({ name: this.name, spare: o.fs.o.maintainedPoolSize, packed: !!o.loadDataDir })
@@ -88,7 +90,7 @@ const mine: Dir = { rows: 14500, diary: true, tables: true }
 const backup = () => new Blob([Uint8Array.from([0x1f, 0x8b]), 'diary'])
 
 beforeEach(() => {
-  Object.assign(w, { files: new Map(), dirs: new Map(), opened: [], locked: 0, seed: true, storageDown: false, handleDown: false, lookupDown: false, removeDown: false, full: false, die: 0 })
+  Object.assign(w, { files: new Map(), dirs: new Map(), opened: [], locked: 0, seed: true, storageDown: false, handleDown: false, lookupDown: false, removeDown: false, full: false, die: 0, clients: [] })
   vi.useFakeTimers({ toFake: ['setTimeout', 'Date'], shouldAdvanceTime: true, advanceTimeDelta: 400 })
   vi.stubGlobal('navigator', {
     userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140',
@@ -289,5 +291,48 @@ describe('restoring a backup', () => {
     await vi.advanceTimersByTimeAsync(200_000)
     expect([...w.dirs.keys()]).not.toContain(HOME)
     expect(w.dirs.size).toBe(1)
+  })
+})
+
+describe('Postgres dies while the app is open', () => {
+  const die = () => {
+    const c = w.clients.at(-1)!
+    c.died = true
+    c.onDeath()
+  }
+  it('the next request opens the same database again', async () => {
+    w.dirs.set(HOME, { ...mine })
+    const m = await load()
+    const first = await m.getDb()
+    die()
+    expect(m.deaths).toBe(1)
+    const [a, b] = await Promise.all([m.getDb(), m.getDb()])
+    expect(a).toBe(b)
+    expect(a).not.toBe(first)
+    expect(w.opened.map((o) => o.name)).toEqual([HOME, HOME])
+    expect(w.dirs.get(HOME)).toEqual(mine)
+  })
+  it('one that was closed before does not matter any more', async () => {
+    w.dirs.set(HOME, { ...mine })
+    const m = await load()
+    await m.getDb()
+    const old = w.clients.at(-1)!
+    await m.restore(backup())
+    old.onDeath()
+    expect(m.deaths).toBe(0)
+  })
+  it('while a backup comes in: everybody still waits for that one', async () => {
+    w.dirs.set(HOME, { ...mine })
+    const m = await load()
+    await m.getDb()
+    const old = w.clients.at(-1)!
+    const restored = m.restore(backup())
+    await vi.waitFor(() => expect(w.clients.length).toBeGreaterThan(1))
+    old.died = true
+    old.onDeath()
+    await restored
+    const now = (await m.getDb()) as unknown as { name: string }
+    expect(now.name).toBe(w.files.get('/.database-name'))
+    expect(now.name).not.toBe(HOME)
   })
 })

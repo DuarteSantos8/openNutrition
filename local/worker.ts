@@ -3,7 +3,7 @@
 import './shims/globals'
 import { takeNativeAnswer } from './shims/nativeGet'
 import { ROUTES } from './routes.gen'
-import { backup, bootTimes, getDb, onBootStep, restore } from './shims/db'
+import { backup, bootTimes, deaths, getDb, onBootStep, restore } from './shims/db'
 import type { FromWorker, LocalRequest, LocalResponse, ToWorker } from './protocol'
 
 type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response> | Response
@@ -78,7 +78,10 @@ async function handle(r: LocalRequest): Promise<Response> {
 async function answer(r: LocalRequest) {
   let res: Response
   try {
+    const before = deaths
     res = await handle(r)
+    // the database died over it and is opened anew: reading can simply be done again, whatever this answer says
+    if (deaths !== before && r.method.toUpperCase() === 'GET') res = await handle(r)
   } catch (e) {
     console.error('local server:', e)
     res = json(500, 'internal', 'Something went wrong')
