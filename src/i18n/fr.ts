@@ -1801,6 +1801,7 @@ const fr: Record<MessageKey, string> = {
   'local.boot.failed': 'L\'app n\'a pas pu ouvrir sa base de données. Ferme-la complètement et rouvre-la.',
   'local.notOpen': "Ton journal ne s'est pas ouvert",
   'local.notOpenHint': "Ferme complètement l'app et rouvre-la. Si ça ne suffit pas, reviens à ta dernière sauvegarde.",
+  'local.wentBack': "La sauvegarde restaurée ne s'ouvre pas. Tu vois de nouveau ton journal d'avant. Restaure la sauvegarde encore une fois.",
   'settings.search': 'Rechercher dans les réglages',
   'settings.searchNone': 'Rien trouvé pour « {q} ».',
   'ai.cost.title': 'Ce que ça coûte',

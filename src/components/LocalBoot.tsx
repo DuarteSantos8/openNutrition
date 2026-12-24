@@ -24,6 +24,11 @@ export function LocalBoot() {
   }, [])
   const t = useT(pickLocale(typeof navigator === 'undefined' ? null : navigator.language))
   const text = step === 'error' ? t('local.boot.failed') : step === 'catalogue' ? t('local.boot.catalogue') : t('local.boot.opening')
+  const wentBack = t('local.wentBack')
+  // comes before the first answer of the database, so this is still on the screen then
+  useEffect(() => {
+    if (step === 'went-back') window.alert(wentBack)
+  }, [step, wentBack])
   // the first start can take a while: the boot screen stays and says what is happening
   useEffect(() => {
     if (step === 'error') hideBoot(true)

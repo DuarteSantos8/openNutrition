@@ -1801,6 +1801,7 @@ const de: Record<MessageKey, string> = {
   'local.boot.failed': 'Die App konnte ihre Datenbank nicht öffnen. Schliess sie ganz und öffne sie nochmal.',
   'local.notOpen': "Dein Tagebuch liess sich nicht öffnen",
   'local.notOpenHint': "Schliess die App ganz und öffne sie nochmal. Hilft das nicht, hol dein letztes Backup zurück.",
+  'local.wentBack': "Das wiederhergestellte Backup lässt sich nicht öffnen. Du siehst wieder dein Tagebuch von davor. Stell das Backup bitte nochmal wieder her.",
   'settings.search': 'Einstellungen durchsuchen',
   'settings.searchNone': 'Nichts gefunden für «{q}».',
   'ai.cost.title': 'Was es kostet',

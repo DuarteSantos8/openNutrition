@@ -32,7 +32,7 @@ const pg_trgm = {
 const HOME = 'opennutrition'
 
 /** How far the start has come, for the page's first screen. */
-export type BootStep = 'opening' | 'catalogue' | 'migrating' | 'ready'
+export type BootStep = 'opening' | 'catalogue' | 'migrating' | 'ready' | 'went-back'
 
 /** What the start spent its time on, in ms since the worker began (read by the tests). */
 export const bootTimes: [string, number][] = []
@@ -259,17 +259,26 @@ async function tidyReplaced(name: string): Promise<void> {
   if (note === null) return
   const left = Number(note.split(' ')[1] ?? 0) + SETTLED - Date.now()
   if (left <= 0 || left > SETTLED) return tidy(name, REPLACED)
-  setTimeout(() => void tidy(name, REPLACED).catch(() => {}), left)
+  // unless yet another one has taken over by then, which notes its own
+  setTimeout(() => void read(REPLACED).then((now) => (now === note ? tidy(name, REPLACED) : undefined)).catch(() => {}), left)
 }
 
-/** The finished database. If it does not open right after it took the place of another one, that one again. */
+/**
+ * The finished database. If it does not open right after it took the place of another one, that one again, but
+ * only when a second try fails too: going back deletes what does not open.
+ */
 async function openNamed(name: string, there: boolean): Promise<DbHandle | null> {
   try {
     if (there) return await ready(await startPatiently(name))
   } catch (e) {
     const before = (await read(REPLACED))?.split(' ')[0]
     if ((e as Error).name === 'NoModificationAllowedError' || !before || before === name || !(await exists(before))) throw e
-    return goBack(name, before)
+    await after(1000)
+    try {
+      return await ready(await startPatiently(name))
+    } catch {
+      return goBack(name, before)
+    }
   }
   const before = (await read(REPLACED))?.split(' ')[0]
   return before && before !== name && !opfsFailed && (await exists(before)) ? goBack(name, before) : null
@@ -280,6 +289,8 @@ async function goBack(from: string, to: string): Promise<DbHandle> {
   await writeFile(NAMED, to)
   await remove(from).catch(() => {})
   await rm(REPLACED, { force: true })
+  // the person has to know: what they see is from before the backup
+  onStep('went-back')
   return h
 }
 

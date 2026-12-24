@@ -3,10 +3,10 @@
 // stand-ins here: `dirs` is what lies on the phone, `die` is the step at which the app is closed.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-interface Dir { rows: number; diary: boolean; tables: boolean; broken?: boolean }
+interface Dir { rows: number; diary: boolean; tables: boolean; broken?: boolean; /** so many openings fail, then it is fine */ fails?: number }
 const w = vi.hoisted(() => ({
   files: new Map<string, string>(),
-  dirs: new Map<string, { rows: number; diary: boolean; tables: boolean; broken?: boolean }>(),
+  dirs: new Map<string, { rows: number; diary: boolean; tables: boolean; broken?: boolean; fails?: number }>(),
   opened: [] as { name: string; spare: number; packed: boolean }[],
   locked: 0, seed: true, storageDown: false, handleDown: false, lookupDown: false, removeDown: false, full: false,
   step: 0, die: 0, dead: false,
@@ -50,7 +50,11 @@ vi.mock('@electric-sql/pglite', () => ({
           step()
           w.dirs.set(this.name, { rows: o.loadDataDir ? 14000 : 0, diary: text.includes('diary'), tables: !!o.loadDataDir })
         }
-        if (w.dirs.get(this.name)!.broken) throw new Error('does not start')
+        const d = w.dirs.get(this.name)!
+        if (d.broken || (d.fails ?? 0) > 0) {
+          if (d.fails) d.fails--
+          throw new Error('does not start')
+        }
       })()
       this.waitReady.catch(() => {})
     }
@@ -238,6 +242,43 @@ describe('restoring a backup', () => {
       expect([...w.dirs], how).toEqual([[HOME, mine]])
       expect([...w.files], how).toEqual([['/.database-name', HOME]])
     }
+  })
+  it('that does not open just once is tried again, and stays', async () => {
+    w.dirs.set(HOME, { ...mine })
+    const m = await load()
+    await m.getDb()
+    await m.restore(backup())
+    const [restored] = [...w.dirs.keys()].filter((n) => n !== HOME)
+    w.dirs.get(restored)!.fails = 1
+    vi.setSystemTime(Date.now() + 3 * 86_400_000)
+    expect((await start()).name).toBe(restored)
+    expect([...w.dirs.keys()]).toEqual([restored])
+  })
+  it('going back to the old one is said', async () => {
+    w.dirs.set(HOME, { ...mine })
+    const m = await load()
+    await m.getDb()
+    await m.restore(backup())
+    w.dirs.get([...w.dirs.keys()].find((n) => n !== HOME)!)!.broken = true
+    const next = await load()
+    const steps: string[] = []
+    next.onBootStep((s) => steps.push(s))
+    await next.getDb()
+    expect(steps.at(-1)).toBe('went-back')
+  })
+  it('twice in a row: the way back from the second one stays until that one is safe, and nothing is left lying', async () => {
+    w.dirs.set(HOME, { ...mine })
+    const m = await load()
+    await m.getDb()
+    await m.restore(backup())
+    await vi.advanceTimersByTimeAsync(100_000)
+    await m.restore(backup())
+    const note = w.files.get('/.database-replaced')
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(w.files.get('/.database-replaced')).toBe(note)
+    expect(w.dirs.size).toBe(2)
+    await vi.advanceTimersByTimeAsync(200_000)
+    expect([...w.dirs.keys()]).toEqual([w.files.get('/.database-name')])
   })
   it('the old one goes once the restored one has been there for a while', async () => {
     w.dirs.set(HOME, { ...mine })
