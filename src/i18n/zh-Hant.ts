@@ -1713,6 +1713,8 @@ const zhHant: Record<MessageKey, string> = {
   'local.boot.catalogue': '正在準備你的食物資料庫。只需要做一次，要稍等一下。',
   'local.boot.opening': '正在開啟你的飲食日記',
   'local.boot.failed': 'App 無法開啟它的資料庫。請完全關閉後再重新開啟。',
+  'local.notOpen': "你的日記打不開",
+  'local.notOpenHint': "請完全關閉應用程式後重新開啟。如果還是不行，請還原最近的備份。",
   'settings.search': '搜尋設定',
   'settings.searchNone': '找不到「{q}」的結果。',
   'ai.cost.title': '費用',

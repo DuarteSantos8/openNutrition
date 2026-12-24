@@ -50,6 +50,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 
 **Fixed**
 - Android, on this phone only: if the battery died or the phone crashed at the wrong moment, the app could stay on "Opening your diary" and never open again. It now puts its files in order by itself.
+- On this phone only: if the diary cannot be opened, the app says so and offers to restore a backup, instead of "Something went wrong".
 - Searching Open Food Facts by name works again. They switched off the old search for apps, so it failed for everyone.
 - "2.000" typed with a thousands separator is two thousand, not 2. (#154, thanks @matheushrc)
 - Products from Open Food Facts are checked again when you scan them and they are older than a week. (#135, thanks @KuanKan410)

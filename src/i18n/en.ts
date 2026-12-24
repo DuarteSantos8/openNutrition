@@ -1792,6 +1792,8 @@ const en = {
   'local.boot.catalogue': 'Setting up your food database. This happens once and takes a moment.',
   'local.boot.opening': 'Opening your diary',
   'local.boot.failed': 'The app could not open its database. Close it fully and open it again.',
+  'local.notOpen': "Your diary did not open",
+  'local.notOpenHint': "Close the app fully and open it again. If that does not help, go back to your last backup.",
   'settings.search': 'Search settings',
   'settings.searchNone': 'Nothing found for “{q}”.',
   'ai.cost.title': 'What it costs',

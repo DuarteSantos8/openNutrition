@@ -1793,6 +1793,8 @@ const it: Record<MessageKey, string> = {
   'local.boot.catalogue': 'Sto preparando il tuo database degli alimenti. Succede una volta sola e richiede un momento.',
   'local.boot.opening': 'Apro il tuo diario',
   'local.boot.failed': 'L\'app non è riuscita ad aprire il suo database. Chiudila del tutto e riaprila.',
+  'local.notOpen': "Il tuo diario non si è aperto",
+  'local.notOpenHint': "Chiudi del tutto l'app e riaprila. Se non basta, torna al tuo ultimo backup.",
   'settings.search': 'Cerca nelle impostazioni',
   'settings.searchNone': 'Nessun risultato per «{q}».',
   'ai.cost.title': 'Quanto costa',

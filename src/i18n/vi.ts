@@ -1752,6 +1752,8 @@ const vi: Record<MessageKey, string> = {
   'local.boot.catalogue': 'Đang chuẩn bị cơ sở dữ liệu thực phẩm. Việc này chỉ diễn ra một lần và mất một chút thời gian.',
   'local.boot.opening': 'Đang mở nhật ký của bạn',
   'local.boot.failed': 'Ứng dụng không mở được cơ sở dữ liệu. Hãy đóng hẳn ứng dụng rồi mở lại.',
+  'local.notOpen': "Không mở được nhật ký của bạn",
+  'local.notOpenHint': "Đóng hẳn ứng dụng rồi mở lại. Nếu vẫn không được, hãy khôi phục bản sao lưu gần nhất.",
   'settings.search': 'Tìm trong cài đặt',
   'settings.searchNone': 'Không tìm thấy gì cho “{q}”.',
   'ai.cost.title': 'Chi phí',

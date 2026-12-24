@@ -1793,6 +1793,8 @@ const de: Record<MessageKey, string> = {
   'local.boot.catalogue': 'Deine Lebensmittel-Datenbank wird eingerichtet. Das passiert einmal und dauert einen Moment.',
   'local.boot.opening': 'Dein Tagebuch wird geöffnet',
   'local.boot.failed': 'Die App konnte ihre Datenbank nicht öffnen. Schliess sie ganz und öffne sie nochmal.',
+  'local.notOpen': "Dein Tagebuch liess sich nicht öffnen",
+  'local.notOpenHint': "Schliess die App ganz und öffne sie nochmal. Hilft das nicht, hol dein letztes Backup zurück.",
   'settings.search': 'Einstellungen durchsuchen',
   'settings.searchNone': 'Nichts gefunden für «{q}».',
   'ai.cost.title': 'Was es kostet',

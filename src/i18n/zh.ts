@@ -1799,6 +1799,8 @@ const zh: Record<MessageKey, string> = {
   'local.boot.catalogue': '正在建立你的食物数据库。这只会发生一次，需要一点时间。',
   'local.boot.opening': '正在打开你的日记',
   'local.boot.failed': '应用无法打开它的数据库。请完全关闭后重新打开。',
+  'local.notOpen': "你的日记打不开",
+  'local.notOpenHint': "请完全关闭应用后重新打开。如果还是不行，请恢复最近的备份。",
   'settings.search': '搜索设置',
   'settings.searchNone': '没有找到“{q}”的结果。',
   'ai.cost.title': '费用',

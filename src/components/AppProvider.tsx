@@ -2,6 +2,7 @@
 // Session, preferences, translations and formatting for every signed-in screen.
 import { IS_LOCAL } from '@/lib/client/local'
 import { LocalBoot } from './LocalBoot'
+import { DiaryNotOpen } from './RestoreBackup'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { loadLocale, translator, type T } from '@/i18n'
@@ -121,6 +122,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   if (!value) {
     if (failed) {
       const t = translator(browserLocale())
+      if (IS_LOCAL && !failed.offline) return <DiaryNotOpen t={t} />
       return (
         <div className="app">
           <div className="empty" style={{ marginTop: '30vh' }}>
