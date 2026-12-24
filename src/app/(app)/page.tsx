@@ -298,10 +298,10 @@ export default function TodayPage() {
           const bare = !m.entries.length && !plan.length && !prev.data?.meals.find((x) => x.id === m.id)?.entries.length && !comp.data?.meals[m.id]?.length
           return (
           <section key={m.id} className={'card !p-0 overflow-hidden' + (m.entries.length ? '' : ' meal-empty') + (bare ? ' meal-bare' : '')} aria-label={m.name}>
-            <div className={'flex items-center gap-3 px-4 ' + (m.entries.length ? 'pt-3 pb-2' : 'py-2.5')}>
+            <div className={'meal-h ' + (m.entries.length ? 'pt-3 pb-2' : 'py-2.5')}>
               <span className="meal-i" style={{ '--tint': MEAL_TINT[mealIcon(m.id, m.name, m.icon)] } as React.CSSProperties} aria-hidden="true"><Icon name={mealIcon(m.id, m.name, m.icon)} /></span>
               <div className="flex-1 min-w-0">
-                <div className="font-semibold text-[1.0625rem]">{m.name}</div>
+                <div className="meal-name">{m.name}</div>
                 <div className="small muted num">
                   {mealGoal(m.id) !== null
                     ? m.entries.length

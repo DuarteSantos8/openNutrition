@@ -880,6 +880,14 @@ button.train-chip::after { content: ''; position: absolute; inset: -9px 0; }
 .meal-i { width: 32px; height: 32px; border-radius: 9px; flex: none; display: grid; place-items: center; color: var(--tint); background: color-mix(in srgb, var(--tint) 16%, transparent); font-size: 1.125rem; }
 .meal-again { border-top: 0.5px solid var(--sep); }
 .meal-again .lrow-t { color: var(--label); }
+/* large text: once the longest word and the calories do not fit side by side, the calories go below */
+.meal-again { flex-wrap: wrap; row-gap: 4px; }
+.meal-again .lrow-m { min-width: min-content; }
+.meal-again .lrow-s { width: 0; min-width: 100%; }
+.meal-again .lrow-v { margin-inline-start: auto; }
+.meal-h { display: flex; align-items: center; gap: 12px; padding-inline: 16px; }
+.meal-name { font-size: 1.0625rem; font-weight: 600; hyphens: auto; overflow-wrap: anywhere; }
+@media (max-width: 359px) { .meal-h { gap: 8px; padding-inline: 12px; } .meal-h .iconbtn + .iconbtn { margin-inline-start: -8px; } }
 .meal-again-i { width: 28px; height: 28px; border-radius: 8px; flex: none; display: grid; place-items: center; color: var(--acc-ink); background: var(--acc-soft); font-size: 0.9375rem; margin-inline-end: 10px; }
 /* Settings, Meal plan: a line and its meal and days under it */
 .plan-line + .plan-line { border-top: 0.5px solid var(--sep); }
