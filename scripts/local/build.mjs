@@ -41,7 +41,8 @@ const phone = {
     b.onLoad({ filter: /\.ts$/ }, async (a) => {
       const to = REPLACE.get(a.path)
       if (!to) return null
-      return { contents: await readFile(to, 'utf8'), loader: 'ts', resolveDir: path.dirname(to) }
+      // point to it, never copy it: worker.ts imports it too, and a second copy would have a state of its own
+      return { contents: `export * from ${JSON.stringify(to)}`, loader: 'ts', resolveDir: path.dirname(to) }
     })
   },
 }
@@ -74,6 +75,9 @@ async function worker() {
   for (const f of ['pglite.wasm', 'pglite.data', 'initdb.wasm']) await cp(path.join(pg, f), path.join(dir, f))
   // not *.gz: Android's packaging unpacks those and drops the ending (local/shims/db.ts)
   await cp(path.join(pg, 'pg_trgm.tar.gz'), path.join(OUT, 'local/pg_trgm.bundle'))
+  // two copies of the database module wait for each other's lock once Postgres has to be opened again
+  const copies = (await readFile(path.join(dir, 'worker.js'), 'utf8')).split('opennutrition-database').length - 1
+  if (copies !== 1) throw new Error(`local/shims/db.ts is in the worker ${copies} times, expected once`)
   const size = (await stat(path.join(dir, 'worker.js'))).size
   const node = Object.keys(res.metafile.inputs).filter((i) => /^node:/.test(i))
   console.log(`worker: ${(size / 1e6).toFixed(1)} MB`, node.length ? `UNRESOLVED NODE: ${node}` : '')
