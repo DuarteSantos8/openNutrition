@@ -50,8 +50,11 @@ export function cleanPlan(plan: MealPlanItem[]): MealPlanItem[] {
     const days = [...new Set(p.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b)
     if (!days.length) continue
     const same = out.find((o) => o.mealId === p.mealId && o.slot === p.slot)
-    if (same) same.days = [...new Set([...same.days, ...days])].sort((a, b) => a - b)
-    else {
+    if (same) {
+      same.days = [...new Set([...same.days, ...days])].sort((a, b) => a - b)
+      // planned once more: it is wanted again, also on a day it was left out
+      delete same.skip
+    } else {
       const { skip, ...line } = p
       const dates = [...new Set(skip ?? [])].sort().slice(-MAX_SKIP)
       out.push({ ...line, days, ...(dates.length ? { skip: dates } : {}) })

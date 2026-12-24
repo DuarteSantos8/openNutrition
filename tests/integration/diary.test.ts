@@ -14,7 +14,8 @@ import { DELETE as delRecipe, GET as getRecipe, PUT as putRecipe } from '@/app/a
 import { GET as savedMeals, POST as saveMeal } from '@/app/api/v1/saved-meals/route'
 import { POST as logMeal } from '@/app/api/v1/saved-meals/[id]/log/route'
 import { DELETE as delMeal } from '@/app/api/v1/saved-meals/[id]/route'
-import { PATCH as patchMe } from '@/app/api/v1/me/route'
+import { GET as getMe, PATCH as patchMe } from '@/app/api/v1/me/route'
+import { PUT as planSkip } from '@/app/api/v1/me/plan/[id]/skip/route'
 import { upsertFoods } from '@/modules/foods/service'
 import { foods } from '@/db/schema'
 import type { NormalizedFood } from '@/modules/sources/types'
@@ -346,3 +347,44 @@ describe('idempotency: concurrency and accounts', () => {
     expect(w.json.error.code).toBe('wrong_account')
   })
 })
+
+describe('a queued write whose meal was removed on another device meanwhile', () => {
+  it('is kept in the snacks, or in the last meal; typed right now it is still refused', async () => {
+    const { user } = (await call(getMe, 'GET', '/x', { cookie: bob.cookie })).json
+    const date = '2026-04-02'
+    const body = { date, mealSlot: 'second', foodId: oats, amount: 40, unit: 'g', sourceKind: 'search' }
+    const queued = (key: string) => ({ 'idempotency-key': key, 'x-outbox-user': bob.id })
+    expect((await call(add, 'POST', '/x', { cookie: bob.cookie, body })).json.error.code).toBe('unknown_meal')
+    const r = await call(add, 'POST', '/x', { cookie: bob.cookie, body, headers: queued('gone-1') })
+    expect(r.status).toBe(201)
+    expect(r.json.entry.mealSlot).toBe('snacks')
+    const again = await call(add, 'POST', '/x', { cookie: bob.cookie, body, headers: queued('gone-1') })
+    expect(again.json.entry.id).toBe(r.json.entry.id)
+    // without snacks: the last one
+    const slots = user.settings.mealSlots.filter((s: { id: string }) => s.id !== 'snacks')
+    await call(patchMe, 'PATCH', '/x', { cookie: bob.cookie, body: { settings: { mealSlots: slots } } })
+    const d = await call(dup, 'POST', '/x', { cookie: bob.cookie, body: { date, mealSlot: 'second' }, headers: queued('gone-2'), params: { id: r.json.entry.id } })
+    expect(d.json.entry.mealSlot).toBe(slots.at(-1).id)
+    const p = await call(patch, 'PATCH', '/x', { cookie: bob.cookie, body: { amount: 55, mealSlot: 'second' }, headers: queued('gone-3'), params: { id: r.json.entry.id } })
+    expect([p.status, p.json.entry.amount]).toEqual([200, 55])
+    const c = await call(copy, 'POST', '/x', { cookie: bob.cookie, body: { fromDate: date, toDate: '2026-04-03', fromMeal: slots.at(-1).id, toMeal: 'second' }, headers: queued('gone-4') })
+    expect(c.json.entries.map((e: { mealSlot: string }) => e.mealSlot)).toEqual(p.json.entry.mealSlot === slots.at(-1).id ? [slots.at(-1).id, slots.at(-1).id] : [slots.at(-1).id])
+  })
+})
+
+describe('meal plan: one meal left out on one day', () => {
+  it('changes that date only, on the plan as it is stored, also with two at once', async () => {
+    const line = (id: string, slot: string) => ({ id, mealId: '00000000-0000-4000-8000-000000000001', slot, days: [0, 1, 2, 3, 4, 5, 6] })
+    await call(patchMe, 'PATCH', '/x', { cookie: alice.cookie, body: { settings: { mealPlan: [line('a', 'breakfast'), line('b', 'lunch')] } } })
+    const skip = (id: string, on: boolean) => call(planSkip, 'PUT', '/x', { cookie: alice.cookie, body: { date: '2026-04-02', skip: on }, params: { id } })
+    await Promise.all([skip('a', true), skip('b', true)])
+    const plan = async () => (await call(getMe, 'GET', '/x', { cookie: alice.cookie })).json.user.settings.mealPlan
+    expect((await plan()).map((p: { skip?: string[] }) => p.skip)).toEqual([['2026-04-02'], ['2026-04-02']])
+    // b is removed on another device; taking a's back leaves that alone, and b does not return
+    await call(patchMe, 'PATCH', '/x', { cookie: alice.cookie, body: { settings: { mealPlan: [{ ...line('a', 'breakfast'), skip: ['2026-04-02'] }, line('c', 'dinner')] } } })
+    await skip('a', false)
+    expect((await skip('b', false)).status).toBe(200)
+    expect(await plan()).toEqual([line('a', 'breakfast'), line('c', 'dinner')])
+  })
+})
+

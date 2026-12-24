@@ -544,7 +544,7 @@ textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 .sel-plain:focus-visible { outline: 2px solid var(--acc-ink); outline-offset: 2px; border-radius: 6px; } /* a select has no caret to show where the keyboard is */
 .save-bar { position: fixed; inset-inline: 16px; max-width: 608px; margin-inline: auto; bottom: calc(84px + var(--sab)); z-index: 40; transform: translateY(16px); opacity: 0; pointer-events: none; transition: transform var(--med) var(--ease), opacity var(--med); margin-bottom: 16px; }
 .save-bar.show { transform: none; opacity: 1; pointer-events: auto; }
-body:has(.save-bar.show) :is(.app, .app-stack > .page, .page-layer > .page) { padding-bottom: calc(170px + var(--sab)); }
+body:has(.save-bar.show) :is(.app:not(.app-stack), .app-stack > .page, .page-layer > .page) { padding-bottom: calc(170px + var(--sab)); }
 @keyframes ringdraw { from { stroke-dasharray: 0 var(--circ); } }
 .ring-draw { animation: ringdraw 1.1s var(--ease) both; }
 .ring-draw.late { animation-delay: 900ms; }

@@ -16,7 +16,9 @@ export default function AddPage() {
   const { t, fmt, user } = useApp()
   const params = useSearchParams()
   const date = params.get('date') ?? localISO()
-  const meal = params.get('meal') ?? defaultMeal(user.settings.mealSlots)
+  const slots = user.settings.mealSlots
+  // a link to a meal that was removed since would be refused when logging
+  const meal = slots.find((s) => s.id === params.get('meal'))?.id ?? defaultMeal(slots)
   const set = (next: { date?: string; meal?: string }) => window.history.replaceState(null, '', `/add?date=${next.date ?? date}&meal=${next.meal ?? meal}`)
   return (
     <>

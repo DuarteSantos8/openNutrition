@@ -1,6 +1,6 @@
 import { copyEntries, copySchema, entryDto } from '@/modules/diary/service'
 import { once } from '@/server/idempotency'
-import { madeAt } from '@/server/queued'
+import { madeAt, queuedMeal } from '@/server/queued'
 import { withUser } from '@/server/api'
 import { body, json, route } from '@/server/http'
 
@@ -8,7 +8,8 @@ import { body, json, route } from '@/server/http'
 export const POST = route(async (req) => {
   const { db, user } = await withUser(req)
   return once(req, db, user.id, async () => {
-    const entries = await copyEntries(db, user, await body(req, copySchema), madeAt(req))
+    const input = await body(req, copySchema)
+    const entries = await copyEntries(db, user, { ...input, toMeal: queuedMeal(req, user, input.toMeal) }, madeAt(req))
     return json({ entries: entries.map(entryDto) }, { status: 201 })
   })
 })

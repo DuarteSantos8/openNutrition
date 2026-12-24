@@ -1817,7 +1817,7 @@ const de: Record<MessageKey, string> = {
   'mplan.skip': "Diesmal nicht: {name}",
   'mplan.skipped': "{name} für diesen Tag ausgelassen",
   'mplan.pause': "Plan pausieren",
-  'mplan.pauseHint': "Auf Reisen? So lange du willst, stehen keine geplanten Mahlzeiten auf Heute.",
+  'mplan.pauseHint': "Auf Reisen? Solange du willst, stehen keine geplanten Mahlzeiten auf Heute.",
   'mplan.pauseOn': "Der Plan läuft am {date} von selbst weiter.",
   'mplan.every': "Diese Mahlzeit planen am",
   'mplan.go': "Planen",

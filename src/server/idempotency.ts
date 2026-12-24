@@ -10,7 +10,8 @@ import type { Db } from '@/db'
 import { idempotencyKeys } from '@/db/schema'
 import { HttpError, json } from './http'
 
-const KEEP_MS = 7 * 86_400_000
+/** longer than somebody travels without a connection: a repeat after that would be logged once more */
+const KEEP_MS = 45 * 86_400_000
 /** a reservation older than this belongs to a request that died with the server */
 const STALE_MS = 2 * 60_000
 

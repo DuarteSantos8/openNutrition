@@ -54,4 +54,10 @@ describe('meal plan', () => {
     const pause = { from: '2026-12-07', to: '2026-12-08' }
     expect(['2026-12-04', '2026-12-07', '2026-12-08', '2026-12-09'].map((d) => plannedOn(plan, d, pause).length)).toEqual([1, 0, 0, 2])
   })
+
+  it('planned once more: back on a day it was left out', () => {
+    const [line, ...rest] = cleanPlan([{ ...plan[0], skip: ['2026-12-07'] }, { ...plan[0], id: 'z' }])
+    expect(rest).toEqual([])
+    expect(line).not.toHaveProperty('skip')
+  })
 })

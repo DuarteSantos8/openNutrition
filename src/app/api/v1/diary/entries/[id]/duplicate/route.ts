@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { duplicateEntry, entryDto } from '@/modules/diary/service'
 import { once } from '@/server/idempotency'
-import { madeAt } from '@/server/queued'
+import { madeAt, queuedMeal } from '@/server/queued'
 import { withUser, type Params } from '@/server/api'
 import { body, json, route } from '@/server/http'
 
@@ -10,6 +10,6 @@ export const POST = route<Params<{ id: string }>>(async (req, { params }) => {
   const { id } = await params
   return once(req, db, user.id, async () => {
     const target = await body(req, z.object({ date: z.iso.date().optional(), mealSlot: z.string().max(32).optional() }))
-    return json({ entry: entryDto(await duplicateEntry(db, user, id, target, madeAt(req))) }, { status: 201 })
+    return json({ entry: entryDto(await duplicateEntry(db, user, id, { ...target, mealSlot: queuedMeal(req, user, target.mealSlot) }, madeAt(req))) }, { status: 201 })
   })
 })

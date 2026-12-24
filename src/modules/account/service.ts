@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises'
 import { ACCENT_IDS } from '@/lib/accent'
 import { cleanToday } from '@/lib/todayLayout'
-import { cleanPlan, MAX_PLAN } from '@/lib/mealPlan'
+import { cleanPlan, MAX_PLAN, withSkip } from '@/lib/mealPlan'
 import { offCountryTag } from '@/lib/offCountry'
 import { cleanGoals } from '@/lib/nutrientGoals'
 import { cleanStats } from '@/lib/statsLayout'
@@ -309,6 +309,21 @@ export async function updateMe(db: Db, user: User, input: z.infer<typeof updateM
     .where(eq(users.id, user.id))
     .returning()
   return legacy && u.settings.fasting ? { ...u, settings: { ...u.settings, fasting: { ...u.settings.fasting, ...legacy } } } : u
+}
+
+/** One date of one line, on the plan as it is stored now: a line changed elsewhere meanwhile stays as it is. */
+export async function skipPlanned(db: Db, userId: string, id: string, date: string, skip: boolean): Promise<User> {
+  return db.transaction(async (tx) => {
+    const [u] = await tx.select().from(users).where(eq(users.id, userId)).for('update')
+    const plan = u.settings.mealPlan ?? []
+    if (!plan.some((p) => p.id === id)) return u
+    const [next] = await tx
+      .update(users)
+      .set({ settings: { ...u.settings, mealPlan: cleanPlan(withSkip(plan, id, date, skip)) }, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+      .returning()
+    return next
+  })
 }
 
 export const changePasswordSchema = z.object({ current: z.string().max(256).default(''), next: z.string().min(10).max(256) })

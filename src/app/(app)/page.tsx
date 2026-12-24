@@ -30,12 +30,12 @@ import { GettingStarted } from '@/components/GettingStarted'
 import { NutrientRows } from '@/components/NutrientRows'
 import { SwipeRow } from '@/components/SwipeRow'
 import { Bar, Empty, ErrorBox, Segmented, Sheet, Skeleton, toast, errorText, Tip } from '@/components/ui'
-import { api, invalidate, useApi } from '@/lib/client/api'
+import { ApiError, api, invalidate, useApi } from '@/lib/client/api'
 import { addDays, localISO, PLAN_DAYS } from '@/lib/client/format'
 import { useSwipeNav } from '@/lib/client/useSwipeNav'
 import { MEAL_TINT, mealIcon, nutrientIcon } from '@/lib/client/icons'
 import { ringColor, ringSpecs, userRings, type RingMetric, type RingValues } from '@/lib/client/rings'
-import type { Day, Entry, Food, StackItem, Targets, Totals } from '@/lib/client/types'
+import type { Day, Entry, Food, StackItem, Targets, Totals, User } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
 import type { NutrientCode, NutrientMap } from '@/lib/nutrients/registry'
 import { syncDayToHealth } from '@/lib/client/appleHealth'
@@ -43,13 +43,13 @@ import { proteinFeedings, sessionKcal, usualStartMinutes } from '@/lib/training'
 import { todayHidden, todayVisible, type TodayCard } from '@/lib/todayLayout'
 import { moreNutrients, overviewColumns, overviewTiles, type OverviewTile, COMPACT_ROWS, hasBars, isCompact } from '@/lib/overviewLayout'
 import { NUTRIENT_BY_CODE } from '@/lib/nutrients/registry'
-import { isLogged, newPlanId, plannedOn, weekdayOf, withSkip, type MealPlanItem } from '@/lib/mealPlan'
+import { isLogged, newPlanId, plannedOn, weekdayOf, type MealPlanItem } from '@/lib/mealPlan'
 import { usePatchMe } from './settings/usePatchMe'
 import { markPeeked, peekDue, tourOpen, useTour } from '@/lib/client/tour'
 import { nudgeSideways } from '@/lib/client/peek'
 
 export default function TodayPage() {
-  const { t, fmt, user } = useApp()
+  const { t, fmt, user, setUser } = useApp()
   const params = useSearchParams()
   const today = localISO()
   // the past, today and up to a week of planning; anything further in the URL lands on today
@@ -150,14 +150,17 @@ export default function TodayPage() {
       const m = p.slot === slot && day.data && !isLogged(p, day.data.meals.flatMap((x) => x.entries)) ? savedMeals.data?.items.find((x) => x.id === p.mealId) : undefined
       return m ? [{ p, m }] : []
     })
-  const patchPlan = usePatchMe()
-  // Undo comes a few seconds later: it changes the plan as it is then
-  const planNow = useRef(user.settings.mealPlan)
-  useEffect(() => {
-    planNow.current = user.settings.mealPlan
-  })
+  // the server changes this one date only: the plan on this page may be older than the stored one
   async function skipPlanned(p: MealPlanItem, name: string) {
-    const skip = (on: boolean) => patchPlan({ settings: { mealPlan: withSkip(planNow.current ?? [], p.id, date, on) } })
+    const skip = async (on: boolean) => {
+      try {
+        setUser((await api<{ user: User }>(`/api/v1/me/plan/${p.id}/skip`, { method: 'PUT', body: { date, skip: on } })).user)
+        return true
+      } catch (e) {
+        toast(e instanceof ApiError && e.offline ? t('fast.err.offline') : errorText(e, t), true)
+        return false
+      }
+    }
     setTicking(p.id)
     if (await skip(true)) toast(t('mplan.skipped', { name }), false, { label: t('common.undo'), run: () => void skip(false) })
     setTicking(null)

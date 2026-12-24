@@ -60,3 +60,30 @@ test('plan a meal and tick it off', async ({ page }) => {
   await page.goto(`/?date=${iso(7)}`)
   await expect(tick).toBeVisible()
 })
+
+test('leaving out planned meals: two in a row, and Undo after the plan was changed', async ({ page }) => {
+  await page.request.post('/api/v1/auth/register', { data: { email: `skip-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Skip' } })
+  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true, gettingStartedDone: true } } })
+  const plan = []
+  for (const [i, name] of ['Oats', 'Eggs'].entries()) {
+    const e = await page.request.post('/api/v1/diary/entries', { data: { date: iso(-9), mealSlot: 'breakfast', custom: { name, nutrients: { energy: 200 } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })
+    const m = await page.request.post('/api/v1/saved-meals', { data: { name, entryIds: [(await e.json()).entry.id] } })
+    plan.push({ id: `p${i}`, mealId: (await m.json()).meal.id, slot: 'breakfast', days: [0, 1, 2, 3, 4, 5, 6] })
+  }
+  const save = (mealPlan: unknown[]) => page.request.patch('/api/v1/me', { data: { settings: { mealPlan } } })
+  const stored = async () => (await (await page.request.get('/api/v1/me')).json()).user.settings.mealPlan.map((p: { id: string; skip?: string[] }) => `${p.id} ${p.skip?.length ?? 0}`)
+  await save(plan)
+  await page.route('**/api/v1/me/plan/**', async (r) => {
+    await new Promise((ok) => setTimeout(ok, 400))
+    await r.continue()
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Not this time: Oats' }).click()
+  await page.getByRole('button', { name: 'Not this time: Eggs' }).click()
+  await expect(page.locator('.plan-wait')).toHaveCount(0)
+  expect(await stored()).toEqual(['p0 1', 'p1 1'])
+  // Oats is taken off the plan elsewhere: Undo for Eggs does not bring it back
+  await save([{ ...plan[1], skip: [iso(0)] }])
+  await page.getByRole('button', { name: 'Undo' }).last().click()
+  await expect.poll(stored).toEqual(['p1 0'])
+})
