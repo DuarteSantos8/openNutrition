@@ -166,8 +166,12 @@ export class SafeFs extends OpfsAhpFS {
     super(name, options)
     this.#dir = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(name)
   }
-  /** PGlite empties the list and writes it anew: the copy is complete on the disk before that begins. */
+  /**
+   * PGlite empties the list and writes it anew. Before that, everything the new one names is on the disk
+   * (what is missing later counts as lost, see `mend`), and so is a complete copy.
+   */
   override async checkpointState(): Promise<void> {
+    this.settle()
     await put(await this.#dir(), COPY, JSON.stringify(this.state))
     await super.checkpointState()
   }

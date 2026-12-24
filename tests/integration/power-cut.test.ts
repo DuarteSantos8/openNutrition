@@ -15,9 +15,11 @@ it.each(Array.from({ length: runs }, (_, i) => from + i))('three power cuts, see
   const rand = random(seed)
   const phone = new Phone(rand)
   vi.stubGlobal('navigator', { storage: { getDirectory: async () => phone.dir() } })
+  let fs!: SafeFs
   const start = async () => {
     if (phone.dirs.has('db')) await mend(await phone.dir().getDirectoryHandle('db'))
-    const db = new PGlite({ fs: new SafeFs('db', { initialPoolSize: 1250, maintainedPoolSize: 150 }), debug: (process.env.DBG ? 1 : 0) as 0 })
+    fs = new SafeFs('db', { initialPoolSize: 1250, maintainedPoolSize: 150 })
+    const db = new PGlite({ fs, debug: (process.env.DBG ? 1 : 0) as 0 })
     await db.waitReady
     return db
   }
@@ -32,6 +34,8 @@ it.each(Array.from({ length: runs }, (_, i) => from + i))('three power cuts, see
     let open: number | null = null
     while (!phone.off) {
       const what = rand()
+      // the list of files is written anew once a minute; here a minute can be over any time
+      if (rand() < 0.15) fs.lastCheckpoint = 0
       const old = [...saved].filter(([, kcal]) => kcal !== null)
       open = null
       if (what < 0.7 || !old.length) {
