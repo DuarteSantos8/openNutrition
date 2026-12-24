@@ -167,7 +167,7 @@ export default function StatsPage() {
           tiles: data && (
             <div className="tiles">
               <div className="tile"><div className="l"><Icon name="calendar" />{t('insights.tile.logged')}</div><div className="v">{data.consistency.loggedDays}<small> / {data.consistency.days}</small></div></div>
-              <div className="tile"><div className="l"><Icon name="flame" />{t('insights.tile.streak')}</div><div className="v">{data.consistency.currentStreak}<small> {t('insights.tile.days')}</small></div></div>
+              <div className="tile"><div className="l"><Icon name="flame" />{t('insights.tile.streak')}</div><div className="v">{data.consistency.currentStreak}<small> {t(data.consistency.currentStreak === 1 ? 'insights.tile.day' : 'insights.tile.days')}</small></div></div>
               <div className="tile"><div className="l"><Icon name="chartLine" />{t('insights.tile.avgEnergy')}</div><div className="v">{avgEnergy !== null ? fmt.energyNum(avgEnergy) : '–'}<small> {fmt.energyUnit}</small></div></div>
               <div className="tile"><div className="l"><Icon name="scale" />{t('insights.tile.weight')}</div><div className="v" style={{ fontSize: '1.375rem' }}>{wDelta === null ? '–' : `${wDelta > 0 ? '+' : ''}${fmt.num(fmt.weightValue(wDelta), 1)} ${fmt.weightUnit}`}</div></div>
             </div>
@@ -274,7 +274,7 @@ export default function StatsPage() {
                 color={drinkMetric === 'water' ? 'var(--rc-sky)' : drinkMetric === 'alcohol' ? 'var(--purple)' : '#a2785c'}
                 unit={drinkMetric === 'water' ? 'l' : drinkMetric === 'alcohol' ? 'g' : 'mg'}
                 goal={drinkMetric === 'water' && lastTargets?.water ? lastTargets.water / 1000 : null}
-                formatValue={(v) => fmt.num(v, drinkMetric === 'water' ? 1 : 0)}
+                formatValue={(v) => fmt.num(v, drinkMetric === 'water' ? 2 : 0)}
                 label={t(`nutrient.${drinkMetric}` as MessageKey)}
               />
             </section>

@@ -124,11 +124,13 @@ export function LineChart({
       ticks.push({ t: +m, txt: monthName(m.getMonth()) })
       m = new Date(m.getFullYear(), m.getMonth() + 1, 1)
     }
-    if (ticks.length === 0 && !single) {
-      for (let i = 0; i <= 2; i++) {
-        const tv = t0 + ((t1 - t0) * i) / 2
-        const dd = new Date(tv)
-        ticks.push({ t: tv, txt: dd.getDate() + ' ' + monthName(dd.getMonth()), anchor: i === 0 ? 'start' : i === 2 ? 'end' : 'middle' })
+    if (ticks.length === 0) {
+      const day = (tv: number) => new Date(tv).getDate() + ' ' + monthName(new Date(tv).getMonth())
+      // one day: its date under the dot; two days: no third label that repeats one of them
+      if (day(t0) === day(t1)) ticks.push({ t: t0, txt: day(t0), anchor: 'middle' })
+      else {
+        const mid = (t0 + t1) / 2
+        ticks.push({ t: t0, txt: day(t0), anchor: 'start' }, ...(day(mid) !== day(t0) && day(mid) !== day(t1) ? [{ t: mid, txt: day(mid) }] : []), { t: t1, txt: day(t1), anchor: 'end' })
       }
     }
     const every = Math.max(1, Math.ceil(ticks.length / 7))
@@ -203,7 +205,7 @@ export function LineChart({
             })
           ) : (
             <>
-              {lastClosed && <polygon points={`${P.l},${H - P.b} ${poly} ${X(lastClosed.t).toFixed(1)},${H - P.b}`} fill={`url(#${gid})`} />}
+              {lastClosed && !single && closed.length > 1 && <polygon points={`${P.l},${H - P.b} ${poly} ${X(lastClosed.t).toFixed(1)},${H - P.b}`} fill={`url(#${gid})`} />}
               {closed.length > 1 && <polyline points={poly} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />}
               {tail.length > 1 && <polyline className="lc-open" points={line(tail)} fill="none" stroke={color} strokeWidth="2" strokeDasharray="4 4" strokeLinecap="round" opacity=".75" />}
               {last.open ? (
