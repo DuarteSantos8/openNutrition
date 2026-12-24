@@ -78,7 +78,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Food logged offline keeps the time it was logged, and saved meals can be logged offline.
 - Android: the back button closes an open sheet first instead of leaving the page.
 - The microphone in "Describe a meal" works in browsers again, and is hidden in the apps, where it never did.
-- A supplement taken on a day without food counts. "Nothing logged yet" only shows for a new account. The first week and month in Stats are shown whole. (#122, #123 and #148 by @Borgna02, thanks!)
+- A supplement taken on a day without food counts, in the rings and in what is left when you add food. "Nothing logged yet" only shows for a new account. The first week and month in Stats are shown whole. (#122, #123 and #148 by @Borgna02, thanks! Also #174, thanks @Gitoffomalawn)
 - Searching Open Food Facts no longer takes the whole screen down when something between the app and your server, such as a proxy, answers with something unexpected. You see an error next to the search instead.
 - The weekly check-in counts a fast of 24 hours or more that you recorded, even with nothing eaten. Those days were skipped, which made your burn look too high. Automatic fasts do not count, they could be days you forgot to log.
 - Small phones: long words no longer run out of the buttons on Add food, and no cut-off words next to the rings.

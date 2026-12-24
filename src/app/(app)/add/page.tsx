@@ -57,7 +57,7 @@ function LeftOver({ date }: { date: string }) {
   const add = (c: 'energy' | 'protein' | 'carbohydrate' | 'fat', label: string, text: (v: number) => string) => {
     const goal = tg[c]
     if (!goal) return
-    items.push({ k: c, label, left: goal - (totals.count === 0 ? 0 : (totals.totals[c] ?? 0)), text })
+    items.push({ k: c, label, left: goal - (totals.totals[c] ?? 0), text })
   }
   add('energy', '', (v) => fmt.energy(v))
   add('protein', t('macro.p'), (v) => `${fmt.num(v, 0)} g`)
