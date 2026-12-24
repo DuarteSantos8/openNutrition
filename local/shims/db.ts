@@ -168,12 +168,32 @@ async function start(name: string, loadDataDir?: Blob, spare = 150): Promise<Sta
   return { client, close }
 }
 
-/** The page before this one may still be holding the files for a moment (a reload): wait for it. */
+/** How long a page waits for the one before it, in ms. */
+const PATIENCE = 30_000
+let alone: Promise<void> | null = null
+/**
+ * One page at a time has the database. The one before (a reload, or Android made the screen anew) may still be
+ * busy with it, or just making it: nothing is touched before its lock is free, the moment it is really gone.
+ */
+function onlyMe(): Promise<void> {
+  const locks = (globalThis.navigator as Navigator | undefined)?.locks
+  if (!locks) return Promise.resolve()
+  alone ??= new Promise<void>((ok) => {
+    // kept until this page is gone
+    locks.request('opennutrition-database', () => (ok(), new Promise<never>(() => {}))).catch(() => ok())
+  })
+  let late: ReturnType<typeof setTimeout>
+  const giveUp = new Promise<never>((_, no) => (late = setTimeout(() => no(new Error('another page has the database')), PATIENCE)))
+  return Promise.race([alone, giveUp]).finally(() => clearTimeout(late))
+}
+
+/** Its files are let go a moment after it: wait for them too. */
 async function startPatiently(name: string, spare?: number): Promise<Started> {
   for (let left = 8; ; left--) {
     try {
       return await start(name, undefined, spare)
     } catch (e) {
+      mark(`failed: ${String(e).slice(0, 200)}`)
       if (!left || (e as Error).name !== 'NoModificationAllowedError') throw e
       await after(500)
     }
@@ -360,6 +380,10 @@ async function untouched(client: PGlite): Promise<boolean> {
 
 export async function createDb(): Promise<DbHandle> {
   onStep('opening')
+  await onlyMe().catch((e: Error) => {
+    mark(`failed: ${e.message}`)
+    throw e
+  })
   const named = (await read(NAMED)) ?? ((await read(SEEDED)) === null ? null : HOME)
   const there = await exists(named ?? HOME)
   if (named !== null) {

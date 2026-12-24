@@ -85,6 +85,18 @@ public class MainActivity extends BridgeActivity {
         Channel.handle(this, intent);
     }
 
+    /**
+     * Android sometimes throws the screen away and makes it anew (another text size, or just after the phone
+     * started). Capacitor ends the page only once it is taken off its window: one that was not on it yet lived on
+     * unseen, kept the on-phone database for itself, and the new page could not open the diary.
+     */
+    @Override
+    public void onDestroy() {
+        WebView page = bridge == null ? null : bridge.getWebView();
+        super.onDestroy();
+        if (page != null && !page.isAttachedToWindow()) page.destroy();
+    }
+
     RemoteBridge remoteBridge() {
         return remoteBridge;
     }
