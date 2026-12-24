@@ -1388,6 +1388,19 @@ function AccountPage() {
   const patch = usePatchMe()
   const router = useRouter()
   const sessions = useApi<{ sessions: { current: boolean; lastSeenAt: string; userAgent: string | null }[] }>('/api/v1/me/sessions')
+  // this one first, then what was used last
+  const devices = [...(sessions.data?.sessions ?? [])].sort((a, b) => Number(b.current) - Number(a.current) || b.lastSeenAt.localeCompare(a.lastSeenAt))
+  const [allDevices, setAllDevices] = useState(false)
+  async function signOutOthers() {
+    if (!window.confirm(t('settings.signOutOthersAsk'))) return
+    try {
+      await api('/api/v1/me/sessions', { method: 'DELETE' })
+      invalidate('/api/v1/me/sessions')
+      toast(t('settings.signedOutOthers'))
+    } catch (e) {
+      toast(errorText(e, t), true)
+    }
+  }
   const [name, setName] = useState(user.displayName)
   const [pwOpen, setPwOpen] = useState(false)
   const [delOpen, setDelOpen] = useState(false)
@@ -1468,10 +1481,11 @@ function AccountPage() {
       {!noLogin && (
         <>
       <Section title={t('settings.sessions')}>
-        {sessions.data?.sessions.map((s, i) => (
+        {devices.slice(0, allDevices ? undefined : 4).map((s, i) => (
           <Row key={i} icon="globe" tint="var(--blue)" title={deviceName(s.userAgent)} subtitle={`${fmt.date(s.lastSeenAt.slice(0, 10))}${s.current ? ` · ${t('settings.current')}` : ''}`} />
         ))}
-        <Row title={<span className="text-acc-ink">{t('settings.signOutOthers')}</span>} onClick={async () => { await api('/api/v1/me/sessions', { method: 'DELETE' }); invalidate('/api/v1/me/sessions'); toast(t('common.saved')) }} />
+        {!allDevices && devices.length > 4 && <Row title={<span className="text-acc-ink">{t('settings.sessionsMore', { n: devices.length - 4 })}</span>} onClick={() => setAllDevices(true)} />}
+        {devices.length > 1 && <Row title={<span className="text-acc-ink">{t('settings.signOutOthers')}</span>} onClick={signOutOthers} />}
       </Section>
       <Section footer={t('settings.deleteHint')}>
         <Row icon="trash" tint="var(--red)" title={t('settings.delete')} danger onClick={() => setDelOpen(true)} />
