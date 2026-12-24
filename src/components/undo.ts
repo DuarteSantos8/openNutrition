@@ -27,6 +27,8 @@ export function undoToast(answers: Logged[], text: string, t: T) {
 /** Undo a delete: the entry comes back as it was, in its place and with its time, numbers and plan (`was`; an older server reads the rest). */
 export function againBody(e: Entry) {
   const s = e.snapshot
+  // for an older server only, which is stricter about lengths than an import was
+  const rest = { name: e.name.slice(0, 200), brand: e.brand?.slice(0, 120), source: s.source, basisUnit: s.basisUnit, nutrients: s.nutrients, servings: s.servings.slice(0, 20).map((x) => ({ ...x, label: x.label.slice(0, 80) })), defaultServingId: s.defaultServingId, license: s.license, attribution: s.attribution }
   return {
     date: e.date,
     mealSlot: e.mealSlot,
@@ -36,9 +38,9 @@ export function againBody(e: Entry) {
     sourceKind: e.sourceKind === 'import' ? 'copy' : e.sourceKind,
     aiAnalysisId: e.aiAnalysisId,
     estimated: e.estimated,
-    note: e.note,
-    was: { position: e.position, createdAt: e.createdAt, savedMealId: e.savedMealId, snapshot: s },
-    ...(e.recipeId ? { recipeId: e.recipeId } : e.foodId ? { foodId: e.foodId } : { snapshot: { name: e.name, brand: e.brand, source: s.source, basisUnit: s.basisUnit, nutrients: s.nutrients, servings: s.servings, defaultServingId: s.defaultServingId, license: s.license, attribution: s.attribution } }),
+    note: e.note?.slice(0, 500),
+    was: { position: e.position, createdAt: e.createdAt, savedMealId: e.savedMealId, name: e.name, brand: e.brand, note: e.note, nutrients: e.nutrients, nutrientFlags: e.nutrientFlags, equivalentQuantity: e.equivalentQuantity, equivalentUnit: e.equivalentUnit, snapshot: s },
+    ...(e.recipeId ? { recipeId: e.recipeId } : e.foodId ? { foodId: e.foodId } : { snapshot: rest }),
   }
 }
 export async function logAgain(e: Entry) {

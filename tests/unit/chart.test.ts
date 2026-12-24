@@ -43,5 +43,12 @@ describe('axisSteps', () => {
       expect(lines.at(-1)!).toBeLessThanOrEqual(min + range + 1e-6 * (1 + min + range))
     }
   })
+  it('has no steps finer than its labels', () => {
+    const one = (v: number) => v.toFixed(1)
+    // weights of 80.1 and 80.2: no line at 80.15 that says 80.2
+    expect(axisSteps(80.088, 80.212, one)).toEqual([80.1, 80.2])
+    expect(axisSteps(67.51, 68.39, one)).toEqual([67.6, 67.8, 68, 68.2])
+    expect(axisSteps(1999.8, 2000.3, (v) => v.toFixed(0))).toEqual([2000])
+  })
   it('has nothing to say about no range at all', () => expect(axisSteps(5, 5)).toEqual([]))
 })

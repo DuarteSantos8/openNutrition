@@ -102,12 +102,8 @@ export function LineChart({
 
   const grid: React.ReactNode[] = []
   if (axes) {
-    let above = ''
-    for (const v of axisSteps(ymin, ymax)) {
-      // whole numbers over a tiny range: the same label twice says nothing
+    for (const v of axisSteps(ymin, ymax, formatValue)) {
       const text = formatValue(v)
-      if (text === above) continue
-      above = text
       const y = Y(v)
       grid.push(
         <g key={'y' + v}>

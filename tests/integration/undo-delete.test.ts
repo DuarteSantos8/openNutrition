@@ -80,4 +80,31 @@ describe('undo of a deleted entry', () => {
     const after = await lunch(date)
     expect(after.map((e) => [e.name, e.nutrients, e.createdAt, e.foodId])).toEqual(before.map((e) => [e.name, e.nutrients, e.createdAt, null]))
   })
+  it('keeps the numbers an import brought, and importing the file again adds nothing', async () => {
+    const date = '2026-12-13'
+    const apple = await food('Undo apple', { nutrients: { energy: 300 } })
+    const e = await log({ date, foodId: apple.id, amount: 180, unit: 'g' })
+    // a line of an export that found its food: the food's snapshot, but the numbers of the export
+    await h.db.update(diaryEntries).set({ sourceKind: 'import', name: 'Apple, from the export', nutrients: { energy: 95, vitamin_c: 8 }, nutrientFlags: {} }).where(eq(diaryEntries.id, e.id))
+    const [gone] = await lunch(date)
+    await drop(e.id)
+    await log(againBody(gone))
+    expect((await lunch(date)).map(same)).toEqual([{ ...same(gone), sourceKind: 'copy' }])
+  })
+  it('works in a meal that is no longer in the settings, and with a very long amount', async () => {
+    const date = '2026-12-14'
+    const e = await log({ date, custom: { name: 'Lunch out', nutrients: { energy: 700 } }, amount: 1, unit: 'serving', sourceKind: 'custom' })
+    const [now] = await h.db.select().from(diaryEntries).where(eq(diaryEntries.id, e.id))
+    await h.db.update(diaryEntries).set({ mealSlot: 'gone_by_now', name: 'n'.repeat(300), snapshot: { ...now.snapshot, name: 'n'.repeat(300), servings: [{ id: 'entry', label: 'x'.repeat(200), quantity: 1, unit: 'serving' }] } }).where(eq(diaryEntries.id, e.id))
+    const [row] = await h.db.select().from(diaryEntries).where(eq(diaryEntries.id, e.id))
+    await drop(e.id)
+    const back = await log(againBody(JSON.parse(JSON.stringify(row))))
+    expect(back).toMatchObject({ mealSlot: 'gone_by_now', name: 'n'.repeat(300), nutrients: { energy: 700 } })
+  })
+  it('takes nothing that was never in a diary', async () => {
+    const e = await log({ date: '2026-12-15', custom: { name: 'Lunch out', nutrients: { energy: 700 } }, amount: 1, unit: 'serving', sourceKind: 'custom' })
+    const ok = againBody(e)
+    for (const bad of [{ position: 2147483647 }, { createdAt: '9999-01-01T00:00:00Z' }, { createdAt: '0000-01-01T00:00:00Z' }, { name: 'a\0b' }, { nutrients: { energy: 1e300 } }])
+      expect((await call(addEntry, 'POST', '/api/v1/diary/entries', { cookie: alice.cookie, body: { ...ok, was: { ...ok.was, ...bad } } })).status, JSON.stringify(bad)).toBe(400)
+  })
 })

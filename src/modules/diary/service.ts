@@ -41,25 +41,37 @@ const clientSnapshot = z.object({
   attribution: z.string().max(300).nullish(),
 })
 
+// Postgres keeps no NUL in a text
+const anyText = (max: number) => z.string().max(max).refine((s) => !s.includes('\0'), 'Not a text')
+const anyFlags = z.record(z.string(), z.enum(['trace', 'estimated', 'derived', 'calculated', 'partial'])).default({})
+const anyNutrients = z.record(z.string(), z.number().max(1e12))
+
 /**
- * Undo of a delete: how the entry was. Its own numbers count, not what the food says by now, and it
- * goes back to its place, its time and its plan. The limits are wide: whatever was in the diary
- * must be able to return to it.
+ * Undo of a delete: how the entry was. Its own numbers count, not what the food says by now (an import
+ * brings numbers of its own), and it goes back to its place, its time and its plan. The limits are wide:
+ * whatever was in the diary must be able to return to it.
  */
 const wasSchema = z.object({
-  position: z.number().int().min(0),
-  createdAt: z.iso.datetime({ offset: true }),
+  position: z.number().int().min(0).max(1_000_000),
+  createdAt: z.iso.datetime({ offset: true }).refine((d) => { const y = new Date(d).getUTCFullYear(); return y >= 1970 && y < 2200 }, 'Not a time'),
   savedMealId: z.uuid().nullish(),
+  name: anyText(2000).min(1),
+  brand: anyText(2000).nullish(),
+  note: anyText(5000).nullish(),
+  nutrients: anyNutrients,
+  nutrientFlags: anyFlags,
+  equivalentQuantity: z.number().max(1e12).nullish(),
+  equivalentUnit: z.enum(['g', 'ml']).nullish(),
   snapshot: z.object({
-    source: z.string(),
-    sourceId: z.string().nullish(),
-    name: z.string().min(1).max(2000),
-    brand: z.string().max(2000).nullish(),
+    source: anyText(40),
+    sourceId: anyText(200).nullish(),
+    name: anyText(2000).min(1),
+    brand: anyText(2000).nullish(),
     basisUnit: z.enum(['g', 'ml', 'serving']),
-    nutrients: z.record(z.string(), z.number()),
-    flags: z.record(z.string(), z.enum(['trace', 'estimated', 'derived', 'calculated', 'partial'])).default({}),
+    nutrients: anyNutrients,
+    flags: anyFlags,
     density: z.number().positive().nullish(),
-    servings: z.array(z.object({ id: z.string(), label: z.string(), quantity: z.number(), unit: z.enum(['g', 'ml', 'serving']) })).max(500).default([]),
+    servings: z.array(z.object({ id: anyText(200), label: anyText(2000), quantity: z.number().max(1e12), unit: z.enum(['g', 'ml', 'serving']) })).max(500).default([]),
     defaultServingId: z.string().nullish(),
     packageQuantity: z.object({ quantity: z.number(), unit: z.enum(['g', 'ml']) }).nullish(),
     license: z.string().nullish(),
@@ -207,10 +219,13 @@ export async function nextPosition(db: Db, userId: string, date: string, slot: s
 
 /** `at`: when it was logged on the phone, for an entry the offline outbox sends later. */
 export async function addEntry(db: Db, user: User, input: AddEntryInput, at = new Date()): Promise<DiaryEntry> {
-  assertSlot(user, input.mealSlot)
-  const snapshot = await resolveSnapshot(db, user, input)
-  const computed = computeEntry(snapshot, input.amount, input.unit)
   const { was } = input
+  // the day still shows a meal that is no longer in the settings, so an entry can also return to it
+  if (!was) assertSlot(user, input.mealSlot)
+  const snapshot = await resolveSnapshot(db, user, input)
+  const computed = was
+    ? { nutrients: cleanNutrients(was.nutrients), nutrientFlags: was.nutrientFlags, equivalentQuantity: was.equivalentQuantity ?? null, equivalentUnit: was.equivalentUnit ?? null }
+    : computeEntry(snapshot, input.amount, input.unit)
   const [meal] = was?.savedMealId ? await db.select({ id: savedMeals.id }).from(savedMeals).where(and(eq(savedMeals.id, was.savedMealId), eq(savedMeals.userId, user.id))) : []
   const [row] = await db
     .insert(diaryEntries)
@@ -223,15 +238,15 @@ export async function addEntry(db: Db, user: User, input: AddEntryInput, at = ne
       foodId: snapshot.foodId,
       recipeId: snapshot.recipeId ?? null,
       sourceKind: input.sourceKind as EntrySourceKind,
-      name: snapshot.name,
-      brand: snapshot.brand,
+      name: was?.name ?? snapshot.name,
+      brand: was ? (was.brand ?? null) : snapshot.brand,
       amount: input.amount,
       unit: input.unit,
       ...computed,
       snapshot,
       estimated: input.estimated || (!was && input.sourceKind === 'ai_photo'),
       aiAnalysisId: input.aiAnalysisId ?? null,
-      note: input.note ?? null,
+      note: (was ? was.note : input.note) ?? null,
       createdAt: was ? new Date(was.createdAt) : at,
     })
     .returning()

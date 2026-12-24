@@ -1265,6 +1265,9 @@ function LinkOpenGymSheet() {
 
 type OgStatus = { linked: false; suggestion: string | null } | { linked: true; baseUrl: string; remoteName: string | null; lastSyncAt: string | null; lastError: string | null; imported: number }
 
+/** The row that was tapped is gone: the focus goes on to what took its place. */
+const focusIt = (el: HTMLElement | null) => el?.focus({ preventScroll: true })
+
 function OpenGymSection() {
   const { t, fmt } = useApp()
   const st = useApi<OgStatus>('/api/v1/integration/opengym')
@@ -1311,7 +1314,7 @@ function OpenGymSection() {
         ) : !open ? (
           <Row icon="dumbbell" tint="var(--acc)" title={t('og.connect')} subtitle={t('og.connectHint')} chevron onClick={() => setTapped(true)} />
         ) : (
-          <div className="p-4">
+          <div className="p-4 outline-none" tabIndex={-1} ref={tapped ? focusIt : undefined}>
             <p className="small muted mb-3">{t('og.intro')}</p>
             <label className="lbl" htmlFor="og-url">{t('og.server')}</label>
             <div className="flex gap-2 mb-1">

@@ -52,7 +52,7 @@ export default function ShoppingPage() {
       {r.data && r.data.items.length > 0 && (
         <section className="sect-b mb-3">
           {r.data.items.map((i) => {
-            const key = `${i.name}|${i.unit}`
+            const key = `${i.foodId ?? ''}|${i.name}|${i.unit}`
             const n = i.quantity ?? i.times
             const on = isBought(ticks, key, n)
             return (
