@@ -11,7 +11,7 @@ import { MIGRATIONS } from '../migrations.gen'
 import { sha256 } from './crypto'
 import { LocalBuffer } from './buffer'
 import { readFile, rm, writeFile } from './fs'
-import { mend, SafeFs } from './poolFs'
+import { mend, SafeFs, SETTLED } from './poolFs'
 
 export type Db = PostgresJsDatabase<typeof schema>
 
@@ -209,7 +209,10 @@ const NAMED = '/.database-name'
 const SEEDED = '/.catalogue-loaded'
 /** The name of a database that is being made. Still noted at the next start: it broke off, nobody ever used it. */
 const MAKING = '/.database-in-the-making'
-/** The name of a database that another one is replacing, until it is deleted. */
+/**
+ * The name of a database that another one is replacing, and since when. It stays until the new one has been there
+ * long enough to survive a hard stop: should that one not open before, the old one is still there.
+ */
 const REPLACED = '/.database-replaced'
 
 const EMPTY_SPARE = 400
@@ -241,29 +244,61 @@ async function remove(name: string): Promise<void> {
   )
 }
 
-/** Clears away what an earlier start could not finish. `name` is the finished database, if there is one. */
-async function tidy(name: string | null): Promise<void> {
-  for (const note of [MAKING, REPLACED]) {
-    const other = await read(note)
-    if (other === null) continue
-    // without a finished one, the replacement never happened
-    if (other !== name && !(note === REPLACED && name === null)) await remove(other)
-    await rm(note, { force: true })
+/** Deletes the database a note names, then the note. `name` is the finished database, if there is one: never that one. */
+async function tidy(name: string | null, note: typeof MAKING | typeof REPLACED): Promise<void> {
+  const other = (await read(note))?.split(' ')[0]
+  if (other === undefined) return
+  // without a finished one, the replacement never happened
+  if (other !== name && !(note === REPLACED && name === null)) await remove(other)
+  await rm(note, { force: true })
+}
+
+/** The one that was replaced goes, once the new one is safe. */
+async function tidyReplaced(name: string): Promise<void> {
+  const note = await read(REPLACED)
+  if (note === null) return
+  const left = Number(note.split(' ')[1] ?? 0) + SETTLED - Date.now()
+  if (left <= 0 || left > SETTLED) return tidy(name, REPLACED)
+  setTimeout(() => void tidy(name, REPLACED).catch(() => {}), left)
+}
+
+/** The finished database. If it does not open right after it took the place of another one, that one again. */
+async function openNamed(name: string, there: boolean): Promise<DbHandle | null> {
+  try {
+    if (there) return await ready(await startPatiently(name))
+  } catch (e) {
+    const before = (await read(REPLACED))?.split(' ')[0]
+    if ((e as Error).name === 'NoModificationAllowedError' || !before || before === name || !(await exists(before))) throw e
+    return goBack(name, before)
   }
+  const before = (await read(REPLACED))?.split(' ')[0]
+  return before && before !== name && !opfsFailed && (await exists(before)) ? goBack(name, before) : null
+}
+
+async function goBack(from: string, to: string): Promise<DbHandle> {
+  const h = await ready(await startPatiently(to))
+  await writeFile(NAMED, to)
+  await remove(from).catch(() => {})
+  await rm(REPLACED, { force: true })
+  return h
 }
 
 /**
  * A new database, with the catalogue or from a backup, that takes the place of `old`. Until it is
  * finished the old one stays as it is, whatever happens; broken off, the next start clears the rest away.
+ * An old one with a diary in it stays a little longer (REPLACED).
  */
-async function make(packed: Blob | null, old: string | null): Promise<DbHandle> {
+async function make(packed: Blob | null, old: string | null, diary = false): Promise<DbHandle> {
   const name = (await exists(HOME)) ? `${HOME}-${Date.now()}` : HOME
   await writeFile(MAKING, name)
   let h: DbHandle | null = null
   try {
     h = await ready(await start(name, packed ?? undefined, EMPTY_SPARE))
     if (packed) {
-      if (old !== null) await writeFile(REPLACED, old)
+      if (old !== null) {
+        await tidy(old, REPLACED)
+        await writeFile(REPLACED, `${old} ${Date.now()}`)
+      }
       await writeFile(NAMED, name)
     }
     // without the catalogue it is not finished: a later start tries again (see createDb)
@@ -271,10 +306,10 @@ async function make(packed: Blob | null, old: string | null): Promise<DbHandle> 
   } catch (e) {
     await h?.close()
     // whatever was noted last decides which of the two stays
-    await read(NAMED).then((named) => tidy(named ?? old)).catch(() => {})
+    await read(NAMED).then((named) => tidy(named ?? old, MAKING)).catch(() => {})
     throw e
   }
-  if (packed) await tidy(name).catch(() => {})
+  if (packed) await (diary ? tidyReplaced(name) : tidy(name, REPLACED)).catch(() => {})
   return h
 }
 
@@ -307,15 +342,22 @@ export async function createDb(): Promise<DbHandle> {
   const named = (await read(NAMED)) ?? ((await read(SEEDED)) === null ? null : HOME)
   const there = await exists(named ?? HOME)
   if (named !== null) {
-    await tidy(named).catch(() => {})
-    if (there) return ready(await startPatiently(named))
+    await tidy(named, MAKING).catch(() => {})
+    const h = await openNamed(named, there)
+    if (h) {
+      await tidyReplaced((await read(NAMED)) ?? named).catch(() => {})
+      return h
+    }
     // it was finished once and is not found: only trust that when the storage itself answered
     if (opfsFailed) throw opfsFailed
     return make(await catalogue(), null)
   }
   // nothing was ever finished: what is noted as in the making was never used by anybody
   const broken = await read(MAKING)
-  if (broken !== null) await tidy(null)
+  if (broken !== null) {
+    await tidy(null, MAKING)
+    await tidy(null, REPLACED)
+  }
   if (!there || broken === HOME) return make(await catalogue(), null)
   // One without a note: from before there were notes, or made without the catalogue. Look before
   // anything is changed, and only what is empty is replaced.
@@ -397,7 +439,7 @@ export async function restore(file: Blob): Promise<void> {
   const restored = (async () => {
     await (await before?.catch(() => null))?.close()
     const old = (await read(NAMED)) ?? ((await exists(HOME)) ? HOME : null)
-    return make(file, old)
+    return make(file, old, true)
   })()
   g.__onDb = restored
   await restored.catch((e) => {

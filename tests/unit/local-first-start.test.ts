@@ -85,7 +85,7 @@ const backup = () => new Blob([Uint8Array.from([0x1f, 0x8b]), 'diary'])
 
 beforeEach(() => {
   Object.assign(w, { files: new Map(), dirs: new Map(), opened: [], locked: 0, seed: true, storageDown: false, handleDown: false, lookupDown: false, removeDown: false, full: false, die: 0 })
-  vi.useFakeTimers({ toFake: ['setTimeout'], shouldAdvanceTime: true, advanceTimeDelta: 400 })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'Date'], shouldAdvanceTime: true, advanceTimeDelta: 400 })
   vi.stubGlobal('navigator', {
     userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140',
     storage: { getDirectory: async () => {
@@ -196,6 +196,8 @@ describe('restoring a backup', () => {
       w.die = 0
       const { name } = await start()
       expect(w.dirs.get(name)!.diary, `closed at step ${at}`).toBe(true)
+      vi.setSystemTime(Date.now() + 200_000)
+      await start()
       expect(w.dirs.size, `closed at step ${at}`).toBe(1)
       seen.add(name === HOME ? 'old' : 'restored')
       if (!died) return expect(seen).toEqual(new Set(['old', 'restored']))
@@ -218,8 +220,33 @@ describe('restoring a backup', () => {
     w.removeDown = true
     await m.restore(backup())
     w.removeDown = false
+    vi.setSystemTime(Date.now() + 200_000)
     const { name } = await start()
     expect(name).not.toBe(HOME)
     expect([...w.dirs.keys()]).toEqual([name])
+  })
+  it('when the restored one is gone after a hard stop right away, the old one comes back', async () => {
+    for (const how of ['broken', 'gone']) {
+      Object.assign(w, { files: new Map([['/.database-name', HOME]]), dirs: new Map([[HOME, { ...mine }]]) })
+      const m = await load()
+      await m.getDb()
+      await m.restore(backup())
+      const [restored] = [...w.dirs.keys()].filter((n) => n !== HOME)
+      if (how === 'broken') w.dirs.get(restored)!.broken = true
+      else w.dirs.delete(restored)
+      expect((await start()).name, how).toBe(HOME)
+      expect([...w.dirs], how).toEqual([[HOME, mine]])
+      expect([...w.files], how).toEqual([['/.database-name', HOME]])
+    }
+  })
+  it('the old one goes once the restored one has been there for a while', async () => {
+    w.dirs.set(HOME, { ...mine })
+    const m = await load()
+    await m.getDb()
+    await m.restore(backup())
+    expect(w.dirs.size).toBe(2)
+    await vi.advanceTimersByTimeAsync(200_000)
+    expect([...w.dirs.keys()]).not.toContain(HOME)
+    expect(w.dirs.size).toBe(1)
   })
 })

@@ -1,6 +1,7 @@
 // The web view's private file system as a phone that can go off at any moment sees it: everything has a
-// version in memory and one on the disk. `flush` makes one file's contents safe. When the phone goes off,
-// what was not flushed is there, gone, or there in part, by chance.
+// version in memory and one on the disk. `flush` makes one file's contents safe, but not that the file is there:
+// Chromium notes new and removed files in a LevelDB that it never syncs (sandbox_directory_database.cc), so for
+// a while they are only in memory. When the phone goes off, what was not safe is there, gone, or there in part.
 export type Rand = () => number
 export const random = (seed: number): Rand => () => {
   seed = (seed + 0x6d2b79f5) | 0
@@ -10,6 +11,8 @@ export const random = (seed: number): Rand => () => {
 }
 
 const PAGE = 4096
+/** How long the system may keep new and removed files to itself, in ms. */
+const LATE = 40_000
 const named = (name: string) => Object.assign(new Error(name), { name })
 
 class Entry {
@@ -21,8 +24,8 @@ class Entry {
   resized = false
   /** The smallest it has been since: nothing old is left beyond that. */
   low = 0
-  /** Whether the entry in the folder is safe yet. */
-  safe = false
+  /** Back in the folder after a removal that did not reach the disk; the file itself is gone. */
+  hollow = false
   open = false
 }
 
@@ -31,6 +34,8 @@ export class Phone {
   dirs = new Set<string>([''])
   flushes = 0
   private writes = 0
+  /** New and removed files, in order; they reach the disk in this order too. */
+  private folder: { at: number; path: string; removed: boolean }[] = []
   private cutAt = Infinity
   /** What is on the disk after the power cut, once it has happened. The app runs on and knows nothing of it. */
   private left: Map<string, Entry> | null = null
@@ -53,14 +58,18 @@ export class Phone {
   restart() {
     this.files = this.left ?? this.remains()
     this.left = null
+    this.folder = []
     this.cutAt = Infinity
   }
 
   private remains(): Map<string, Entry> {
     const left = new Map<string, Entry>()
+    const late = this.folder.filter((o) => Date.now() - o.at < LATE)
+    const undone = late.slice(Math.floor(this.rand() * (late.length + 1))).reverse()
+    const lost = new Set(undone.filter((o) => !o.removed).map((o) => o.path))
+    for (const o of undone) if (o.removed && !lost.has(o.path)) left.set(o.path, Object.assign(new Entry(), { hollow: true }))
     for (const [path, f] of this.files) {
-      // the entry and the contents of a file reach the disk independently of each other
-      if (!f.safe && this.rand() < 0.5) continue
+      if (lost.has(path)) continue
       const all = this.rand()
       // nothing of it arrived, some of it, or everything
       const size = all < 0.3 ? f.disk.length : f.size
@@ -71,7 +80,7 @@ export class Phone {
         const end = Math.min(at + PAGE, size, f.size)
         if (all >= 0.3 && at < end && (all > 0.8 || this.rand() < 0.5)) next.set(f.now.subarray(at, end), at)
       }
-      left.set(path, Object.assign(new Entry(), { now: next, size, low: size, disk: next.slice(), safe: true }))
+      left.set(path, Object.assign(new Entry(), { now: next, size, low: size, disk: next.slice(), hollow: f.hollow }))
     }
     return left
   }
@@ -85,10 +94,12 @@ export class Phone {
       name: path.split('/').pop()!,
       getFile: async () => {
         const f = get()
+        if (f.hollow) throw named('NotFoundError')
         return new Blob([f.now.slice(0, f.size)])
       },
       createSyncAccessHandle: async () => {
         const f = get()
+        if (f.hollow) throw named('NotFoundError')
         if (f.open) throw named('NoModificationAllowedError')
         f.open = true
         return {
@@ -125,7 +136,7 @@ export class Phone {
           flush: () => {
             this.flushes++
             if (f.dirty.size || f.resized) f.disk = f.now.slice(0, f.size)
-            Object.assign(f, { dirty: new Set(), resized: false, safe: true, low: f.size })
+            Object.assign(f, { dirty: new Set(), resized: false, low: f.size })
           },
           close: () => void (f.open = false),
         }
@@ -152,11 +163,13 @@ export class Phone {
         if (!this.files.has(at(n))) {
           if (!o?.create) throw named('NotFoundError')
           this.files.set(at(n), new Entry())
+          this.folder.push({ at: Date.now(), path: at(n), removed: false })
         }
         return this.handle(at(n))
       },
       removeEntry: async (n: string) => {
         if (!this.files.delete(at(n))) throw named('NotFoundError')
+        this.folder.push({ at: Date.now(), path: at(n), removed: true })
       },
       entries: () => this.list(here()),
       [Symbol.asyncIterator]: () => this.list(here()),

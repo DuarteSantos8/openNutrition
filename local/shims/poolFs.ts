@@ -4,13 +4,24 @@
 // - a file in the list that never reached the disk: the start waits for ever, without an error;
 // - a last line that is only half there, or no list at all (it is emptied once a minute, to be written anew):
 //   it never starts again;
-// - data that Postgres takes for written but that is not: Postgres refuses to start.
+// - data that Postgres takes for written but that is not: Postgres refuses to start;
+// - a file that was made shortly before is gone altogether, flushed or not. Chromium notes new and removed files
+//   in a database that it never syncs, and PGlite puts the newest of its spare files to use first.
 // `mend` puts list and files in order before PGlite looks at them, and `SafeFs` sees to it that everything
 // is on the disk in the order Postgres relies on. tests/integration/power-cut.test.ts tries it out.
 import { OpfsAhpFS } from '@electric-sql/pglite/opfs-ahp'
 
 const LIST = 'state.txt'
 const COPY = 'state.copy.txt'
+
+/** After this long the system has written down by itself that a file is there (Linux: some 35 s), in ms. */
+export const SETTLED = 120_000
+
+/** When PGlite made a file: the first part of its name. */
+const madeAt = (name: string) => parseInt(name, 16) + 1704063600
+const settled = (name: string) => Math.abs(Date.now() - madeAt(name)) > SETTLED
+/** Newest first: PGlite takes the last one. */
+const newestFirst = (a: string, b: string) => madeAt(b) - madeAt(a) || (a < b ? 1 : -1)
 
 /** Only workers have it, so TypeScript's page types leave it out. */
 interface SyncFile {
@@ -31,13 +42,13 @@ async function text(dir: FileSystemDirectoryHandle, name: string): Promise<strin
   }
 }
 
-/** Written completely or not at all counts for the reader: a list that does not parse is not used. */
-async function put(dir: FileSystemDirectoryHandle, name: string, what: string) {
+/** Written completely or not at all counts for the reader: a list that does not parse is not used. The first `keep` bytes stay as they are. */
+async function put(dir: FileSystemDirectoryHandle, name: string, what: string, keep = 0) {
   const file = (await dir.getFileHandle(name, { create: true })) as unknown as { createSyncAccessHandle: () => Promise<SyncFile> }
   const h = await file.createSyncAccessHandle()
   try {
-    h.truncate(0)
-    h.write(new TextEncoder().encode(what), { at: 0 })
+    h.truncate(keep)
+    h.write(new TextEncoder().encode(what), { at: keep })
     h.flush()
   } finally {
     h.close()
@@ -125,7 +136,8 @@ export async function mend(dir: FileSystemDirectoryHandle): Promise<void> {
     throw e
   }
   const found = await text(dir, LIST)
-  const list = readable(found) ?? readable(await text(dir, COPY))
+  const own = readable(found)
+  const list = own ?? readable(await text(dir, COPY))
   const there = new Map<string, FileSystemFileHandle>()
   for await (const [name, h] of data as unknown as AsyncIterable<[string, FileSystemFileHandle]>) there.set(name, h)
   if (list === null) {
@@ -134,18 +146,47 @@ export async function mend(dir: FileSystemDirectoryHandle): Promise<void> {
     for (const h of there.values()) if ((await h.getFile()).size > 0) throw new ListLostError('the list of the database files is lost')
     return
   }
-  if (list !== found) await put(dir, LIST, list)
   const { used, spare, held } = contents(list)
-  // A file that already held something when the list was last written as a whole stays missing: made anew,
-  // its loss would go unnoticed. What came after that is in Postgres' own log.
-  // The ones in use are written, not just named: the next hard stop must not take them away again.
-  await Promise.all([...spare].filter((name) => !there.has(name)).map((name) => data.getFileHandle(name, { create: true })))
-  await Promise.all([...used.values()].filter((name) => !there.has(name) && !held.has(name)).map((name) => put(data, name, '')))
+  const changes: string[] = []
+  const note = (opp: string, ...args: unknown[]) => changes.push('\n' + JSON.stringify({ opp, args }))
   // a spare file has to be empty, else its old contents turn up in the next file it is used for
-  await Promise.all([...spare].map(async (name) => {
-    const h = there.get(name)
-    if (h && (await h.getFile()).size > 0) await put(data, name, '')
+  const good = await Promise.all([...spare].map(async (name) => {
+    try {
+      const h = there.get(name)
+      if (!h) return null
+      if ((await h.getFile()).size > 0) await put(data, name, '')
+      return name
+    } catch (e) {
+      // in the folder, but the file itself is gone
+      if (missing(e)) return null
+      throw e
+    }
   }))
+  const usable = new Set(good.filter((n) => n !== null))
+  for (const name of spare) if (!usable.has(name)) note('deletePoolFile', name)
+  const ready = [...usable].filter(settled).sort(newestFirst)
+  // A file that already held something when the list was last written as a whole stays missing: made anew,
+  // its loss would go unnoticed. What came after that is in Postgres' own log; an old spare file takes its
+  // place, a new one could be gone again after the next hard stop.
+  for (const [path, name] of used) {
+    if (held.has(name)) continue
+    const here = await there.get(name)?.getFile().catch((e) => {
+      if (missing(e)) return null
+      throw e
+    })
+    if (here) continue
+    const instead = ready.pop()
+    if (!instead) {
+      if (there.has(name)) await data.removeEntry(name)
+      await put(data, name, '')
+      continue
+    }
+    note('unlink', path)
+    note('deletePoolFile', name)
+    note('createFileNode', path, { type: 'file', lastModified: Date.now(), mode: 32768, backingFilename: instead })
+  }
+  if (own === null) await put(dir, LIST, list + changes.join(''))
+  else if (changes.length || list !== found) await put(dir, LIST, changes.join(''), new TextEncoder().encode(list).length)
 }
 
 const LOG = '/pg_wal'
@@ -163,6 +204,8 @@ export class SafeFs extends OpfsAhpFS {
   #unsafe = new Set<string>()
   #logUnsafe = false
   #paths = new Map<number, string>()
+  /** When the copy of the list was made, if that was just now. */
+  #copyMade: number | null = null
   constructor(name: string, options: ConstructorParameters<typeof OpfsAhpFS>[1]) {
     super(name, options)
     this.#dir = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(name)
@@ -173,8 +216,19 @@ export class SafeFs extends OpfsAhpFS {
    */
   override async checkpointState(): Promise<void> {
     this.settle()
-    await put(await this.#dir(), COPY, JSON.stringify(this.state))
-    await super.checkpointState()
+    const dir = await this.#dir()
+    this.#copyMade ??= await dir.getFileHandle(COPY).then(() => 0, () => Date.now())
+    await put(dir, COPY, JSON.stringify(this.state))
+    // a copy that is new itself is nothing to rely on yet: until then the list just goes on
+    if (Math.abs(Date.now() - this.#copyMade) > SETTLED) await super.checkpointState()
+    else this.lastCheckpoint = Date.now()
+  }
+
+  /** New spare files wait at the back until all older ones are used, and none is ever removed. */
+  override async maintainPool(size = this.maintainedPoolSize): Promise<void> {
+    if (this.state.pool.length >= size) return
+    await super.maintainPool(size)
+    this.state.pool.sort(newestFirst)
   }
 
   override open(path: string, flags?: string, mode?: number): number {

@@ -9,11 +9,17 @@ import { Phone, random } from '../helpers/crash-opfs'
 const from = Number(process.env.POWER_FROM ?? 1)
 const runs = Number(process.env.POWER_CUTS ?? 2)
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 it.each(Array.from({ length: runs }, (_, i) => from + i))('three power cuts, seed %i', async (seed) => {
   const rand = random(seed)
   const phone = new Phone(rand)
+  let passed = 0
+  const real = Date.now
+  vi.spyOn(Date, 'now').mockImplementation(() => real() + passed)
   vi.stubGlobal('navigator', { storage: { getDirectory: async () => phone.dir() } })
   let fs!: SafeFs
   const start = async () => {
@@ -26,6 +32,8 @@ it.each(Array.from({ length: runs }, (_, i) => from + i))('three power cuts, see
 
   let db = await start()
   await db.exec('create table meals (id int primary key, kcal int, note text); create index on meals (kcal)')
+  // the very first minutes of a new database are not promised: all its files are new
+  passed += 180_000
   const saved = new Map<number, number | null>()
   let id = 0
   for (let round = 0; round < 3; round++) {
@@ -36,6 +44,7 @@ it.each(Array.from({ length: runs }, (_, i) => from + i))('three power cuts, see
       const what = rand()
       // the list of files is written anew once a minute; here a minute can be over any time
       if (rand() < 0.15) fs.lastCheckpoint = 0
+      if (rand() < 0.3) passed += Math.floor(rand() * 30_000)
       const old = [...saved].filter(([, kcal]) => kcal !== null)
       open = null
       if (what < 0.7 || !old.length) {

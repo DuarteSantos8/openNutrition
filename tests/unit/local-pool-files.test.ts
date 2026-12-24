@@ -28,8 +28,8 @@ function folder(files: Record<string, string>, data?: Record<string, string>) {
   const handle = (of: Record<string, string>, n: string) => ({
     getFile: async () => ({ size: of[n].length, text: async () => of[n] }),
     createSyncAccessHandle: async () => ({
-      truncate: () => void (of[n] = ''),
-      write: (d: Uint8Array) => ((of[n] = new TextDecoder().decode(d)), d.length),
+      truncate: (size: number) => void (of[n] = of[n].slice(0, size)),
+      write: (d: Uint8Array) => ((of[n] += new TextDecoder().decode(d)), d.length),
       flush() {},
       close() {},
     }),
@@ -45,10 +45,22 @@ describe('the list of the database files', () => {
     expect(data).toEqual({ [A]: '17', [B]: '', [C]: '' })
   })
 
-  it('a spare file that never reached the disk is made again', async () => {
+  it('a spare file that never reached the disk is struck off the list', async () => {
+    const files = { 'state.txt': `${state}\n${op('createPoolFile', D)}` }
     const data: Record<string, string> = { [A]: '17', [B]: '' }
-    await mend(folder({ 'state.txt': `${state}\n${op('createPoolFile', D)}` }, data))
-    expect(data).toEqual({ [A]: '17', [B]: '', [C]: '', [D]: '' })
+    await mend(folder(files, data))
+    expect(data).toEqual({ [A]: '17', [B]: '' })
+    expect([...contents(files['state.txt']).spare]).toEqual([B])
+  })
+
+  it('a new file that never reached the disk gets an old spare one instead', async () => {
+    const files = { 'state.txt': `${state}\n${op('createPoolFile', D)}\n${op('createFileNode', '/base/1', node(D))}` }
+    const data: Record<string, string> = { [A]: '17', [B]: '', [C]: '' }
+    await mend(folder(files, data))
+    const { used, spare } = contents(files['state.txt'])
+    expect(used.get('/base/1')).toBe(B)
+    expect([...spare]).toEqual([C])
+    expect(data).toEqual({ [A]: '17', [B]: '', [C]: '' })
   })
 
   it('one that held data and is gone is not replaced by an empty one', async () => {
