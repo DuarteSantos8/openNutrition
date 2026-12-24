@@ -49,7 +49,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - The period picker in Stats stays at the top while you scroll. (#150 by @Borgna02, thanks!)
 
 **Fixed**
-- Android, on this phone only: if the battery died or the phone crashed at the wrong moment, the app could stay on "Opening your diary" and never open again. It now puts its files in order by itself.
+- Android, on this phone only: after the phone went off without warning (empty battery, crash), the app could stay on "Opening your diary" and never open again. New files are now made safe first, and a diary stuck this way can open again after the update.
 - On this phone only: if the diary cannot be opened, the app says so and offers to restore a backup, instead of "Something went wrong".
 - Searching Open Food Facts by name works again. They switched off the old search for apps, so it failed for everyone.
 - "2.000" typed with a thousands separator is two thousand, not 2. (#154, thanks @matheushrc)

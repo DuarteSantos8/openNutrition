@@ -23,6 +23,12 @@ const settled = (name: string) => Math.abs(Date.now() - madeAt(name)) > SETTLED
 /** Newest first: PGlite takes the last one. */
 const newestFirst = (a: string, b: string) => madeAt(b) - madeAt(a) || (a < b ? 1 : -1)
 
+/**
+ * Files Postgres makes again by itself when they are not there: its cache of the catalogue (written anew at a
+ * start, so often lost), the maps of free and visible space, the note of the running server.
+ */
+const EXPENDABLE = /\/(pg_internal\.init(\.\d+)?|postmaster\.(pid|opts)|\d+_(fsm|vm))$/
+
 /** Only workers have it, so TypeScript's page types leave it out. */
 interface SyncFile {
   truncate: (size: number) => void
@@ -169,12 +175,18 @@ export async function mend(dir: FileSystemDirectoryHandle): Promise<void> {
   // its loss would go unnoticed. What came after that is in Postgres' own log; an old spare file takes its
   // place, a new one could be gone again after the next hard stop.
   for (const [path, name] of used) {
-    if (held.has(name)) continue
+    const expendable = EXPENDABLE.test(path)
+    if (held.has(name) && !expendable) continue
     const here = await there.get(name)?.getFile().catch((e) => {
       if (missing(e)) return null
       throw e
     })
     if (here) continue
+    if (expendable) {
+      note('unlink', path)
+      note('deletePoolFile', name)
+      continue
+    }
     const instead = ready.pop()
     if (!instead) {
       if (there.has(name)) await data.removeEntry(name)

@@ -69,6 +69,15 @@ describe('the list of the database files', () => {
     expect(Object.keys(data)).toEqual([B, C])
   })
 
+  it('one that Postgres makes again by itself is struck off, however long it was there', async () => {
+    const cache = JSON.stringify({ root: { type: 'directory', lastModified: 1, mode: 16384, children: { PG_VERSION: node(A), 'pg_internal.init': node(D), '1249_vm': node(C), 1249: node('18f0a1b2c3d-00000005') } }, pool: [B] })
+    const files = { 'state.txt': cache }
+    await mend(folder(files, { [A]: '17', [B]: '' }))
+    const { used, spare } = contents(files['state.txt'])
+    expect([...used.keys()].sort()).toEqual(['/1249', '/PG_VERSION'])
+    expect([...spare]).toEqual([B])
+  })
+
   it('follows what happened to the files since the list was written', () => {
     const after = (...ops: string[]) => {
       const { used, spare } = contents([state, ...ops].join('\n'))
