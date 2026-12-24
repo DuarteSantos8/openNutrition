@@ -13,6 +13,8 @@ test('a recipe keeps its notes and links back to its page', async ({ page }) => 
   await expect(page.getByRole('link', { name: 'Open the original page' })).toHaveAttribute('href', 'https://example.test/bread')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect.poll(notes).toBe('220 °C, 40 minutes\nhttps://example.test/bread')
+  // saving goes back to where the recipe was opened from
+  await page.waitForURL('about:blank')
 
   await page.goto(`/recipes/${id}`)
   await expect(page.getByLabel('Notes')).toHaveValue(/220 °C/)
