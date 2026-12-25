@@ -31,6 +31,7 @@ import { NutrientRows } from '@/components/NutrientRows'
 import { SwipeRow } from '@/components/SwipeRow'
 import { Bar, Empty, ErrorBox, Segmented, Sheet, Skeleton, toast, errorText, Tip } from '@/components/ui'
 import { ApiError, api, invalidate, useApi, useFirstAnswers } from '@/lib/client/api'
+import { forgetDrafts } from '@/lib/client/unsaved'
 import { shortName } from '@/lib/client/foodName'
 import { foodWaiting } from '@/lib/client/outbox'
 import { addDays, localISO, PLAN_DAYS } from '@/lib/client/format'
@@ -189,6 +190,7 @@ export default function TodayPage() {
   async function removeEntry(e: Entry) {
     try {
       await api(`/api/v1/diary/entries/${e.id}`, { method: 'DELETE' })
+      forgetDrafts(e.id)
       // an entry that never reached the server is simply gone (its placeholder cannot be re-logged)
       toast(t('dash.gone', { name: e.name }), false, e.pending ? undefined : { label: t('common.undo'), run: () => void restoreEntry(e) })
       foodChanged()
@@ -489,17 +491,17 @@ export default function TodayPage() {
         entry={editing ?? undefined}
         date={date}
         meal={editing?.mealSlot ?? 'breakfast'}
-        footer={
+        footer={(leave) =>
           editing && (
             <div className="grid grid-cols-2 gap-2 mt-2">
               {canCorrect(editing) && (
-                <button className="btn col-span-2" onClick={() => { setCorrecting(editing); setEditing(null) }}><Icon name="pencil" /> {t('entry.correct')}</button>
+                <button className="btn col-span-2" onClick={() => { setCorrecting(editing); leave() }}><Icon name="pencil" /> {t('entry.correct')}</button>
               )}
               <button
                 className="btn"
                 onClick={() => {
                   void onceAtATime(editing.id, () => duplicateEntry(editing))
-                  setEditing(null)
+                  leave()
                 }}
               >
                 <Icon name="copy" /> {t('common.duplicate')}
@@ -1022,6 +1024,7 @@ function WaterCard({ day, goal, date, onEdit }: { day?: Day; goal?: number; date
   const undo = async (e: Entry) => {
     try {
       await api(`/api/v1/diary/entries/${e.id}`, { method: 'DELETE' })
+      forgetDrafts(e.id)
       toast(t('common.deleted'), false, e.pending ? undefined : { label: t('common.undo'), run: () => void logAgain(e).catch((err) => toast(errorText(err, t), true)) })
       invalidate('/api/v1/diary/', '/api/v1/analytics/')
     } catch (e) {

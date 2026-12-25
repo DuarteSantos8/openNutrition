@@ -241,8 +241,10 @@ test('an offer goes to the meal it came from, and is gone once that entry was sa
   await row('Rice cooked').click()
   await amount.fill('100')
   await page.keyboard.press('Escape')
-  // opened again by hand while the offer is there: the offer still brings the change
+  // opened again by hand meanwhile: the offer waits behind the sheet, and still brings the change
   await row('Rice cooked').click()
+  await expect(keep).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await keep.click()
   await expect(amount).toHaveValue('100')
   await page.keyboard.press('Escape')

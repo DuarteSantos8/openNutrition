@@ -9,9 +9,10 @@ import { SwipeRow } from '@/components/SwipeRow'
 import Icon from '@/components/Icon'
 import { ScanBox } from '@/components/ScanBox'
 import { SupplementLabel } from '@/components/SupplementParts'
-import { DatePill, dismissToast, Empty, ErrorBox, Header, Sheet, Skeleton, Stepper, Switch, toast, errorText, Tip } from '@/components/ui'
+import { DatePill, Empty, ErrorBox, Header, Sheet, Skeleton, Stepper, Switch, toast, errorText, Tip } from '@/components/ui'
 import { nativeRemindersAvailable, syncNativeReminders } from '@/lib/client/nativeReminders'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
+import { forgetDrafts, formBorn, offerBack, unsavedText } from '@/lib/client/unsaved'
 import { normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
 import { addDays, dayOf, localISO, relDay } from '@/lib/client/format'
 import { repeatIntakePayload } from '@/lib/client/supplements'
@@ -62,7 +63,7 @@ export default function SupplementsPage() {
 
   const take = (i: StackItem, time: string | null, servings: number) => takeDoses([{ supplementId: i.supplementId, servings, date, scheduledTime: time }], t)
   async function removeFromStack(i: StackItem) {
-    dropPlanOffer()
+    forgetDrafts(planId(i.supplementId))
     try {
       await api(`/api/v1/stack/${i.id}`, { method: 'DELETE' })
       toast(t('supp.removed', { name: i.supplement.name }), false, {
@@ -444,11 +445,8 @@ function FixSheet({ intake: h, time: was, onClose }: { intake: Intake; time: str
   )
 }
 
-/** The last "not saved yet" about a plan: gone as soon as a product is opened again or taken off the stack. */
-const planOffer = { id: 0 }
-function dropPlanOffer() {
-  dismissToast(planOffer.id)
-}
+/** What an unsaved change to a plan is offered back under. */
+const planId = (supplementId: string) => 'plan:' + supplementId
 
 function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: Supplement; item: StackItem | null; mode: 'log' | 'manage' } | null; date: string; onClose: () => void; onChanged: () => void }) {
   const { t, user } = useApp()
@@ -462,10 +460,14 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
   const [counts, setCounts] = useState(item?.countsTowardTotals ?? true)
   const [fav, setFav] = useState(item?.favourite ?? false)
   const [busy, setBusy] = useState(false)
-  const shown = !!data
+  // a save that took long must not close the next product; one that fails after closing offers itself again
+  const here = useRef(false)
+  const born = useRef(0)
   useEffect(() => {
-    if (shown) dropPlanOffer()
-  }, [shown])
+    here.current = true
+    born.current ||= formBorn()
+    return () => void (here.current = false)
+  }, [])
   if (!data) return null
   const s = data.supplement
   const logMode = data.mode === 'log'
@@ -481,15 +483,18 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
     try {
       if (item) await api(`/api/v1/stack/${item.id}`, { method: 'PATCH', body: { schedule, countsTowardTotals: counts, favourite: fav } })
       else await api('/api/v1/stack', { body: { supplementId: s.id, schedule, countsTowardTotals: counts, favourite: fav } })
+      forgetDrafts(planId(s.id), born.current)
       onChanged()
       toast(t('common.saved'))
-      if (leave) onClose()
+      if (leave && here.current) onClose()
     } catch (e) {
       toast(errorText(e, t), true)
+      if (!here.current) offerPlan()
     } finally {
       setBusy(false)
     }
   }
+  const offerPlan = () => offerBack({ id: planId(s.id), owner: planId, born: born.current }, unsavedText(s.name, t('recipe.notSaved')), t('common.save'), () => void saveStack(false))
   // closed with a change to the plan that is not saved: one tap on the message still saves it.
   // When logging, the number is for this one dose and no change to the plan.
   function close() {
@@ -497,17 +502,18 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
     const now = { times: typed && newTime ? [...new Set([...times, newTime])] : times, days, servings: servings ?? item?.schedule?.servings ?? 1 }
     const changed = item && !logMode && !busy && (counts !== item.countsTowardTotals || fav !== item.favourite || plan(now) !== plan({ times: [], days: [], servings: 1, ...item.schedule }))
     onClose()
-    if (changed) planOffer.id = toast(t('recipe.notSaved'), false, { label: t('common.save'), run: () => void saveStack(false), ms: 10_000 })
+    if (changed) offerPlan()
   }
   async function logNow() {
     if (!servings) return
     // counts as the next scheduled dose of the day that is still open
     const next = item?.today.doses.find((d) => !d.taken)?.time ?? null
-    if (await takeDoses([{ supplementId: s.id, servings, date, countsTowardTotals: counts, scheduledTime: next }], t)) onClose()
+    if (await takeDoses([{ supplementId: s.id, servings, date, countsTowardTotals: counts, scheduledTime: next }], t) && here.current) onClose()
   }
   async function remove() {
     if (!item) return
     await api(`/api/v1/stack/${item.id}`, { method: 'DELETE' })
+    forgetDrafts(planId(s.id))
     onChanged()
     onClose()
   }

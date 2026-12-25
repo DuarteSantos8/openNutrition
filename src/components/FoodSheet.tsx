@@ -150,7 +150,8 @@ export interface FoodSheetProps {
   sourceKind?: string
   favourite?: boolean
   onLogged?: () => void
-  footer?: ReactNode
+  /** `leave` closes the sheet as a tap beside it does: a change not saved yet is offered back */
+  footer?: (leave: () => void) => ReactNode
 }
 
 interface EntryDraft { id: string; amount: number | null; unit: string; mealSlot: string; day: string; estimated: boolean }
@@ -162,14 +163,18 @@ export function FoodSheet(props: FoodSheetProps) {
   const [updated, setUpdated] = useState<SheetFood | null>(null)
   const isUpdated = !!updated && !!props.food && updated.foodId === props.food.foodId
   const food = isUpdated ? { ...updated, last: props.food!.last } : props.food
+  const leave = () => {
+    draft.offer()
+    onClose()
+  }
   return (
-    <Sheet open={open} onClose={() => { draft.offer(); onClose() }}>
-      {food && <FoodForm key={`${entry?.id ?? ''}|${food.foodId ?? food.recipeId ?? food.name}|${date}|${meal}|${isUpdated}|${entry ? draft.again : ''}`} {...props} food={food} onUpdated={setUpdated} draft={draft} />}
+    <Sheet open={open} onClose={leave}>
+      {food && <FoodForm key={`${entry?.id ?? ''}|${food.foodId ?? food.recipeId ?? food.name}|${date}|${meal}|${isUpdated}|${entry ? draft.again : ''}`} {...props} leave={leave} food={food} onUpdated={setUpdated} draft={draft} />}
     </Sheet>
   )
 }
 
-function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', favourite, onLogged, footer, onUpdated, draft }: FoodSheetProps & { food: SheetFood; onUpdated: (f: SheetFood) => void; draft: SheetDraft<EntryDraft> }) {
+function FoodForm({ onClose, leave, food, date, meal, entry, sourceKind = 'search', favourite, onLogged, footer, onUpdated, draft }: FoodSheetProps & { leave: () => void; food: SheetFood; onUpdated: (f: SheetFood) => void; draft: SheetDraft<EntryDraft> }) {
   const { t, fmt, user } = useApp()
   const imperial = user.unitSystem === 'imperial'
   // the allergens this person avoids, as the label declares them
@@ -194,7 +199,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
   const [day, setDay] = useState(back?.day ?? entry?.date ?? date)
   const [estimated, setEstimated] = useState(back?.estimated ?? entry?.estimated ?? false)
   const changed = entry && (amount !== entry.amount || unit !== entry.unit || mealSlot !== entry.mealSlot || day !== entry.date || estimated !== entry.estimated)
-  const form = useKeep(entry?.id ?? '', changed ? { id: entry.id, amount, unit, mealSlot, day, estimated } : null, draft)
+  const form = useKeep(entry?.id ?? null, localName(food.names, user.locale) ?? food.name, changed ? { id: entry.id, amount, unit, mealSlot, day, estimated } : null, draft)
   const [fav, setFav] = useState(!!favourite)
   const [busy, setBusy] = useState(false)
 
@@ -508,7 +513,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
           )}
         </div>
       </details>
-      {footer}
+      {footer?.(leave)}
 
       <div className="sheet-foot">
         <button className="btn primary" data-tour="food-log" onClick={submit} disabled={busy || !amount || !result?.ok}>
