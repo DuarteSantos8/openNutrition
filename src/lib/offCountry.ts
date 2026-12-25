@@ -48,7 +48,8 @@ export function countryCodes(): string[] {
   for (let a = 65; a <= 90; a++)
     for (let b = 65; b <= 90; b++) {
       const code = String.fromCharCode(a, b)
-      if (!NOT_COUNTRY.has(code) && names.of(code)) out.push(code)
+      // old codes (DD, FX, YU) stand for a country that is in the list under its own
+      if (!NOT_COUNTRY.has(code) && names.of(code) && new Intl.Locale(`und-${code}`).region === code) out.push(code)
     }
   return out
 }

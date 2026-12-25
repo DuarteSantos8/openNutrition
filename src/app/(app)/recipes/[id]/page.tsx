@@ -334,7 +334,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
           <NutrientRows nutrients={calc.perServing} flags={calc.flags} codes={CORE_CODES} />
         </div>
       )}
-      {!ings.length && <p className="small muted mb-3">{t('recipe.empty')}</p>}
+      {!ings.length && !kept.length && <p className="small muted mb-3">{t('recipe.empty')}</p>}
 
       {recipe ? (
         <div className={'save-bar' + (now !== saved ? ' show' : '')}>

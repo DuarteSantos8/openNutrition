@@ -44,6 +44,11 @@ describe('Open Food Facts country (#59)', () => {
     expect(offCountryTag('EU')).toBeNull()
     expect(countryCodes()).toContain('IT')
     expect(countryCodes()).not.toContain('EU')
+    // each country once: East Germany and Metropolitan France are not separate entries
+    const names = new Intl.DisplayNames(['de'], { type: 'region' })
+    const shown = countryCodes().map((c) => names.of(c))
+    expect(new Set(shown).size).toBe(shown.length)
+    for (const c of ['DE', 'FR', 'RS', 'CH', 'GB', 'US', 'TL', 'CD']) expect(countryCodes()).toContain(c)
   })
 
   it('searches in the chosen country only when asked, and everywhere otherwise', async () => {
