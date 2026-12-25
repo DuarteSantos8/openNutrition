@@ -26,10 +26,27 @@ export function setMealTimesUser(id: string | null) {
   user = id
 }
 
+const planKey = () => `on.plannedTo.${user}`
+
+/** Food waits on a day ahead: then Today leads to the shopping list. */
+export function rememberPlanned(date: string) {
+  try {
+    if (user && date > (localStorage.getItem(planKey()) ?? '')) localStorage.setItem(planKey(), date)
+  } catch {}
+}
+export function plannedAhead(today: string): boolean {
+  try {
+    return !!user && (localStorage.getItem(planKey()) ?? '') > today
+  } catch {
+    return false
+  }
+}
+
 /** Food that was just sent: into a meal of the day that is running now? */
 export function learnMeal(path: string, body: unknown, today: string) {
   if (!/^\/api\/v1\/(diary\/entries|saved-meals\/[^/]+\/log|ai\/analyses\/[^/]+\/confirm)$/.test(path)) return
   const { date, mealSlot } = (body ?? {}) as { date?: unknown; mealSlot?: unknown }
+  if (typeof date === 'string' && date > today) rememberPlanned(date)
   if (date === today && typeof mealSlot === 'string') rememberMeal(today, mealSlot)
 }
 

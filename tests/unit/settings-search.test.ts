@@ -44,3 +44,16 @@ describe('search in settings', () => {
     expect(searchSettings('invites', t(en), all)[0].href).toBe('/settings/account')
   })
 })
+
+describe('everyday words in the settings search', () => {
+  it('leads to the page, though the word stands nowhere on it', () => {
+    for (const [word, href] of [['dark', 'look'], ['backup', 'data'], ['weight', 'targets'], ['calories', 'targets'], ['csv', 'data'], ['log out', 'account']])
+      expect(searchSettings(word, t(en), all).map((h) => h.href), word).toContain(`/settings/${href}`)
+    for (const [word, href] of [['dunkel', 'look'], ['gewicht', 'targets'], ['kalorien', 'targets'], ['schrift', 'look'], ['excel', 'data'], ['abmelden', 'account'], ['benachrichtigung', 'notifications']])
+      expect(searchSettings(word, t(de), all).map((h) => h.href), word).toContain(`/settings/${href}`)
+    expect(searchSettings('shopping', t(en), all).map((h) => h.href)).toContain('/shopping')
+  })
+  it('counts from the start of a word only', () => {
+    expect(searchSettings('ackup', t(en), { local: false, admin: false }).some((h) => h.key === 'settings.data')).toBe(false)
+  })
+})

@@ -12,10 +12,14 @@ export interface SettingsEntry {
   /** not in the app on the phone alone (accounts, servers), or only there */
   local?: 'never' | 'only'
   admin?: boolean
+  /** other everyday words for this page, never shown: "dark", "backup", "log out" */
+  words?: MessageKey
 }
 
+const WORDS = ['targets', 'look', 'general', 'data', 'notifications', 'account', 'drinks', 'meals', 'photos', 'import']
+
 const page = (id: string, title: MessageKey, keys: (MessageKey | [MessageKey, Partial<SettingsEntry>])[]): SettingsEntry[] => [
-  { href: `/settings/${id}`, key: title },
+  { href: `/settings/${id}`, key: title, ...(WORDS.includes(id) ? { words: `settings.words.${id}` as MessageKey } : {}) },
   ...keys.map((k) => (typeof k === 'string' ? { href: `/settings/${id}`, key: k, page: title } : { href: `/settings/${id}`, key: k[0], page: title, ...k[1] })),
 ]
 
@@ -26,6 +30,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   ...page('fasting', 'fast.title', ['fast.setting', 'fast.goal', 'fast.auto']),
   ...page('meals', 'settings.meals', ['settings.addMeal', 'settings.mealOrder']),
   { href: '/settings/plan', key: 'mplan.title', page: 'settings.meals' },
+  { href: '/shopping', key: 'plan.shopping', page: 'mplan.title' },
   { href: '/supplements', key: 'tab.supplements' },
   ...page('notifications', 'notif.title', ['notif.reminders', 'drinks.push.enable', 'supp.remind', 'push.log.setting', 'push.weigh.setting', 'push.protein.setting', 'push.week.setting', 'notif.quiet', 'notif.test']),
   ...page('general', 'settings.general', ['settings.language', 'offc.title', 'allergen.title', 'settings.units', 'settings.unitSystem', 'settings.energy', 'settings.weekStart', 'settings.dayStart']),
@@ -59,6 +64,7 @@ export function searchSettings(q: string, t: (k: MessageKey) => string, opts: { 
   if (!words.length) return []
   const own: SettingsEntry[] = []
   const viaPage: SettingsEntry[] = []
+  const viaWords: SettingsEntry[] = []
   for (const e of SETTINGS_INDEX) {
     if (e.admin && !opts.admin) continue
     if (e.local === 'never' && opts.local) continue
@@ -66,6 +72,11 @@ export function searchSettings(q: string, t: (k: MessageKey) => string, opts: { 
     const title = fold(t(e.key))
     if (words.every((w) => title.includes(w))) own.push(e)
     else if (e.page && words.every((w) => (title + ' ' + fold(t(e.page!))).includes(w))) viaPage.push(e)
+    else if (e.words) {
+      // from the start of a word, or two letters would find half the list
+      const known = fold(t(e.words)).split(' ')
+      if (words.every((w) => known.some((k) => k.startsWith(w)))) viaWords.push(e)
+    }
   }
-  return [...own, ...viaPage].slice(0, 12)
+  return [...own, ...viaWords, ...viaPage].slice(0, 12)
 }

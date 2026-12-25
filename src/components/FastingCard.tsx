@@ -102,7 +102,7 @@ export function FastingCard({ page }: { page?: boolean }) {
           <div className="flex flex-wrap gap-2 mt-3">
             <button type="button" className="btn tinted sm" disabled={busy} onClick={() => void end(running)}>{t('fast.end')}</button>
             {d.ateAt && <button type="button" className="btn sm" disabled={busy} onClick={() => void end(running, d.ateAt!)}>{t('fast.endAte', { time: at(d.ateAt) })}</button>}
-            <button type="button" className="btn sm" onClick={() => setSheet({ kind: 'end', fast: running })}>{t('fast.otherTime')}</button>
+            <button type="button" className="btn sm" onClick={() => setSheet({ kind: 'end', fast: running })}>{t('fast.endedEarlier')}</button>
           </div>
           {d.ateAt && <p className="small muted mt-2">{t('fast.ate', { time: at(d.ateAt) })}</p>}
         </>
@@ -114,7 +114,7 @@ export function FastingCard({ page }: { page?: boolean }) {
           <div className="flex flex-wrap gap-2 mt-3">
             <button type="button" className="btn tinted sm" disabled={busy} onClick={() => void start()}>{t('fast.start')}</button>
             {d.lastMealAt && <button type="button" className="btn sm" disabled={busy} onClick={() => void start(d.lastMealAt!)}>{t('fast.sinceMeal', { time: at(d.lastMealAt) })}</button>}
-            <button type="button" className="btn sm" onClick={() => setSheet({ kind: 'start' })}>{t('fast.otherTime')}</button>
+            <button type="button" className="btn sm" onClick={() => setSheet({ kind: 'start' })}>{t('fast.startedEarlier')}</button>
           </div>
         </>
       )}

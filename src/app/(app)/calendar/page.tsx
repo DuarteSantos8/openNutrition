@@ -12,7 +12,7 @@ import Icon from '@/components/Icon'
 import { Segmented } from '@/components/ui'
 import { startOfWeek, weekStartOf } from '@/lib/week'
 import { useApi } from '@/lib/client/api'
-import { addDays, localISO } from '@/lib/client/format'
+import { addDays, localISO, PLAN_DAYS } from '@/lib/client/format'
 import { useSwipeNav } from '@/lib/client/useSwipeNav'
 import type { MessageKey } from '@/i18n'
 import { intlLocale } from '@/i18n/locales'
@@ -58,7 +58,9 @@ export default function CalendarPage() {
   const go = (v: View, d: string, sel?: string | null) => window.history.replaceState(null, '', `/calendar?view=${v}&d=${d}${sel ? `&sel=${sel}` : ''}`)
   const step = (n: number) => go(view, view === 'week' ? addDays(anchor, 7 * n) : view === 'month' ? addMonths(anchor, n) : `${Number(anchor.slice(0, 4)) + n}-01-01`, null)
   const nextStart = view === 'week' ? addDays(weekStart(anchor), 7) : view === 'month' ? addMonths(anchor, 1) : `${Number(anchor.slice(0, 4)) + 1}-01-01`
-  useSwipeNav(pager, { onPrev: () => step(-1), onNext: () => step(1), canNext: nextStart <= today })
+  // as far as meals can be planned
+  const lastDay = addDays(today, PLAN_DAYS)
+  useSwipeNav(pager, { onPrev: () => step(-1), onNext: () => step(1), canNext: nextStart <= lastDay })
 
   const monthName = (iso: string, long = true) => new Intl.DateTimeFormat(locale, { month: long ? 'long' : 'short', timeZone: 'UTC' }).format(new Date(iso + 'T12:00:00Z'))
   const title = view === 'year' ? anchor.slice(0, 4) : view === 'month' ? `${monthName(anchor)} ${anchor.slice(0, 4)}` : `${monthName(weekStart(anchor))} ${weekStart(anchor).slice(0, 4)}`
@@ -84,7 +86,7 @@ export default function CalendarPage() {
         </h1>
         <span className="flex gap-1">
           <button className="iconbtn" onClick={() => step(-1)} aria-label={t('cal.prev')}><Icon name="chevronLeft" /></button>
-          <button className="iconbtn" onClick={() => step(1)} disabled={nextStart > today} aria-label={t('cal.next')}><Icon name="chevronRight" /></button>
+          <button className="iconbtn" onClick={() => step(1)} disabled={nextStart > lastDay} aria-label={t('cal.next')}><Icon name="chevronRight" /></button>
         </span>
       </div>
       <div className="mb-4">

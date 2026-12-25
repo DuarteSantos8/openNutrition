@@ -1,5 +1,4 @@
 'use client'
-import { unitWord } from '@/components/units'
 // The "+" sheet is for tracking, not for setting things up: the four ways to log food, the
 // supplements still due today (one tap each), the foods eaten recently and today's weight.
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -12,6 +11,7 @@ import { FoodSheet, logLast, onceAtATime, sheetFoodFromFood, type SheetFood } fr
 import { FoodRow } from './FoodRow'
 import { RecipeRow, type RecipeDto } from './OwnMeals'
 import { DatePill, NumberInput, onEnter, Sheet, toast, errorText } from './ui'
+import { doseText, takeDoses } from './doses'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { foodWaiting } from '@/lib/client/outbox'
 import { usualMeal } from '@/lib/client/mealTimes'
@@ -113,24 +113,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
   ]
   const due = (stack.data?.items ?? []).flatMap((i) => i.today.doses.filter((x) => !x.taken).map((x) => ({ i, x }))).sort((a, b) => a.x.time.localeCompare(b.x.time))
 
-  async function take(i: StackItem, time: string, servings: number) {
-    try {
-      await api('/api/v1/intakes', { body: { supplementId: i.supplementId, servings, date: d, scheduledTime: time } })
-      invalidate('/api/v1/stack', '/api/v1/diary/', '/api/v1/intakes', '/api/v1/analytics/')
-      toast(t('supp.taken'))
-    } catch (e) {
-      toast(errorText(e, t), true)
-    }
-  }
-  async function takeAll() {
-    try {
-      for (const { i, x } of due.slice(0, 4)) await api('/api/v1/intakes', { body: { supplementId: i.supplementId, servings: x.servings, date: d, scheduledTime: x.time } })
-      invalidate('/api/v1/stack', '/api/v1/diary/', '/api/v1/intakes', '/api/v1/analytics/')
-      toast(t('supp.takenAll', { n: Math.min(due.length, 4) }))
-    } catch (e) {
-      toast(errorText(e, t), true)
-    }
-  }
+  const dose = ({ i, x }: (typeof due)[number]) => ({ supplementId: i.supplementId, servings: x.servings, date: d, scheduledTime: x.time })
   async function saveWeight() {
     if (!weight) return
     try {
@@ -174,16 +157,16 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
           <>
             <div className="sec-t !mt-0">
               <span className="h-ic"><Icon name="pill" />{t('track.due')}</span>
-              {due.length > 1 && <button className="btn plain xs !px-0" onClick={takeAll}><Icon name="checkCircle" /> {t('supp.takeAll', { n: Math.min(due.length, 4) })}</button>}
+              {due.length > 1 && <button className="btn plain xs !px-0" onClick={() => void takeDoses(due.slice(0, 4).map(dose), t)}><Icon name="checkCircle" /> {t('supp.takeAll', { n: Math.min(due.length, 4) })}</button>}
             </div>
             <section className="sect-b mb-4">
               {due.slice(0, 4).map(({ i, x }) => (
                 <div key={i.id + x.time} className="lrow">
                   <span className="lrow-m">
                     <span className="lrow-t clamp2">{i.supplement.name}</span>
-                    <span className="lrow-s">{x.time} · {x.servings} × {i.supplement.servingQuantity} {unitWord(i.supplement.servingUnit, t)}</span>
+                    <span className="lrow-s">{x.time} · {doseText(x.servings, i.supplement.servingQuantity, i.supplement.servingUnit, t, fmt.num)}</span>
                   </span>
-                  <button className="btn tinted xs" onClick={() => take(i, x.time, x.servings)}>{t('supp.take')}</button>
+                  <button className="btn tinted xs" onClick={() => void takeDoses([dose({ i, x })], t)}>{t('supp.take')}</button>
                 </div>
               ))}
             </section>
