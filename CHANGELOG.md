@@ -46,6 +46,14 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - The calendar goes as far ahead as you can plan. When you planned something, Today shows the shopping list, and Copy leaves out what you ticked.
 - The pace in the weekly check-in is in pounds when you use pounds, and + on an empty goal weight starts from your last weight.
 - Tap a weigh-in in the list to correct it.
+- Skipping the last setup question keeps everything answered before it, and Daily targets offers to work them out first when none are set.
+- A missing product added while logging goes to the day and meal it was opened from.
+- A quick entry, a described meal or a changed diary entry that was closed by accident is offered back.
+- Nothing found? "Just enter the calories" takes the name along.
+- Drinks show their energy, and a tap corrects them.
+- Editing your own food is one tap away and says that the diary keeps the old numbers.
+- Pounds, fl oz and kJ in drinks, statistics and the texts about targets. Sign-in errors in your language. All four numbers of a food stay visible with large text.
+- The recipe tutorial waits for amounts and more ingredients.
 - Tap a supplement you took to correct how many, the day or the time. A changed plan you forgot to save is offered once more when you close it.
 - Quick taps in Settings all count, also on a slow connection.
 - A product you were typing in comes back with "Keep editing" when you leave the form by accident. A portion name without a size is pointed out instead of dropped.

@@ -130,9 +130,11 @@ export default function StatsPage() {
     if (f === undefined && s === undefined) return []
     return [{ t: ms(d.date), y: (f ?? 0) + (s ?? 0), d: d.date, note: d.partial.includes(micro) ? t('insights.incomplete') : undefined }]
   })
+  const flOz = fmt.volumeUnit !== 'ml'
+  const waterY = (ml: number) => (flOz ? fmt.fromMl(ml) : ml / 1000)
   const drinkPts: ChartPoint[] = past.flatMap((d) => {
     const v = drinkMetric === 'water' ? (d.water || undefined) : d.food[drinkMetric]
-    return v === undefined ? [] : [{ t: ms(d.date), y: drinkMetric === 'water' ? v / 1000 : v, d: d.date }]
+    return v === undefined ? [] : [{ t: ms(d.date), y: drinkMetric === 'water' ? waterY(v) : v, d: d.date }]
   })
   const suppSel = data?.supplements[supp]
   const suppPts: ChartPoint[] = suppSel ? Object.entries(suppSel.byDate).sort().map(([d, v]) => ({ t: ms(d), y: v, d })) : []
@@ -272,9 +274,9 @@ export default function StatsPage() {
                 points={drinkPts}
                 h={140}
                 color={drinkMetric === 'water' ? 'var(--rc-sky)' : drinkMetric === 'alcohol' ? 'var(--purple)' : '#a2785c'}
-                unit={drinkMetric === 'water' ? 'l' : drinkMetric === 'alcohol' ? 'g' : 'mg'}
-                goal={drinkMetric === 'water' && lastTargets?.water ? lastTargets.water / 1000 : null}
-                formatValue={(v) => fmt.num(v, drinkMetric === 'water' ? 2 : 0)}
+                unit={drinkMetric === 'water' ? (flOz ? fmt.volumeUnit : 'l') : drinkMetric === 'alcohol' ? 'g' : 'mg'}
+                goal={drinkMetric === 'water' && lastTargets?.water ? waterY(lastTargets.water) : null}
+                formatValue={(v) => fmt.num(v, drinkMetric === 'water' && !flOz ? 2 : 0)}
                 label={t(`nutrient.${drinkMetric}` as MessageKey)}
               />
             </section>

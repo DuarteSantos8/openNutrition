@@ -11,6 +11,7 @@ import { localName } from '@/i18n/locales'
 import type { Entry, Food } from '@/lib/client/types'
 import { foodName } from '@/lib/client/foodName'
 import { foodChanged, splitRecipe, undoToast, type Logged } from './undo'
+import { useKeep, useSheetDraft } from '@/lib/client/unsaved'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { useApp } from './AppProvider'
 import { mealIcon } from '@/lib/client/icons'
@@ -139,6 +140,8 @@ export function sheetFoodFromEntry(e: Entry): SheetFood {
 export interface FoodSheetProps {
   open: boolean
   onClose: () => void
+  /** opens the entry again, for "Keep editing" after a change that was not saved */
+  onReopen?: () => void
   food: SheetFood | null
   date: string
   meal: string
@@ -150,20 +153,23 @@ export interface FoodSheetProps {
   footer?: ReactNode
 }
 
+interface EntryDraft { id: string; amount: number | null; unit: string; mealSlot: string; day: string; estimated: boolean }
+
 export function FoodSheet(props: FoodSheetProps) {
   const { open, onClose, entry, date, meal } = props
+  const draft = useSheetDraft<EntryDraft>(props.onReopen)
   // the same product, read again from Open Food Facts while the sheet was open
   const [updated, setUpdated] = useState<SheetFood | null>(null)
   const isUpdated = !!updated && !!props.food && updated.foodId === props.food.foodId
   const food = isUpdated ? { ...updated, last: props.food!.last } : props.food
   return (
-    <Sheet open={open} onClose={onClose}>
-      {food && <FoodForm key={`${entry?.id ?? ''}|${food.foodId ?? food.recipeId ?? food.name}|${date}|${meal}|${isUpdated}`} {...props} food={food} onUpdated={setUpdated} />}
+    <Sheet open={open} onClose={() => { draft.offer(); onClose() }}>
+      {food && <FoodForm key={`${entry?.id ?? ''}|${food.foodId ?? food.recipeId ?? food.name}|${date}|${meal}|${isUpdated}`} {...props} food={food} onUpdated={setUpdated} draft={draft} />}
     </Sheet>
   )
 }
 
-function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', favourite, onLogged, footer, onUpdated }: FoodSheetProps & { food: SheetFood; onUpdated: (f: SheetFood) => void }) {
+function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', favourite, onLogged, footer, onUpdated, draft }: FoodSheetProps & { food: SheetFood; onUpdated: (f: SheetFood) => void; draft: ReturnType<typeof useSheetDraft<EntryDraft>> }) {
   const { t, fmt, user } = useApp()
   const imperial = user.unitSystem === 'imperial'
   // the allergens this person avoids, as the label declares them
@@ -179,12 +185,16 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
   }, [food.basis, myHere])
   // a last portion in one of "my" servings is fine even before that list has loaded
   const lastOk = food.last && (food.last.unit.startsWith('serving:u-') || unitOptions(basis, t, imperial).some((o) => o.value === food.last!.unit))
+  // a change to this entry that was closed without saving, taken up again
+  const [back] = useState(() => (entry && draft.start?.id === entry.id ? draft.start : null))
   const initial = entry ? { amount: entry.amount, unit: entry.unit } : lastOk ? food.last! : defaultAmount(food.basis, imperial)
-  const [amount, setAmount] = useState<number | null>(initial.amount)
-  const [unit, setUnit] = useState(initial.unit)
-  const [mealSlot, setMealSlot] = useState(entry?.mealSlot ?? meal)
-  const [day, setDay] = useState(entry?.date ?? date)
-  const [estimated, setEstimated] = useState(entry?.estimated ?? false)
+  const [amount, setAmount] = useState<number | null>(back ? back.amount : initial.amount)
+  const [unit, setUnit] = useState(back?.unit ?? initial.unit)
+  const [mealSlot, setMealSlot] = useState(back?.mealSlot ?? entry?.mealSlot ?? meal)
+  const [day, setDay] = useState(back?.day ?? entry?.date ?? date)
+  const [estimated, setEstimated] = useState(back?.estimated ?? entry?.estimated ?? false)
+  const changed = entry && (amount !== entry.amount || unit !== entry.unit || mealSlot !== entry.mealSlot || day !== entry.date || estimated !== entry.estimated)
+  useKeep(changed ? { id: entry.id, amount, unit, mealSlot, day, estimated } : null, draft)
   const [fav, setFav] = useState(!!favourite)
   const [busy, setBusy] = useState(false)
 
@@ -210,7 +220,8 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
   }
   const unitShort = (u: string) => {
     const o = units.find((x) => x.value === u)
-    return o ? o.label : u
+    // a quick entry is one portion of itself
+    return o ? o.label : /^serving(:entry)?$/.test(u) ? t('common.serving') : u
   }
   const energy = result?.ok ? result.r.nutrients.energy : undefined
 
@@ -389,7 +400,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
             {units.map((u) => (
               <option key={u.value} value={u.value}>{u.label}</option>
             ))}
-            {!units.some((u) => u.value === unit) && <option value={unit}>{unit}</option>}
+            {!units.some((u) => u.value === unit) && <option value={unit}>{unitShort(unit)}</option>}
           </select>
         </label>
       </div>
@@ -434,7 +445,11 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
         </div>
       </div>
       {canCopy && gaps && (
-        <Link className="btn plain fs-copy" href={`/contribute?copy=${food.foodId}`}><Icon name="pencil" /> {t('food.copyGaps')}</Link>
+        <Link className="btn plain fs-copy" href={`/contribute?copy=${food.foodId}&date=${day}&meal=${mealSlot}`}><Icon name="pencil" /> {t('food.copyGaps')}</Link>
+      )}
+
+      {ownFood && food.foodId && (
+        <Link className="btn plain fs-copy" href={`/contribute?edit=${food.foodId}`}><Icon name="pencil" /> {t('contribute.edit')}</Link>
       )}
 
       {/* where it goes */}
@@ -482,11 +497,11 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
           {food.source === 'off' && food.foodId && !entry && (
             <button className="btn plain mt-2" disabled={busy} onClick={() => void refresh()}><Icon name="arrowsCycle" /> {t('food.refresh')}</button>
           )}
-          {food.source === 'user' && food.foodId && (food.createdBy === user.id || user.role === 'admin') && (
+          {food.source === 'user' && food.foodId && !ownFood && user.role === 'admin' && (
             <Link className="btn plain mt-2" href={`/contribute?edit=${food.foodId}`}><Icon name="pencil" /> {t('contribute.edit')}</Link>
           )}
           {canCopy && !gaps && (
-            <Link className="btn plain mt-2" href={`/contribute?copy=${food.foodId}`}><Icon name="pencil" /> {t('food.copyOwn')}</Link>
+            <Link className="btn plain mt-2" href={`/contribute?copy=${food.foodId}&date=${day}&meal=${mealSlot}`}><Icon name="pencil" /> {t('food.copyOwn')}</Link>
           )}
         </div>
       </details>

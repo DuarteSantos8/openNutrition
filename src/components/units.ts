@@ -68,6 +68,8 @@ export function unitWord(label: string, t: T): string {
 export function unitOptions(b: NutritionBasis, t: T, imperial: boolean): UnitOption[] {
   const out: UnitOption[] = []
   for (const s of b.servings ?? []) {
+    // a quick entry is one portion of itself
+    if (s.id === 'entry') { out.push({ value: 'serving:entry', label: t('common.serving') }); continue }
     const label = s.unit === 'serving' ? unitWord(s.label, t) : `${unitWord(s.label, t)} (${round(s.quantity)} ${s.unit})`
     out.push({ value: `serving:${s.id}`, label })
   }

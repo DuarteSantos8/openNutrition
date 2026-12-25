@@ -16,7 +16,7 @@ test('import a MyFitnessPal export and take it back', async ({ page }) => {
   await page.getByLabel('Choose CSV files').setInputFiles({ name: 'Nutrition-Summary.csv', mimeType: 'text/csv', buffer: Buffer.from(MFP) })
   await expect(page.getByRole('heading', { name: 'Looks like MyFitnessPal' })).toBeVisible()
   await expect(page.getByText('3 entries over 2 days')).toBeVisible()
-  await page.getByRole('button', { name: 'Import 3 rows' }).click()
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Imported 3 entries' })).toBeVisible()
   const day = await (await page.request.get('/api/v1/diary/2026-09-01')).json()
   expect(day.totals.food.totals.energy).toBe(1560)

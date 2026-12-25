@@ -6,6 +6,7 @@ import { undoToast, type Logged } from './undo'
 import Icon from './Icon'
 import { errorText, NumberInput, Sheet, toast } from './ui'
 import { mealPrompt, NO_NAME, parsePasted, sumPasted, type PastedItem } from '@/lib/aiText'
+import { useKeep, useSheetDraft } from '@/lib/client/unsaved'
 import { api, invalidate } from '@/lib/client/api'
 import { copyText } from '@/lib/client/clipboard'
 import { localISO } from '@/lib/client/format'
@@ -22,33 +23,39 @@ export const canCorrect = (e: Entry) => !e.foodId && !e.recipeId && e.snapshot?.
  * A quick entry: a name and the numbers off a menu or a packet, for the whole portion. With `entry`
  * the same form corrects one that is already in the diary.
  */
-export function QuickSheet({ open, onClose, date, meal, entry }: { open: boolean; onClose: () => void; date: string; meal: string; entry?: Entry }) {
+export function QuickSheet({ open, onClose, onReopen, date, meal, entry, name }: { open: boolean; onClose: () => void; /** opens this sheet again, for "Keep editing" */ onReopen: () => void; date: string; meal: string; entry?: Entry; /** already typed into the search */ name?: string }) {
   const { t } = useApp()
+  const draft = useSheetDraft<QuickDraft>(onReopen)
   return (
-    <Sheet open={open} onClose={onClose} title={t(entry ? 'entry.correct' : 'add.quickTitle')}>
-      {open && <QuickForm key={entry?.id ?? 'new'} onClose={onClose} date={date} meal={meal} entry={entry} />}
+    <Sheet open={open} onClose={() => { draft.offer(); onClose() }} title={t(entry ? 'entry.correct' : 'add.quickTitle')}>
+      {open && <QuickForm key={entry?.id ?? 'new'} onClose={onClose} date={date} meal={meal} entry={entry} typed={name} draft={draft} />}
     </Sheet>
   )
 }
 
-function QuickForm({ onClose, date, meal, entry }: { onClose: () => void; date: string; meal: string; entry?: Entry }) {
+interface QuickDraft { name: string; vals: Values; answer: string | null; read: PastedItem[] | null; more: Record<string, number>; before: Values; mine: Partial<Record<Field | 'name', boolean>> }
+
+function QuickForm({ onClose, date, meal, entry, typed, draft }: { onClose: () => void; date: string; meal: string; entry?: Entry; typed?: string; draft: ReturnType<typeof useSheetDraft<QuickDraft>> }) {
   const { t, fmt, user } = useApp()
   const router = useRouter()
   const kj = user.energyUnit === 'kj'
   const had = entry?.snapshot.nutrients ?? {}
-  const [name, setName] = useState(entry?.name ?? '')
+  const [back] = useState(draft.start)
+  const [name, setName] = useState(back?.name ?? entry?.name ?? typed ?? '')
   const [first] = useState<Values>(() => Object.fromEntries(FIELDS.map((k) => [k, had[k] === undefined ? null : Math.round(had[k]! * (k === 'energy' && kj ? 4.184 : 1) * 10) / 10])) as Values)
-  const [vals, setVals] = useState<Values>(first)
+  const [vals, setVals] = useState<Values>(back?.vals ?? first)
   const [busy, setBusy] = useState(false)
   // the answer of the person's own AI chat (#142): null until the question was copied
-  const [answer, setAnswer] = useState<string | null>(null)
-  const [read, setRead] = useState<PastedItem[] | null>(null)
+  const [answer, setAnswer] = useState<string | null>(back?.answer ?? null)
+  const [read, setRead] = useState<PastedItem[] | null>(back?.read ?? null)
   /** what that answer knows and this form has no field for: shown, and logged with the rest */
-  const [more, setMore] = useState<Record<string, number>>({})
+  const [more, setMore] = useState<Record<string, number>>(back?.more ?? {})
   /** the numbers from before the question: what the answer does not say stays */
-  const [before, setBefore] = useState(first)
+  const [before, setBefore] = useState(back?.before ?? first)
   /** typed or corrected since: no answer changes these again */
-  const [mine, setMine] = useState<Partial<Record<Field | 'name', boolean>>>({})
+  const [mine, setMine] = useState<Partial<Record<Field | 'name', boolean>>>(back?.mine ?? (typed ? { name: true } : {}))
+  const changed = name.trim() !== (entry?.name ?? typed ?? '').trim() || !!answer?.trim() || FIELDS.some((k) => vals[k] !== first[k])
+  useKeep(changed ? { name, vals, answer, read, more, before, mine } : null, draft)
   // 4 kcal per g protein and carbs, 9 per g fat, when the energy was left empty
   // only with all three: a missing one is unknown, not zero
   const fromMacros = vals.energy === null && vals.protein !== null && vals.carbohydrate !== null && vals.fat !== null ? Math.round(vals.protein * 4 + vals.carbohydrate * 4 + vals.fat * 9 + (more.alcohol ?? 0) * 7) : null

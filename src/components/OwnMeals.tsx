@@ -11,6 +11,7 @@ import { Macros } from './Macros'
 import { TagField, useKnownTags } from './TagField'
 import { Empty, ErrorBox, Sheet, Skeleton, toast, errorText } from './ui'
 import { foodChanged, undoToast, type Logged } from './undo'
+import { keepTab } from '@/lib/client/addTab'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { localISO } from '@/lib/client/format'
 import { searchOwn } from '@/lib/ownSearch'
@@ -204,13 +205,13 @@ export function Recipes({ date, meal, onPick }: { date: string; meal: string; on
   const { shown, controls } = useListFilter(r.data?.items, t('add.searchRecipes'), ingredientNames)
   if (r.error && !r.data) return <ErrorBox error={r.error} onRetry={r.reload} t={t} />
   if (r.data && !r.data.items.length)
-    return <Empty icon="book" title={t('add.noRecipes')} action={<Link href="/recipes/new" className="btn tinted sm">{t('add.newRecipe')}</Link>}>{t('add.recipesHint')}</Empty>
+    return <Empty icon="book" title={t('add.noRecipes')} action={<Link href="/recipes/new" className="btn tinted sm" onClick={() => keepTab('recipes')}>{t('add.newRecipe')}</Link>}>{t('add.recipesHint')}</Empty>
   return (
     <>
       {controls}
       <section className="sect-b">
         {!r.data ? <Skeleton h={56} /> : shown.map((x) => <RecipeRow key={x.id} r={x} date={date} meal={meal} onPick={onPick} />)}
-        <Link href="/recipes/new" className="lrow tap acc">
+        <Link href="/recipes/new" className="lrow tap acc" onClick={() => keepTab('recipes')}>
           <span className="lrow-i"><Icon name="plus" /></span>
           <span className="lrow-t">{t('add.newRecipe')}</span>
         </Link>

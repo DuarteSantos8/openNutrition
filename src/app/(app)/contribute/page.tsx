@@ -211,7 +211,7 @@ function ProductForm({ path }: { path: string }) {
       } else setCreated(sheetFoodFromFood(r.food))
     } catch (err) {
       const ae = err as ApiError
-      setError(ae.code === 'barcode_exists' ? t('contribute.exists') : ae.offline ? t('common.offline') : ae.message)
+      setError(ae.code === 'barcode_exists' ? t('contribute.exists') : ae.offline ? t('common.offline') : errorText(ae, t, user.locale))
       unsaved.failed()
     } finally {
       unsaved.end()
@@ -301,7 +301,7 @@ function ProductForm({ path }: { path: string }) {
           </div>
         </div>
         {error && <div className="banner bad" role="alert"><Icon name="warning" /><span>{error}</span></div>}
-        <p className="small muted mb-3">{t('contribute.review')}</p>
+        <p className="small muted mb-3">{t('contribute.review')}{editId ? ` ${t('contribute.editKeeps')}` : ''}</p>
         <button className="btn primary" disabled={busy || !name.trim() || vals.energy === null || vals.energy === undefined || (per === 'serving' && !servingSize) || !filled || (!!fromId && !existing.data)}>{busy ? t('common.loading') : t('contribute.submit')}</button>
       </form>
       {editId && <button className="btn danger mt-2" onClick={remove} disabled={busy || !filled}><Icon name="trash" /> {t('common.delete')}</button>}

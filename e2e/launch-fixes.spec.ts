@@ -17,7 +17,7 @@ test('#4 an export with day totals does not count the day twice', async ({ page 
   await page.goto('/settings')
   await page.getByRole('link', { name: /Import from another app/ }).click()
   await page.getByLabel('Choose CSV files').setInputFiles({ name: 'Nutrition-Summary.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
-  await page.getByRole('button', { name: 'Import 2 rows' }).click()
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Imported 2 entries' })).toBeVisible()
   const day = await (await page.request.get('/api/v1/diary/2026-09-01')).json()
   expect(day.totals.food.totals.energy).toBe(1791)

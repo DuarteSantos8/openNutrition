@@ -1,0 +1,187 @@
+// The first week of somebody new, 25 December: nothing typed gets lost, everything goes to the day it was
+// opened from, and there is always a next step.
+import { expect, test, type Page } from '@playwright/test'
+
+const day = (n = 0) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv')
+const register = async (page: Page, name: string) =>
+  expect((await page.request.post('/api/v1/auth/register', { data: { email: `${name}-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: name } })).status()).toBe(201)
+async function start(page: Page, name: string) {
+  await register(page, name)
+  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true, gettingStartedDone: true, seenNews: '2026-12-22' } } })
+}
+const get = async (page: Page, path: string) => (await page.request.get(path)).json()
+const entries = async (page: Page, d: string) => (await get(page, `/api/v1/diary/${d}`)).meals.flatMap((m: { id: string; entries: { name: string; amount: number; nutrients: Record<string, number> }[] }) => m.entries.map((e) => ({ ...e, meal: m.id })))
+
+test('skipping the last setup question keeps the targets, the weight and the answers', async ({ page }) => {
+  await register(page, 'setup')
+  // nothing set yet: working them out is the first thing on the page
+  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true } } })
+  await page.goto('/settings/targets')
+  const recalc = page.locator('a[href*="step=goal"]')
+  await expect(recalc).toHaveCount(1)
+  expect((await recalc.boundingBox())!.y).toBeLessThan(400)
+  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: false } } })
+
+  await page.goto('/welcome')
+  const next = page.locator('.wz-foot .btn.primary')
+  await next.click()
+  await page.getByRole('button', { name: /Maintain|Stay/ }).or(page.getByRole('radio', { name: /Maintain|Stay/ })).first().click()
+  await next.click()
+  await page.getByRole('radio', { name: 'Female' }).or(page.getByRole('button', { name: 'Female' })).first().click()
+  await page.getByText('cm · kg').click()
+  await page.getByRole('textbox', { name: 'Born in' }).fill('1995')
+  await page.getByRole('textbox', { name: 'Height' }).fill('170')
+  await page.getByRole('textbox', { name: 'Weight' }).fill('66')
+  await next.click()
+  await page.getByText('Mostly sitting').click()
+  await next.click()
+  await expect(page.locator('.wz-step')).toContainText('kcal')
+  await next.click()
+  await next.click()
+  await page.getByRole('button', { name: 'Skip', exact: true }).click()
+  await expect.poll(async () => (await get(page, '/api/v1/me/targets')).current?.energy ?? 0).toBeGreaterThan(1200)
+  expect((await get(page, `/api/v1/body-weights?from=${day()}&to=${day()}`)).items[0].weightKg).toBe(66)
+  expect((await get(page, '/api/v1/me')).user.settings).toMatchObject({ onboarded: true, profile: { birthYear: 1995 } })
+})
+
+test('nothing found: just the calories, with the name kept, or a new product on the right day', async ({ page }) => {
+  await start(page, 'nohit')
+  await page.goto(`/add?date=${day(-1)}&meal=snacks`)
+  const search = page.getByRole('searchbox', { name: 'Search foods and brands' })
+  await search.fill('Zzalplermagronen')
+  await page.getByRole('button', { name: 'Just enter the calories' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Quick entry' })
+  await expect(sheet.getByRole('textbox', { name: 'Name' })).toHaveValue('Zzalplermagronen')
+  await sheet.getByRole('textbox', { name: 'Energy' }).fill('640')
+  // closed by accident: offered back with everything in it
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(sheet.getByRole('textbox', { name: 'Energy' })).toHaveValue('640')
+  await expect(sheet.getByRole('textbox', { name: 'Name' })).toHaveValue('Zzalplermagronen')
+  await sheet.getByRole('button', { name: 'Log', exact: true }).click()
+  await expect.poll(async () => (await entries(page, day(-1))).map((e: { name: string; meal: string }) => [e.name, e.meal])).toEqual([['Zzalplermagronen', 'snacks']])
+
+  await page.goto(`/add?date=${day(-1)}&meal=snacks`)
+  await search.fill('Zzriegel')
+  await page.getByRole('link', { name: 'Add a missing product' }).click()
+  await expect(page).toHaveURL(new RegExp(`date=${day(-1)}&meal=snacks`))
+})
+
+test('what was described and what was changed in the diary comes back after an accidental close', async ({ page }) => {
+  await start(page, 'close')
+  await page.request.post('/api/v1/diary/entries', { data: { date: day(), mealSlot: 'lunch', amount: 1000, unit: 'g', sourceKind: 'custom', snapshot: { name: 'Rice cooked', source: 'custom', basisUnit: 'g', nutrients: { energy: 130 }, servings: [] } } })
+  await page.goto('/')
+  await page.locator('button.lrow', { hasText: 'Rice cooked' }).click()
+  const amount = page.getByRole('dialog').getByRole('textbox', { name: 'Amount' })
+  // looked at only: nothing to offer
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Keep editing' })).toHaveCount(0)
+  await page.locator('button.lrow', { hasText: 'Rice cooked' }).click()
+  await amount.fill('100')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(amount).toHaveValue('100')
+  await page.getByRole('dialog').getByRole('button', { name: /^Save/ }).click()
+  await expect.poll(async () => (await entries(page, day()))[0].amount).toBe(100)
+  await expect(page.getByRole('button', { name: 'Keep editing' })).toHaveCount(0)
+
+  await page.goto(`/add?date=${day()}&meal=lunch`)
+  await page.getByRole('button', { name: 'Describe' }).click()
+  await page.getByRole('dialog').getByRole('textbox').first().fill('two eggs and a slice of bread')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(page.getByRole('dialog').getByRole('textbox').first()).toHaveValue('two eggs and a slice of bread')
+})
+
+test('a drink shows its energy and opens to be corrected', async ({ page }) => {
+  await start(page, 'latte')
+  await page.request.post('/api/v1/diary/entries', { data: { date: day(), mealSlot: 'drinks', amount: 250, unit: 'ml', sourceKind: 'custom', snapshot: { name: 'Latte', source: 'custom', basisUnit: 'ml', nutrients: { energy: 44, water: 88 }, servings: [] } } })
+  await page.goto('/')
+  await page.getByRole('button', { name: /^Latte.*110 kcal/ }).click()
+  await page.getByRole('dialog').getByRole('textbox', { name: 'Amount' }).fill('200')
+  await page.getByRole('dialog').getByRole('button', { name: /^Save/ }).click()
+  await expect(page.getByRole('button', { name: /^Latte.*88 kcal/ })).toBeVisible()
+})
+
+test('fl oz and kJ reach the drinks goal and the texts about targets', async ({ page }) => {
+  await start(page, 'units')
+  await page.request.patch('/api/v1/me', { data: { unitSystem: 'imperial', energyUnit: 'kj' } })
+  await page.request.put('/api/v1/me/targets', { data: { effectiveFrom: day(), targets: { energy: 1520, protein: 100, carbohydrate: 165, fat: 51, water: 2600 } } })
+  await page.goto('/settings/drinks')
+  const goal = page.getByRole('textbox', { name: 'Drinks goal' }).or(page.locator('.sect input').first()).first()
+  await expect(goal).toHaveValue('88')
+  await goal.fill('100')
+  await page.getByRole('button', { name: /^Save/ }).click()
+  await expect.poll(async () => Math.round((await get(page, '/api/v1/me/targets')).current.water)).toBe(2957)
+  await page.goto('/settings/targets')
+  await expect(page.getByText(/The macros add up to [\d,]+ kJ and match/)).toBeVisible()
+})
+
+test('back from a new recipe the recipes are still open, once', async ({ page }) => {
+  await start(page, 'tab')
+  await page.goto(`/add?date=${day()}&meal=lunch`)
+  await page.getByRole('radio', { name: 'Recipes' }).click()
+  await page.getByRole('link', { name: 'New recipe' }).click()
+  await expect(page).toHaveURL(/recipes\/new/)
+  await page.goBack()
+  await expect(page.getByRole('radio', { name: 'Recipes' })).toBeChecked()
+  await page.goto('/')
+  await page.goto(`/add?date=${day()}&meal=lunch`)
+  await expect(page.getByRole('radio', { name: 'Recent' })).toBeChecked()
+})
+
+test('the recipe tutorial waits for amounts and more ingredients, and goes back', async ({ page }) => {
+  await start(page, 'rtour')
+  await page.goto('/settings/tutorials')
+  await page.getByRole('button', { name: /recipe/i }).first().click()
+  const step = (id: string) => expect(page.locator('.tour')).toHaveAttribute('data-step', id)
+  const card = page.locator('.tour-card')
+  for (const id of ['r-intro', 'r-name', 'r-servings', 'r-link']) {
+    await step(id)
+    await card.getByRole('button', { name: 'Next' }).click()
+  }
+  await step('r-add')
+  await page.locator('[data-tour="recipe-add"]').click()
+  await step('r-pick')
+  await page.getByRole('dialog').getByRole('searchbox').fill('oats')
+  await page.getByRole('dialog').locator('button.lrow', { hasText: /oats/i }).first().click()
+  await step('r-more')
+  // the page is free: another one goes in, and its list does not end the stop
+  await page.locator('[data-tour="recipe-add"]').click()
+  await page.getByRole('dialog').getByRole('searchbox').fill('rice')
+  await page.getByRole('dialog').locator('button.lrow', { hasText: /rice/i }).first().click()
+  await expect(page.getByRole('dialog').getByRole('searchbox')).toHaveCount(0)
+  await step('r-more')
+  await card.getByRole('button', { name: 'Back' }).click()
+  await step('r-add')
+})
+
+test('sign-in errors speak the language of the page', async ({ browser, baseURL }) => {
+  const c = await browser.newContext({ locale: 'de-CH', baseURL })
+  const page = await c.newPage()
+  await page.goto('/login')
+  const pw = page.getByRole('button', { name: /Passwort/ })
+  await pw.first().click()
+  await page.locator('input[type=email]').fill('nobody@example.test')
+  await page.locator('input[type=password]').fill('wrong password here')
+  await page.locator('input[type=password]').press('Enter')
+  await expect(page.getByText('E-Mail oder Passwort stimmt nicht.')).toBeVisible()
+  await c.close()
+})
+
+test('with the largest text on a narrow phone all four numbers of a food are on screen', async ({ page }) => {
+  await start(page, 'large')
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.addInitScript(() => localStorage.setItem('on-display', JSON.stringify({ text: 'largest', motion: 'auto' })))
+  await page.request.post('/api/v1/diary/entries', { data: { date: day(), mealSlot: 'lunch', amount: 1000, unit: 'g', sourceKind: 'custom', snapshot: { name: 'Pasta', source: 'custom', basisUnit: 'g', nutrients: { energy: 330, protein: 12, carbohydrate: 70, fat: 12.5 }, servings: [] } } })
+  await page.goto('/')
+  await page.locator('button.lrow', { hasText: 'Pasta' }).click()
+  await expect(page.locator('.fs-macro')).toHaveCount(3)
+  await page.waitForTimeout(500)
+  for (const m of await page.locator('.fs-macro-v').all()) {
+    const right = await m.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right })
+    expect(right).toBeLessThanOrEqual(345)
+  }
+})

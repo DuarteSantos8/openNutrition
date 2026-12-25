@@ -2,7 +2,7 @@
 // A form left without saving: a message offers it back, and one tap opens the page again with
 // everything that was typed. Kept in memory only, until the app is closed.
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useApp } from '@/components/AppProvider'
 import { toast } from '@/components/ui'
 
@@ -75,4 +75,32 @@ export function useUnsaved<T>(path: string, value: T | null) {
     failed: () => late.current?.(),
     end: () => void (saving.current = false),
   }
+}
+
+/**
+ * The same for a sheet: closed beside it, by a swipe or the back button, what was typed is offered back.
+ * The form hands over what would be lost (`keep`) and starts with `start`; saving closes without `offer`.
+ */
+export function useSheetDraft<D>(reopen?: () => void) {
+  const { t } = useApp()
+  const live = useRef<D | null>(null)
+  const [start, setStart] = useState<D | null>(null)
+  const keep = useCallback((d: D | null) => void (live.current = d), [])
+  const drop = useCallback(() => {
+    live.current = null
+    setStart(null)
+  }, [])
+  function offer() {
+    const d = live.current
+    live.current = null
+    if (d === null || !reopen) return
+    toast(t('recipe.notSaved'), false, { label: t('recipe.keepEditing'), run: () => { setStart(d); reopen() }, ms: 10_000 })
+  }
+  return { start, keep, drop, offer }
+}
+
+/** In the form inside: `value` is what would be lost right now, null when nothing would. */
+export function useKeep<D>(value: D | null, { keep, drop }: { keep: (d: D | null) => void; drop: () => void }) {
+  useEffect(() => keep(value))
+  useEffect(() => drop, [drop])
 }

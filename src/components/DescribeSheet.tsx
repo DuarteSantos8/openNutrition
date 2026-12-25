@@ -12,6 +12,7 @@ import { OwnFoodsSwitch } from './OwnFoodsSwitch'
 import { sheetFoodFromFood } from './FoodSheet'
 import Icon from './Icon'
 import { NumberInput, Sheet, toast, errorText } from './ui'
+import { useKeep, useSheetDraft } from '@/lib/client/unsaved'
 import { defaultAmount, unitOptions } from './units'
 import { foodChanged, undoToast, type Logged } from './undo'
 import { api, useApi } from '@/lib/client/api'
@@ -46,28 +47,33 @@ const speechCtor = (): (new () => Recognition) | null => {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
 }
 
-export function DescribeSheet({ open, onClose, date, meal }: { open: boolean; onClose: () => void; date: string; meal: string }) {
+interface DescribeDraft { text: string; items: Item[] | null; byAi: boolean; ownOnly: boolean }
+
+export function DescribeSheet({ open, onClose, onReopen, date, meal }: { open: boolean; onClose: () => void; /** opens this sheet again, for "Keep editing" */ onReopen: () => void; date: string; meal: string }) {
   const { t } = useApp()
+  const draft = useSheetDraft<DescribeDraft>(onReopen)
   return (
-    <Sheet open={open} onClose={onClose} title={t('describe.title')}>
-      {open && <DescribeBody onClose={onClose} date={date} meal={meal} />}
+    <Sheet open={open} onClose={() => { draft.offer(); onClose() }} title={t('describe.title')}>
+      {open && <DescribeBody onClose={onClose} date={date} meal={meal} draft={draft} />}
     </Sheet>
   )
 }
 
-function DescribeBody({ onClose, date, meal }: { onClose: () => void; date: string; meal: string }) {
+function DescribeBody({ onClose, date, meal, draft }: { onClose: () => void; date: string; meal: string; draft: ReturnType<typeof useSheetDraft<DescribeDraft>> }) {
   const { t, fmt, user } = useApp()
   const router = useRouter()
   const imperial = user.unitSystem === 'imperial'
-  const [text, setText] = useState('')
-  const [items, setItems] = useState<Item[] | null>(null)
+  const [back] = useState(draft.start)
+  const [text, setText] = useState(back?.text ?? '')
+  const [items, setItems] = useState<Item[] | null>(back?.items ?? null)
   const [busy, setBusy] = useState(false)
   const [listening, setListening] = useState<Recognition | null>(null)
   const [placing, setPlacing] = useState<Item | null>(null)
   // was the list in front of the person worked out by the AI? Then every amount is a guess.
-  const [byAi, setByAi] = useState(false)
+  const [byAi, setByAi] = useState(back?.byAi ?? false)
   // was that list matched with the person's own foods only?
-  const [ownOnly, setOwnOnly] = useState(false)
+  const [ownOnly, setOwnOnly] = useState(back?.ownOnly ?? false)
+  useKeep(text.trim() || items ? { text, items, byAi, ownOnly } : null, draft)
   const status = useApi<{ enabled: boolean; available: boolean; consentRequired: boolean }>('/api/v1/ai/status')
   const aiOn = !!status.data?.enabled && status.data.available && !status.data.consentRequired
   const canSpeak = useSyncExternalStore(() => () => {}, () => !!speechCtor(), () => false)
