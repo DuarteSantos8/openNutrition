@@ -277,7 +277,7 @@ export default function TodayPage() {
     ),
     drinks: (
       <>
-        <WaterCard day={day.data} goal={tg?.water} date={date} />
+        <WaterCard day={day.data} goal={tg?.water} date={date} onEdit={setEditing} />
       </>
     ),
     fasting: (
@@ -480,10 +480,11 @@ export default function TodayPage() {
         </button>
       )}
 
-      <QuickSheet open={!!correcting} onClose={() => setCorrecting(null)} date={date} meal={correcting?.mealSlot ?? 'breakfast'} entry={correcting ?? undefined} />
+      <QuickSheet open={!!correcting} onClose={() => setCorrecting(null)} onReopen={() => setCorrecting(correcting)} date={date} meal={correcting?.mealSlot ?? 'breakfast'} entry={correcting ?? undefined} />
       <FoodSheet
         open={!!editing}
         onClose={() => setEditing(null)}
+        onReopen={() => setEditing(editing)}
         food={editing ? sheetFoodFromEntry(editing) : null}
         entry={editing ?? undefined}
         date={date}
@@ -921,7 +922,7 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
         </details>
       )}
       <button className="btn mb-2" onClick={() => { onCopyYesterday(meal.id); onClose() }}>
-        <Icon name="copy" /> {t('meal.copyFromYesterday')}
+        <Icon name="copy" /> {t(date === localISO() ? 'meal.copyFromYesterday' : 'meal.likeDayBefore')}
       </button>
       {meal.entries.some((e) => e.foodId) && (
         <button className="btn mb-2" onClick={() => { onClose(); router.push(`/recipes/new?from=${date}&meal=${meal.id}`) }}>
@@ -995,18 +996,19 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
 }
 
 function groupDrinks(list: Day['drinks']['entries']) {
-  const m = new Map<string, { name: string; list: Day['drinks']['entries']; ml: number }>()
+  const m = new Map<string, { name: string; list: Day['drinks']['entries']; ml: number; kcal: number }>()
   for (const e of list) {
-    const g = m.get(e.name) ?? { name: e.name, list: [], ml: 0 }
+    const g = m.get(e.name) ?? { name: e.name, list: [], ml: 0, kcal: 0 }
     g.list.push(e)
     g.ml += e.ml ?? 0
+    g.kcal += e.nutrients.energy ?? 0
     m.set(e.name, g)
   }
   return [...m.values()]
 }
 
 /** Water today: progress toward the goal, a glass or a bottle in one tap, any other drink in the sheet. */
-function WaterCard({ day, goal, date }: { day?: Day; goal?: number; date: string }) {
+function WaterCard({ day, goal, date, onEdit }: { day?: Day; goal?: number; date: string; onEdit: (e: Entry) => void }) {
   const { t, fmt } = useApp()
   const [sheet, setSheet] = useState(false)
   const ml = day?.drinks.ml ?? 0
@@ -1047,9 +1049,12 @@ function WaterCard({ day, goal, date }: { day?: Day; goal?: number; date: string
       {day && day.drinks.entries.length > 0 && (
         <div className="drink-chips">
           {/* one chip per kind of drink; × takes back the latest glass of it */}
-          {groupDrinks(day.drinks.entries).map(({ name, list, ml }) => (
+          {groupDrinks(day.drinks.entries).map(({ name, list, ml, kcal }) => (
             <span key={name} className={'drink-chip' + (list.some((e) => e.pending) ? ' opacity-70' : '')}>
-              {name}{list.length > 1 ? ` ${list.length}×` : ''}{ml ? ` · ${fmt.volume(ml)}` : ''}
+              {/* tapped, the latest glass opens to correct it, like any food */}
+              <button className="drink-chip-t" onClick={() => { const e = list[list.length - 1]; if (e.pending) toast(t('sync.pending')); else onEdit(e) }}>
+                {name}{list.length > 1 ? ` ${list.length}×` : ''}{ml ? ` · ${fmt.volume(ml)}` : ''}{kcal >= 1 ? ` · ${fmt.energy(kcal)}` : ''}
+              </button>
               <button onClick={() => undo(list[list.length - 1])} aria-label={t('drinks.undoOne', { name })}><Icon name="xmark" /></button>
             </span>
           ))}
@@ -1182,10 +1187,10 @@ function DayKindChip({ date, day }: { date: string; day: DayKind }) {
   const icon = day.training === null ? (high ? 'flame' : 'moon') : day.training ? 'dumbbell' : 'moon'
   const text =
     day.training === null
-      ? t(high ? 'dayT.pillHigh' : 'dayT.pillLow', { kcal: fmt.num(Math.abs(day.delta)) })
+      ? t(high ? 'dayT.pillHigh' : 'dayT.pillLow', { kcal: fmt.energy(Math.abs(day.delta)) })
       : day.training
-        ? t('dayT.pillTrain', { kcal: fmt.num(day.delta) })
-        : t('dayT.pillRest', { kcal: fmt.num(-day.delta) })
+        ? t('dayT.pillTrain', { kcal: fmt.energy(day.delta) })
+        : t('dayT.pillRest', { kcal: fmt.energy(-day.delta) })
   const cls = 'train-chip' + (high ? ' done' : ' rest')
   if (day.training === null) return <span className={cls}><Icon name={icon} />{text}</span>
   const hint = t(day.swapped ? 'dayT.swapBack' : day.training ? 'dayT.swapToRest' : 'dayT.swapToTrain')

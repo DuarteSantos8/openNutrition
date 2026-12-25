@@ -9,7 +9,7 @@ import { SwipeRow } from '@/components/SwipeRow'
 import Icon from '@/components/Icon'
 import { ScanBox } from '@/components/ScanBox'
 import { SupplementLabel } from '@/components/SupplementParts'
-import { DatePill, Empty, ErrorBox, Header, Sheet, Skeleton, Stepper, Switch, toast, errorText, Tip } from '@/components/ui'
+import { DatePill, dismissToast, Empty, ErrorBox, Header, Sheet, Skeleton, Stepper, Switch, toast, errorText, Tip } from '@/components/ui'
 import { nativeRemindersAvailable, syncNativeReminders } from '@/lib/client/nativeReminders'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
@@ -62,6 +62,7 @@ export default function SupplementsPage() {
 
   const take = (i: StackItem, time: string | null, servings: number) => takeDoses([{ supplementId: i.supplementId, servings, date, scheduledTime: time }], t)
   async function removeFromStack(i: StackItem) {
+    dropPlanOffer()
     try {
       await api(`/api/v1/stack/${i.id}`, { method: 'DELETE' })
       toast(t('supp.removed', { name: i.supplement.name }), false, {
@@ -443,6 +444,12 @@ function FixSheet({ intake: h, time: was, onClose }: { intake: Intake; time: str
   )
 }
 
+/** The last "not saved yet" about a plan: gone as soon as a product is opened again or taken off the stack. */
+const planOffer = { id: 0 }
+function dropPlanOffer() {
+  dismissToast(planOffer.id)
+}
+
 function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: Supplement; item: StackItem | null; mode: 'log' | 'manage' } | null; date: string; onClose: () => void; onChanged: () => void }) {
   const { t, user } = useApp()
   const item = data?.item ?? null
@@ -455,6 +462,10 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
   const [counts, setCounts] = useState(item?.countsTowardTotals ?? true)
   const [fav, setFav] = useState(item?.favourite ?? false)
   const [busy, setBusy] = useState(false)
+  const shown = !!data
+  useEffect(() => {
+    if (shown) dropPlanOffer()
+  }, [shown])
   if (!data) return null
   const s = data.supplement
   const logMode = data.mode === 'log'
@@ -462,9 +473,11 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
 
   async function saveStack(leave = true) {
     setBusy(true)
+    // an emptied field is no wish for one
+    const amount = servings ?? item?.schedule?.servings ?? 1
     // two capsules stay two capsules, with or without a time (#124)
     const all = typed && newTime && !times.includes(newTime) ? [...times, newTime] : times
-    const schedule = all.length || (servings ?? 1) !== 1 ? { times: [...all].sort(), days, servings: servings ?? 1 } : null
+    const schedule = all.length || amount !== 1 ? { times: [...all].sort(), days, servings: amount } : null
     try {
       if (item) await api(`/api/v1/stack/${item.id}`, { method: 'PATCH', body: { schedule, countsTowardTotals: counts, favourite: fav } })
       else await api('/api/v1/stack', { body: { supplementId: s.id, schedule, countsTowardTotals: counts, favourite: fav } })
@@ -481,10 +494,10 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
   // When logging, the number is for this one dose and no change to the plan.
   function close() {
     const plan = (x: { times: string[]; days: number[]; servings: number }) => JSON.stringify([[...x.times].sort(), [...x.days].sort(), x.servings])
-    const now = { times: typed && newTime ? [...new Set([...times, newTime])] : times, days, servings: servings ?? 1 }
-    const changed = item && !logMode && (counts !== item.countsTowardTotals || fav !== item.favourite || plan(now) !== plan({ times: [], days: [], servings: 1, ...item.schedule }))
+    const now = { times: typed && newTime ? [...new Set([...times, newTime])] : times, days, servings: servings ?? item?.schedule?.servings ?? 1 }
+    const changed = item && !logMode && !busy && (counts !== item.countsTowardTotals || fav !== item.favourite || plan(now) !== plan({ times: [], days: [], servings: 1, ...item.schedule }))
     onClose()
-    if (changed) toast(t('recipe.notSaved'), false, { label: t('common.save'), run: () => void saveStack(false), ms: 10_000 })
+    if (changed) planOffer.id = toast(t('recipe.notSaved'), false, { label: t('common.save'), run: () => void saveStack(false), ms: 10_000 })
   }
   async function logNow() {
     if (!servings) return
@@ -554,7 +567,7 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
             <div className="text-[0.9375rem]">{t('supp.favourite')}</div>
             <Switch checked={fav} onChange={setFav} label={t('supp.favourite')} />
           </div>
-          <button className="btn tinted mt-2" onClick={() => void saveStack()} disabled={busy}>{item ? t('common.save') : t('supp.addToStack')}</button>
+          <button className="btn tinted mt-2" onClick={() => void saveStack()} disabled={busy || servings === null}>{item ? t('common.save') : t('supp.addToStack')}</button>
           {item && <button className="btn danger mt-2" onClick={remove}>{t('supp.remove')}</button>}
         </div>
       </details>

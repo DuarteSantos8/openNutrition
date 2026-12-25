@@ -21,7 +21,7 @@ test('settings: found by the search, on, own goal, no goal', async ({ page }) =>
   await page.getByRole('switch', { name: 'Fasting timer' }).click()
   await page.getByRole('radio', { name: 'Own length' }).click()
   await page.getByRole('textbox', { name: 'Fasting goal' }).fill('30')
-  const goal = async () => (await (await page.request.get('/api/v1/me')).json()).user.settings.fasting.goalHours
+  const goal = async () => (await (await page.request.get('/api/v1/me')).json()).user.settings.fasting?.goalHours
   await expect.poll(goal).toBe(30)
   await shot(page, 'settings')
   await page.getByRole('radio', { name: 'No goal' }).click()

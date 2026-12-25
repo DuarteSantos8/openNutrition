@@ -219,7 +219,7 @@ export function ImportPage() {
           )}
           {!preview?.library && (
             <button className="btn primary mt-4" disabled={busy || (!diary.entries && !diary.weights && !diary.foods)} onClick={() => void run()}>
-              {busy ? t('common.loading') : t('import.go', { n: diary.entries + diary.weights + diary.foods })}
+              {busy ? t('common.loading') : t('import.go')}
             </button>
           )}
         </section>

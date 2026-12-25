@@ -110,14 +110,18 @@ type TargetsResp = { current: Targets | null; base?: Targets | null; history: { 
 function TargetsPage() {
   const { t, user } = useApp()
   const r = useApi<TargetsResp>('/api/v1/me/targets')
+  // nothing set yet: having them worked out comes before a form of empty fields
+  const unset = !!r.data && !r.data.current && !r.data.base
+  const recalc = <Row icon="sparkles" tint="var(--green)" title={t('settings.recalc')} subtitle={t('settings.recalcHint')} chevron href="/welcome?step=goal&from=settings" />
   return (
     <>
+      {unset && <Section>{recalc}</Section>}
       {r.data ? <TargetsForm key={JSON.stringify(r.data.base ?? r.data.current)} current={r.data.base ?? r.data.current} history={r.data.history} kj={user.energyUnit === 'kj'} /> : <div className="sect-b skeleton mb-5" style={{ height: 330 }} />}
       {r.data && <DayTargetsSection base={r.data.base ?? r.data.current} />}
       {r.data && <MealSplitSection base={r.data.base ?? r.data.current} />}
       <NutrientGoalsSection />
       <Section>
-        <Row icon="sparkles" tint="var(--green)" title={t('settings.recalc')} subtitle={t('settings.recalcHint')} chevron href="/welcome?step=goal&from=settings" />
+        {r.data && !unset && recalc}
         <Row icon="info" tint="var(--grey)" title={t('how.title')} subtitle={t('how.rowHint')} chevron href="/how" />
       </Section>
       {r.data && r.data.history.length > 1 && (
@@ -215,7 +219,7 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
         )}
       </div>
       <div className="sect-f">
-        {!base?.energy ? t('dayT.needEnergy') : c.enabled && custom ? (off === 0 ? t('dayT.customFit') : t(off > 0 ? 'dayT.customOver' : 'dayT.customUnder', { kcal: fmt.num(Math.abs(off)) })) : c.enabled ? `${t(evens || restLess === 0 ? 'dayT.summary' : 'dayT.capped', { plus: fmt.num(c.extraKcal), minus: fmt.num(restLess), n: perWeek, more: fmt.num(c.extraKcal * perWeek - restLess * (7 - perWeek)) })} ${t('dayT.swapTip')}` : t('dayT.off')}
+        {!base?.energy ? t('dayT.needEnergy') : c.enabled && custom ? (off === 0 ? t('dayT.customFit') : t(off > 0 ? 'dayT.customOver' : 'dayT.customUnder', { kcal: fmt.energy(Math.abs(off)) })) : c.enabled ? `${t(evens || restLess === 0 ? 'dayT.summary' : 'dayT.capped', { plus: fmt.energy(c.extraKcal), minus: fmt.energy(restLess), n: perWeek, more: fmt.energy(c.extraKcal * perWeek - restLess * (7 - perWeek)) })} ${t('dayT.swapTip')}` : t('dayT.off')}
       </div>
     </section>
   )
@@ -429,7 +433,7 @@ function TargetsForm({ current, history, kj }: { current: Targets | null; histor
         {pk ? <div className="sect-f">{t('perKg.follows')}</div> : perKg !== null && <div className="sect-f">{t('settings.proteinPerKg', { v: fmt.num(perKg, 1) })}</div>}
         {off !== null && (
           <div className={'sect-f' + (Math.abs(off) > (kcal ?? 0) * 0.08 ? ' !text-[var(--orange-t)]' : '')}>
-            {Math.abs(off) <= (kcal ?? 0) * 0.08 ? t('settings.macrosFit', { kcal: fmt.num(Math.round(macroSum)) }) : t(off > 0 ? 'settings.macrosOver' : 'settings.macrosUnder', { kcal: fmt.num(Math.abs(off)) })}
+            {Math.abs(off) <= (kcal ?? 0) * 0.08 ? t('settings.macrosFit', { kcal: fmt.energy(macroSum) }) : t(off > 0 ? 'settings.macrosOver' : 'settings.macrosUnder', { kcal: fmt.energy(Math.abs(off)) })}
           </div>
         )}
       </section>
@@ -565,10 +569,10 @@ function DrinksPage() {
         <div className="lrow">
           <span className="lrow-i" style={{ '--tint': 'var(--rc-sky)' } as React.CSSProperties}><Icon name="glass" /></span>
           <span className="lrow-m"><span className="lrow-t">{t('drinks.perDay')}</span></span>
-          <div style={{ width: 170 }}><Stepper value={shownGoal} onChange={setGoal} step={250} min={0} max={10000} unit="ml" ariaLabel={t('drinks.goal')} /></div>
+          <div style={{ width: 170 }}><Stepper value={shownGoal === null ? null : fmt.fromMl(shownGoal)} onChange={(v) => setGoal(v === null ? null : Math.round(fmt.toMl(v)))} step={fmt.volumeUnit === 'ml' ? 250 : 8} min={0} max={fmt.fromMl(10000)} unit={fmt.volumeUnit} ariaLabel={t('drinks.goal')} /></div>
         </div>
         {goal !== null && goal !== cur?.water && (
-          <button className="lrow tap acc" onClick={saveGoal}><span className="lrow-i"><Icon name="check" /></span><span className="lrow-t">{t('common.save')} · {fmt.num((goal ?? 0) / 1000, 2)} l</span></button>
+          <button className="lrow tap acc" onClick={saveGoal}><span className="lrow-i"><Icon name="check" /></span><span className="lrow-t">{t('common.save')} · {fmt.litres(goal, 2)}</span></button>
         )}
       </Section>
 

@@ -24,6 +24,7 @@ import { nutrientsFor } from '@/lib/nutrients/calc'
 import { portionFor } from './units'
 import { searchOwn } from '@/lib/ownSearch'
 import type { Food } from '@/lib/client/types'
+import { forgetTab, tabKept } from '@/lib/client/addTab'
 import { catLabel } from '@/lib/client/categories'
 
 type View = 'recent' | 'favourites' | 'recipes' | 'meals' | 'mine' | 'categories'
@@ -42,13 +43,15 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
   const [q, setQ] = useState('')
   const [category, setCategory] = useState<string | null>(null)
   // back from a recipe or an own food, Foods is still where it was
-  const [view, setViewState] = useState<View>(() => (mode === 'log' ? 'recent' : ((typeof window !== 'undefined' && (sessionStorage.getItem('on.foodsTab') as View | null)) || 'categories')))
+  const [view, setViewState] = useState<View>(() => (mode === 'log' ? ((tabKept() as View | null) ?? 'recent') : ((typeof window !== 'undefined' && (sessionStorage.getItem('on.foodsTab') as View | null)) || 'categories')))
+  useEffect(() => forgetTab(), [])
   const setView = (v: View) => {
     setViewState(v)
     if (mode === 'browse') sessionStorage.setItem('on.foodsTab', v)
   }
   const [selected, setSelected] = useState<{ food: SheetFood; kind: string } | null>(null)
-  const [quick, setQuick] = useState(false)
+  /** the quick entry is open, with this name to start from */
+  const [quick, setQuick] = useState<string | null>(null)
   const [averaging, setAveraging] = useState(false)
   const [describing, setDescribing] = useState(false)
   // several foods at once: tap to tick, then one Log button
@@ -134,7 +137,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
             <>
               <Link href={`/photo${qs}`} className="fb-action"><span className="qa-i" style={{ '--tint': 'var(--purple)' } as React.CSSProperties}><Icon name="camera" /></span>{t('dash.quick.photo')}</Link>
               <button onClick={() => setDescribing(true)} className="fb-action"><span className="qa-i" style={{ '--tint': 'var(--pink, #ff375f)' } as React.CSSProperties}><Icon name="mic" /></span>{t('describe.short')}</button>
-              <button onClick={() => setQuick(true)} className="fb-action"><span className="qa-i" style={{ '--tint': 'var(--teal)' } as React.CSSProperties}><Icon name="bolt" /></span>{t('add.tab.quick')}</button>
+              <button onClick={() => setQuick('')} className="fb-action"><span className="qa-i" style={{ '--tint': 'var(--teal)' } as React.CSSProperties}><Icon name="bolt" /></span>{t('add.tab.quick')}</button>
               {meal !== 'drinks' && <button onClick={() => setAveraging(true)} className="fb-action"><span className="qa-i" style={{ '--tint': 'var(--indigo)' } as React.CSSProperties}><Icon name="clock" /></span>{t('avg.short')}</button>}
             </>
           ) : (
@@ -164,7 +167,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
       )}
 
       {searching ? (
-        <SearchResults q={dq} category={category} byProtein={byProtein} onPick={(f) => pick(f, 'search')} onQuick={(f) => { done.current = true; void logLast(f, date, meal, t, user.locale).catch((e) => toast(errorText(e, t), true)) }} pickedIds={pickedIds} mode={mode} date={date} meal={meal} onRecipe={(food) => setSelected({ food, kind: 'recipe' })} />
+        <SearchResults q={dq} category={category} byProtein={byProtein} onPick={(f) => pick(f, 'search')} onQuick={(f) => { done.current = true; void logLast(f, date, meal, t, user.locale).catch((e) => toast(errorText(e, t), true)) }} pickedIds={pickedIds} mode={mode} date={date} meal={meal} onCalories={mode === 'log' && !multi ? setQuick : undefined} onRecipe={(food) => setSelected({ food, kind: 'recipe' })} />
       ) : (
         <>
           <div className="seg-range" data-tour="add-tabs">
@@ -224,9 +227,9 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
         onLogged={() => { done.current = true }}
         favourite={selected?.food.foodId ? favIds.has(selected.food.foodId) : false}
       />
-      <QuickSheet open={quick} onClose={() => setQuick(false)} date={date} meal={meal} />
+      <QuickSheet open={quick !== null} onClose={() => setQuick(null)} onReopen={() => setQuick(quick ?? '')} date={date} meal={meal} name={quick ?? ''} />
       <AverageSheet open={averaging} onClose={() => setAveraging(false)} date={date} meal={meal} />
-      <DescribeSheet open={describing} onClose={() => setDescribing(false)} date={date} meal={meal} />
+      <DescribeSheet open={describing} onClose={() => setDescribing(false)} onReopen={() => setDescribing(true)} date={date} meal={meal} />
       {multi && picked.length > 0 && <MultiBar picked={picked} date={date} meal={meal} onDone={() => { setPicked([]); setMulti(false) }} onSome={(done) => setPicked((p) => p.filter((f) => !done.has(f.id)))} />}
     </>
   )
@@ -299,10 +302,13 @@ interface SearchProps {
   date: string
   meal: string
   onRecipe: (f: SheetFood) => void
+  /** just the calories, with what was searched as the name */
+  onCalories?: (name: string) => void
 }
 
-function SearchResults({ q, category, byProtein, onPick, onQuick, pickedIds, mode, date, meal, onRecipe }: SearchProps) {
+function SearchResults({ q, category, byProtein, onPick, onQuick, pickedIds, mode, date, meal, onRecipe, onCalories }: SearchProps) {
   const { t } = useApp()
+  const where = mode === 'log' ? `&date=${date}&meal=${meal}` : ''
   const [page, setPage] = useState(1)
   const [seen, setSeen] = useState(q + '|' + category + '|' + byProtein)
   // a new query starts again on page one
@@ -354,7 +360,14 @@ function SearchResults({ q, category, byProtein, onPick, onQuick, pickedIds, mod
 
       {q.length >= 2 && res.data && (
         <OnlineSearch key={q + '|' + category + '|' + byProtein} q={q} onPick={onPick} pickedIds={pickedIds}>
-          <Link className="lrow tap" href={`/contribute?name=${encodeURIComponent(q)}`}>
+          {onCalories && (
+            <button className="lrow tap" onClick={() => onCalories(q)}>
+              <span className="lrow-i" style={{ '--tint': 'var(--orange)' } as React.CSSProperties}><Icon name="bolt" /></span>
+              <span className="lrow-m"><span className="lrow-t">{t('add.onlyCalories')}</span></span>
+              <span className="lrow-c"><Icon name="chevronRight" /></span>
+            </button>
+          )}
+          <Link className="lrow tap" href={`/contribute?name=${encodeURIComponent(q)}${where}`}>
             <span className="lrow-i" style={{ '--tint': 'var(--teal)' } as React.CSSProperties}><Icon name="plusCircle" /></span>
             <span className="lrow-m"><span className="lrow-t">{t('add.contribute')}</span></span>
             <span className="lrow-c"><Icon name="chevronRight" /></span>

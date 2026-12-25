@@ -6,7 +6,7 @@ import { useT } from '@/i18n/client'
 import { api, ApiError, useApi } from '@/lib/client/api'
 import { passkeyCancelled, passkeysSupported, signInWithPasskey, signUpWithPasskey } from '@/lib/client/passkey'
 import { Mark } from '@/components/Logo'
-import { Field } from '@/components/ui'
+import { errorText, Field } from '@/components/ui'
 import Icon from '@/components/Icon'
 import { browserLocale } from '@/i18n/locales'
 import { openServerPicker, useHasPlugin } from '@/lib/client/native'
@@ -70,6 +70,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
+    if (mode === 'register' && password.length < 10) return setError(t('auth.passwordHint'))
     setBusy(true)
     setError(null)
     try {
@@ -93,7 +94,10 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     if (e.code === 'invite_invalid') return t('auth.inviteInvalid')
     if (e.code === 'invite_required') return t('auth.inviteRequired')
     if (e.code === 'unknown_passkey') return t('auth.passkeyUnknown')
-    if (e instanceof ApiError) return e.message
+    if (e.code === 'email_taken') return t('auth.emailTaken')
+    if (e.code === 'invalid_credentials') return t('auth.wrongLogin')
+    if (e.code === 'invalid_code') return t('auth.codeWrong')
+    if (e instanceof ApiError) return errorText(e, t, locale)
     return t('auth.passkeyFailed')
   }
 

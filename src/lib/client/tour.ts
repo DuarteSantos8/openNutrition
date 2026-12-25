@@ -48,6 +48,8 @@ export interface TourStep {
   lost?: (c: TourCtx) => boolean
   back?: string
   nudge?: boolean
+  /** only on the way forward: it speaks about a sheet that is closed by the time one goes back */
+  once?: boolean
 }
 
 /** The tour: Today, Add food, the other tabs, Settings. 12 stops at most, fewer when optional ones
@@ -86,7 +88,8 @@ const RECIPE: TourStep[] = [
   { id: 'r-servings', route: '/recipes/new', anchor: 'recipe-servings', open: true },
   { id: 'r-link', route: '/recipes/new', anchor: 'recipe-link', open: true, optional: true },
   { id: 'r-add', route: '/recipes/new', anchor: 'recipe-add', open: true, until: sheetOpen },
-  { id: 'r-pick', route: '/recipes/new', anchor: null, free: true, sheet: true, until: (c) => !sheetOpen(c), lost: (c) => !sheetOpen(c), back: 'r-add' },
+  { id: 'r-pick', route: '/recipes/new', anchor: null, free: true, sheet: true, once: true, until: (c) => !sheetOpen(c) },
+  { id: 'r-more', route: '/recipes/new', anchor: null, free: true, sheet: true },
   { id: 'r-save', route: '/recipes/new', anchor: 'recipe-save', open: true, until: (c) => c.path !== '/recipes/new' },
   { id: 'r-done', route: null, anchor: null },
 ]
@@ -95,7 +98,7 @@ const RECIPE: TourStep[] = [
 const SUPPS: TourStep[] = [
   { id: 's-intro', route: null, anchor: null },
   { id: 's-add', route: '/supplements', anchor: 'supp-add', open: true, until: sheetOpen },
-  { id: 's-find', route: '/supplements', anchor: null, free: true, sheet: true, until: (c) => !sheetOpen(c), lost: (c) => !sheetOpen(c), back: 's-add' },
+  { id: 's-find', route: '/supplements', anchor: null, free: true, sheet: true, once: true, until: (c) => !sheetOpen(c) },
   { id: 's-stack', route: '/supplements', anchor: 'supp-stack', optional: true },
   { id: 's-today', route: '/', anchor: 'today-supps', optional: true },
   { id: 's-done', route: null, anchor: null },
@@ -111,7 +114,8 @@ export const anchorsOf = (s: TourStep): string[] => (s.anchor == null ? [] : Arr
 
 /** Where to go from `i` in direction `dir` (+1 / -1): the index, or -1 past either end. */
 export function stepFrom(steps: TourStep[], i: number, dir: 1 | -1): number {
-  const j = i + dir
+  let j = i + dir
+  while (dir < 0 && steps[j]?.once) j--
   return j >= 0 && j < steps.length ? j : -1
 }
 

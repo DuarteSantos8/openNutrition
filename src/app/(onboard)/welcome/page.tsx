@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityRings } from '@/components/ActivityRings'
 import { DEFAULT_RINGS, MAX_RINGS, ringColor, userRings } from '@/lib/client/rings'
+import { NEWS_ID } from '@/components/WhatsNew'
 import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
 import { Mark } from '@/components/Logo'
@@ -94,6 +95,8 @@ export default function WelcomePage() {
     return ids.length ? ids : ['breakfast', 'lunch', 'dinner', 'snacks']
   })
   const [supps, setSupps] = useState<Partial<Record<SuppId, { when: When; productId: string | null }>>>({})
+  // "Skip the targets" was tapped: whatever else is known, none are set
+  const [noTargets, setNoTargets] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const weightKg = weight === null ? null : imperial ? weight / 2.2046226218 : weight
@@ -116,6 +119,7 @@ export default function WelcomePage() {
   const go = (to: Step, d: 1 | -1) => {
     setDir(d)
     setStep(to)
+    if (to === 'result') setNoTargets(false)
     window.scrollTo({ top: 0 })
   }
   const next = () => idx < visible.length - 1 && go(visible[idx + 1], 1)
@@ -144,17 +148,30 @@ export default function WelcomePage() {
   }, [step])
   async function skip() {
     if (fromSettings) return goBack(router, '/settings')
+    // past the targets, skipping means this question only: everything answered so far counts
+    if (step === 'meals' || step === 'supps') return finish()
+    setBusy(true)
     try {
-      await patchMe({ settings: { onboarded: true } })
+      // skipped at the suggestion: no targets then, but the answers and the weight are not lost
+      const profile = step === 'result' && suggestion ? await saveBody() : undefined
+      await patchMe({ settings: { onboarded: true, seenNews: NEWS_ID, ...(profile ? { profile } : {}) } })
+      if (profile) invalidate('/api/v1/')
       router.replace('/')
     } catch (e) {
       toast(errorText(e, t), true)
+    } finally {
+      setBusy(false)
     }
   }
   async function saveTargets() {
     if (!final || !goal || !everyday || !birthYear || !heightCm) return
     const targets = Object.fromEntries(Object.entries(final).filter(([, v]) => v !== null && v !== undefined)) as Record<string, number>
     await api('/api/v1/me/targets', { method: 'PUT', body: { effectiveFrom: localISO(), targets } })
+    return saveBody()
+  }
+  /** The weight typed here goes to the weigh-ins; the other answers come back as the profile. */
+  async function saveBody() {
+    if (!goal || !everyday || !birthYear || !heightCm) return
     // a weight taken over from openGym stays openGym's; only one typed here is saved
     if (weightKg && weightIn != null) await api('/api/v1/body-weights', { body: { date: localISO(), weightKg: Math.round(weightKg * 10) / 10 } }).catch((e) => toast(errorText(e, t), true))
     return { goal, pace: goal === 'lose' || goal === 'gain' ? pace : undefined, sex, ...(sex === 'other' && calcAs !== 'avg' ? { calcAs } : {}), birthYear, heightCm: Math.round(heightCm), everyday, trainingDays, ...(resting ? { restingKcal: Math.round(resting) } : {}) }
@@ -176,10 +193,10 @@ export default function WelcomePage() {
   async function finish() {
     setBusy(true)
     try {
-      const profile = suggestion ? await saveTargets() : undefined
+      const profile = suggestion ? await (noTargets ? saveBody() : saveTargets()) : undefined
       const existing = new Map(user.settings.mealSlots.map((s) => [s.id, s.name]))
       const custom = user.settings.mealSlots.filter((s) => !(MEAL_OPTIONS as readonly string[]).includes(s.id))
-      const mealSlots = [...MEAL_OPTIONS.filter((m) => meals.includes(m)).map((id) => ({ id, name: existing.get(id) ?? t(`welcome.meal.${id}` as MessageKey) })), ...custom].slice(0, 10)
+      const mealSlots = !meals.length ? user.settings.mealSlots : [...MEAL_OPTIONS.filter((m) => meals.includes(m)).map((id) => ({ id, name: existing.get(id) ?? t(`welcome.meal.${id}` as MessageKey) })), ...custom].slice(0, 10)
       for (const [id, v] of Object.entries(supps) as [SuppId, { when: When; productId: string | null }][]) {
         const def = SUPPS.find((s) => s.id === id)!
         let supplementId = v.productId
@@ -197,7 +214,7 @@ export default function WelcomePage() {
       }
       // taking supplements: a fourth ring shows the doses taken each day
       const rings = Object.keys(supps).length && !user.settings.rings?.some((r) => r.metric === 'supplements') ? [...userRings(user).slice(0, MAX_RINGS - 1), { metric: 'supplements' as const, color: 'violet' as const }] : undefined
-      await patchMe({ settings: { onboarded: true, mealSlots, ...(profile ? { profile } : {}), ...(rings ? { rings } : {}) } })
+      await patchMe({ settings: { onboarded: true, ...(fromSettings ? {} : { seenNews: NEWS_ID }), mealSlots, ...(profile ? { profile } : {}), ...(rings ? { rings } : {}) } })
       invalidate('/api/v1/')
       go('done', 1)
     } catch (e) {
@@ -234,7 +251,7 @@ export default function WelcomePage() {
         <div className="wz-prog" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={t('welcome.progress')}>
           <i style={{ width: `${Math.max(4, progress * 100)}%` }} />
         </div>
-        <button className="btn plain sm !px-1" onClick={skip} style={{ visibility: step === 'done' ? 'hidden' : undefined }}>
+        <button className="btn plain sm !px-1" onClick={() => void skip()} disabled={busy} style={{ visibility: step === 'done' ? 'hidden' : undefined }}>
           {fromSettings ? t('common.cancel') : t('welcome.skip')}
         </button>
       </div>
@@ -475,8 +492,8 @@ export default function WelcomePage() {
             <h1 className="wz-h">{t('welcome.done.title')}</h1>
             <p className="wz-p">{t('welcome.done.sub')}</p>
             <ul className="wz-sum">
-              {final && <li className="stagger" style={{ '--i': 0 } as React.CSSProperties}><Icon name="target" /> {t('welcome.done.targets', { kcal: fmt.energy(final.energy ?? 0), p: fmt.num(final.protein ?? 0, 0) })}</li>}
-              <li className="stagger" style={{ '--i': 1 } as React.CSSProperties}><Icon name="utensils" /> {t('welcome.done.meals', { n: meals.length })}</li>
+              {final && !noTargets && <li className="stagger" style={{ '--i': 0 } as React.CSSProperties}><Icon name="target" /> {t('welcome.done.targets', { kcal: fmt.energy(final.energy ?? 0), p: fmt.num(final.protein ?? 0, 0) })}</li>}
+              <li className="stagger" style={{ '--i': 1 } as React.CSSProperties}><Icon name="utensils" /> {t('welcome.done.meals', { n: meals.length || user.settings.mealSlots.length })}</li>
               {Object.keys(supps).length > 0 && <li className="stagger" style={{ '--i': 2 } as React.CSSProperties}><Icon name="pill" /> {t('welcome.done.supps', { n: Object.keys(supps).length })}</li>}
             </ul>
           </div>
@@ -508,7 +525,7 @@ export default function WelcomePage() {
             </button>
             {(step === 'body' || step === 'activity') && steps === FULL && (
               <div className="text-center mt-1">
-                <button className="btn plain sm" onClick={() => go('meals', 1)}>
+                <button className="btn plain sm" onClick={() => { setNoTargets(true); go('meals', 1) }}>
                   {t('welcome.noTargets')}
                 </button>
               </div>
