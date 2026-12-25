@@ -1,5 +1,5 @@
 'use client'
-import { unitWord } from '@/components/units'
+import { doseText, intakesChanged as refresh, takeDoses } from '@/components/doses'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
@@ -13,7 +13,7 @@ import { Empty, ErrorBox, Header, Sheet, Skeleton, Stepper, Switch, toast, error
 import { nativeRemindersAvailable, syncNativeReminders } from '@/lib/client/nativeReminders'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
-import { addDays, localISO } from '@/lib/client/format'
+import { addDays, dayOf, localISO } from '@/lib/client/format'
 import { repeatIntakePayload } from '@/lib/client/supplements'
 import type { Intake, StackItem, Supplement } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
@@ -39,27 +39,27 @@ export default function SupplementsPage() {
     if (stack.data && nativeRemindersAvailable()) void syncNativeReminders(stack.data.items, t('tab.supplements'), remindersOn)
   }, [stack.data, remindersOn, t])
 
+  // opened by its address (just made, scanned): as the one in the stack if it is there, or its plan would be written over
+  const opened = useRef<string | null>(null)
+  const stackItems = stack.data?.items
+  const stackKnown = !!stackItems || !!stack.error
   useEffect(() => {
-    if (!productParam) return
+    if (!productParam) opened.current = null
+    if (!productParam || !stackKnown || opened.current === productParam) return
     let live = true
     api<{ supplement: Supplement }>(`/api/v1/supplements/${productParam}`)
-      .then((r) => live && setOpen({ supplement: r.supplement, item: null, mode: 'manage' }))
+      .then((r) => {
+        if (!live) return
+        opened.current = productParam
+        setOpen({ supplement: r.supplement, item: stackItems?.find((i) => i.supplementId === r.supplement.id) ?? null, mode: 'manage' })
+      })
       .catch(() => {})
     return () => {
       live = false
     }
-  }, [productParam])
+  }, [productParam, stackKnown, stackItems])
 
-  async function take(i: StackItem, time: string | null, servings: number) {
-    try {
-      await api('/api/v1/intakes', { body: { supplementId: i.supplementId, servings, date, scheduledTime: time } })
-      refresh()
-      toast(t('supp.taken'))
-    } catch (e) {
-      toast((e as ApiError).code === 'already_taken' ? t('supp.alreadyTaken') : errorText(e, t), true)
-    }
-  }
-  const refresh = () => invalidate('/api/v1/stack', '/api/v1/intakes', '/api/v1/diary/', '/api/v1/analytics/')
+  const take = (i: StackItem, time: string | null, servings: number) => takeDoses([{ supplementId: i.supplementId, servings, date, scheduledTime: time }], t)
   async function removeFromStack(i: StackItem) {
     try {
       await api(`/api/v1/stack/${i.id}`, { method: 'DELETE' })
@@ -126,6 +126,8 @@ export default function SupplementsPage() {
       setRepeatingIds(new Set(repeatingRef.current))
     }
   }
+  // caught up on another day: the planned time, not the moment of the tap
+  const takenTime = (h: Intake) => (dayOf(new Date(h.takenAt)) === h.date ? fmt.time(h.takenAt) : (h.scheduledTime ?? ''))
   const items = stack.data?.items ?? []
   const due = items.filter((i) => i.today.doses.length)
   const openItem = (i: StackItem, mode: 'log' | 'manage' = 'manage') => setOpen({ supplement: i.supplement, item: i, mode })
@@ -141,7 +143,7 @@ export default function SupplementsPage() {
 
       {due.length > 0 && (
         <>
-          <div className="sec-t"><span>{t('supp.due')}</span></div>
+          <div className="sec-t"><span>{t(date === localISO() ? 'supp.due' : 'supp.dueOther')}</span></div>
           <section className="sect-b mb-3">
             {due
               .flatMap((i) => i.today.doses.map((d) => ({ i, d })))
@@ -150,7 +152,7 @@ export default function SupplementsPage() {
                 <div key={i.id + d.time} className="lrow">
                   <span className="lrow-m">
                     <span className="lrow-t clamp2">{i.supplement.name}</span>
-                    <span className="lrow-s">{d.time} · {d.servings} × {i.supplement.servingQuantity} {unitWord(i.supplement.servingUnit, t)}</span>
+                    <span className="lrow-s">{d.time} · {doseText(d.servings, i.supplement.servingQuantity, i.supplement.servingUnit, t, fmt.num)}</span>
                   </span>
                   {d.taken ? <span className="tag acc"><Icon name="check" /> {t('supp.taken')}</span> : <button className="btn tinted xs" onClick={() => take(i, d.time, d.servings)}>{t('supp.take')}</button>}
                 </div>
@@ -209,7 +211,7 @@ export default function SupplementsPage() {
                 <div className="lrow">
                   <span className="lrow-m">
                     <span className="lrow-t clamp2">{h.snapshot.name}</span>
-                    <span className="lrow-s">{fmt.date(h.date)} {fmt.time(h.takenAt)} · {h.servings} × {h.snapshot.servingQuantity} {unitWord(h.snapshot.servingUnit, t)}{!h.countsTowardTotals ? ` · ${t('supp.notCounted')}` : ''}</span>
+                    <span className="lrow-s">{[`${fmt.date(h.date)} ${takenTime(h)}`.trim(), doseText(h.servings, h.snapshot.servingQuantity, h.snapshot.servingUnit, t, fmt.num)].join(' · ')}{!h.countsTowardTotals ? ` · ${t('supp.notCounted')}` : ''}</span>
                   </span>
                   {canRepeat && (
                     <button
@@ -241,7 +243,7 @@ export default function SupplementsPage() {
               <div key={i.id} className="lrow-quick">
                 <button className="lrow tap" onClick={() => { setPicking(false); openItem(i, 'log') }}>
                   <span className="lrow-i" style={{ '--tint': CAT_TINT[i.supplement.category] ?? 'var(--green)' } as React.CSSProperties}><Icon name="pill" /></span>
-                  <span className="lrow-m"><span className="lrow-t clamp2">{i.supplement.name}</span><span className="lrow-s truncate">{(i.schedule?.servings ?? 1)} × {i.supplement.servingQuantity} {unitWord(i.supplement.servingUnit, t)}</span></span>
+                  <span className="lrow-m"><span className="lrow-t clamp2">{i.supplement.name}</span><span className="lrow-s truncate">{doseText(i.schedule?.servings ?? 1, i.supplement.servingQuantity, i.supplement.servingUnit, t, fmt.num)}</span></span>
                 </button>
                 {/* one tap: the usual servings, counted as the next open dose; the row opens the details */}
                 <span className="grid place-items-center pe-3">
@@ -265,7 +267,7 @@ function ReminderRow() {
     <section className="sect-b mb-3">
       <Link className="lrow tap" href="/settings/notifications">
         <span className="lrow-i" style={{ '--tint': 'var(--orange)' } as React.CSSProperties}><Icon name="bell" /></span>
-        <span className="lrow-m"><span className="lrow-t">{t('supp.remind')}</span><span className="lrow-s">{t('notif.movedSub')}</span></span>
+        <span className="lrow-m"><span className="lrow-t">{t('supp.remind')}</span><span className="lrow-s">{t('supp.remindSub')}</span></span>
         <span className="lrow-v">{user.settings.supplementReminders ? t('settings.on') : t('settings.off')}</span>
         <span className="lrow-c"><Icon name="chevronRight" /></span>
       </Link>
@@ -392,6 +394,8 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
   const [times, setTimes] = useState<string[]>(item?.schedule?.times ?? [])
   const [days, setDays] = useState<number[]>(item?.schedule?.days ?? [])
   const [newTime, setNewTime] = useState('08:00')
+  // a time that was typed counts, also without a tap on the small +
+  const [typed, setTyped] = useState(false)
   const [counts, setCounts] = useState(item?.countsTowardTotals ?? true)
   const [fav, setFav] = useState(item?.favourite ?? false)
   const [busy, setBusy] = useState(false)
@@ -402,7 +406,8 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
   async function saveStack() {
     setBusy(true)
     // two capsules stay two capsules, with or without a time (#124)
-    const schedule = times.length || (servings ?? 1) !== 1 ? { times: [...times].sort(), days, servings: servings ?? 1 } : null
+    const all = typed && newTime && !times.includes(newTime) ? [...times, newTime] : times
+    const schedule = all.length || (servings ?? 1) !== 1 ? { times: [...all].sort(), days, servings: servings ?? 1 } : null
     try {
       if (item) await api(`/api/v1/stack/${item.id}`, { method: 'PATCH', body: { schedule, countsTowardTotals: counts, favourite: fav } })
       else await api('/api/v1/stack', { body: { supplementId: s.id, schedule, countsTowardTotals: counts, favourite: fav } })
@@ -417,16 +422,9 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
   }
   async function logNow() {
     if (!servings) return
-    try {
-      // counts as the next scheduled dose of the day that is still open
-      const next = item?.today.doses.find((d) => !d.taken)?.time ?? null
-      await api('/api/v1/intakes', { body: { supplementId: s.id, servings, date, countsTowardTotals: counts, scheduledTime: next } })
-      onChanged()
-      toast(t('supp.taken'))
-      onClose()
-    } catch (e) {
-      toast(errorText(e, t), true)
-    }
+    // counts as the next scheduled dose of the day that is still open
+    const next = item?.today.doses.find((d) => !d.taken)?.time ?? null
+    if (await takeDoses([{ supplementId: s.id, servings, date, countsTowardTotals: counts, scheduledTime: next }], t)) onClose()
   }
   async function remove() {
     if (!item) return
@@ -435,8 +433,18 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
     onClose()
   }
 
-  // logging is the main thing; the schedule and the label fold away (open when managing the stack)
+  // logging is the main thing; the schedule and the label fold away (open when managing the stack).
+  // For one that is not in the stack yet, putting it there comes first.
   const logMode = data.mode === 'log'
+  const label = (
+    <details className="fold" open={!logMode}>
+      <summary>{t('supp.label')}</summary>
+      <div className="card !bg-surface mt-2"><SupplementLabel s={s} /></div>
+      {s.ownerId && s.source === 'user' && (
+        <Link className="btn plain mt-2" href={`/supplements/new?edit=${s.id}`}><Icon name="pencil" /> {t('supp.editOwn')}</Link>
+      )}
+    </details>
+  )
   return (
     <Sheet open onClose={onClose} title={s.name}>
       <div className="small muted mb-3">{[s.brand, t(`supp.cat.${s.category}` as MessageKey), t(`supp.form.${s.form}` as MessageKey)].filter(Boolean).join(' · ')}</div>
@@ -445,22 +453,15 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
         <div className="flex items-center justify-between gap-3 mb-3">
           <div>
             <div className="text-[0.9375rem]">{t('supp.servingsPerDose')}</div>
-            <div className="small muted">{servings ? `${fmtNum(servings * s.servingQuantity)} ${unitWord(s.servingUnit, t)}` : '–'}</div>
+            <div className="small muted">{servings ? doseText(servings, s.servingQuantity, s.servingUnit, t, fmtNum) : '–'}</div>
           </div>
           <div style={{ width: 150 }}><Stepper value={servings} onChange={setServings} step={1} min={0.5} max={50} ariaLabel={t('supp.servingsPerDose')} /></div>
         </div>
         <button className="btn primary" onClick={logNow} disabled={!servings}><Icon name="check" /> {t('supp.logIntake')}</button>
       </div>
 
+      {item && label}
       <details className="fold" open={!logMode}>
-        <summary>{t('supp.label')}</summary>
-        <div className="card !bg-surface mt-2"><SupplementLabel s={s} /></div>
-        {s.ownerId && s.source === 'user' && (
-          <Link className="btn plain mt-2" href={`/supplements/new?edit=${s.id}`}><Icon name="pencil" /> {t('supp.editOwn')}</Link>
-        )}
-      </details>
-
-      <details className="fold" open={!logMode && !!item}>
         <summary>{item ? t('supp.planSection') : t('supp.addToStack')}</summary>
         <div className="card !bg-surface mt-2">
           <div className="lbl">{t('supp.times')}</div>
@@ -469,8 +470,8 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
               <button key={tm} className="chip on inline-flex items-center gap-1" onClick={() => setTimes((x) => x.filter((y) => y !== tm))} aria-label={`${tm} ×`}>{tm} <Icon name="xmark" /></button>
             ))}
             <span className="inline-flex gap-1">
-              <input type="time" className="field on2 !py-1 !w-[110px]" value={newTime} onChange={(e) => setNewTime(e.target.value)} aria-label={t('supp.times')} />
-              <button className="iconbtn" onClick={() => newTime && !times.includes(newTime) && setTimes((x) => [...x, newTime])} aria-label={t('common.add')}><Icon name="plus" /></button>
+              <input type="time" className="field on2 !py-1 !w-[9.75rem]" value={newTime} onChange={(e) => { setNewTime(e.target.value); setTyped(true) }} aria-label={t('supp.times')} />
+              <button className="iconbtn" onClick={() => { if (newTime && !times.includes(newTime)) setTimes((x) => [...x, newTime]); setTyped(false) }} aria-label={t('common.add')}><Icon name="plus" /></button>
             </span>
           </div>
           <div className="lbl">{t('supp.days')}</div>
@@ -492,6 +493,7 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
           {item && <button className="btn danger mt-2" onClick={remove}>{t('supp.remove')}</button>}
         </div>
       </details>
+      {!item && label}
     </Sheet>
   )
 }

@@ -17,6 +17,8 @@ interface Item {
   times: number
 }
 
+const keyOf = (i: Item) => `${i.foodId ?? ''}|${i.name}|${i.unit}`
+
 export default function ShoppingPage() {
   const { t, fmt, user } = useApp()
   const [range, setRange] = useState<'3' | '7'>('7')
@@ -32,7 +34,10 @@ export default function ShoppingPage() {
   }
   const amount = (i: Item) => (i.quantity !== null && i.unit ? fmt.grams(i.quantity, i.unit) : `${i.times} ×`)
   async function copy() {
-    const text = (r.data?.items ?? []).map((i) => `- ${i.name}: ${amount(i)}`).join('\n')
+    // what is in the basket already is nothing to send; with everything ticked, the whole list
+    const all = r.data?.items ?? []
+    const open = all.filter((i) => !isBought(ticks, keyOf(i), i.quantity ?? i.times))
+    const text = (open.length ? open : all).map((i) => `- ${i.name}: ${amount(i)}`).join('\n')
     try {
       await navigator.clipboard.writeText(text)
       toast(t('plan.copied'))
@@ -52,7 +57,7 @@ export default function ShoppingPage() {
       {r.data && r.data.items.length > 0 && (
         <section className="sect-b mb-3">
           {r.data.items.map((i) => {
-            const key = `${i.foodId ?? ''}|${i.name}|${i.unit}`
+            const key = keyOf(i)
             const n = i.quantity ?? i.times
             const on = isBought(ticks, key, n)
             return (

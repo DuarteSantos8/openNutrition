@@ -424,7 +424,7 @@ function WeightCard({ weights, goalInfo, user, short, monthName }: { weights: { 
     <section className="card" aria-labelledby="w-h">
       <div className="row-between flex-wrap mb-2">
         <h2 id="w-h" className="h-ic !m-0"><Icon name="scale" />{t('insights.weight')}</h2>
-        <div className="flex gap-2 ms-auto">
+        <div className="flex flex-wrap justify-end gap-2 ms-auto">
           <button className="btn sm" style={target ? { color: 'var(--yellow-t)' } : undefined} onClick={() => setGoalOpen(true)}>
             <Icon name={fromOpenGym ? 'repeat' : 'target'} /> {target ? fmt.num(fmt.weightValue(target), 1) : t('insights.goal')}
           </button>
@@ -475,7 +475,7 @@ function WeightCard({ weights, goalInfo, user, short, monthName }: { weights: { 
       <Sheet open={goalOpen} onClose={() => setGoalOpen(false)} title={t('insights.goalWeight')}>
         <p className="small muted mb-3">{t('insights.goalHint')}</p>
         {fromOpenGym && <div className="banner info"><Icon name="repeat" /><span>{t('og.goalFromOpenGym')}</span></div>}
-        <div className="mb-4" onKeyDown={onEnter(() => saveGoal(goal), isWeight(goal))}><Stepper value={goal} onChange={setGoal} step={0.5} max={900} unit={fmt.weightUnit} ariaLabel={t('insights.goalWeight')} /></div>
+        <div className="mb-4" onKeyDown={onEnter(() => saveGoal(goal), isWeight(goal))}><Stepper value={goal} onChange={setGoal} from={last ? Math.round(fmt.weightValue(last.weightKg) * 2) / 2 : undefined} step={0.5} max={900} unit={fmt.weightUnit} ariaLabel={t('insights.goalWeight')} /></div>
         <button className="btn primary mb-2" disabled={!isWeight(goal)} onClick={() => saveGoal(goal)}>{t('common.save')}</button>
         {target && <button className="btn danger" onClick={() => saveGoal(null)}>{t('insights.removeGoal')}</button>}
       </Sheet>

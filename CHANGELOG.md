@@ -38,6 +38,14 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Import: when a table is a diary with one column under an unknown name, the hint says which column to rename. “Energy (cal)” and “Brennwert (kcal)” are read directly.
 - iPhone, diary on this phone only: opening a day, searching and logging are many times faster, and the app starts sooner. It compared all its files after every question.
 - iPhone, diary on this phone only: when the phone runs out of space, a save is kept completely or not at all, so the diary still opens. What is logged after that is really saved.
+- With your own server the app opens a little sooner: today's diary is asked for together with your account, not after it.
+- The + learns at which hour you have which meal. After a few late lunches it suggests lunch at that hour. This stays on your device.
+- Supplements: a time you typed counts without a tap on the small +, a new one keeps its amount when you only pick the nutrient, and "Take" has an Undo everywhere. "More" on yesterday's card opens yesterday.
+- A recipe you leave without saving is not lost: "Keep editing" brings it back as it was. Foods remembers the tab you were on.
+- The search in Settings knows everyday words such as dark, backup, weight or log out.
+- The calendar goes as far ahead as you can plan. When you planned something, Today shows the shopping list, and Copy leaves out what you ticked.
+- The pace in the weekly check-in is in pounds when you use pounds, and + on an empty goal weight starts from your last weight.
+- With large text on a small phone, names in Daily targets, Meals and Stats are no longer cut off or covered.
 - The + sheet has the foods to eat again as soon as it opens, nothing moves away under your finger.
 - Today shows your food sooner, and Statistics opens faster with a long diary.
 - Latte is one of the drinks now, and every drink starts at its own usual size.

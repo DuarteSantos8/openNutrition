@@ -148,7 +148,15 @@ export default function NewSupplementPage() {
       { ...blank(), name: t('nutrient.energy'), amount: macroEnergy, unit: 'kcal', nutrientCode: 'energy' },
     ])
 
+  // the nutrient or the form that was picked is name enough
+  const ingName = (i: IngRow) =>
+    i.name.trim() ||
+    (i.amountBasis === 'nutrient' && i.nutrientCode ? t(`nutrient.${i.nutrientCode}` as MessageKey) : '') ||
+    (i.amountBasis === 'compound' ? (compounds.data?.items.find((c) => c.id === i.compoundId)?.name ?? '') : '')
+
   async function save() {
+    // an amount of nothing in particular would be dropped without a word
+    if (ings.some((i) => i.amount !== null && !ingName(i))) return toast(t('supp.ingredientMissing'), true)
     setBusy(true)
     try {
       const r = await api<{ supplement: { id: string } }>(editId ? `/api/v1/supplements/${editId}` : '/api/v1/supplements', {
@@ -163,9 +171,9 @@ export default function NewSupplementPage() {
           servingWeightG: servingWeight,
           barcode: barcode.trim() || null,
           ingredients: ings
-            .filter((i) => i.name.trim())
+            .filter((i) => ingName(i))
             .map((i) => ({
-              name: i.name.trim(),
+              name: ingName(i),
               amount: i.amount,
               unit: i.amount === null ? null : i.unit,
               amountBasis: i.amountBasis,

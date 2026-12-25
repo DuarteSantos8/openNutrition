@@ -389,6 +389,7 @@ function TargetsForm({ current, history, kj }: { current: Targets | null; histor
             <label className="lrow t-row" htmlFor={'t-' + k}>
               <span className="meal-i" style={{ '--tint': dot(k) } as React.CSSProperties}><Icon name={nutrientIcon(k)} /></span>
               <span className="lrow-m"><span className="lrow-t">{t(`nutrient.${k}` as MessageKey)}</span></span>
+              <span className="t-num">
               {pk && (k === 'protein' || k === 'fat') ? (
                 <>
                   <NumberInput id={'t-' + k} className="t-in num" value={pk[k]} onChange={(v) => setPkField(k, v)} placeholder="–" ariaLabel={`${t(`nutrient.${k}` as MessageKey)} (g/kg)`} />
@@ -402,6 +403,7 @@ function TargetsForm({ current, history, kj }: { current: Targets | null; histor
                   {(k === 'protein' || k === 'carbohydrate' || k === 'fat') && <span className="t-pct num">{share(k) !== null ? `${share(k)} %` : ''}</span>}
                 </>
               )}
+              </span>
             </label>
             </Fragment>
           ))}
@@ -554,7 +556,7 @@ function DrinksPage() {
 
       {/* the water reminder and every other push moved to Settings, Notifications (2026-11-17) */}
       <Section title={t('drinks.reminders')}>
-        <SettingsLink id="notifications" subtitle={t('notif.movedSub')} />
+        <SettingsLink id="notifications" />
       </Section>
     </>
   )
@@ -685,10 +687,10 @@ function GeneralPage() {
         </div>
       </Section>
       <Section title={t('settings.units')}>
-        <div className="lrow">
+        <div className="lrow td-row">
           <span className="lrow-i" style={{ '--tint': 'var(--teal)' } as React.CSSProperties}><Icon name="scale" /></span>
           <span className="lrow-m"><span className="lrow-t">{t('settings.unitSystem')}</span></span>
-          <span style={{ width: 176 }}><Segmented value={user.unitSystem} onChange={(v) => patch({ unitSystem: v })} options={[{ value: 'metric', label: t('settings.metric') }, { value: 'imperial', label: t('settings.imperial') }]} /></span>
+          <span className="ms-auto" style={{ width: 176 }}><Segmented value={user.unitSystem} onChange={(v) => patch({ unitSystem: v })} options={[{ value: 'metric', label: t('settings.metric') }, { value: 'imperial', label: t('settings.imperial') }]} /></span>
         </div>
         <div className="lrow">
           <span className="lrow-i" style={{ '--tint': 'var(--orange)' } as React.CSSProperties}><Icon name="flame" /></span>

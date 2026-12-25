@@ -7,10 +7,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { usePathname, useRouter } from 'next/navigation'
 import { loadLocale, translator, type T } from '@/i18n'
 import { useLocaleReady } from '@/i18n/client'
-import { api, ApiError, invalidate } from '@/lib/client/api'
+import { api, ApiError, askAhead, invalidate } from '@/lib/client/api'
 import { onOutbox, setOutboxUser } from '@/lib/client/outbox'
 import { toast } from './ui'
-import { makeFormat, setDayStart, type Fmt } from '@/lib/client/format'
+import { setMealTimesUser } from '@/lib/client/mealTimes'
+import { makeFormat, setDayStart, todayPaths, type Fmt } from '@/lib/client/format'
 import type { User } from '@/lib/client/types'
 import { browserLocale } from '@/i18n/locales'
 import { applyAccent } from '@/lib/accent'
@@ -37,6 +38,23 @@ if (typeof window !== 'undefined') {
   }
 }
 
+// the hour the day starts for the person of the last session: with it, today's diary can be asked for together with
+// the account instead of after it (the screens only stand once the account is there). Another person's hour only
+// means that one answer is not used.
+const LAST_DAY_START = 'on-day-start'
+let opened = false
+function askForToday() {
+  if (opened) return
+  opened = true
+  if (window.location.pathname !== '/' || window.location.search) return
+  try {
+    setDayStart(Number(localStorage.getItem(LAST_DAY_START)))
+  } catch {
+    // private mode: the usual midnight
+  }
+  askAhead(...todayPaths())
+}
+
 export function applyTheme(theme: string | undefined) {
   const el = document.documentElement
   if (!theme || theme === 'system') el.removeAttribute('data-theme')
@@ -53,6 +71,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // "today" has to know the person's day start before any screen asks for it
   const setUser = useCallback((u: User) => {
     setDayStart(u.settings.dayStartHour)
+    setMealTimesUser(u.id)
     setUserState(u)
   }, [])
   const [failed, setFailed] = useState<ApiError | null>(null)
@@ -76,6 +95,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void load()
+    askForToday()
     const onUnauth = () => router.replace(`/login?next=${encodeURIComponent(pathname)}`)
     window.addEventListener('on:unauthenticated', onUnauth)
     return () => window.removeEventListener('on:unauthenticated', onUnauth)
@@ -100,6 +120,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.documentElement.lang = user.locale
     try {
       localStorage.setItem(LAST_LOCALE, user.locale)
+      localStorage.setItem(LAST_DAY_START, String(user.settings.dayStartHour ?? 0))
     } catch {}
   }, [user])
 

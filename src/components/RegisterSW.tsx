@@ -1,5 +1,6 @@
 'use client'
 import { useEffect } from 'react'
+import { todayPaths } from '@/lib/client/format'
 import { IS_LOCAL } from '@/lib/client/local'
 
 export function RegisterSW() {
@@ -12,7 +13,7 @@ export function RegisterSW() {
       .then(() => navigator.serviceWorker.ready)
       // warm the main screens so the app opens offline on any tab (only once signed in)
       .then((reg) => {
-        if (!location.pathname.startsWith('/login') && !location.pathname.startsWith('/register')) reg.active?.postMessage({ type: 'warm' })
+        if (!location.pathname.startsWith('/login') && !location.pathname.startsWith('/register')) reg.active?.postMessage({ type: 'warm', also: todayPaths() })
       })
       .catch(() => {})
   }, [])

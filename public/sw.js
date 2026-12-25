@@ -42,10 +42,12 @@ self.addEventListener('message', (e) => {
     return
   }
   if (e.data?.type !== 'warm') return
+  // today's diary, asked for before this worker was in charge as well; only the page knows which day it is
+  const also = (Array.isArray(e.data.also) ? e.data.also : []).filter((p) => typeof p === 'string' && READABLE_API.some((re) => re.test(p.split('?')[0])))
   e.waitUntil(
     Promise.all([caches.open(PAGES), caches.open(STATIC), caches.open(API)]).then(([pages, files, api]) =>
       Promise.all([
-        ...WARM_API.map((p) =>
+        ...[...WARM_API, ...also].map((p) =>
           fetch(p, { credentials: 'same-origin' })
             .then((res) => (res.ok ? api.put(p, res) : null))
             .catch(() => null),

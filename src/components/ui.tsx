@@ -484,10 +484,10 @@ const armToast = (id: number) => {
   t.timer = window.setTimeout(() => removeToast(id), t.ms)
 }
 /** A short message at the bottom; with `action`, a button (Undo) and a little more time. */
-export function toast(text: string, bad = false, action?: { label: string; run: () => void }) {
+export function toast(text: string, bad = false, action?: { label: string; run: () => void; ms?: number }) {
   const t = { id: ++tid, text, bad, action }
   toasts = [...toasts, t]
-  toastTimers.set(t.id, { timer: undefined, ms: action ? 5000 : 2600 })
+  toastTimers.set(t.id, { timer: undefined, ms: action ? (action.ms ?? 5000) : 2600 })
   armToast(t.id)
   emitToasts()
 }
@@ -578,16 +578,16 @@ export function DatePill({ value, onChange, label, max, format }: { value: strin
  * openGym's stepper (components/ui.jsx Stepper): minus, a typed value, plus. Holding a button
  * repeats the step and speeds up after a while; the click that follows a held press adds nothing.
  */
-export function Stepper({ value, onChange, step = 1, min = 0, max = Infinity, unit, label, ariaLabel }: { value: number | null; onChange: (v: number | null) => void; step?: number; min?: number; max?: number; unit?: string; label?: string; ariaLabel?: string }) {
-  const live = useRef({ value, step, onChange })
+export function Stepper({ value, onChange, step = 1, from = 0, min = 0, max = Infinity, unit, label, ariaLabel }: { value: number | null; onChange: (v: number | null) => void; step?: number; /** where + and − start while nothing is entered */ from?: number; min?: number; max?: number; unit?: string; label?: string; ariaLabel?: string }) {
+  const live = useRef({ value, step, from, onChange })
   useEffect(() => {
-    live.current = { value, step, onChange }
+    live.current = { value, step, from, onChange }
   })
   const hold = useRef<{ delay: number | undefined; tick: number | undefined; count: number; repeated: boolean }>({ delay: undefined, tick: undefined, count: 0, repeated: false })
   const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v * 100) / 100))
   const bump = (dir: number) => {
-    const { value: v, step: s, onChange: set } = live.current
-    set(clamp((v ?? 0) + dir * s))
+    const { value: v, step: s, from: f, onChange: set } = live.current
+    set(clamp((v ?? f) + dir * s))
   }
   const stop = () => {
     window.clearTimeout(hold.current.delay)

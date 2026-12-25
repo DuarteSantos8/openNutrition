@@ -111,6 +111,12 @@ export function localISO(d: Date = new Date(Date.now() - dayStartHour * 3_600_00
   return `${y}-${m}-${day}`
 }
 
+/** The day a moment belongs to: with a day that starts at 4, half past one is still the day before. */
+export const dayOf = (at: Date) => localISO(new Date(at.getTime() - dayStartHour * 3_600_000))
+
+/** What Today cannot do without. */
+export const todayPaths = (day = localISO()) => [`/api/v1/diary/${day}`, `/api/v1/me/targets?date=${day}`]
+
 export function addDays(iso: string, n: number): string {
   const d = new Date(iso + 'T12:00:00Z')
   d.setUTCDate(d.getUTCDate() + n)

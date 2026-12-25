@@ -3,6 +3,8 @@
 import { uuid } from '@/lib/client/uuid'
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { apiFetch } from './transport'
+import { localISO } from './format'
+import { learnMeal } from './mealTimes'
 import type { NutrientMap } from '@/lib/nutrients/registry'
 import { serverReachable } from './local'
 import { enqueue, entryPreview, outboxReady, overlay, PENDING, pendingOps, queueable, subscribeOutbox, type Preview } from './outbox'
@@ -52,8 +54,9 @@ function previewFor(method: string, path: string, body: unknown, hint: Opts['hin
 
 export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
   const method = opts.method ?? (opts.form || opts.body !== undefined ? 'POST' : 'GET')
-  if (!opts.form && outboxReady() && queueable(method, path)) return (await queued(method, path, opts)) as T
-  return send<T>(path, opts)
+  const got = !opts.form && outboxReady() && queueable(method, path) ? ((await queued(method, path, opts)) as T) : await send<T>(path, opts)
+  if (method === 'POST') learnMeal(path, opts.body, localISO())
+  return got
 }
 
 /**
@@ -179,6 +182,11 @@ function ask(path: string) {
     if (first.every((p) => entries.get(p)?.data !== undefined)) send()
     else void Promise.race([answered, new Promise((r) => setTimeout(r, HEAD_START_MS))]).then(send)
   })
+}
+
+/** Asks before the screen that needs it is there; the screen then takes this answer. Nothing is shown by it. */
+export function askAhead(...paths: string[]) {
+  for (const p of paths) void fetchPath(p)
 }
 
 // the outbox changed: show waiting writes in every cached answer they belong to

@@ -34,6 +34,8 @@ import { ApiError, api, invalidate, useApi, useFirstAnswers } from '@/lib/client
 import { shortName } from '@/lib/client/foodName'
 import { foodWaiting } from '@/lib/client/outbox'
 import { addDays, localISO, PLAN_DAYS } from '@/lib/client/format'
+import { plannedAhead, rememberPlanned } from '@/lib/client/mealTimes'
+import { doseText, takeDoses } from '@/components/doses'
 import { useSwipeNav } from '@/lib/client/useSwipeNav'
 import { MEAL_TINT, mealIcon, nutrientIcon } from '@/lib/client/icons'
 import { ringColor, ringSpecs, userRings, type RingMetric, type RingValues } from '@/lib/client/rings'
@@ -135,6 +137,10 @@ export default function TodayPage() {
   // a day still (nearly) empty, today or ahead: offer a day from your own meals. One meal already in
   // (the breakfast you prepped) is fine; once the planner has filled the day, the offer goes away.
   const filledMeals = day.data?.meals.filter((m) => m.entries.length).length ?? 0
+  // planned on another device, or by the meal plan: seen here once, Today knows the way to the shopping list
+  useEffect(() => {
+    if (planned && filledMeals > 0) rememberPlanned(date)
+  }, [planned, filledMeals, date])
   const canPlan = !!targets.data?.current?.energy && !!day.data && (planned ? filledMeals <= 1 : date === today && filledMeals === 0)
   // "Heute" over the full date; an older day shows its weekday over the date, not the date twice
   const label = date === today ? t('common.today') : date === addDays(today, -1) ? t('common.yesterday') : date === addDays(today, 1) ? t('common.tomorrow') : fmt.date(date, { weekday: 'long' })
@@ -453,7 +459,7 @@ export default function TodayPage() {
       <div className="train-chips">
         {planned && <span className="train-chip"><Icon name="calendar" /> {t('plan.chip')}</span>}
         {canPlan && <button className="train-chip" onClick={() => setPlanOpen(true)}><Icon name="sparkles" /> {t('autoplan.chip')}</button>}
-        {planned && <Link href="/shopping" className="train-chip done"><Icon name="bag" /> {t('plan.shopping')}</Link>}
+        {(planned || (date === today && plannedAhead(today))) && <Link href="/shopping" className="train-chip done"><Icon name="bag" /> {t('plan.shopping')}</Link>}
         {!hiddenToday.has('training') && <TrainingChip date={date} weightKg={lastKg} />}
         {date === today && <WeekPill today={today} />}
         {targets.data?.day && (targets.data.day.delta !== 0 || targets.data.day.swapped) && <DayKindChip date={date} day={targets.data.day} />}
@@ -769,7 +775,7 @@ function WeekStrip({ date, today, onPick }: { date: string; today: string; onPic
 }
 
 function SupplementsToday({ items, date }: { items?: StackItem[]; date: string }) {
-  const { t } = useApp()
+  const { t, fmt } = useApp()
   // folded to one line on Today (drakwen: the Supplements tab has the full list); remembered on this device
   const [folded, setFolded] = useState(() => typeof window !== 'undefined' && localStorage.getItem('on.suppFolded') === '1')
   const fold = (v: boolean) => {
@@ -787,35 +793,17 @@ function SupplementsToday({ items, date }: { items?: StackItem[]; date: string }
   const doses = due.flatMap((i) => i.today.doses)
   // doses by time of day, so a morning stack can be taken in one tap
   const groups = [...due.flatMap((i) => i.today.doses.map((d) => ({ i, d }))).reduce((m, x) => m.set(x.d.time, [...(m.get(x.d.time) ?? []), x]), new Map<string, { i: StackItem; d: StackItem['today']['doses'][number] }[]>())].sort((a, b) => a[0].localeCompare(b[0]))
-  const changed = () => invalidate('/api/v1/stack', '/api/v1/diary/', '/api/v1/intakes', '/api/v1/analytics/')
-  async function takeAll(list: { i: StackItem; d: StackItem['today']['doses'][number] }[]) {
-    try {
-      for (const { i, d } of list) await api('/api/v1/intakes', { body: { supplementId: i.supplementId, servings: d.servings, date, scheduledTime: d.time } })
-      invalidate('/api/v1/stack', '/api/v1/diary/', '/api/v1/intakes', '/api/v1/analytics/')
-      toast(t('supp.takenAll', { n: list.length }))
-    } catch (e) {
-      toast(errorText(e, t), true)
-    }
-  }
-  async function take(i: StackItem, time: string | null, servings: number) {
-    try {
-      const r = await api<{ intake?: { id?: string } }>('/api/v1/intakes', { body: { supplementId: i.supplementId, servings, date, scheduledTime: time } })
-      changed()
-      const id = r?.intake?.id
-      toast(t('supp.taken'), false, id ? { label: t('common.undo'), run: () => void api(`/api/v1/intakes/${id}`, { method: 'DELETE' }).catch((e) => toast(errorText(e, t), true)).finally(changed) } : undefined)
-    } catch (e) {
-      toast(errorText(e, t), true)
-    }
-  }
+  const takeAll = (list: { i: StackItem; d: StackItem['today']['doses'][number] }[]) => takeDoses(list.map(({ i, d }) => ({ supplementId: i.supplementId, servings: d.servings, date, scheduledTime: d.time })), t)
+  const take = (i: StackItem, time: string | null, servings: number) => takeDoses([{ supplementId: i.supplementId, servings, date, scheduledTime: time }], t)
   return (
     <>
       <div className="sec-t" data-tour="today-supps">
         <button type="button" className="h-ic press" aria-expanded={!folded} onClick={() => fold(!folded)}>
-          <Icon name="pill" />{t('dash.supplementsToday')}
+          <Icon name="pill" />{t(date === localISO() ? 'dash.supplementsToday' : 'tab.supplements')}
           {doses.length > 0 && <span className="num muted font-normal">{t('dash.suppCount', { taken: doses.filter((d) => d.taken).length, n: doses.length })}</span>}
           <Icon name={folded ? 'chevronRight' : 'chevronDown'} className="dim" />
         </button>
-        <Link href="/supplements" className="hit text-acc-ink">{t('common.more')}</Link>
+        <Link href={date === localISO() ? '/supplements' : `/supplements?date=${date}`} className="hit text-acc-ink">{t('common.more')}</Link>
       </div>
       {!folded && <section className="sect-b mb-3" data-tour="today-supps-b">
         {groups.map(([time, list]) => {
@@ -833,7 +821,7 @@ function SupplementsToday({ items, date }: { items?: StackItem[]; date: string }
                 <div className="lrow">
                   <span className="lrow-m">
                     <span className="lrow-t clamp2">{i.supplement.name}</span>
-                    <span className="lrow-s">{d.time} · {d.servings} × {i.supplement.servingQuantity} {unitWord(i.supplement.servingUnit, t)}</span>
+                    <span className="lrow-s">{d.time} · {doseText(d.servings, i.supplement.servingQuantity, i.supplement.servingUnit, t, fmt.num)}</span>
                   </span>
                   {d.taken ? (
                     <span className="tag acc"><Icon name="check" /> {t('supp.taken')}</span>
@@ -854,7 +842,7 @@ function SupplementsToday({ items, date }: { items?: StackItem[]; date: string }
               <div className="lrow">
                 <span className="lrow-m">
                   <span className="lrow-t clamp2">{i.supplement.name}</span>
-                  <span className="lrow-s">{servings} × {i.supplement.servingQuantity} {unitWord(i.supplement.servingUnit, t)}</span>
+                  <span className="lrow-s">{doseText(servings, i.supplement.servingQuantity, i.supplement.servingUnit, t, fmt.num)}</span>
                 </span>
                 {i.today.intakeCount > 0 ? (
                   <span className="tag acc"><Icon name="check" /> {t('supp.taken')}{i.today.intakeCount > 1 ? ` ${i.today.intakeCount}×` : ''}</span>

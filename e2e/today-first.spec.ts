@@ -68,3 +68,29 @@ test('the + sheet has the foods to eat again when it opens, the drinks stay wher
   await expect(sheet).toBeVisible()
   expect(await sheet.locator('.lrow-quick').count()).toBeGreaterThan(0)
 })
+
+test('today is asked for together with the account, once', async ({ page, baseURL }) => {
+  const headers = { origin: baseURL! }
+  const email = `ahead-${Date.now()}@example.test`
+  expect((await page.request.post('/api/v1/auth/register', { headers, data: { email, password: 'correct horse battery staple', displayName: 'Ahead' } })).ok()).toBe(true)
+  // the day starts at 4: at 1 in the morning today is still the day before
+  expect((await page.request.patch('/api/v1/me', { headers, data: { settings: { onboarded: true, dayStartHour: 4 } } })).ok()).toBe(true)
+  await page.clock.setFixedTime(new Date(new Date().setHours(1, 0, 0, 0)))
+  const yesterday = new Date(Date.now() - 864e5).toLocaleDateString('sv')
+  await page.goto('/')
+  await expect(page.locator('section[aria-label="Lunch"]')).toBeVisible()
+
+  const order: string[] = []
+  await page.route('**/api/v1/**', async (r) => {
+    const path = r.request().url().replace(/.*\/api\/v1\//, '')
+    order.push(path)
+    if (path !== 'me') return r.continue().catch(() => {})
+    await new Promise((x) => setTimeout(x, 700))
+    order.push('account there')
+    await r.continue().catch(() => {})
+  })
+  await page.reload()
+  await expect(page.locator('section[aria-label="Lunch"]')).toBeVisible()
+  expect(order.indexOf(`diary/${yesterday}`)).toBeLessThan(order.indexOf('account there'))
+  expect(order.filter((p) => p === `diary/${yesterday}`)).toHaveLength(1)
+})

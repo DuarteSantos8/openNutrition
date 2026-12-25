@@ -41,7 +41,12 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
   const { t, user } = useApp()
   const [q, setQ] = useState('')
   const [category, setCategory] = useState<string | null>(null)
-  const [view, setView] = useState<View>(mode === 'browse' ? 'categories' : 'recent')
+  // back from a recipe or an own food, Foods is still where it was
+  const [view, setViewState] = useState<View>(() => (mode === 'log' ? 'recent' : ((typeof window !== 'undefined' && (sessionStorage.getItem('on.foodsTab') as View | null)) || 'categories')))
+  const setView = (v: View) => {
+    setViewState(v)
+    if (mode === 'browse') sessionStorage.setItem('on.foodsTab', v)
+  }
   const [selected, setSelected] = useState<{ food: SheetFood; kind: string } | null>(null)
   const [quick, setQuick] = useState(false)
   const [averaging, setAveraging] = useState(false)
