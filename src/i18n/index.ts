@@ -21,6 +21,7 @@ const loaders: Record<Locale, () => Promise<{ default: Dict }>> = {
   vi: () => import('./vi'),
   'zh-Hans': () => import('./zh'),
   'zh-Hant': () => import('./zh-Hant'),
+  ru: () => import('./ru'),
 }
 const pending = new Map<Locale, Promise<void>>()
 const listeners = new Set<() => void>()
