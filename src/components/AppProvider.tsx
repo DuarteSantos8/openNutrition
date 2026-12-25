@@ -10,6 +10,7 @@ import { useLocaleReady } from '@/i18n/client'
 import { api, ApiError, askAhead, invalidate } from '@/lib/client/api'
 import { onOutbox, setOutboxUser } from '@/lib/client/outbox'
 import { toast } from './ui'
+import { setMealTimesUser } from '@/lib/client/mealTimes'
 import { localISO, makeFormat, setDayStart, type Fmt } from '@/lib/client/format'
 import type { User } from '@/lib/client/types'
 import { browserLocale } from '@/i18n/locales'
@@ -71,6 +72,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // "today" has to know the person's day start before any screen asks for it
   const setUser = useCallback((u: User) => {
     setDayStart(u.settings.dayStartHour)
+    setMealTimesUser(u.id)
     setUserState(u)
   }, [])
   const [failed, setFailed] = useState<ApiError | null>(null)

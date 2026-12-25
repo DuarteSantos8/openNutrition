@@ -14,6 +14,7 @@ import { RecipeRow, type RecipeDto } from './OwnMeals'
 import { DatePill, NumberInput, onEnter, Sheet, toast, errorText } from './ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { foodWaiting } from '@/lib/client/outbox'
+import { usualMeal } from '@/lib/client/mealTimes'
 import { mergeRecent } from '@/lib/client/recent'
 import { addDays, localISO, PLAN_DAYS, relDay } from '@/lib/client/format'
 import { mealIcon } from '@/lib/client/icons'
@@ -23,6 +24,8 @@ import type { Food, StackItem, Totals } from '@/lib/client/types'
 export function defaultMeal(slots: { id: string }[]): string {
   const h = new Date().getHours()
   const ids = slots.map((s) => s.id)
+  const usual = usualMeal(ids, h)
+  if (usual) return usual
   const pick = h < 10 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snacks'
   if (ids.includes(pick)) return pick
   if (!ids.length) return 'breakfast'
