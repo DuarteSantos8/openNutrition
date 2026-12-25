@@ -50,6 +50,22 @@ export class LivePGlite extends PGlite {
     }
   }
 
+  #saving: Promise<void> | null = null
+  #next: Promise<void> | null = null
+
+  /**
+   * PGlite answers at once when another save is already waiting for its turn: "saved" before it is.
+   * Here whoever comes meanwhile waits for that one, which takes along what they changed.
+   */
+  override syncToFs(): Promise<void> {
+    return (this.#next ??= (async () => {
+      await this.#saving?.catch(() => {})
+      this.#next = null
+      this.#saving = super.syncToFs()
+      await this.#saving
+    })())
+  }
+
   /** PGlite makes single statements safe before it answers, but forgets the COMMIT of a transaction. */
   override async transaction<T>(callback: (tx: Transaction) => Promise<T>): Promise<T> {
     const result = await super.transaction(callback)

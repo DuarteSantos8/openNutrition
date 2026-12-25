@@ -13,6 +13,7 @@ import { LocalBuffer } from './buffer'
 import { readFile, rm, writeFile } from './fs'
 import { LivePGlite } from './pg'
 import { mend, SafeFs, SETTLED } from './poolFs'
+import { QuickIdbFs } from './idbFs'
 
 export type Db = PostgresJsDatabase<typeof schema>
 
@@ -151,7 +152,7 @@ async function start(name: string, loadDataDir?: Blob, spare = 150): Promise<Sta
   // opening it is trimmed to `spare` free ones, and all migrations together run on those: from an
   // empty database that is about 170 new files, and running out of them stops Postgres for good
   const fs = where === 'opfs' ? new SafeFs(name, { initialPoolSize: 1250, maintainedPoolSize: spare }) : null
-  const client = new LivePGlite({ ...(fs ? { fs } : { dataDir: `idb://${name}` }), extensions: { pg_trgm }, ...(loadDataDir ? { loadDataDir } : {}) })
+  const client = new LivePGlite({ fs: fs ?? new QuickIdbFs(name), extensions: { pg_trgm }, ...(loadDataDir ? { loadDataDir } : {}) })
   const close = async () => {
     // one that died only lets go of its files and its memory: LivePGlite asks it nothing any more, and the next one
     // finds all that was saved in the log. Should it not even manage that, its files must not stay locked for the next try
