@@ -150,6 +150,13 @@ export default function TodayPage() {
   const hasSupplements = !!day.data && day.data.totals.supplements.count > 0
   // "Nothing logged yet" and the way in from another app are for an account that has never logged, not for every empty day
   const progress = useApi<{ logged: boolean }>(day.data && day.data.totals.food.count === 0 ? '/api/v1/me/progress' : null)
+  // the tip about swiping comes with the next visit after the first food: never in the middle of one, where it
+  // would push down what is being read
+  const [loggedBefore] = useState(() => everLogged.read(user.id))
+  const hasLogged = (day.data?.totals.food.count ?? 0) > 0 || !!progress.data?.logged
+  useEffect(() => {
+    if (hasLogged) everLogged.write(user.id)
+  }, [hasLogged, user.id])
   // the meal plan: saved meals set to this weekday, each in its meal until eaten
   const onPlan = plannedOn(user.settings.mealPlan, date, user.settings.mealPlanPause)
   const savedMeals = useApi<{ items: { id: string; name: string; items: { name: string }[]; totals: Totals }[] }>(onPlan.length ? '/api/v1/saved-meals' : null)
@@ -246,7 +253,7 @@ export default function TodayPage() {
     ),
     overview: (
       <>
-        {!hasBars(user.settings.overview) && ((day.data?.totals.food.count ?? 0) > 0 || progress.data?.logged) && <Tip id="swipe-day" icon="sparkles">{t('tip.swipeDay')}</Tip>}
+        {!hasBars(user.settings.overview) && loggedBefore && <Tip id="swipe-day" icon="sparkles">{t('tip.swipeDay')}</Tip>}
 
         {day.error && <ErrorBox error={day.error} onRetry={day.reload} t={t} stale={!!day.data} />}
 
@@ -1131,6 +1138,24 @@ function WhatFits({ totals, targets, date }: { totals: Totals; targets: Targets;
       </div>
     </section>
   )
+}
+
+/** Whether this person has food in the diary, as far as this device has seen. */
+const everLogged = {
+  read(user: string) {
+    try {
+      return localStorage.getItem('on.logged') === user
+    } catch {
+      return false
+    }
+  },
+  write(user: string) {
+    try {
+      localStorage.setItem('on.logged', user)
+    } catch {
+      // private mode: no tip
+    }
+  },
 }
 
 /** How high the hints above the food were last time, for this account and this width and text size. */
