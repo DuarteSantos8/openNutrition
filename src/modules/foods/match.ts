@@ -58,8 +58,8 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
     const kcal = piece ? ((hit.nutrients.energy ?? 0) * piece.serving.quantity * count) / 100 : 0
     if (p.unit && fits(p.unit, p.amount)) [amount, unit] = [p.amount, p.unit]
     else if (cup && fits(`serving:${cup.id}`, p.amount)) [amount, unit] = [p.amount, `serving:${cup.id}`]
-    // several of something for more than a day's food: rather the wrong food or portion than a meal, so the person is asked
-    else if (piece && !(p.amount > 1 && hit.basisUnit !== 'serving' && kcal > 1500) && fits(`serving:${piece.serving.id}`, count)) [amount, unit] = [count, `serving:${piece.serving.id}`]
+    // more than a meal: rather the wrong food or portion, or a whole pie where a slice was meant, so the person is asked
+    else if (piece && !(hit.basisUnit !== 'serving' && kcal > (p.amount > 1 ? 1200 : 3000)) && fits(`serving:${piece.serving.id}`, count)) [amount, unit] = [count, `serving:${piece.serving.id}`]
     else if (!p.unit && !p.slices && hit.basisUnit === 'serving' && hit.servings[0]) [amount, unit] = [p.amount, `serving:${hit.servings[0].id}`]
   }
   return { line, query: p.food, food: hit ? foodDto(hit) : null, amount, unit }
