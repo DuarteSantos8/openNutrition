@@ -162,14 +162,19 @@ function fetchPath(path: string, fresh = false): Promise<void> {
 // the diary of the day came seventh. So what one screen asks for is collected, and the day goes first.
 const asked = new Set<string>()
 const FIRST = /^\/api\/v1\/diary\/\d{4}-\d\d-\d\d$/
+const HEAD_START_MS = 120
 export const inOrder = (paths: Iterable<string>) => [...paths].sort((a, b) => +FIRST.test(b) - +FIRST.test(a))
 function ask(path: string) {
   asked.add(path)
   if (asked.size > 1) return
   queueMicrotask(() => {
-    const now = inOrder(asked)
+    const [day, ...rest] = inOrder(asked)
     asked.clear()
-    for (const p of now) void fetchPath(p)
+    const answered = fetchPath(day)
+    const send = () => rest.forEach((p) => mounted.get(p) && void fetchPath(p))
+    // the cards share one database with it: they wait for the day to be there, but never long
+    if (!FIRST.test(day) || entries.get(day)?.data !== undefined) send()
+    else void Promise.race([answered, new Promise((r) => setTimeout(r, HEAD_START_MS))]).then(send)
   })
 }
 

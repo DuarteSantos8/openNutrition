@@ -10,7 +10,7 @@ import { z } from 'zod'
 import type { Db } from '@/db'
 import { bodyMeasurements, bodyWeights, diaryEntries, foods, supplementIntakes, userSupplements } from '@/db/schema'
 import { sumNutrients } from '@/lib/nutrients/calc'
-import { NUTRIENT_BY_CODE, type NutrientCode, type NutrientMap } from '@/lib/nutrients/registry'
+import { NUTRIENT_BY_CODE, type NutrientCode, type NutrientFlags, type NutrientMap } from '@/lib/nutrients/registry'
 import { HttpError, notFound } from '@/server/http'
 import type { User } from '@/server/session'
 import { targetHistory, targetsOn } from '../account/service'
@@ -20,6 +20,35 @@ import { DRINKS_SLOT, waterMl } from '../diary/service'
 
 /** the portion labels of an entry's food in one string ("500 ml", "1 can"): tells a drink that is measured in grams */
 const SERVING_LABELS = sql<string>`coalesce((select string_agg(s->>'label', ' ') from jsonb_array_elements(case when jsonb_typeof(${diaryEntries.snapshot}->'servings') = 'array' then ${diaryEntries.snapshot}->'servings' else '[]'::jsonb end) s), '')`
+
+interface DayEntry {
+  name: string
+  mealSlot: string
+  amount: number
+  unit: string
+  equivalentQuantity: number | null
+  equivalentUnit: 'g' | 'ml' | null
+  estimated: boolean
+  flags: NutrientFlags
+  nutrients: NutrientMap
+  servingLabels: string
+}
+
+/** What was eaten, by day. One row per day with its entries as text: a year is 365 rows, not 7000 (half the time). */
+async function eatenByDay(db: Db, userId: string, from: string, to: string): Promise<Map<string, DayEntry[]>> {
+  const e = diaryEntries
+  const rows = await db
+    .select({
+      date: e.date,
+      entries: sql`json_agg(json_build_object('name', ${e.name}, 'mealSlot', ${e.mealSlot}, 'amount', ${e.amount}, 'unit', ${e.unit}, 'equivalentQuantity', ${e.equivalentQuantity}, 'equivalentUnit', ${e.equivalentUnit}, 'estimated', ${e.estimated}, 'flags', ${e.nutrientFlags}, 'nutrients', ${e.nutrients}, 'servingLabels', ${SERVING_LABELS}))`
+        // one driver hands it over read, another as text
+        .mapWith((v): DayEntry[] => (typeof v === 'string' ? JSON.parse(v) : v)),
+    })
+    .from(e)
+    .where(and(eq(e.userId, userId), gte(e.date, from), lte(e.date, to)))
+    .groupBy(e.date)
+  return new Map(rows.map((r) => [r.date, r.entries]))
+}
 
 export const rangeSchema = z
   .object({ from: z.iso.date(), to: z.iso.date() })
@@ -105,10 +134,7 @@ export async function history(db: Db, user: User, from: string, to: string) {
   const wFrom = startOfWeek(from, first)
   const mFrom = from.slice(0, 8) + '01'
   const lo = wFrom < mFrom ? wFrom : mFrom
-  const entries = await db
-    .select({ date: diaryEntries.date, name: diaryEntries.name, servingLabels: SERVING_LABELS, mealSlot: diaryEntries.mealSlot, nutrients: diaryEntries.nutrients, flags: diaryEntries.nutrientFlags, estimated: diaryEntries.estimated, amount: diaryEntries.amount, unit: diaryEntries.unit, equivalentQuantity: diaryEntries.equivalentQuantity, equivalentUnit: diaryEntries.equivalentUnit })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, lo), lte(diaryEntries.date, to)))
+  const entriesBy = await eatenByDay(db, user.id, lo, to)
   const intakes = await db
     .select()
     .from(supplementIntakes)
@@ -116,7 +142,6 @@ export async function history(db: Db, user: User, from: string, to: string) {
   const targets = await targetHistory(db, user.id)
   const forDay = await dayTargetsResolver(db, user)
 
-  const entriesBy = byDate(entries)
   const intakesBy = byDate(intakes)
   const dayRows: DayRow[] = eachDate(lo, to).map((date) => {
     const list = entriesBy.get(date) ?? []
@@ -206,10 +231,7 @@ export interface RingDay {
  * logged that day (one intake per dose); doses are due from the day it joined the stack.
  */
 export async function rings(db: Db, user: User, from: string, to: string): Promise<RingDay[]> {
-  const entries = await db
-    .select({ date: diaryEntries.date, name: diaryEntries.name, servingLabels: SERVING_LABELS, nutrients: diaryEntries.nutrients, flags: diaryEntries.nutrientFlags, mealSlot: diaryEntries.mealSlot, amount: diaryEntries.amount, unit: diaryEntries.unit, equivalentQuantity: diaryEntries.equivalentQuantity, equivalentUnit: diaryEntries.equivalentUnit })
-    .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, user.id), gte(diaryEntries.date, from), lte(diaryEntries.date, to)))
+  const foodBy = await eatenByDay(db, user.id, from, to)
   const intakes = await db
     .select({ date: supplementIntakes.date, nutrients: supplementIntakes.nutrients, counts: supplementIntakes.countsTowardTotals, supplementId: supplementIntakes.supplementId })
     .from(supplementIntakes)
@@ -219,7 +241,6 @@ export async function rings(db: Db, user: User, from: string, to: string): Promi
     .from(userSupplements)
     .where(eq(userSupplements.userId, user.id))
   const targets = await targetHistory(db, user.id)
-  const foodBy = byDate(entries)
   const suppBy = byDate(intakes)
   const forDay = await dayTargetsResolver(db, user)
   return eachDate(from, to).map((date) => {
