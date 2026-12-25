@@ -30,7 +30,7 @@ import { GettingStarted } from '@/components/GettingStarted'
 import { NutrientRows } from '@/components/NutrientRows'
 import { SwipeRow } from '@/components/SwipeRow'
 import { Bar, Empty, ErrorBox, Segmented, Sheet, Skeleton, toast, errorText, Tip } from '@/components/ui'
-import { ApiError, api, invalidate, useApi, useAsking } from '@/lib/client/api'
+import { ApiError, api, invalidate, useApi, useFirstAnswers } from '@/lib/client/api'
 import { shortName } from '@/lib/client/foodName'
 import { foodWaiting } from '@/lib/client/outbox'
 import { addDays, localISO, PLAN_DAYS } from '@/lib/client/format'
@@ -1120,25 +1120,47 @@ function WhatFits({ totals, targets, date }: { totals: Totals; targets: Targets;
   )
 }
 
+/** How high the hints above the food were last time, for this account and this width and text size. */
+const topRoom = {
+  key: (user: string) => `${user}:${window.innerWidth}:${getComputedStyle(document.documentElement).fontSize}:`,
+  read(user: string) {
+    try {
+      const v = localStorage.getItem('on.topRoom') ?? ''
+      return v.startsWith(this.key(user)) ? Number(v.slice(this.key(user).length)) || 0 : 0
+    } catch {
+      return 0
+    }
+  },
+  write(user: string, px: number) {
+    try {
+      localStorage.setItem('on.topRoom', this.key(user) + Math.round(px))
+    } catch {
+      // storage blocked or full: the food moves once, as it did before
+    }
+  },
+}
+/** only for the first Today after the app opened: later on the answers are known at once */
+let opened = false
+
 /**
  * The hints above the food. Their answers come after it, so the room they took last time is held free
  * until they are there: nothing moves down under a finger that is about to tap.
  */
 function TopRoom({ keep, children }: { keep: boolean; children: React.ReactNode }) {
-  const asking = useAsking()
-  const [room, setRoom] = useState(() => (keep && Number(localStorage.getItem('on.topRoom'))) || 0)
+  const { user } = useApp()
+  const hints = useFirstAnswers('/api/v1/checkin?', '/api/v1/me/targets?', '/api/v1/integration/opengym/training', '/api/v1/analytics/history?')
+  const [room, setRoom] = useState(() => (keep && !opened ? topRoom.read(user.id) : 0))
   const inner = useRef<HTMLDivElement>(null)
-  const asked = useRef(false)
   useEffect(() => {
-    if (asking) asked.current = true
-    if (asking || !asked.current) return
+    if (hints === 'waiting') return
     const id = setTimeout(() => {
-      if (keep && inner.current) localStorage.setItem('on.topRoom', String(Math.round(inner.current.offsetHeight)))
+      opened = true
       setRoom(0)
-    }, 150)
+      if (keep && hints === 'there' && inner.current) topRoom.write(user.id, inner.current.offsetHeight)
+    }, 100)
     return () => clearTimeout(id)
-  }, [asking, keep])
-  return <div style={room ? { minHeight: room } : undefined}><div ref={inner} className="flow-root">{children}</div></div>
+  }, [hints, keep, user.id])
+  return <div style={room && keep ? { minHeight: room } : undefined}><div ref={inner} className="flow-root">{children}</div></div>
 }
 
 /** A nudge on Today when the weekly check-in is due; nothing otherwise. */

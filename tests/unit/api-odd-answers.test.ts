@@ -27,4 +27,14 @@ describe('api with an answer that is not the server’s', () => {
     answers(429, '{"error":{"code":"provider_rate_limited","message":"slow down"}}')
     expect(await failure()).toMatchObject({ code: 'provider_rate_limited', message: 'slow down' })
   })
+
+  it('a connection that goes while the answer is on its way counts as no connection', async () => {
+    vi.stubGlobal('fetch', async () => new Response(new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode('{"entry":'))
+        c.error(new TypeError('network error'))
+      },
+    }), { status: 200 }))
+    expect(await failure()).toMatchObject({ code: 'offline', offline: true })
+  })
 })

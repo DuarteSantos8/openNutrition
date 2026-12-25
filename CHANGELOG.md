@@ -34,6 +34,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - A recipe remembers how much of it you logged last: half a portion again is one tap on +.
 - One entry is "1 entry", no longer "1 entries", in every language that makes a difference.
 - When you add food, recipes you ate lately stand among the recent foods, also in the + sheet.
+- When the connection drops just as an entry is saved, the entry is kept and sent later instead of "Something went wrong".
 - Today shows your food sooner, and Statistics opens faster with a long diary.
 - Latte is one of the drinks now, and every drink starts at its own usual size.
 - A saved meal suggests a name from what is in it, and the message says where to find it.
