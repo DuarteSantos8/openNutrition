@@ -5,6 +5,7 @@ import { POST as contribute } from '@/app/api/v1/foods/route'
 import { POST as addEntry } from '@/app/api/v1/diary/entries/route'
 import { DELETE as remove } from '@/app/api/v1/diary/entries/[id]/route'
 import { PUT as putRecipe } from '@/app/api/v1/recipes/[id]/route'
+import { GET as recentFoods } from '@/app/api/v1/foods/recent/route'
 import { GET as list, POST as createRecipe } from '@/app/api/v1/recipes/route'
 
 let h: Awaited<ReturnType<typeof freshDb>>
@@ -38,5 +39,18 @@ it('the last amount logged, gone with its entry, and never one the recipe cannot
   expect(await last()).toBeUndefined()
   await call(remove, 'DELETE', `/api/v1/diary/entries/${grams}`, { cookie: alice.cookie, params: { id: grams } })
   expect(await last()).toEqual({ amount: 0.5, unit: 'serving:portion' })
+  // foods and recipes say when, in the same clock, so one list can show both in order
+  const now = Date.now()
+  const lunch = await call(addEntry, 'POST', '/api/v1/diary/entries', { cookie: alice.cookie, body: { date: '2026-12-02', mealSlot: 'lunch', sourceKind: 'search', foodId: f, amount: 80, unit: 'g' } })
+  expect(lunch.status).toBe(201)
+  const food = (await call(recentFoods, 'GET', '/api/v1/foods/recent', { cookie: alice.cookie })).json.items[0]
+  const [stew] = (await call(recentFoods, 'GET', '/api/v1/foods/recent', { cookie: alice.cookie })).json.recipes
+  expect(stew).toMatchObject({ id, last: { amount: 0.5, unit: 'serving:portion' } })
+  // a list names the ingredients, what they are made of comes with the recipe itself
+  expect(stew.ingredients[0]).toMatchObject({ name: 'Lentils', amount: 800 })
+  expect(JSON.stringify(stew)).not.toContain('snapshot')
+  expect(Math.abs(food.lastAt - now)).toBeLessThan(60_000)
+  expect(food.lastAt).toBeGreaterThan(stew.lastAt)
   expect((await call(list, 'GET', '/api/v1/recipes', { cookie: bob.cookie })).json.items).toEqual([])
+  expect((await call(recentFoods, 'GET', '/api/v1/foods/recent', { cookie: bob.cookie })).json).toEqual({ items: [], recipes: [] })
 })

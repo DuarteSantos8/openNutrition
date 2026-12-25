@@ -185,7 +185,7 @@ export default function TodayPage() {
       await api(`/api/v1/diary/entries/${e.id}`, { method: 'DELETE' })
       // an entry that never reached the server is simply gone (its placeholder cannot be re-logged)
       toast(t('dash.gone', { name: e.name }), false, e.pending ? undefined : { label: t('common.undo'), run: () => void restoreEntry(e) })
-      invalidate('/api/v1/diary/', '/api/v1/analytics/')
+      foodChanged()
     } catch (err) {
       toast(errorText(err, t), true)
     }
@@ -210,7 +210,7 @@ export default function TodayPage() {
   const copyFrom = (fromDate: string, fromMeal?: string, toMeal?: string) => onceAtATime(`copy ${date} ${toMeal ?? ''}`, async () => {
     try {
       const r = await api<Logged>('/api/v1/diary/copy', { body: { fromDate, toDate: date, fromMeal, toMeal } })
-      invalidate('/api/v1/diary/', '/api/v1/analytics/')
+      foodChanged()
       undoToast([r], r.queued ? t('sync.pending') : t('meal.copied', { n: r.entries?.length ?? 0 }), t)
     } catch (e) {
       toast(errorText(e, t), true)

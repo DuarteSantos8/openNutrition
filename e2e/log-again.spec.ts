@@ -125,6 +125,12 @@ test('half a portion of a recipe: the + offers half again', async () => {
     return d.meals.find((m) => m.id === 'dinner')!.entries
   }
   await expect.poll(async () => (await dinner()).map((e) => Math.round(e.nutrients.energy))).toEqual([175, 175])
+  // the last thing eaten: first among the recent foods, and in the + sheet
+  await page.getByRole('radio', { name: 'Recent' }).click()
+  await expect(page.locator('main .lrow').first()).toContainText('Lentil stew')
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Track', exact: true }).click()
+  await expect(page.getByRole('dialog').locator('.lrow-quick').first()).toContainText(/Lentil stew.*0\.5 × serving/s)
   // leave the day as it was
   for (const e of await dinner()) await page.request.delete(`/api/v1/diary/entries/${e.id}`)
 })
