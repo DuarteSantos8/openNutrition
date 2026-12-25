@@ -141,8 +141,24 @@ interface Started {
 
 const after = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms))
 
+/**
+ * The program of Postgres, 10 MB. PGlite would only turn to it once all files of the database are open; compiling
+ * it needs no files and happens on another thread, so it is begun first and done by then.
+ */
+let program: Promise<WebAssembly.Module | undefined> | null = null
+const loadProgram = () =>
+  (program ??= fetch(new URL('./pglite.wasm', import.meta.url))
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+    .then((b) => WebAssembly.compile(b))
+    .catch(() => {
+      // PGlite gets it by itself then, as it always did
+      program = null
+      return undefined
+    }))
+
 /** Postgres on the database of that name, as it is: nothing is migrated yet. */
 async function start(name: string, loadDataDir?: Blob, spare = 150): Promise<Started> {
+  const compiled = loadProgram()
   const where = await pickStore(name)
   mark('store ' + where)
   if (where === 'opfs' && (await opfsExists(name))) await mend(await (await navigator.storage.getDirectory()).getDirectoryHandle(name))
@@ -152,7 +168,9 @@ async function start(name: string, loadDataDir?: Blob, spare = 150): Promise<Sta
   // opening it is trimmed to `spare` free ones, and all migrations together run on those: from an
   // empty database that is about 170 new files, and running out of them stops Postgres for good
   const fs = where === 'opfs' ? new SafeFs(name, { initialPoolSize: 1250, maintainedPoolSize: spare }, mark) : null
-  const client = new LivePGlite({ fs: fs ?? new QuickIdbFs(name), extensions: { pg_trgm }, ...(loadDataDir ? { loadDataDir } : {}) })
+  const pgliteWasmModule = await compiled
+  mark('program compiled')
+  const client = new LivePGlite({ fs: fs ?? new QuickIdbFs(name), ...(pgliteWasmModule ? { pgliteWasmModule } : {}), extensions: { pg_trgm }, ...(loadDataDir ? { loadDataDir } : {}) })
   const close = async () => {
     // one that died only lets go of its files and its memory: LivePGlite asks it nothing any more, and the next one
     // finds all that was saved in the log. Should it not even manage that, its files must not stay locked for the next try
