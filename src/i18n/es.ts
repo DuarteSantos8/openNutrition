@@ -2050,7 +2050,7 @@ const es: Record<MessageKey, string> = {
   "tour.s-add.t": "Añade uno",
   "tour.s-add.b": "Toca + para encontrar el tuyo: busca un producto o añade uno por su nombre.",
   "tour.s-find.t": "Encuéntralo",
-  "tour.s-find.b": "Busca y elige, indica cuándo lo tomas y toca «Añadir a mi lista».",
+  "tour.s-find.b": "Busca y elige, indica cuándo lo tomas y toca el botón grande de abajo.",
   "tour.s-stack.t": "Tu stack",
   "tour.s-stack.b": "Desliza a la derecha cuando lo hayas tomado, a la izquierda para quitarlo. Toca uno para ver sus dosis y horario.",
   "tour.s-today.t": "También en Hoy",

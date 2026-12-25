@@ -69,7 +69,9 @@ export function unitWord(label: string, t: T): string {
 
 /** Some of a portion, with what they weigh together: "2 × egg (101 g)", not "2 × 1 egg (50.3 g)". */
 export function countOf(n: string, label: string, total?: string): string {
-  return `${n} × ${label.replace(/^1\s+(?=\S)/, '')}${total ? ` (${total})` : ''}`
+  const one = label.replace(/^1\s+(?![\d½¼¾⅓⅔⅛\s])/, '')
+  // "1 bar (30 g)": the weight of one, next to that of all
+  return `${n} × ${total ? one.replace(/(\S)\s*\([\d.,]+\s*(g|ml)\)$/i, '$1') : one}${total ? ` (${total})` : ''}`
 }
 
 export function unitOptions(b: NutritionBasis, t: T, imperial: boolean): UnitOption[] {

@@ -2057,7 +2057,7 @@ const zh: Record<MessageKey, string> = {
   "tour.s-add.t": "添加一个",
   "tour.s-add.b": "点 + 找到你的：搜索产品，或按名称添加。",
   "tour.s-find.t": "找到它",
-  "tour.s-find.b": "搜索并选择，设置服用时间，然后点“加入清单”。",
+  "tour.s-find.b": "搜索并选择，设置服用时间，然后点底部的大按钮。",
   "tour.s-stack.t": "你的补充剂",
   "tour.s-stack.b": "吃了就向右滑，向左滑可移除。点一项查看剂量和时间安排。",
   "tour.s-today.t": "今天页面也有",

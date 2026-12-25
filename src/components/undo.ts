@@ -1,5 +1,6 @@
 import type { T } from '@/i18n'
 import { api, invalidate } from '@/lib/client/api'
+import { forgetDrafts } from '@/lib/client/unsaved'
 import type { Entry } from '@/lib/client/types'
 import { errorText, toast } from './ui'
 
@@ -16,6 +17,7 @@ export function undoToast(answers: Logged[], text: string, t: T) {
   const undo = async () => {
     try {
       await Promise.all(ids.map((id) => api(`/api/v1/diary/entries/${encodeURIComponent(id)}`, { method: 'DELETE' })))
+      ids.forEach((id) => forgetDrafts(id))
     } catch (e) {
       toast(errorText(e, t), true)
     } finally {
@@ -53,6 +55,7 @@ export async function logAgain(e: Entry) {
 /** A logged recipe becomes its ingredients. Undo puts it back where it was, in one step on the server. */
 export async function splitRecipe(e: Entry, t: T) {
   const { entries } = await api<{ entries: { id: string }[] }>(`/api/v1/diary/entries/${e.id}/split`, { method: 'POST' })
+  forgetDrafts(e.id)
   foodChanged()
   const undo = async () => {
     try {

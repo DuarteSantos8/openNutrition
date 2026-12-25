@@ -205,6 +205,40 @@ test('the supplement tutorial: closing the sheet adds nothing and says so, the g
   await expect(page.locator('.tour')).toHaveCount(0)
 })
 
+test('the supplement tutorial: one\'s own by name, one already on the stack, and a small phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await account(page, 'tour-supps2')
+  for (const name of ['Tour iron', 'Tour iron plus']) {
+    const { supplement } = await (await page.request.post('/api/v1/supplements', { data: { name, category: 'mineral', form: 'capsule', servingQuantity: 1, servingUnit: 'capsule', ingredients: [{ name: 'Iron', amount: 5, unit: 'mg', amountBasis: 'nutrient', nutrientCode: 'iron' }] } })).json()
+    if (name === 'Tour iron plus') await page.request.post('/api/v1/stack', { data: { supplementId: supplement.id, schedule: [], countsTowardTotals: true } })
+  }
+  await page.goto('/settings/tutorials')
+  await page.getByRole('button', { name: /Set up supplements/ }).click()
+  await card(page).getByRole('button', { name: 'Next' }).click()
+  await page.locator('[data-tour="supp-add"]').click()
+  await expect(stop(page)).toHaveAttribute('data-step', 's-find')
+  await page.getByRole('link', { name: /Add your own supplement/ }).or(page.getByRole('button', { name: /Add your own supplement/ })).first().click()
+  await expect(page).toHaveURL(/supplements\/new/)
+  await page.waitForTimeout(1200)
+  await expect(page).toHaveURL(/supplements\/new/)
+  await expect(page.locator('.tour-card')).toHaveCount(0)
+
+  await page.goto('/settings/tutorials')
+  await page.getByRole('button', { name: /Set up supplements/ }).click()
+  await card(page).getByRole('button', { name: 'Next' }).click()
+  await page.locator('[data-tour="supp-add"]').click()
+  const find = page.locator('.sheet[role=dialog]')
+  await find.getByRole('searchbox').or(find.getByRole('textbox')).first().fill('Tour iron')
+  const hit = find.locator('button.lrow, .lrow.tap', { hasText: 'Tour iron plus' }).first()
+  await expect(hit).toBeVisible()
+  // the last hit can be brought out from under the bar
+  await find.evaluate((e) => e.scrollTo(0, e.scrollHeight))
+  await expect.poll(async () => { const c = (await page.locator('.tour-card').boundingBox())!, b = (await hit.boundingBox())!; return b.y + b.height <= c.y }).toBe(true)
+  await hit.click()
+  await page.locator('[data-tour="supp-save"]').click()
+  await expect(stop(page)).toHaveAttribute('data-step', 's-stack')
+})
+
 test('Skip closes the tutorial, not the food that was just picked', async ({ page }) => {
   await account(page, 'tour-skip')
   await page.goto('/settings/tutorials')

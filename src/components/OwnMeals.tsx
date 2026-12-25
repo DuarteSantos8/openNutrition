@@ -66,7 +66,7 @@ export function RecipeRow({ r, date, meal, onPick, recent }: { r: RecipeDto; dat
     last: r.last ?? null,
   }
   /** the + is what the row says: as much as last time, else one portion */
-  const again = r.last ?? { amount: 1, unit: 'serving:portion' }
+  const again = r.last ? { amount: r.last.amount, unit: r.last.unit } : { amount: 1, unit: 'serving:portion' }
   const whole = again.amount === 1 && again.unit.startsWith('serving')
   const p = whole ? { label: t('recipe.perPortion'), nutrients: n.perServing } : portionOf(food.basis, again, t, user.unitSystem === 'imperial')
   const label = whole || !again.unit.startsWith('serving') ? p.label : `${Math.round(again.amount * 100) / 100} × ${t('common.serving')}`
@@ -177,7 +177,7 @@ function MealFoods({ meal, date, slot, onEdit }: { meal: SavedMealDto; date: str
       </section>
       <button className="btn plain" onClick={onEdit}><Icon name="pencil" /> {t('meals.edit')}</button>
       <div className="sheet-foot">
-        <button className="btn primary" disabled={busy} onClick={() => void log(meal)}>{t('meals.logIt', { meal: user.settings.mealSlots.find((x) => x.id === slot)?.name ?? slot })}</button>
+        <button className="btn primary" disabled={busy} onClick={() => void log(meal)}>{t('meals.logIt', { meal: user.settings.mealSlots.find((x) => x.id === slot)?.name ?? t('drinks.title') })}</button>
       </div>
     </>
   )

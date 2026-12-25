@@ -2047,7 +2047,7 @@ const vi: Record<MessageKey, string> = {
   "tour.s-add.t": "Thêm một loại",
   "tour.s-add.b": "Chạm + để tìm loại của bạn: tìm sản phẩm hoặc thêm theo tên.",
   "tour.s-find.t": "Tìm nó",
-  "tour.s-find.b": "Tìm và chọn, đặt thời điểm dùng, rồi chạm “Thêm vào danh sách”.",
+  "tour.s-find.b": "Tìm và chọn, đặt thời điểm dùng, rồi chạm nút lớn ở dưới cùng.",
   "tour.s-stack.t": "Danh sách của bạn",
   "tour.s-stack.b": "Vuốt phải khi đã dùng, vuốt trái để bỏ khỏi danh sách. Chạm vào một loại để xem liều và lịch.",
   "tour.s-today.t": "Cũng có trên Hôm nay",

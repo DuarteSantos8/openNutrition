@@ -32,6 +32,8 @@ export type Made = 'entry' | 'recipe' | 'stack'
 const made: Record<Made, number> = { entry: 0, recipe: 0, stack: 0 }
 export const madeSoFar = () => ({ ...made })
 export function noteMade(method: string, path: string) {
+  // also one that was on the stack already and is saved again
+  if (method === 'PATCH' && path.startsWith('/api/v1/stack/')) made.stack++
   if (method !== 'POST') return
   if (/^\/api\/v1\/(diary\/entries|saved-meals\/[^/]+\/log)$/.test(path)) {
     made.entry++
@@ -119,7 +121,7 @@ const RECIPE: TourStep[] = [
 const SUPPS: TourStep[] = [
   { id: 's-intro', route: null, anchor: null },
   { id: 's-add', route: '/supplements', anchor: 'supp-add', open: true, own: true, until: sheetOpen },
-  { id: 's-find', route: '/supplements', anchor: null, free: true, sheet: true, once: true, own: true, high: (c) => c.has('supp-save'), until: (c) => !sheetOpen(c) && c.did('stack'), lost: (c) => !sheetOpen(c) && !c.did('stack'), back: 's-add' },
+  { id: 's-find', route: '/supplements', anchor: null, free: true, sheet: true, once: true, own: true, high: (c) => c.has('supp-save'), until: (c) => !sheetOpen(c) && c.did('stack'), lost: (c) => c.path === '/supplements' && !sheetOpen(c) && !c.did('stack'), back: 's-add' },
   { id: 's-stack', route: '/supplements', anchor: 'supp-stack', optional: true },
   { id: 's-today', route: '/', anchor: 'today-supps-b', optional: true },
   { id: 's-done', route: null, anchor: null },

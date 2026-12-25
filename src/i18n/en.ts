@@ -2049,7 +2049,7 @@ const en = {
   "tour.s-add.t": "Add one",
   "tour.s-add.b": "Tap + to find yours: search a product or add one by name.",
   "tour.s-find.t": "Find it",
-  "tour.s-find.b": "Search and pick yours, set when you take it, then tap “Add to stack”.",
+  "tour.s-find.b": "Search and pick yours, set when you take it, then tap the big button at the bottom.",
   "tour.s-stack.t": "Your stack",
   "tour.s-stack.b": "Swipe right when it's taken, left to remove it. Tap one for its doses and schedule.",
   "tour.s-today.t": "On Today too",

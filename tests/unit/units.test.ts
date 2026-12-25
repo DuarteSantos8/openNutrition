@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultAmount, isPiece, portionFor, unitOptions, unitWord } from '@/components/units'
+import { countOf, defaultAmount, isPiece, portionFor, unitOptions, unitWord } from '@/components/units'
 import type { NutritionBasis } from '@/lib/nutrients/calc'
 
 const b = (o: Partial<NutritionBasis>): NutritionBasis => ({ basisUnit: 'g', nutrients: {}, ...o })
@@ -64,4 +64,12 @@ describe('portion words in the language of the person', () => {
     const labels = unitOptions(b({ basisUnit: 'ml' }), t('it'), false).map((u) => u.label)
     expect(labels).toEqual(expect.arrayContaining(['ml', 'cucchiaio', 'cucchiaino', 'tazza']))
   })
+})
+
+it('says how many of a portion and what they weigh together', () => {
+  expect(countOf('2', '1 egg', '101 g')).toBe('2 × egg (101 g)')
+  expect(countOf('2', '1 1/2 cups', '180 g')).toBe('2 × 1 1/2 cups (180 g)')
+  expect(countOf('2', '1 ½ cup')).toBe('2 × 1 ½ cup')
+  expect(countOf('2', '1 bar (30 g)', '60 g')).toBe('2 × bar (60 g)')
+  expect(countOf('3', '100 g')).toBe('3 × 100 g')
 })

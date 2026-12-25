@@ -45,6 +45,10 @@
 .tour-bar { top: calc(var(--sat, 0px) + 10px); left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); padding: 10px 14px;
   box-shadow: 0 10px 32px -8px rgba(0, 0, 0, 0.6); border: 1px solid var(--sep, transparent); }
 .tour-bar.at-bottom { top: auto; bottom: calc(var(--sab, 0px) + 84px); }
+.tour-bar.at-bottom.on-sheet { bottom: calc(var(--sab, 0px) + 10px); }
+:root.tour-room .sheet[role=dialog]::after { content: ''; display: block; flex: none; height: var(--tour-room, 0px); }
+/* a tutorial ends right after "Logged … Undo": the last card leaves the message its place */
+@media (max-height: 680px) { .tour-end.tour-center { top: calc(var(--sat, 0px) + 16px); transform: translateX(-50%); } }
 .tour-bar h2 { font-size: 1rem; margin: 0 0 2px; }
 .tour-bar p { font-size: 0.875rem; margin: 0 0 8px; }
 @keyframes tourfade { from { opacity: 0; } }

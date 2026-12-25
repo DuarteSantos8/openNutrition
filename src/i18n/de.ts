@@ -2050,7 +2050,7 @@ const de: Record<MessageKey, string> = {
   "tour.s-add.t": "Eines hinzufügen",
   "tour.s-add.b": "Tipp auf +, um deines zu finden: ein Produkt suchen oder eines mit Namen anlegen.",
   "tour.s-find.t": "Finde es",
-  "tour.s-find.b": "Suchen, wählen, festlegen, wann du es nimmst, dann auf «Zum Stack» tippen.",
+  "tour.s-find.b": "Suchen, wählen, festlegen, wann du es nimmst, dann unten auf den grossen Knopf tippen.",
   "tour.s-stack.t": "Dein Stack",
   "tour.s-stack.b": "Nach rechts wischen, wenn es genommen ist, nach links zum Entfernen. Tipp eines an für Dosen und Zeitplan.",
   "tour.s-today.t": "Auch auf Heute",

@@ -329,7 +329,7 @@ export default function TodayPage() {
         {day.data?.meals.map((m) => {
           // an empty meal with nothing to offer is one quiet row; neighbouring ones group into one list
           const plan = openPlan(m.id)
-          const bare = !m.entries.length && !plan.length && !prev.data?.meals.find((x) => x.id === m.id)?.entries.length && !!mayFollow(m.id).length
+          const bare = !m.entries.length && !plan.length && !prev.data?.meals.find((x) => x.id === m.id)?.entries.length && !mayFollow(m.id).length
           return (
           <section key={m.id} className={'card !p-0 overflow-hidden' + (m.entries.length ? '' : ' meal-empty') + (bare ? ' meal-bare' : '')} aria-label={m.name}>
             <div className={'meal-h ' + (m.entries.length ? 'pt-3 pb-2' : 'py-2.5')}>

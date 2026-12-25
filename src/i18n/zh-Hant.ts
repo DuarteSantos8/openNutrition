@@ -2029,7 +2029,7 @@ const zhHant: Record<MessageKey, string> = {
   "tour.s-add.t": "新增一個",
   "tour.s-add.b": "點 + 找到你的：搜尋產品，或依名稱新增。",
   "tour.s-find.t": "找到它",
-  "tour.s-find.b": "搜尋並選擇，設定服用時間，然後點「加入補充品組合」。",
+  "tour.s-find.b": "搜尋並選擇，設定服用時間，然後點底部的大按鈕。",
   "tour.s-stack.t": "你的補充品",
   "tour.s-stack.b": "吃了就向右滑，向左滑可移除。點一項查看劑量和時間表。",
   "tour.s-today.t": "「今天」也有",

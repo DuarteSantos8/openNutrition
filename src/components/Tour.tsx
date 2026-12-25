@@ -122,6 +122,8 @@ function useCardKeys(cardRef: React.RefObject<HTMLDivElement | null>, onEscape: 
     }
     // the back button of the Android app (window.__onBack in ui.tsx)
     const onBack = (e: Event) => {
+      // stepped aside for a form of its own page: back is that page's
+      if (!cardRef.current) return
       e.preventDefault()
       esc.current()
     }
@@ -400,6 +402,16 @@ function Run({ flow, at }: { flow: Flow; at?: string | null }) {
         return { top, left, width: right - left, height: bottom - top }
       })()
     : null
+  const atBottom = !!step.free && !(step.high && high) && ((sheetTop != null && sheetTop < view.top + 140) || (sheetTop == null && !!rect && rect.top < view.vh / 2))
+  // the sheet can be scrolled out from under the bar
+  const room = atBottom && sheetTop != null && ready ? card.h + 24 : 0
+  useEffect(() => {
+    if (!room) return
+    const root = document.documentElement
+    root.style.setProperty('--tour-room', `${room}px`)
+    root.classList.add('tour-room')
+    return () => root.classList.remove('tour-room')
+  }, [room])
   const pos = placeCard(hole, card, { vw: view.vw, vh: view.vh, top: view.top, bottom: view.bottom })
   const motion = reduced ? 'none' : undefined
   // The card has no room beside the spotlight (a tall element, a small phone, large text): the page
@@ -435,18 +447,20 @@ function Run({ flow, at }: { flow: Flow; at?: string | null }) {
     openTour({ kind: 'run', flow: f })
   }
 
+  // typing in an app page the tutorial leads to (a new supplement): it waits, out of the way
+  if (step.free && step.route && ready && pathname !== step.route) return null
+
   // The screen is the user's: a slim bar out of the way, and a ring, not a dimmer.
   if (step.free) {
-    const atBottom = !(step.high && high) && ((sheetTop != null && sheetTop < view.top + 140) || (sheetTop == null && !!rect && rect.top < view.vh / 2))
     return (
       <div className="tour tour-free" data-step={step.id} data-flow={flow}>
         {rect && ready && sheetTop == null && <div className="tour-ring" style={{ top: rect.top - 4, left: rect.left - 4, width: rect.width + 8, height: rect.height + 8, transition: motion }} />}
-        <div className={'tour-card tour-bar' + (atBottom ? ' at-bottom' : '')} ref={cardRef} tabIndex={-1} role="dialog" aria-modal="false" aria-labelledby="tour-t" aria-describedby="tour-b" style={{ visibility: ready ? undefined : 'hidden' }}>
+        <div className={'tour-card tour-bar' + (atBottom ? ' at-bottom' + (sheetTop != null ? ' on-sheet' : '') : '')} ref={cardRef} tabIndex={-1} role="dialog" aria-modal="false" aria-labelledby="tour-t" aria-describedby="tour-b" style={{ visibility: ready ? undefined : 'hidden' }}>
           <div className="tour-top">{counter}{skip}</div>
           <h2 id="tour-t">{title}</h2>
           <p id="tour-b">{body}</p>
           <div className="tour-acts">
-            {i > 0 && <button type="button" className="btn sm" onClick={() => go(-1)}>{t('common.back')}</button>}
+            {i > 0 && !(last && tutorial) && <button type="button" className="btn sm" onClick={() => go(-1)}>{t('common.back')}</button>}
             {next}
           </div>
         </div>
@@ -470,7 +484,7 @@ function Run({ flow, at }: { flow: Flow; at?: string | null }) {
         <div className="tour-block tour-dim" />
       )}
       <div
-        className={'tour-card' + (hole ? '' : ' tour-center') + (last && !tutorial ? ' tour-wide' : '')}
+        className={'tour-card' + (hole ? '' : ' tour-center') + (last ? (tutorial ? ' tour-end' : ' tour-wide') : '')}
         ref={cardRef}
         tabIndex={-1}
         role="dialog"
@@ -501,7 +515,7 @@ function Run({ flow, at }: { flow: Flow; at?: string | null }) {
           </div>
         )}
         <div className="tour-acts">
-          {i > 0 && <button type="button" className="btn sm" onClick={() => go(-1)}>{t('common.back')}</button>}
+          {i > 0 && !(last && tutorial) && <button type="button" className="btn sm" onClick={() => go(-1)}>{t('common.back')}</button>}
           {next}
         </div>
       </div>

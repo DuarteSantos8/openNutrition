@@ -270,10 +270,11 @@ function FoodForm({ onClose, leave, food, date, meal, entry, sourceKind = 'searc
     form.start()
     try {
       let made: Logged | null = null
+      let later = false
       const foodTitle = localName(food.names, user.locale) ?? food.name
       const said = food.foodId ? shortName(foodTitle) : foodTitle
       if (entry) {
-        await api(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: { amount, unit, mealSlot, date: day, estimated } })
+        later = !!(await api<Logged>(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: { amount, unit, mealSlot, date: day, estimated } })).queued
       } else {
         made = await api<Logged>('/api/v1/diary/entries', {
           hint: { name: food.name, nutrients: result.r.nutrients },
@@ -292,16 +293,21 @@ function FoodForm({ onClose, leave, food, date, meal, entry, sourceKind = 'searc
       form.saved()
       if (food.recipeId) invalidate('/api/v1/recipes')
       if (made) undoToast([made], t('add.logged', { name: said }), t)
-      else if (entry && entry.mealSlot !== mealSlot) {
+      else if (entry && later && entry.date !== day) toast(t('sync.pending'))
+      else if (entry && (entry.mealSlot !== mealSlot || entry.date !== day)) {
+        const meal = (id: string) => (id === 'drinks' ? t('drinks.title') : user.settings.mealSlots.find((s) => s.id === id)?.name)
+        // all of this save, not only the meal
+        const was = { mealSlot: entry.mealSlot, date: entry.date, ...(amount !== entry.amount || unit !== entry.unit ? { amount: entry.amount, unit: entry.unit } : {}), ...(estimated !== entry.estimated ? { estimated: entry.estimated } : {}) }
         const back = async () => {
           try {
-            await api(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: { mealSlot: entry.mealSlot } })
+            await api(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: was })
             foodChanged()
           } catch (e) {
             toast(errorText(e, t), true)
           }
         }
-        toast(t('entry.moved', { name: said, meal: user.settings.mealSlots.find((s) => s.id === mealSlot)?.name ?? t('drinks.title') }), false, { label: t('common.undo'), run: () => void back() })
+        // a meal that is no longer in the settings takes nothing back
+        toast(t('entry.moved', { name: said, meal: meal(mealSlot) ?? mealSlot }) + (entry.date !== day ? ` · ${relDay(day, t, fmt.date)}` : ''), false, meal(entry.mealSlot) ? { label: t('common.undo'), run: () => void back() } : undefined)
       } else toast(t('common.saved'))
       onLogged?.()
       if (form.here()) onClose()
