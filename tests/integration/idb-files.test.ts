@@ -9,7 +9,8 @@ let disk: Files = new Map()
 /** What the disk looked like after every transaction: the moments a phone can go off. */
 let moments: Files[] = []
 let cost = { listed: 0, puts: 0 }
-let full = false
+/** No room for a file larger than this: IndexedDB fails that one request, and only aborts all of it when nobody prevents that. */
+let room = Infinity
 
 function fakeIndexedDB() {
   let exists = disk.size > 0
@@ -18,7 +19,7 @@ function fakeIndexedDB() {
     const next: Files = new Map(disk)
     let open = 0
     let dead = false
-    const tx = { error: null as unknown, oncomplete: null as null | (() => void), onabort: null as null | ((e: unknown) => void), onerror: null, abort: () => {} }
+    const tx = { error: null as unknown, oncomplete: null as null | (() => void), onabort: null as null | ((e: unknown) => void), onerror: null as unknown, abort: () => {} }
     const event = { preventDefault() {}, target: { error: null as unknown } }
     const fail = (e: unknown) => {
       if (dead) return
@@ -54,9 +55,20 @@ function fakeIndexedDB() {
       get: (k: string) => ask(() => structuredClone(next.get(k))),
       put: (v: never, k: string) => {
         cost.puts++
-        if (full) later(() => fail(new DOMException('no room', 'QuotaExceededError')))
-        const copy = structuredClone(v)
-        return ask(() => next.set(k, copy))
+        const copy = structuredClone(v) as { contents?: Uint8Array }
+        if ((copy.contents?.byteLength ?? 0) <= room) return ask(() => next.set(k, copy as never))
+        const req = { onsuccess: null, onerror: null as null | ((e: unknown) => void), error: new DOMException('no room', 'QuotaExceededError') }
+        open++
+        later(() => {
+          open--
+          let prevented = false
+          const e = { target: req, preventDefault: () => (prevented = true) }
+          req.onerror?.(e)
+          ;(tx.onerror as null | ((e: unknown) => void))?.(e)
+          if (prevented) finish()
+          else fail(req.error)
+        })
+        return req
       },
       delete: (k: string) => ask(() => next.delete(k)),
       index: () => ({
@@ -104,7 +116,7 @@ const eaten = async (pg: PGlite) => (await pg.query<{ n: number }>('select n fro
 beforeEach(() => {
   disk = new Map()
   moments = []
-  full = false
+  room = Infinity
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -158,14 +170,55 @@ describe('the diary in IndexedDB', () => {
   it('without room it says so, and saves everything once there is room again', async () => {
     let pg = await start()
     await pg.exec('create table eaten (n int)')
-    full = true
+    room = 0
     await expect(pg.query('insert into eaten values (1)')).rejects.toThrow('no room')
-    full = false
+    room = Infinity
     await pg.query('insert into eaten values (2)')
     const left = disk
     await pg.close()
     pg = await start(QuickIdbFs, left)
     expect(await eaten(pg)).toEqual([1, 2])
+    await pg.close()
+  }, 60_000)
+
+  it('when only the large files find no room nothing is saved at all, never a part of it', async () => {
+    let pg = await start()
+    await pg.exec('create table eaten (n int); insert into eaten values (1); checkpoint')
+    const good = disk
+    room = 10_000_000
+    await expect(pg.exec('insert into eaten values (2); checkpoint')).rejects.toThrow('no room')
+    expect(disk).toBe(good)
+    room = Infinity
+    await pg.close().catch(() => {})
+    pg = await start(QuickIdbFs, good)
+    expect(await eaten(pg)).toEqual([1])
+    await pg.close()
+  }, 60_000)
+
+  it('a transaction that cannot begin for lack of room leaves none open behind it', async () => {
+    let pg = await start()
+    await pg.exec('create table eaten (n int)')
+    room = 10_000_000
+    await expect(pg.query('insert into eaten values (1)')).rejects.toThrow('no room')
+    await expect(pg.transaction(async (tx) => void (await tx.query('insert into eaten values (2)')))).rejects.toThrow('no room')
+    expect(pg.isInTransaction()).toBe(false)
+    room = Infinity
+    await pg.query('insert into eaten values (3)')
+    const off = disk
+    await pg.close()
+    pg = await start(QuickIdbFs, off)
+    expect(await eaten(pg)).toEqual([1, 3])
+    await pg.close()
+  }, 60_000)
+
+  it('a file that was only cut short is saved too', async () => {
+    const pg = await start()
+    const { FS } = pg.Module
+    FS.writeFile('/pglite/diary/long', 'x'.repeat(100))
+    await pg.syncToFs()
+    FS.truncate('/pglite/diary/long', 5)
+    await pg.syncToFs()
+    expect(disk.get('/pglite/diary/long')?.contents?.length).toBe(5)
     await pg.close()
   }, 60_000)
 

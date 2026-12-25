@@ -6,18 +6,19 @@ import { IdbFs } from '@electric-sql/pglite'
 
 type Entry = { timestamp: Date; mode: number; contents?: Uint8Array }
 type Done<T> = (e: unknown, value: T) => void
+type Seen = { at: number; size: number }
 interface Emscripten {
   FS: {
     readdir: (path: string) => string[]
-    stat: (path: string) => { mode: number; mtime: Date }
+    stat: (path: string) => { mode: number; mtime: Date; size: number }
     isDir: (mode: number) => boolean
     filesystems: { IDBFS: { DB_STORE_NAME: string; getDB: (name: string, done: Done<IDBDatabase>) => void; loadLocalEntry: (path: string, done: Done<Entry>) => void } }
   }
 }
 
 export class QuickIdbFs extends IdbFs {
-  /** What IndexedDB holds: when each file was last changed. */
-  #saved = new Map<string, number>()
+  /** What IndexedDB holds: when each file was last changed, and how long it is (cutting one short leaves its time). */
+  #saved = new Map<string, Seen>()
 
   get #em() {
     return (this.pg as unknown as { Module: Emscripten }).Module
@@ -26,15 +27,15 @@ export class QuickIdbFs extends IdbFs {
     return `/pglite/${this.dataDir}`
   }
 
-  #files(): Map<string, number> {
+  #files(): Map<string, Seen> {
     const { FS } = this.#em
-    const all = new Map<string, number>()
+    const all = new Map<string, Seen>()
     const look = (dir: string) => {
       for (const name of FS.readdir(dir)) {
         if (name === '.' || name === '..') continue
         const path = `${dir}/${name}`
         const s = FS.stat(path)
-        all.set(path, s.mtime.getTime())
+        all.set(path, { at: s.mtime.getTime(), size: s.size })
         if (FS.isDir(s.mode)) look(path)
       }
     }
@@ -52,19 +53,23 @@ export class QuickIdbFs extends IdbFs {
     const db = await new Promise<IDBDatabase>((ok, no) => IDBFS.getDB(this.#root, (e, d) => (e ? no(e) : ok(d))))
     // from here to the end of the last `put` nothing else runs: all files are from the same moment
     const now = this.#files()
-    const changed = [...now].filter(([path, at]) => this.#saved.get(path) !== at).map(([path]) => path)
+    const changed = [...now]
+      .filter(([path, f]) => {
+        const was = this.#saved.get(path)
+        return !was || was.at !== f.at || was.size !== f.size
+      })
+      .map(([path]) => path)
     const gone = [...this.#saved.keys()].filter((path) => !now.has(path))
     if (!changed.length && !gone.length) return
     // whatever is written after this has a later time, never the same millisecond
-    const newest = Math.max(...changed.map((path) => now.get(path)!), 0)
-    while (Date.now() === newest);
+    const times = new Set(changed.map((path) => now.get(path)!.at))
+    while (times.has(Date.now()));
     await new Promise<void>((ok, no) => {
       const tx = db.transaction([IDBFS.DB_STORE_NAME], 'readwrite')
       tx.oncomplete = () => ok()
-      tx.onabort = tx.onerror = (e) => {
-        e.preventDefault()
-        no(tx.error ?? (e.target as IDBRequest).error)
-      }
+      // All or nothing. No onerror with preventDefault here (Emscripten has one): on a full phone the one file that
+      // did not fit was left out and the others kept, and Postgres never opened such a mix again
+      tx.onabort = () => no(tx.error ?? new Error('not saved'))
       const store = tx.objectStore(IDBFS.DB_STORE_NAME)
       const fail = (e: unknown) => {
         no(e)

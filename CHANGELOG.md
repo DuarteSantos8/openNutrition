@@ -36,6 +36,8 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - When you add food, recipes you ate lately stand among the recent foods, also in the + sheet.
 - When the connection drops just as an entry is saved, the entry is kept and sent later instead of "Something went wrong".
 - Import: when a table is a diary with one column under an unknown name, the hint says which column to rename. “Energy (cal)” and “Brennwert (kcal)” are read directly.
+- iPhone, diary on this phone only: opening a day, searching and logging are many times faster, and the app starts sooner. It compared all its files after every question.
+- iPhone, diary on this phone only: when the phone runs out of space, a save is kept completely or not at all, so the diary still opens. What is logged after that is really saved.
 - The + sheet has the foods to eat again as soon as it opens, nothing moves away under your finger.
 - Today shows your food sooner, and Statistics opens faster with a long diary.
 - Latte is one of the drinks now, and every drink starts at its own usual size.
