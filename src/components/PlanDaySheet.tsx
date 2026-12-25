@@ -10,7 +10,7 @@ import { localISO } from '@/lib/client/format'
 
 interface Plan {
   left: { energy: number; protein: number }
-  reason: 'no_meals' | 'full' | null
+  reason: 'no_meals' | 'full' | 'planned' | null
   plan: {
     meals: { slot: string; fromDate: string; times: number; items: { name: string; amount: number; unit: string; nutrients: { energy?: number; protein?: number } }[] }[]
     totals: { energy: number; protein: number; carbohydrate: number; fat: number }
@@ -51,7 +51,7 @@ export function PlanDaySheet({ open, onClose, date }: { open: boolean; onClose: 
     <Sheet open={open} onClose={onClose} title={t('autoplan.title')}>
       {!r.data && !r.error && <><Skeleton h={60} /><Skeleton h={160} /></>}
       {r.error && <p className="small muted">{errorText(r.error, t)}</p>}
-      {r.data && !p && <p className="small muted">{r.data.reason === 'full' ? t('autoplan.full') : t('autoplan.noMeals')}</p>}
+      {r.data && !p && <p className="small muted">{t(r.data.reason === 'full' ? 'autoplan.full' : r.data.reason === 'planned' ? 'autoplan.planned' : 'autoplan.noMeals')}</p>}
       {p && (
         <>
           <p className="small muted mb-3">

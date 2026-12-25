@@ -10,9 +10,11 @@ import { HttpError } from "@/server/http";
 import type { User } from "@/server/session";
 import { targetHistory, targetsOn } from "../account/service";
 import { dayTargetsResolver } from "../account/dayTargets";
+import { isLogged, plannedOn } from "@/lib/mealPlan";
 import {
   computeEntry,
   DRINKS_SLOT,
+  listSavedMeals,
   nextPosition,
   type DiaryEntry,
 } from "./service";
@@ -128,11 +130,27 @@ export async function planDay(
     }),
     { energy: 0, protein: 0 },
   );
+  // meals of the meal plan that still wait on this day keep their place and their share
+  const open = plannedOn(
+    user.settings.mealPlan,
+    date,
+    user.settings.mealPlanPause,
+  ).filter((p) => !isLogged(p, already));
+  const saved = open.length ? await listSavedMeals(db, user.id) : [];
+  const waiting = open.flatMap((p) => {
+    const m = saved.find((x) => x.id === p.mealId);
+    return m ? [{ slot: p.slot, n: m.totals.totals }] : [];
+  });
+  const sum = (c: "energy" | "protein") =>
+    waiting.reduce((a, w) => a + (w.n[c] ?? 0), eaten[c]);
   const left = {
-    energy: target.energy - eaten.energy,
-    protein: Math.max(0, (target.protein ?? 0) - eaten.protein),
+    energy: target.energy - sum("energy"),
+    protein: Math.max(0, (target.protein ?? 0) - sum("protein")),
   };
-  const taken = new Set(already.map((e) => e.mealSlot));
+  const taken = new Set([
+    ...already.map((e) => e.mealSlot),
+    ...waiting.map((w) => w.slot),
+  ]);
   const { bySlot, daysWith } = candidates(past);
   const loggedDays = new Set(past.map((e) => e.date)).size;
   const slots = user.settings.mealSlots
@@ -142,7 +160,11 @@ export async function planDay(
     return {
       plan: null,
       left,
-      reason: !slots.length ? ("no_meals" as const) : ("full" as const),
+      reason: slots.length
+        ? ("full" as const)
+        : waiting.some((w) => bySlot.has(w.slot)) && left.energy >= 150
+          ? ("planned" as const)
+          : ("no_meals" as const),
     };
 
   // keep the search small whatever the number of meals: at most about 4,000 days to score

@@ -45,6 +45,18 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - The search in Settings knows everyday words such as dark, backup, weight or log out.
 - The calendar goes as far ahead as you can plan. When you planned something, Today shows the shopping list, and Copy leaves out what you ticked.
 - The pace in the weekly check-in is in pounds when you use pounds, and + on an empty goal weight starts from your last weight.
+- Tap a weigh-in in the list to correct it.
+- Tap a supplement you took to correct how many, the day or the time. A changed plan you forgot to save is offered once more when you close it.
+- Quick taps in Settings all count, also on a slow connection.
+- A product you were typing in comes back with "Keep editing" when you leave the form by accident. A portion name without a size is pointed out instead of dropped.
+- "Saved" and "Planned" only appear when it really was saved.
+- The weekly check-in is decided once, with Undo. "Keep my targets" leaves every target exactly as it is.
+- Weekly and monthly averages, and the shared page, leave out the day that is not over yet.
+- "In a row" counts the same whatever period you look at.
+- Training days: the text now names the real minus on rest days, and says when the week comes out higher.
+- An import tells you how many rows it could not read.
+- The menu of a meal starts fresh for each meal and day. Saving a meal and then planning it no longer makes two.
+- "Plan it for me" leaves room for meals your meal plan already has waiting.
 - With large text on a small phone, names in Daily targets, Meals and Stats are no longer cut off or covered.
 - The + sheet has the foods to eat again as soon as it opens, nothing moves away under your finger.
 - Today shows your food sooner, and Statistics opens faster with a long diary.

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { call, freshDb, signUp } from '../helpers'
-import { GET as state, POST as decide } from '@/app/api/v1/checkin/route'
+import { GET as state, POST as decide, DELETE as undo } from '@/app/api/v1/checkin/route'
 import { POST as add } from '@/app/api/v1/diary/entries/route'
 import { POST as weigh } from '@/app/api/v1/body-weights/route'
 import { GET as getTargets, PUT as putTargets } from '@/app/api/v1/me/targets/route'
@@ -91,6 +91,21 @@ describe('weekly check-in', () => {
     expect(after.json.history).toHaveLength(1)
     // accepting twice on the same day would move the targets again on the same data
     expect((await call(decide, 'POST', '/x', { cookie: alice.cookie, body: { action: 'accept', date: TODAY } })).status).toBe(409)
+    // nor may a skip write over it
+    expect((await call(decide, 'POST', '/x', { cookie: alice.cookie, body: { action: 'skip', date: TODAY } })).status).toBe(409)
+    // water changed after it: the undo leaves that alone
+    await call(putTargets, 'PUT', '/x', { cookie: alice.cookie, body: { effectiveFrom: TODAY, targets: { ...t.json.current, water: 3500 } } })
+    // taken back: the targets from before, and it can be decided again
+    expect((await call(undo, 'DELETE', `/x?date=${TODAY}`, { cookie: alice.cookie })).status).toBe(200)
+    expect((await call(getTargets, 'GET', `/x?date=${TODAY}`, { cookie: alice.cookie })).json.current).toMatchObject({ energy: 2000, protein: 170, fat: 70, carbohydrate: 180, water: 3500 })
+    expect((await call(state, 'GET', `/x?date=${TODAY}`, { cookie: alice.cookie })).json).toMatchObject({ due: true, last: null })
+    expect((await call(undo, 'DELETE', `/x?date=${TODAY}`, { cookie: alice.cookie })).status).toBe(404)
+    // targets typed after it are the person's: undo leaves them alone
+    await call(decide, 'POST', '/x', { cookie: alice.cookie, body: { action: 'accept', date: TODAY } })
+    const accepted = (await call(getTargets, 'GET', `/x?date=${TODAY}`, { cookie: alice.cookie })).json.current
+    await call(putTargets, 'PUT', '/x', { cookie: alice.cookie, body: { effectiveFrom: TODAY, targets: { ...accepted, protein: 150 } } })
+    expect((await call(undo, 'DELETE', `/x?date=${TODAY}`, { cookie: alice.cookie })).status).toBe(409)
+    await call(putTargets, 'PUT', '/x', { cookie: alice.cookie, body: { effectiveFrom: TODAY, targets: accepted } })
     // a week later it is due again
     await h.db.update(checkIns).set({ date: day(7) }).where(eq(checkIns.userId, alice.id))
     expect((await call(state, 'GET', `/x?date=${TODAY}`, { cookie: alice.cookie })).json.due).toBe(true)

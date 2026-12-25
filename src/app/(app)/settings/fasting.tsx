@@ -15,8 +15,8 @@ export function FastingSettings() {
   const save = async (next: { enabled: boolean; goalHours?: number | null; auto?: boolean }) => {
     // pushes and the automatic fasts go by the local day; keep a zone that is already set (the reminders use it)
     const timezone = user.settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-    await patch({ settings: { fasting: next, ...(timezone ? { timezone } : {}) } })
-    invalidate('/api/v1/fasts')
+    const ok = await patch({ settings: { fasting: next, ...(timezone ? { timezone } : {}) } })
+    if (ok) invalidate('/api/v1/fasts')
   }
 
   // the stepper reports every tap and digit: save once it rests, or when the page closes

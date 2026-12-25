@@ -1,9 +1,10 @@
 'use client'
 // Recipe editor. Nutrition is computed from the ingredients (live here with the same engine
 // the server uses), never typed in.
+import { takenUp, useResumed, useUnsaved } from '@/lib/client/unsaved'
 import { uuid } from '@/lib/client/uuid'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useMemo, useState } from 'react'
 import { useApp } from '@/components/AppProvider'
 import { FoodPicker } from '@/components/FoodPicker'
 import { TagField, useKnownTags } from '@/components/TagField'
@@ -66,7 +67,7 @@ export default function RecipePage() {
   // "Make a recipe" from a meal (#53): /recipes/new?from=<date>&meal=<slot> starts with its foods
   const sp = useSearchParams()
   const query = sp.toString()
-  const again = useSyncExternalStore(onResume, () => resumed.get(pathname + (query ? `?${query}` : '')) ?? 0, () => 0)
+  const again = useResumed(pathname + (query ? `?${query}` : ''))
   const from = isNew && /^\d{4}-\d{2}-\d{2}$/.test(sp.get('from') ?? '') ? { date: sp.get('from')!, meal: sp.get('meal') ?? '' } : null
   const day = useApi<Day>(from ? `/api/v1/diary/${from.date}` : null)
   // "Duplicate" on a recipe: /recipes/new?copy=<id> starts as a copy of it, saved only when saved
@@ -82,28 +83,8 @@ export default function RecipePage() {
   return <Editor key={id + (meal ? meal.id : '') + (copyId ?? '') + (again ? `#${again}` : '')} recipe={r.data?.recipe ?? null} copyOf={orig.data?.recipe ?? null} meal={meal && from ? { date: from.date, id: meal.id, name: meal.name, entries: meal.entries.filter((e) => !e.pending) } : null} />
 }
 
-/** Left without saving: kept until the app is closed, so "Continue" on the message brings all of it back. */
-interface Draft { path: string; resume: boolean; saved: string; name: string; servings: number | null; cooked: number | null; ings: Ing[]; tags: string[]; tagDraft: string; link: string; unplaced: Unplaced[]; notes: string | null; replace: boolean }
-let draft: Draft | null = null
-/** How often each address was taken up again: the form starts anew with the draft, also when that page is open already. */
-const resumed = new Map<string, number>()
-const resumeSubs = new Set<() => void>()
-const onResume = (cb: () => void) => {
-  resumeSubs.add(cb)
-  return () => void resumeSubs.delete(cb)
-}
-const bare = (path: string) => path.replace(/\/(?=\?|$)/, '')
-function resumeDraft(d: Draft, push: (path: string) => void) {
-  const mine = { ...d, resume: true }
-  draft = mine
-  resumed.set(d.path, (resumed.get(d.path) ?? 0) + 1)
-  resumeSubs.forEach((f) => f())
-  if (bare(window.location.pathname + window.location.search) !== bare(d.path)) push(d.path)
-  // never taken up (the page did not load): it must not turn up in the form some time later
-  window.setTimeout(() => {
-    if (draft === mine) draft = null
-  }, 15_000)
-}
+/** What is kept when the page is left without saving (lib/client/unsaved.ts). */
+interface Draft { saved: string; name: string; servings: number | null; cooked: number | null; ings: Ing[]; tags: string[]; tagDraft: string; link: string; unplaced: Unplaced[]; notes: string | null; replace: boolean }
 
 type FromMeal = { date: string; id: string; name: string; entries: Day['meals'][number]['entries'] }
 
@@ -116,7 +97,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   const pathname = usePathname()
   const query = useSearchParams().toString()
   const path = pathname + (query ? `?${query}` : '')
-  const [back] = useState(() => (draft?.resume && draft.path === path ? draft : null))
+  const [back] = useState(() => takenUp<Draft>(path))
   const [replace, setReplace] = useState(back?.replace ?? true)
   // a copy starts from the recipe it copies; the original is not touched until then, and not after
   const base = recipe ?? copyOf
@@ -211,53 +192,29 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   // what the form holds: a saved recipe shows Save as soon as that is something else
   const now = JSON.stringify([name.trim(), servings, cooked, tags, tagDraft.trim(), notes?.trim() || null, ings.map((i) => [i.key, i.foodId, i.amount, i.unit]), unplaced.length])
   const [saved] = useState(back?.saved ?? now)
-  // Back, a swipe, the phone's own button, a tab: whatever leads away from unsaved work, one tap brings it back
-  const leave = useRef<Draft | null>(null)
-  const done = useRef(false)
-  // left while the answer to Save is still on its way: only a save that fails leaves something to go back to
-  const saving = useRef(false)
-  const late = useRef<(() => void) | null>(null)
-  useEffect(() => {
-    leave.current = now === saved ? null : { path, resume: false, saved, name, servings, cooked, ings, tags, tagDraft, link, unplaced, notes, replace }
-  })
-  const here = useRef(false)
-  useEffect(() => {
-    here.current = true
-    draft = null
-    return () => {
-      here.current = false
-      window.setTimeout(() => {
-        const d = leave.current
-        if (here.current || done.current || !d) return
-        const offer = () => toast(t('recipe.notSaved'), false, { label: t('recipe.keepEditing'), run: () => resumeDraft(d, router.push), ms: 10_000 })
-        if (saving.current) late.current = offer
-        else offer()
-      })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the page goes away
-  }, [])
+  const unsaved = useUnsaved<Draft>(path, now === saved ? null : { saved, name, servings, cooked, ings, tags, tagDraft, link, unplaced, notes, replace })
   const canSave = !busy && !!name.trim() && !!servings && (ings.some((i) => i.amount) || kept.length > 0)
 
   async function save() {
     if (!servings) return
     setBusy(true)
-    saving.current = true
+    unsaved.start()
     // made from a meal, the recipe takes the place of the foods still in it (one removed here keeps its entry)
     const swap = meal && replace ? ings.filter((i) => i.amount && i.entryId).map((i) => i.entryId!) : []
     const body = { name: name.trim(), servings, cookedWeightG: cooked, tags: addTags(tags, tagDraft, knownTags), notes: notes?.trim() || null, keep: kept.map((u) => u.keep!), ingredients: ings.filter((i) => i.amount).map((i) => ({ foodId: i.foodId, amount: i.amount!, unit: i.unit })), ...(meal && swap.length ? { replace: { date: meal.date, mealSlot: meal.id, entryIds: swap } } : {}) }
     try {
       if (recipe) await api(`/api/v1/recipes/${recipe.id}`, { method: 'PUT', body })
       else await api('/api/v1/recipes', { body })
-      done.current = true
+      unsaved.done()
       invalidate('/api/v1/recipes')
       if (swap.length) invalidate('/api/v1/diary', '/api/v1/analytics/')
       toast(swap.length ? t('recipe.fromMealDone', { meal: meal!.name }) : t('common.saved'))
-      if (here.current) router.back()
+      if (unsaved.here()) router.back()
     } catch (e) {
       toast(errorText(e, t), true)
-      late.current?.()
+      unsaved.failed()
     } finally {
-      saving.current = false
+      unsaved.end()
       setBusy(false)
     }
   }
@@ -265,7 +222,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   async function remove() {
     if (!recipe || !confirm(t('common.confirmDelete'))) return
     await api(`/api/v1/recipes/${recipe.id}`, { method: 'DELETE' })
-    done.current = true
+    unsaved.done()
     invalidate('/api/v1/recipes')
     toast(t('recipe.deleted'))
     router.back()

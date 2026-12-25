@@ -217,7 +217,7 @@ export default function TodayPage() {
     try {
       const r = await api<Logged>('/api/v1/diary/copy', { body: { fromDate, toDate: date, fromMeal, toMeal } })
       foodChanged()
-      undoToast([r], r.queued ? t('sync.pending') : t('meal.copied', { n: r.entries?.length ?? 0 }), t)
+      undoToast([r], r.queued ? t('sync.pending') : r.entries?.length === 0 ? t('meal.nothingToCopy') : t('meal.copied', { n: r.entries?.length ?? 0 }), t)
     } catch (e) {
       toast(errorText(e, t), true)
     }
@@ -522,6 +522,8 @@ export default function TodayPage() {
         }
       />
       <MealMenu
+        // each meal and day starts fresh: no name or weekday left from the one before
+        key={`${date} ${mealMenu ?? ''}`}
         mealId={mealMenu}
         day={day.data}
         date={date}
@@ -895,9 +897,10 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
     if (!meal || !meal.entries.length || !planDays.length) return
     setPlanning(true)
     try {
-      const r = await api<{ meal: { id: string } }>('/api/v1/saved-meals', { body: { name: name.trim() || suggested, entryIds: meal.entries.filter((e) => !e.pending).map((e) => e.id) } })
-      await patchMe({ settings: { mealPlan: [...(user.settings.mealPlan ?? []), { id: newPlanId(), mealId: r.meal.id, slot: meal.id, days: planDays }] } })
+      const r = await api<{ meal: { id: string } }>('/api/v1/saved-meals', { body: { name: name.trim() || suggested, reuse: !name.trim(), entryIds: meal.entries.filter((e) => !e.pending).map((e) => e.id) } })
+      const ok = await patchMe({ settings: { mealPlan: [...(user.settings.mealPlan ?? []), { id: newPlanId(), mealId: r.meal.id, slot: meal.id, days: planDays }] } })
       invalidate('/api/v1/saved-meals', '/api/v1/diary/')
+      if (!ok) return
       toast(t('mplan.added', { n: planDays.length }), false, { label: t('mplan.see'), run: () => router.push('/settings/plan') })
       setName('')
       onClose()

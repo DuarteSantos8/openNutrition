@@ -35,6 +35,10 @@ export function balanceWeek(perDay: number[]): number[] {
 
 export const DEFAULT_DAY_TARGETS: DayTargetsConf = { enabled: false, source: 'weekdays', weekdays: [1, 3, 5], extraKcal: 200 }
 
+/** How much a rest day gives back: what the training days got, but never more than a quarter of the base target. */
+export const restDayLess = (extraKcal: number, perWeek: number, energy: number | undefined) =>
+  perWeek > 0 && perWeek < 7 ? Math.round(Math.min((extraKcal * perWeek) / (7 - perWeek), (energy ?? Infinity) * 0.25)) : 0
+
 /**
  * The day's targets: + extra on training days, and on rest days the same amount spread back out so
  * the week adds up (extra x training days / rest days). Carbs carry the difference (4 kcal per g).
@@ -49,8 +53,7 @@ export function adjustForDay(t: MacroTargets | null, conf: DayTargetsConf | unde
     return { targets: out, delta }
   }
   if (!t || !conf?.enabled || training === null || t.energy === undefined || perWeek <= 0 || perWeek >= 7) return { targets: t, delta: 0 }
-  // rest days never drop below three quarters of the base target, however many training days there are
-  const delta = Math.round(training ? conf.extraKcal : -Math.min((conf.extraKcal * perWeek) / (7 - perWeek), t.energy * 0.25))
+  const delta = training ? Math.round(conf.extraKcal) : -restDayLess(conf.extraKcal, perWeek, t.energy)
   const out: MacroTargets = { ...t, energy: t.energy + delta }
   if (t.carbohydrate !== undefined) out.carbohydrate = Math.max(0, Math.round(t.carbohydrate + delta / 4))
   return { targets: out, delta }

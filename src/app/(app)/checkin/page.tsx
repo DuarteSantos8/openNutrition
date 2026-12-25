@@ -54,6 +54,9 @@ export default function CheckInPage() {
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<Macro | null>(null)
   const s = r.data
+  // decided today: the next proposal comes with next week's numbers
+  const decided = !!s?.last && s.last.date === today && s.last.status !== 'skipped'
+  const kept = !!s?.proposal?.steady && (['energy', 'protein', 'carbohydrate', 'fat'] as const).every((c) => s.proposal![c] === s.current[c])
 
   async function patchCheckIn(next: { kgPerWeek?: number; pctPerWeek?: number; paused?: boolean; taper?: boolean }) {
     try {
@@ -70,7 +73,13 @@ export default function CheckInPage() {
       await api('/api/v1/checkin', { body: { action, date: today, ...(targets ? { targets } : {}) } })
       invalidate('/api/v1/checkin', '/api/v1/me/targets', '/api/v1/diary/', '/api/v1/analytics/')
       setEditing(null)
-      toast(action === 'skip' ? t('checkin.skipped') : t('checkin.saved'))
+      toast(action === 'skip' ? t('checkin.skipped') : action === 'accept' && kept ? t('checkin.kept') : t('checkin.saved'), false, {
+        label: t('common.undo'),
+        run: () =>
+          void api(`/api/v1/checkin?date=${today}`, { method: 'DELETE' })
+            .then(() => invalidate('/api/v1/checkin', '/api/v1/me/targets', '/api/v1/diary/', '/api/v1/analytics/'))
+            .catch((e) => toast(errorText(e, t), true)),
+      })
     } catch (e) {
       toast(errorText(e, t), true)
     } finally {
@@ -185,7 +194,12 @@ export default function CheckInPage() {
             <Row icon="info" tint="var(--grey)" title={t('how.title')} chevron href="/how" />
           </Section>
 
-          {s.proposal && (
+          {s.proposal && decided && (
+            <section className="card">
+              <p>{t('checkin.done', { date: fmt.date(addDays(s.last!.date, 7)) })}</p>
+            </section>
+          )}
+          {s.proposal && !decided && (
             <section className="card" aria-labelledby="new-h">
               <h2 id="new-h" className="h-ic"><Icon name="sparkles" />{s.due ? t('checkin.newTargets') : t('checkin.preview')}</h2>
               {s.proposal.steady ? (
@@ -207,7 +221,7 @@ export default function CheckInPage() {
               </table>
               {!s.due && s.last && <p className="small muted mt-3">{t('checkin.notDue', { date: fmt.date(addDays(s.last.date, 7)) })}</p>}
               <div className="grid gap-2 mt-4">
-                <button className="btn primary" disabled={busy} onClick={() => void decide('accept')}>{s.proposal.steady ? t('checkin.keep') : t('checkin.accept')}</button>
+                <button className="btn primary" disabled={busy} onClick={() => void decide('accept')}>{kept ? t('checkin.keep') : t('checkin.accept')}</button>
                 <div className="grid grid-cols-2 gap-2">
                   <button className="btn" disabled={busy} onClick={() => setEditing({ energy: s.proposal!.energy, protein: s.proposal!.protein, carbohydrate: s.proposal!.carbohydrate, fat: s.proposal!.fat })}>{t('checkin.edit')}</button>
                   <button className="btn plain dim" disabled={busy} onClick={() => void decide('skip')}>{t('checkin.skip')}</button>

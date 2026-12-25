@@ -345,6 +345,33 @@ export async function logIntake(db: Db, user: User, input: z.infer<typeof intake
   return row
 }
 
+export const intakePatchSchema = intakeSchema.pick({ servings: true, date: true, takenAt: true }).partial()
+
+/** Correct a dose that is logged: how much, which day, what time. The label it was logged from stays. */
+export async function updateIntake(db: Db, user: User, id: string, input: z.infer<typeof intakePatchSchema>) {
+  if (!uuidOk(id)) throw notFound('intake')
+  const mine = and(eq(supplementIntakes.id, id), eq(supplementIntakes.userId, user.id))
+  const [was] = await db.select().from(supplementIntakes).where(mine).limit(1)
+  if (!was) throw notFound('intake')
+  const date = input.date ?? was.date
+  if (date !== was.date && was.scheduledTime && was.supplementId) {
+    const [dup] = await db
+      .select({ id: supplementIntakes.id })
+      .from(supplementIntakes)
+      .where(and(eq(supplementIntakes.userId, user.id), eq(supplementIntakes.supplementId, was.supplementId), eq(supplementIntakes.date, date), eq(supplementIntakes.scheduledTime, was.scheduledTime)))
+      .limit(1)
+    if (dup) throw new HttpError(409, 'already_taken', 'This scheduled dose is already logged')
+  }
+  const servings = input.servings ?? was.servings
+  const sum = servings === was.servings ? { nutrients: was.nutrients, flags: was.nutrientFlags } : supplementContribution(was.snapshot, servings)
+  const [row] = await db
+    .update(supplementIntakes)
+    .set({ date, servings, takenAt: input.takenAt ? new Date(input.takenAt) : was.takenAt, nutrients: sum.nutrients, nutrientFlags: sum.flags })
+    .where(mine)
+    .returning()
+  return row
+}
+
 export async function deleteIntake(db: Db, user: User, id: string) {
   if (!uuidOk(id)) throw notFound('intake')
   const r = await db.delete(supplementIntakes).where(and(eq(supplementIntakes.id, id), eq(supplementIntakes.userId, user.id))).returning({ id: supplementIntakes.id })

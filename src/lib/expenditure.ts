@@ -203,6 +203,10 @@ export function proposeTargets(c: CheckInInput): Proposal {
   const cur = c.current.energy
   const next = cur ? cur + 0.5 * (raw - cur) : raw
   const steady = !!cur && Math.abs(raw - cur) < 50
+  const { protein: p, carbohydrate: ch, fat: f } = c.current
+  // the targets fit: they stay exactly as they are (grams per kg follow the weight, those are worked out)
+  if (steady && !c.perKg?.protein && !c.perKg?.fat && p !== undefined && ch !== undefined && f !== undefined)
+    return { energy: cur!, protein: p, carbohydrate: ch, fat: f, raw: Math.round(raw), steady }
   const energy = steady ? cur! : round(Math.max(c.floor, next), 10)
   let protein = c.perKg?.protein ? round(c.perKg.protein * c.trendKg, 5) : (c.current.protein ?? round(1.8 * c.trendKg, 5))
   let fat = c.perKg?.fat ? round(c.perKg.fat * c.trendKg, 5) : round(Math.min(c.current.fat ?? (energy * 0.25) / 9, (energy * 0.35) / 9), 5)

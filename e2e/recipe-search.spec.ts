@@ -101,6 +101,8 @@ test('tags filter the lists, a saved meal is renamed, and both work in the edito
   await expect(page.getByRole('button', { name: 'Remove spicy' })).toBeVisible()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect.poll(async () => (await (await page.request.get(`/api/v1/recipes/${id}`)).json()).recipe.tags).toEqual(['Meal prep', 'spicy'])
+  // saved, the editor goes back by itself; a new address meanwhile would run into that
+  await expect(page).toHaveURL(/\/add\?/)
   await page.goto(`/recipes/new?copy=${id}`)
   await expect(page.getByRole('button', { name: 'Remove Meal prep' })).toBeVisible()
   await page.getByRole('button', { name: 'Save', exact: true }).click()

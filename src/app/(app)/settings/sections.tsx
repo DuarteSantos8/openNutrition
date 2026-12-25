@@ -34,7 +34,7 @@ import { ALLERGENS } from '@/lib/allergens'
 import { moveItem } from '@/lib/overviewLayout'
 import { WEEK_STARTS, weekOrder, weekStartOf } from '@/lib/week'
 import { NutrientGoalsSection } from './nutrientGoals'
-import { DEFAULT_DAY_TARGETS, balanceWeek, weekBalance } from '@/lib/dayTargets'
+import { DEFAULT_DAY_TARGETS, balanceWeek, restDayLess, weekBalance } from '@/lib/dayTargets'
 import { intlLocale } from '@/i18n/locales'
 
 export const PAGES = {
@@ -131,15 +131,31 @@ function TargetsPage() {
   )
 }
 
+/**
+ * A stepper that saves by itself: typed digit by digit, a 2 on the way to 250 is not saved yet. Left
+ * empty it shows the saved number again, left outside the limits it goes to the nearest one.
+ */
+function SavedStepper({ value, onSave, min, max, step, unit, ariaLabel }: { value: number; onSave: (v: number) => void; min: number; max: number; step: number; unit: string; ariaLabel: string }) {
+  const [typing, setTyping] = useState<{ v: number | null } | null>(null)
+  const change = (v: number | null) => {
+    const ok = v !== null && v >= min && v <= max
+    setTyping(ok ? null : { v })
+    if (ok) onSave(Math.round(v))
+  }
+  const leave = () => typing && (typing.v === null ? setTyping(null) : change(Math.min(max, Math.max(min, typing.v))))
+  return <div onBlur={leave}><Stepper value={typing ? typing.v : value} onChange={change} from={value} step={step} min={min} max={max} unit={unit} ariaLabel={ariaLabel} /></div>
+}
+
 /** Training days get more (mostly carbs), rest days a little less; the week stays the same. */
 function DayTargetsSection({ base }: { base: Targets | null }) {
   const { t, fmt, user } = useApp()
   const patch = usePatchMe()
   const og = useApi<{ linked: boolean }>('/api/v1/integration/opengym')
   const c = user.settings.dayTargets ?? DEFAULT_DAY_TARGETS
-  const set = (next: Partial<typeof c>) => patch({ settings: { dayTargets: { ...c, ...next } } }).then(() => invalidate('/api/v1/me/targets', '/api/v1/analytics/'))
+  const set = (next: Partial<typeof c>) => patch({ settings: { dayTargets: { ...c, ...next } } }).then((ok) => ok && invalidate('/api/v1/me/targets', '/api/v1/analytics/'))
   const perWeek = c.source === 'weekdays' ? c.weekdays.length : user.settings.profile?.trainingDays ?? 3
-  const restLess = perWeek > 0 && perWeek < 7 ? Math.round((c.extraKcal * perWeek) / (7 - perWeek)) : 0
+  const restLess = restDayLess(c.extraKcal, perWeek, base?.energy)
+  const evens = perWeek > 0 && perWeek < 7 && restLess === Math.round((c.extraKcal * perWeek) / (7 - perWeek))
   const dayName = (d: number, weekday: 'short' | 'long' = 'short') => new Intl.DateTimeFormat(intlLocale(user.locale), { weekday, timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 9, 18 + d)))
   const custom = c.source === 'custom'
   const perDay = Array.from({ length: 7 }, (_, i) => c.perDay?.[i] ?? 0)
@@ -157,7 +173,7 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
         {c.enabled && (
           <>
             <div className="lrow !flex-wrap gap-y-2">
-              <span className="lrow-m"><span className="lrow-t">{t('dayT.source')}</span></span>
+              <span className="lrow-m !flex-[1_1_4.5rem]"><span className="lrow-t">{t('dayT.source')}</span></span>
               <div style={{ width: sources.length > 2 ? '100%' : 230 }}>
                 <Segmented value={c.source === 'opengym' && !og.data?.linked ? 'weekdays' : c.source} onChange={(v) => void set({ source: v })} label={t('dayT.source')} options={sources} />
               </div>
@@ -170,7 +186,7 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
                     <span className="lrow-s num">{fmt.energy((base?.energy ?? 0) + perDay[d])}</span>
                   </span>
                   <div style={{ width: 170 }}>
-                    <Stepper value={perDay[d]} onChange={(v) => void set({ perDay: perDay.map((x, i) => (i === d ? Math.round(v ?? 0) : x)) })} step={50} min={-1500} max={1500} unit="kcal" ariaLabel={dayName(d, 'long')} />
+                    <SavedStepper value={perDay[d]} onSave={(v) => void set({ perDay: perDay.map((x, i) => (i === d ? v : x)) })} step={50} min={-1500} max={1500} unit="kcal" ariaLabel={dayName(d, 'long')} />
                   </div>
                 </div>
               ))}
@@ -191,15 +207,15 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
                 </div>
               </div>
             )}
-            {!custom && <div className="lrow">
-              <span className="lrow-m"><span className="lrow-t">{t('dayT.extra')}</span></span>
-              <div style={{ width: 170 }}><Stepper value={c.extraKcal} onChange={(v) => v && void set({ extraKcal: Math.round(v) })} step={50} min={50} max={1000} unit="kcal" ariaLabel={t('dayT.extra')} /></div>
+            {!custom && <div className="lrow !flex-wrap gap-y-2">
+              <span className="lrow-m !flex-[1_1_9rem]"><span className="lrow-t">{t('dayT.extra')}</span></span>
+              <div style={{ width: 170 }}><SavedStepper value={c.extraKcal} onSave={(v) => void set({ extraKcal: v })} step={50} min={50} max={1000} unit="kcal" ariaLabel={t('dayT.extra')} /></div>
             </div>}
           </>
         )}
       </div>
       <div className="sect-f">
-        {!base?.energy ? t('dayT.needEnergy') : c.enabled && custom ? (off === 0 ? t('dayT.customFit') : t(off > 0 ? 'dayT.customOver' : 'dayT.customUnder', { kcal: fmt.num(Math.abs(off)) })) : c.enabled ? `${t('dayT.summary', { plus: fmt.num(c.extraKcal), minus: fmt.num(restLess), n: perWeek })} ${t('dayT.swapTip')}` : t('dayT.off')}
+        {!base?.energy ? t('dayT.needEnergy') : c.enabled && custom ? (off === 0 ? t('dayT.customFit') : t(off > 0 ? 'dayT.customOver' : 'dayT.customUnder', { kcal: fmt.num(Math.abs(off)) })) : c.enabled ? `${t(evens || restLess === 0 ? 'dayT.summary' : 'dayT.capped', { plus: fmt.num(c.extraKcal), minus: fmt.num(restLess), n: perWeek, more: fmt.num(c.extraKcal * perWeek - restLess * (7 - perWeek)) })} ${t('dayT.swapTip')}` : t('dayT.off')}
       </div>
     </section>
   )
@@ -301,7 +317,9 @@ function TargetsForm({ current, history, kj }: { current: Targets | null; histor
     try {
       // from a past date on means up to today too: the later targets in between make way (#94)
       await api('/api/v1/me/targets', { method: 'PUT', body: { effectiveFrom: from, targets, ...(from < today ? { replaceUntil: today } : {}) } })
-      if (JSON.stringify(pk) !== JSON.stringify(savedPk)) await patchMe({ settings: { macroPerKg: pk } })
+      if (JSON.stringify(pk) !== JSON.stringify(savedPk)) {
+        if (!(await patchMe({ settings: { macroPerKg: pk } }))) return
+      }
       invalidate('/api/v1/me/targets', '/api/v1/analytics/', '/api/v1/checkin')
       toast(t('common.saved'))
     } catch (e) {
@@ -628,7 +646,7 @@ function MealsPage() {
         )}
       </Sheet>
       <div className={'save-bar' + (dirty ? ' show' : '')}>
-        <button className="btn primary" disabled={!dirty || slots.some((s) => !s.name.trim())} onClick={() => patch({ settings: { mealSlots: slots.map((s) => ({ ...s, name: s.name.trim() })) } }).then(() => { invalidate('/api/v1/diary/'); toast(t('common.saved')) })}>
+        <button className="btn primary" disabled={!dirty || slots.some((s) => !s.name.trim())} onClick={() => patch({ settings: { mealSlots: slots.map((s) => ({ ...s, name: s.name.trim() })) } }).then((ok) => { if (ok) { invalidate('/api/v1/diary/'); toast(t('common.saved')) } })}>
           {t('common.save')}
         </button>
       </div>
@@ -1452,7 +1470,7 @@ function AccountPage() {
     <>
       <Section title={t('auth.displayName')}>
         <div className="lrow">
-          <input className="t-name" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name.trim() !== user.displayName && patch({ displayName: name.trim() }).then(() => toast(t('common.saved')))} aria-label={t('auth.displayName')} />
+          <input className="t-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name.trim() !== user.displayName && patch({ displayName: name.trim() }).then((ok) => ok && toast(t('common.saved')))} aria-label={t('auth.displayName')} />
         </div>
       </Section>
       {noLogin && <p className="callout">{t(IS_LOCAL ? 'local.account' : 'settings.noLogin')}</p>}

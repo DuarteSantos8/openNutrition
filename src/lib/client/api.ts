@@ -29,6 +29,8 @@ interface Opts {
   body?: unknown
   form?: FormData
   signal?: AbortSignal
+  /** ms without an answer that count as no connection */
+  timeout?: number
   /** for a diary entry logged while offline: its name and nutrients, shown until it is synced */
   hint?: { name?: string; nutrients?: NutrientMap }
 }

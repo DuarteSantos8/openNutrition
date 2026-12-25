@@ -543,6 +543,8 @@ export const savedMealSchema = z.object({
   /** Build from existing diary entries (e.g. "save this breakfast"). */
   entryIds: z.array(z.uuid()).min(1).max(40),
   tags: tagsSchema.optional(),
+  /** the name is only a suggestion: a saved meal with the same foods and amounts is taken, whatever it is called */
+  reuse: z.boolean().optional(),
 })
 export const savedMealPatchSchema = savedMealSchema.pick({ name: true, tags: true }).partial().refine((p) => p.name !== undefined || p.tags !== undefined, 'Nothing to change')
 
@@ -550,7 +552,17 @@ export async function createSavedMeal(db: Db, userId: string, input: z.infer<typ
   const entries = await db.select().from(diaryEntries).where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.id, input.entryIds)))
   if (entries.length !== new Set(input.entryIds).size) throw notFound('entry')
   const items: SavedMealItem[] = entries.map((e) => ({ foodId: e.foodId, recipeId: e.recipeId, name: e.name, amount: e.amount, unit: e.unit, snapshot: e.snapshot }))
-  const [row] = await db.insert(savedMeals).values({ userId, name: input.name, items, tags: input.tags ?? [] }).returning()
+  // saved before with the same foods, amounts and numbers: that one, not a second copy. The numbers count: every
+  // entry without a name is a "Quick entry", and a product corrected since is not the one saved back then
+  const flat = (v: unknown): unknown => (Array.isArray(v) ? v.map(flat) : v && typeof v === 'object' ? Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, flat(x)]) : v)
+  const what = (list: SavedMealItem[]) => list.map((i) => JSON.stringify([i.foodId, i.recipeId, i.name, i.amount, i.unit, flat(i.snapshot)])).sort().join()
+  const mine = await db.select().from(savedMeals).where(eq(savedMeals.userId, userId)).orderBy(desc(savedMeals.createdAt))
+  const same = input.tags ? [] : mine.filter((m) => (input.reuse || m.name === input.name) && what(m.items) === what(items))
+  // logged from one of them: that one, so its line in the meal plan stays done
+  const had = same.find((m) => entries.every((e) => e.savedMealId === m.id)) ?? same[0]
+  const [row] = had
+    ? [had]
+    : await db.insert(savedMeals).values({ userId, name: input.name, items, tags: input.tags ?? [] }).returning()
   // the entries it was made from are that meal: planned on their own day, it shows as eaten
   await db.update(diaryEntries).set({ savedMealId: row.id }).where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.id, input.entryIds)))
   return row

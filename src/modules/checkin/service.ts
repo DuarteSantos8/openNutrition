@@ -167,7 +167,8 @@ export async function decideCheckIn(db: Db, user: User, today: string, input: z.
   if (!state.ready || !state.proposal) throw new HttpError(409, 'not_ready', 'Not enough data for a check-in yet')
   if (input.action === 'edit' && !input.targets) throw new HttpError(400, 'targets_required', 'Send the edited targets')
   // once a day: accepting twice would move the targets halfway again on the same data
-  if (input.action !== 'skip' && state.last?.date === today && state.last.status !== 'skipped') throw new HttpError(409, 'already_checked_in', 'You already checked in today')
+  // and a skip after that would write over what was accepted
+  if (state.last?.date === today && state.last.status !== 'skipped') throw new HttpError(409, 'already_checked_in', 'You already checked in today')
   const { energy, protein, carbohydrate, fat } = state.proposal
   const proposed: MacroTargets = { energy, protein, carbohydrate, fat }
   const applied: MacroTargets | null = input.action === 'accept' ? proposed : input.action === 'edit' ? input.targets! : null
@@ -187,6 +188,24 @@ export async function decideCheckIn(db: Db, user: User, today: string, input: z.
   const values = { userId: user.id, date: today, tdee: state.estimate.tdee, trendKg: state.trendKg, previous: state.current, proposed, applied, explanation, status: (input.action === 'accept' ? 'accepted' : input.action === 'edit' ? 'edited' : 'skipped') as 'accepted' | 'edited' | 'skipped' }
   const [row] = await db.insert(checkIns).values(values).onConflictDoUpdate({ target: [checkIns.userId, checkIns.date], set: values }).returning()
   // accepted targets are ordinary targets from today on; fibre, water and the rest stay as they were
-  if (applied) await setTargets(db, user.id, { effectiveFrom: today, targets: { ...state.current, ...applied } })
+  const kept = applied && (['energy', 'protein', 'carbohydrate', 'fat'] as const).every((c) => applied[c] === state.current[c])
+  if (applied && !kept) await setTargets(db, user.id, { effectiveFrom: today, targets: { ...state.current, ...applied } })
   return row
+}
+
+/** Take today's check-in back: the targets from before it, and it can be decided again. */
+export async function undoCheckIn(db: Db, user: User, today: string) {
+  const [row] = await db.select().from(checkIns).where(and(eq(checkIns.userId, user.id), eq(checkIns.date, today))).limit(1)
+  if (!row) throw new HttpError(404, 'not_found', 'No check-in today')
+  if (row.applied) {
+    const history = await targetHistory(db, user.id)
+    const now = targetsOn(history, today)
+    const { applied } = row
+    // changed by hand since then: those targets are the person's, they stay
+    if ((['energy', 'protein', 'carbohydrate', 'fat'] as const).some((c) => now?.[c] !== applied[c])) throw new HttpError(409, 'targets_changed', 'Your targets have changed since')
+    // only what the check-in changed; water or fibre set since then stay
+    const { energy, protein, carbohydrate, fat } = row.previous ?? {}
+    await setTargets(db, user.id, { effectiveFrom: today, targets: { ...now, energy, protein, carbohydrate, fat } })
+  }
+  await db.delete(checkIns).where(eq(checkIns.id, row.id))
 }

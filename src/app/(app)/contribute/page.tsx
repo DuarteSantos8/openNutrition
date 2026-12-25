@@ -1,8 +1,9 @@
 'use client'
 // Contribute a missing product from its nutrition label. Empty fields stay unknown.
-import { useRouter, useSearchParams } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '@/components/AppProvider'
+import { takenUp, useResumed, useUnsaved } from '@/lib/client/unsaved'
 import { defaultMeal } from '@/components/AddSheet'
 import { FoodSheet, sheetFoodFromFood, type SheetFood } from '@/components/FoodSheet'
 import Icon from '@/components/Icon'
@@ -27,24 +28,34 @@ const FIELDS: { key: string; unit: string }[] = [
   { key: 'alcohol', unit: 'g' },
 ]
 
+/** What is kept when the form is left without saving (lib/client/unsaved.ts). */
+interface Draft { name: string; brand: string; barcode: string; basis: 'g' | 'ml'; per: '100' | 'serving'; vals: Record<string, number | null>; servingLabel: string; servingSize: number | null; pkg: number | null }
+
 export default function ContributePage() {
+  const query = useSearchParams().toString()
+  const path = usePathname() + (query ? `?${query}` : '')
+  return <ProductForm key={useResumed(path)} path={path} />
+}
+
+function ProductForm({ path }: { path: string }) {
   const { t, fmt, user } = useApp()
   const router = useRouter()
   const params = useSearchParams()
   const date = params.get('date') ?? localISO()
   const meal = params.get('meal') ?? defaultMeal(user.settings.mealSlots)
-  const [name, setName] = useState(params.get('name') ?? '')
-  const [brand, setBrand] = useState('')
-  const [barcode, setBarcode] = useState(params.get('barcode') ?? '')
-  const [basis, setBasis] = useState<'g' | 'ml'>('g')
+  const [back] = useState(() => takenUp<Draft>(path))
+  const [name, setName] = useState(back?.name ?? params.get('name') ?? '')
+  const [brand, setBrand] = useState(back?.brand ?? '')
+  const [barcode, setBarcode] = useState(back?.barcode ?? params.get('barcode') ?? '')
+  const [basis, setBasis] = useState<'g' | 'ml'>(back?.basis ?? 'g')
   // labels often only state values for one serving (30 g): typed as printed, turned into per 100 on save
-  const [per, setPer] = useState<'100' | 'serving'>('100')
-  const [vals, setVals] = useState<Record<string, number | null>>({})
-  const [servingLabel, setServingLabel] = useState('')
-  const [servingSize, setSize] = useState<number | null>(null)
+  const [per, setPer] = useState<'100' | 'serving'>(back?.per ?? '100')
+  const [vals, setVals] = useState<Record<string, number | null>>(back?.vals ?? {})
+  const [servingLabel, setServingLabel] = useState(back?.servingLabel ?? '')
+  const [servingSize, setSize] = useState<number | null>(back?.servingSize ?? null)
   // the size the numbers were last shown for, while the field is being emptied and typed anew
-  const lastSize = useRef<number | null>(null)
-  const [pkg, setPkg] = useState<number | null>(null)
+  const lastSize = useRef<number | null>(back?.servingSize ?? null)
+  const [pkg, setPkg] = useState<number | null>(back?.pkg ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<SheetFood | null>(null)
@@ -54,7 +65,10 @@ export default function ContributePage() {
   const copyId = editId ? null : params.get('copy')
   const fromId = editId ?? copyId
   const existing = useApi<{ food: Food }>(fromId ? `/api/v1/foods/${fromId}` : null)
-  const [filled, setFilled] = useState(!fromId)
+  const [filled, setFilled] = useState(!fromId || !!back)
+  // something was typed or read from a photo: worth offering back when the page is left
+  const [touched, setTouched] = useState(!!back)
+  const unsaved = useUnsaved<Draft>(path, touched && filled ? { name, brand, barcode, basis, per, vals, servingLabel, servingSize, pkg } : null)
   useEffect(() => {
     const f = existing.data?.food
     if (!f || filled) return
@@ -78,6 +92,7 @@ export default function ContributePage() {
     setBusy(true)
     try {
       await api(`/api/v1/foods/${editId}`, { method: 'DELETE' })
+      unsaved.done()
       invalidate('/api/v1/foods', '/api/v1/favourites')
       toast(t('common.deleted'))
       // opened straight from a link there may be nothing to go back to: then Foods
@@ -126,6 +141,7 @@ export default function ContributePage() {
       if (!name.trim() && label.name) setName(label.name)
       if (!brand.trim() && label.brand) setBrand(label.brand)
       if (label.servingSize && !servingSize) setServingSize(label.servingSize)
+      setTouched(true)
       setReadOk({ fromServing: label.convertedFromServing, needWeight: !!label.perServing })
     } catch (e) {
       setError((e as ApiError).message)
@@ -159,7 +175,14 @@ export default function ContributePage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
+    // a name for a portion of no size would be dropped without a word
+    if (servingLabel.trim() && !servingSize) {
+      setError(t('contribute.servingNoSize', { name: servingLabel.trim() }))
+      document.getElementById(per === 'serving' ? 'c-ss1' : 'c-ss')?.focus()
+      return
+    }
     setBusy(true)
+    unsaved.start()
     setError(null)
     // what the form does not show (vitamins, further portions) stays as it was
     const from = existing.data?.food ?? null
@@ -180,15 +203,18 @@ export default function ContributePage() {
           ...(copyId ? { copyOf: copyId } : {}),
         },
       })
+      unsaved.done()
       if (editId) {
         invalidate('/api/v1/foods', '/api/v1/favourites')
         toast(t('common.saved'))
-        goBack(router, '/foods')
+        if (unsaved.here()) goBack(router, '/foods')
       } else setCreated(sheetFoodFromFood(r.food))
     } catch (err) {
       const ae = err as ApiError
       setError(ae.code === 'barcode_exists' ? t('contribute.exists') : ae.offline ? t('common.offline') : ae.message)
+      unsaved.failed()
     } finally {
+      unsaved.end()
       setBusy(false)
     }
   }
@@ -207,7 +233,7 @@ export default function ContributePage() {
           {readOk && <div className="banner info mt-2"><Icon name="info" /><span>{readOk.needWeight ? t('label.needWeight') : readOk.fromServing ? t('label.checkServing') : t('label.check')}</span></div>}
         </section>
       )}
-      <form onSubmit={submit}>
+      <form onSubmit={submit} onInput={() => setTouched(true)}>
         <div className="card">
           <label className="lbl" htmlFor="c-name">{t('common.name')}</label>
           <input id="c-name" className="field on2 mb-3" value={name} onChange={(e) => setName(e.target.value)} required />
@@ -276,7 +302,7 @@ export default function ContributePage() {
         </div>
         {error && <div className="banner bad" role="alert"><Icon name="warning" /><span>{error}</span></div>}
         <p className="small muted mb-3">{t('contribute.review')}</p>
-        <button className="btn primary" disabled={busy || !name.trim() || vals.energy === null || vals.energy === undefined || (per === 'serving' && !servingSize) || !filled}>{busy ? t('common.loading') : t('contribute.submit')}</button>
+        <button className="btn primary" disabled={busy || !name.trim() || vals.energy === null || vals.energy === undefined || (per === 'serving' && !servingSize) || !filled || (!!fromId && !existing.data)}>{busy ? t('common.loading') : t('contribute.submit')}</button>
       </form>
       {editId && <button className="btn danger mt-2" onClick={remove} disabled={busy || !filled}><Icon name="trash" /> {t('common.delete')}</button>}
       <FoodSheet open={!!created} onClose={() => { setCreated(null); router.back() }} food={created} date={date} meal={meal} sourceKind={barcode ? 'barcode' : 'search'} />
