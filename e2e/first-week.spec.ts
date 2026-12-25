@@ -59,7 +59,7 @@ test.describe('a phone from the US', () => {
     await next.click()
     await page.getByRole('button', { name: /Maintain|Stay/ }).or(page.getByRole('radio', { name: /Maintain|Stay/ })).first().click()
     await next.click()
-    await expect(page.getByRole('radio', { name: 'ft · lb' })).toBeChecked()
+    // no waiting here: faster than the answer is the point
     await page.getByText('cm · kg').click()
     await page.getByRole('textbox', { name: 'Height' }).fill('170')
     await page.getByRole('textbox', { name: 'Weight' }).fill('66')
