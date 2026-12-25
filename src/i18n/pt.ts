@@ -403,6 +403,8 @@ const pt: Record<MessageKey, string> = {
   'fits.closes': '{pct} % do que falta',
   'describe.title': 'Descreve a refeição',
   'describe.short': 'Descrever',
+  'describe.withAmounts': "Adicionar com as quantidades",
+  'describe.assumed': "Quantidade presumida, confirma",
   'describe.placeholder': '2 ovos, uma banana e 200 g de skyr',
   'describe.find': 'Encontrar os alimentos',
   'describe.speak': 'Dizer em voz alta',

@@ -402,6 +402,8 @@ const en = {
   'fits.closes': '{pct} % of the gap',
   'describe.title': 'Describe your meal',
   'describe.short': 'Describe',
+  'describe.withAmounts': "Log it with the amounts",
+  'describe.assumed': "Amount assumed, please check",
   'describe.placeholder': '2 eggs, a banana and 200 g skyr',
   'describe.find': 'Find the foods',
   'describe.speak': 'Say it',

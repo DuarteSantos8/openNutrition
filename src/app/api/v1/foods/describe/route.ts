@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { describeWithAi } from '@/modules/ai/describe'
-import { matchLine, splitMeal } from '@/modules/foods/match'
+import { splitMeal } from '@/lib/describe'
+import { matchLine } from '@/modules/foods/match'
 import { withUser } from '@/server/api'
 import { body, HttpError, json, limit, route } from '@/server/http'
 import { LIMITS } from '@/server/ratelimit'

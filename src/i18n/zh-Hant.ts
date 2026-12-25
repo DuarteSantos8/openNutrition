@@ -396,6 +396,8 @@ const zhHant: Record<MessageKey, string> = {
   'fits.closes': '補上 {pct}% 的差距',
   'describe.title': '描述你的餐點',
   'describe.short': '描述',
+  'describe.withAmounts': "連同份量一起記錄",
+  'describe.assumed': "份量為預設值，請確認",
   'describe.placeholder': '2 顆蛋、一根香蕉和 200 g 希臘優格',
   'describe.find': '找出食物',
   'describe.speak': '用說的',

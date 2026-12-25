@@ -23,6 +23,8 @@ const loaders: Record<Locale, () => Promise<{ default: Dict }>> = {
   'zh-Hant': () => import('./zh-Hant'),
 }
 const pending = new Map<Locale, Promise<void>>()
+/** Languages whose file did not arrive the last time it was asked for. */
+const lost = new Set<Locale>()
 const listeners = new Set<() => void>()
 
 const known = (l: string): l is Locale => Object.hasOwn(loaders, l)
@@ -30,12 +32,18 @@ const known = (l: string): l is Locale => Object.hasOwn(loaders, l)
 /** Adds a language that was imported some other way (./all on the server). */
 export function registerLocale(id: Locale, d: Dict) {
   dicts[id] = d
+  lost.delete(id)
   listeners.forEach((f) => f())
 }
 
 /** Whether `locale` can be shown as it is: loaded, or unknown (then English is right). */
 export function hasLocale(locale: string): boolean {
   return !known(locale) || !!dicts[locale]
+}
+
+/** Whether `locale` could not be fetched (no connection, or an update replaced the file): English stands in until it can. */
+export function lostLocale(locale: string): boolean {
+  return known(locale) && lost.has(locale)
 }
 
 /** Fetches a language once; resolves at once when it is there (or unknown). Never rejects: on a failure English stands in. */
@@ -47,6 +55,8 @@ export function loadLocale(locale: string): Promise<void> {
       (m) => registerLocale(locale, m.default),
       () => {
         pending.delete(locale)
+        lost.add(locale)
+        listeners.forEach((f) => f())
       },
     )
     pending.set(locale, p)

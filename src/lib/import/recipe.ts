@@ -54,6 +54,8 @@ export interface ParsedLine {
   unit: string | null
   /** what to search for */
   food: string
+  /** counted in slices ("3 slices of bread"): only a portion of the food that is a slice fits */
+  slices?: boolean
 }
 
 const FRACTIONS: Record<string, number> = { '½': 0.5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 0.25, '¾': 0.75, '⅛': 0.125 }
@@ -117,7 +119,7 @@ const ZH_HALF_AFTER = /^半(?!熟|糖|生|筋|成品|肥|瘦|脫|脱|乾|干|硬
 const ZH_NOISE = /适量|適量|少许|少許|可选|可選|若干|少量|切碎|切丁|切丝|切絲|切片|去皮|去骨|去核|新鲜|新鮮|大号|大號|小号|小號|中号|中號|按口味|装饰用|裝飾用|备用|備用/g
 // Number-prefixed dish names are names, not amounts: 三杯鸡 is a dish, not three cups of chicken.
 // The prefix form also protects 三杯鸡翅 and keeps the tail amount in "三杯鸡 500克".
-const ZH_DISH = /^(?:三杯鸡|三杯雞|三杯鸭|三杯鴨|三杯鱼|三杯魚|三杯豆腐|三杯杏鲍菇|三杯杏鮑菇)/
+const ZH_DISH = /^(?:三杯鸡|三杯雞|三杯鸭|三杯鴨|三杯鱼|三杯魚|三杯豆腐|三杯杏鲍菇|三杯杏鮑菇|三杯茄子|三杯兔|三杯虾|三杯蝦|三杯中卷|三杯小卷|三杯透抽|三杯鱿鱼|三杯魷魚|三杯百页豆腐|三杯百頁豆腐|三杯田鸡|三杯田雞|三杯猴头菇|三杯猴頭菇)/
 // A unit means the rest is the food: 200克包菜 keeps 包菜, even though 包 is also a classifier.
 const ZH_NAME_PREFIX = /^(?:包菜|杯面|杯麵|碗面|碗麵|罐头|罐頭|盒饭|盒飯|袋装|袋裝|瓶装|瓶裝|罐装|罐裝)/
 // A parenthetical that carries a quantity is kept (chicken (200 g)); a note such as （大） is dropped.
@@ -138,7 +140,30 @@ export function readUnit(word: string): { unit: string; factor: number } | null 
   for (const [re, unit, factor] of UNITS) if (re.test(w)) return { unit, factor }
   return null
 }
-const NOISE = /\b(to taste|nach belieben|optional|for serving|zum servieren|finely|fein|chopped|gehackt|diced|gewürfelt|sliced|geschnitten|minced|fresh|frisch|large|gross|small|klein|medium|mittel|about|etwa|ca\.?|of)\b/gi
+// "3 slices of bread", "2 Scheiben Brot": what is counted, not part of the food's name. Only after a number.
+const HOW = '(?:thick|thin|large|small|big|medium|dicken?|dünnen?|grossen?|kleinen?|fines?|(?:é|e)paisses?|grandes?|petites?|spesse|sottili|grandi|piccole|finas?|gruesas?|grossas?|pequeñas?|pequenas?)'
+const OF = "(?:\\s+(?:of|von|de|di|du)\\s+|\\s+d['’]\\s*)"
+// "2 fette spesse di pane", but "2 slices thin crust pizza": behind the slice such a word is only about it before an "of".
+// And "fette biscottate" are rusks
+const PIECE = new RegExp(`^(?:(?:${HOW}\\s+)?(slices?|scheiben?|tranches?|rebanadas?|fatias?|fett[ae](?!\\s+biscottat))(?:\\s+${HOW}${OF}|${OF}|\\s+)|(?:pieces?|st(?:ü|ue)cke?|morceaux?|pezz[oi]|piezas?|trozos?|peda(?:ç|c)os?)(?:${OF}|\\s+))(?=\\S)`, 'i')
+/** The same where the count takes a word anyway: "3 lát bánh mì", "3片面包", but 片 can also start a name. */
+const SLICE_CLASSIFIER = /^(?:lát\s+|片\s*(?=\S))/i
+const ONLY_COUNTED = /^(?:slices?|scheiben?|tranches?|fett[ae]|rebanadas?|fatias?|pieces?|st(?:ü|ue)cke?|morceaux?|pezz[oi]|piezas?|trozos?|peda(?:ç|c)os?|lát|miếng|片|个|個|块|塊)$/i
+/** "2 cups", "200 g", "3 slices": how much, but not of what. */
+export function onlyAmount(p: ParsedLine): boolean {
+  return p.amount !== null && (!p.food || !!readUnit(p.food) || ONLY_COUNTED.test(p.food))
+}
+/**
+ * How many slices a portion of that name is, or null when it is not counted in slices: "1 slice (40 g)", "2 large
+ * slices", "Scheibe", "1 lát", "2片". Not "1 cup slices", and not 薯片.
+ */
+export function slicesIn(label: string): number | null {
+  const m = /^\s*(?:(\d+(?:[.,]\d+)?)\s*(?!\/))?(?:(?:(?:or|thin|thick|small|medium|large|regular|dünne|dicke|kleine|grosse|fine|petite|grande)\s+){0,3}(?:slices?|scheiben?|tranches?|fett[ae]|rebanadas?|fatias?)(?![\p{L}])|lát(?![\p{L}])|片)/iu.exec(label)
+  if (!m) return null
+  const n = m[1] ? Number(m[1].replace(',', '.')) : 1
+  return n > 0 ? n : null
+}
+const NOISE = /\b(to taste|nach belieben|optional|for serving|zum servieren|finely|fein|chopped|gehackt|diced|gewürfelt|sliced|geschnitten|minced|fresh|frisch|large|gross|small|klein|medium|mittel|about|etwa|of)\b|\bca\./gi
 
 export function parseIngredientLine(line: string): ParsedLine {
   // whitespace folded first: a long run of it cannot make the patterns below backtrack for long
@@ -153,14 +178,19 @@ export function parseIngredientLine(line: string): ParsedLine {
   for (const [k, v] of Object.entries(FRACTIONS)) s = s.replace(new RegExp(`(\\d)\\s*${k}`), (_m, d) => String(Number(d) + v)).replace(k, String(v))
   // "两个鸡蛋", "半杯牛奶": the count is a character, with no space after it
   if (!ZH_DISH.test(s)) s = s.replace(ZH_COUNT, (c) => `${zhCount(c)} `)
+  // "2 x 200 g" is 400 g; "1,000 g" is a thousand (a single gram is never written like that)
+  s = s.replace(/^(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)(?=\s*(?:g|ml|cl|dl|oz)\b)/i, (_m, n: string, each: string) => String(Number(n) * Number(each.replace(',', '.'))))
+  s = s.replace(/^(\d+)\s*[x×]\s+(?=\p{L})/iu, '$1 ')
+  s = s.replace(/^([1-9]\d{0,2}),(\d{3})(?=\s*(?:g|ml)\b)/i, '$1$2')
   // "a banana", "two eggs", "zwei Eier": number words count too
-  const words = /^(a|an|one|ein|eine|einen|two|zwei|three|drei|four|vier|five|fünf|half|halbe?n?|un|une|deux|trois|uno|una|due|tre|dos|tres|três|um|uma|dois|duas|mezzo|mezza|medio|media|meio|meia|demi|demie|một|hai|nửa)\s+/i.exec(s)
+  const words = /^(a|an|one|ein|eine|einen|two|zwei|three|drei|four|vier|five|fünf|half|halbe?n?|un|une|deux|trois|uno|una|due|tre|dos|tres|três|um|uma|dois|duas|mezzo|mezza|medio|media|meio|meia|demi|demie|một|hai|nửa|(?:ba|bốn|năm)(?=\s+(?:quả|trái|cái|lát|miếng|chén|bát|ly|cốc|hộp|lon)\s))\s+/i.exec(s)
   if (words) {
-    const n: Record<string, number> = { a: 1, an: 1, one: 1, ein: 1, eine: 1, einen: 1, two: 2, zwei: 2, three: 3, drei: 3, four: 4, vier: 4, five: 5, fünf: 5, half: 0.5, halb: 0.5, halbe: 0.5, halben: 0.5, un: 1, une: 1, deux: 2, trois: 3, uno: 1, una: 1, due: 2, tre: 3, dos: 2, tres: 3, três: 3, um: 1, uma: 1, dois: 2, duas: 2, mezzo: 0.5, mezza: 0.5, medio: 0.5, media: 0.5, meio: 0.5, meia: 0.5, demi: 0.5, demie: 0.5, một: 1, hai: 2, nửa: 0.5 }
+    const n: Record<string, number> = { a: 1, an: 1, one: 1, ein: 1, eine: 1, einen: 1, two: 2, zwei: 2, three: 3, drei: 3, four: 4, vier: 4, five: 5, fünf: 5, half: 0.5, halb: 0.5, halbe: 0.5, halben: 0.5, un: 1, une: 1, deux: 2, trois: 3, uno: 1, una: 1, due: 2, tre: 3, dos: 2, tres: 3, três: 3, um: 1, uma: 1, dois: 2, duas: 2, mezzo: 0.5, mezza: 0.5, medio: 0.5, media: 0.5, meio: 0.5, meia: 0.5, demi: 0.5, demie: 0.5, một: 1, hai: 2, ba: 3, bốn: 4, năm: 5, nửa: 0.5 }
     s = `${n[words[1].toLowerCase()] ?? 1} ${s.slice(words[0].length)}`
   }
   let amount: number | null = null
   let unit: string | null = null
+  let slices = false
   const m = /^(\d+(?:[.,]\d+)?)(?!\/)(?:\s*(?:-|–|to|bis)\s*\d+(?:[.,]\d+)?)?(?:\s+(\d+)\/(\d+))?|^(\d+)\/(\d+)/.exec(s)
   if (m) {
     if (m[4]) amount = Number(m[4]) / Number(m[5])
@@ -183,6 +213,7 @@ export function parseIngredientLine(line: string): ParsedLine {
         unit = info.unit
         amount *= info.factor
       }
+      if (/^(?:片|lát)$/i.test(t[2])) slices = true
       s = s.slice(0, from + t.index).trim()
       tailUnit = true
     }
@@ -193,6 +224,11 @@ export function parseIngredientLine(line: string): ParsedLine {
     s = s.replace(vi[0], '')
   }
   if (amount !== null) {
+    const cut = unit ? null : SLICE_CLASSIFIER.exec(s)
+    if (cut) {
+      slices = true
+      s = s.slice(cut[0].length)
+    }
     s = s.replace(VI_CLASSIFIER, '')
     let zhUnitUsed = tailUnit
     const namePrefix = ZH_NAME_PREFIX.test(s)
@@ -226,6 +262,9 @@ export function parseIngredientLine(line: string): ParsedLine {
     amount *= hit[2]
     s = glued![3]
   }
+  const piece = amount !== null && !unit ? PIECE.exec(s) : null
+  if (piece) s = s.slice(piece[0].length)
+  if (piece?.[1]) slices = true
   const food = s.replace(NOISE, ' ').replace(ZH_NOISE, ' ').replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim()
-  return { line, amount: amount === null ? null : Math.round(amount * 100) / 100, unit, food }
+  return { line, amount: amount === null ? null : Math.round(amount * 100) / 100, unit, food, ...(slices ? { slices: true } : {}) }
 }

@@ -14,8 +14,9 @@ test('scan a new supplement, type in its label once, and the next scan finds it'
     await page.getByRole('button', { name: 'Find a product' }).first().click()
     const sheet = page.getByRole('dialog', { name: 'Find a product' })
     await sheet.getByRole('button', { name: 'Scan barcode' }).click()
-    await sheet.getByRole('textbox', { name: 'Type the barcode' }).fill(CODE)
-    await sheet.getByRole('button', { name: 'Look up' }).click()
+    // the fake camera may read the code first: then the sheet is gone before it is typed
+    await sheet.getByRole('textbox', { name: 'Type the barcode' }).fill(CODE, { timeout: 3000 }).catch(() => {})
+    await sheet.getByRole('button', { name: 'Look up' }).click({ timeout: 3000 }).catch(() => {})
   }
   await scan()
   await page.waitForURL(`**/supplements/new?barcode=${CODE}`)
