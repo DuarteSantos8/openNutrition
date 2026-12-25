@@ -119,17 +119,35 @@ export function hydrationMl(e: Parameters<typeof volumeMl>[0] & { nutrients: Nut
 /** Thicker than this (kcal per ml) is not a drink: oil, cream, syrup, a sauce measured in spoons. */
 const DRINK_MAX_KCAL_PER_ML = 1.5
 
-const DRINK_WORDS = /\b(drinks?|beverages?|getranke?|boissons?|bevande|bebidas?|juice|saft|schorle|jus|succo|zumo|sumo|nectar|tea|tee|eistee|iced? tea|infusion|coffee|kaffee|cafe|caffe|espresso|cappuccino|latte( macchiato)?|cola|coke|soda|limonade|lemonade|limo|gazosa|water|wasser|eau|acqua|agua|milk|milch|lait|leche|leite|smoothie|shake|kombucha|energy|monster|red bull|rivella|sprite|fanta|pepsi|isotonic|sports drink)\b/
+// Whole words, and German and English compounds by their end (Vollmilch, Orangensaft, Mineralwasser, soymilk)
+const DRINK_WORD =
+  "(?:drinks?|beverages?|boissons?|bevand[ae]|bebidas?|juice|jus|succo|zumo|suco|sumo|nectar|nettare|tea|infusion|tisane|tisana|coffee|cafe|caffe|espresso|ristretto|cappuccino|latte(?: macchiato)?|cola|coke|limo|limeade|horchata|punch|punsch|gazosa|water|eau|acqua|agua|lait|leche|leite|kombucha|energy|monster|red bull|rivella|sprite|fanta|pepsi|isotonic" +
+  "|hot (?:chocolate|cocoa)(?: / cocoa)?|heisse? schokolade|chocolat chaud|cioccolata calda|chocolate caliente|chocolate quente" +
+  "|sua (?:tuoi|dau nanh)|nuoc (?:ep|ngot|loc|suoi|khoang|cam|dua)|ca phe|tra (?:sua|xanh|da|den|dao)" +
+  "|[a-z-]*(?:milch|milk|saft|safte|nektar|wasser|tee|kaffee|getranke?|schorle|limonade|lemonade|smoothie|shake|soda))"
+const DRINK = new RegExp(`\\b${DRINK_WORD}\\b|[奶]茶|牛奶|豆[浆漿]|咖啡|果汁|汽水|可[乐樂]|[饮飲]料|茶$|水$`)
+const ENDS_AS_DRINK = new RegExp(`\\b${DRINK_WORD}$`)
+// short words that mean something else once the accent is gone
+const TEA = /(^|[\s,])(thé|tè|té|chá|trà)($|[\s,])/
+// what it was made with or lies in is not what it is: porridge with milk, tuna in water, riz au lait
+const MADE_WITH = /\s(with|mit|avec|con|com|in|im|en|au|aux|al|alla|a l|a la)\b.*$/
+// eaten with a spoon or a fork, whatever else the name says
+const EATEN = /\b(yog(h)?o?urts?|joghurt|yaourt|yogur|iogurte|cheese|fromage|quark|kefirquark|cereals?|oatmeal|porridge|soups?|suppe|sauces?|pudding|puddings|dessert|ice cream|sorbet|bratensaft|creamer|bars?|meat|fish|potato(es)?|baking soda|water (chest?nuts?|convolvulus)|kondensmilch|condensed|evaporated)\b/
 const VOLUME_LABEL = /\d\s*(ml|cl|dl|l|fl\.?\s*oz)\b/i
 
 /**
  * Is this food a drink although the catalogue measures it in grams? Many scanned products and all
- * of the USDA's drinks are per 100 g. Told by its name ("Ice Tea Peach", "Energy drink") or by a
- * portion that is stated as a volume ("500 ml", "8 fl oz").
+ * of the USDA's drinks are per 100 g. Told by the start of its name ("Ice Tea Peach", "Milk, whole",
+ * "Orangensaft") or by a portion that is stated as a volume ("500 ml", "8 fl oz").
  */
 export function looksLikeDrink(name: string, servingLabels: string): boolean {
-  const n = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  return DRINK_WORDS.test(n) || VOLUME_LABEL.test(servingLabels)
+  const written = name.toLowerCase().normalize('NFC').replace(/\([^)]*\)/g, ' ').replace(/[’']/g, ' ').replaceAll('ß', 'ss')
+  const parts = written.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('đ', 'd').replace(MADE_WITH, '').split(',').map((x) => x.trim())
+  const what = parts[0]
+  if (ENDS_AS_DRINK.test(what)) return !/\b(bratensaft|kondensmilch|condensed milk|evaporated milk)$/.test(what)
+  if (parts.some((x) => EATEN.test(x))) return false
+  // further on it has to be the thing itself ("Babyfood, juice, apple"), not a note ("canned, juice pack")
+  return DRINK.test(what) || TEA.test(written.split(',')[0]) || parts.slice(1).some((x) => ENDS_AS_DRINK.test(x)) || VOLUME_LABEL.test(servingLabels)
 }
 
 type WaterEntry = Parameters<typeof hydrationMl>[0] & { mealSlot: string; name?: string | null; servingLabels?: string | null; snapshot?: { servings?: { label: string }[] } | null }
