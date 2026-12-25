@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="update_channel">App 更新</string>
+    <string name="update_title">openNutrition %1$s 已推出</string>
+    <string name="update_text">點一下即可更新，你的資料會保留。</string>
+    <string name="update_ready_text">已準備好。點一下即可安裝，你的資料會保留。</string>
+    <string name="update_install">安裝</string>
+</resources>

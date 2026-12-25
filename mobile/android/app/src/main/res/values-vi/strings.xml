@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="update_channel">Cập nhật ứng dụng</string>
+    <string name="update_title">Đã có openNutrition %1$s</string>
+    <string name="update_text">Chạm để cập nhật. Dữ liệu của bạn được giữ nguyên.</string>
+    <string name="update_ready_text">Đã sẵn sàng. Chạm để cài đặt, dữ liệu của bạn được giữ nguyên.</string>
+    <string name="update_install">Cài đặt</string>
+</resources>
