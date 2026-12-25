@@ -227,11 +227,11 @@ const STOPWORDS = new Set(['of', 'the', 'and', 'with', 'a', 'an', 'de', 'di', 'd
 // Left out on purpose: "an" (ăn, to eat: "đồ ăn vặt") and "a" (à/á).
 const STOPWORDS_VI = new Set(['va', 'voi', 'of', 'the', 'and', 'with'])
 // Whole words (plural and -d forms too), so "pie" never hits "pieces".
-const UNUSUAL = ['dried', 'dehydrated', 'powder', 'freeze', 'frozen', 'canned', 'babyfood', 'infant', 'imitation', 'juice', 'nectar', 'sauce', 'chip', 'overripe', 'unripe', 'sweetened', 'concentrate', 'strained', 'fried', 'coated', 'breaded', 'cake', 'patty', 'patties', 'sandwich', 'salad', 'stick', 'scalloped', 'flavored', 'pie', 'soup', 'casserole', 'dip', 'melon', 'nugget', 'alaska', 'getrocknet', 'gedorrt', 'paniert', 'frittiert']
+const UNUSUAL = ['dried', 'dehydrated', 'powder', 'freeze', 'frozen', 'canned', 'babyfood', 'infant', 'imitation', 'juice', 'nectar', 'sauce', 'chip', 'overripe', 'unripe', 'sweetened', 'concentrate', 'strained', 'fried', 'coated', 'breaded', 'cake', 'patty', 'patties', 'sandwich', 'salad', 'stick', 'scalloped', 'flavored', 'pie', 'soup', 'casserole', 'dip', 'melon', 'nugget', 'alaska', 'getrocknet', 'gedorrt', 'paniert', 'frittiert', 'pickled', 'leaves', 'fries', 'topping']
 // Words that mark the everyday version of a food; more of them ranks higher (English and Swiss German).
 const STAPLE = ['raw', 'whole', 'plain', 'fresh', 'breast', 'rolled', 'ripe', 'skinless', 'boneless', 'brewed', 'roh', 'nature', 'naturell']
 // a few foods have an everyday kind that is not a general word: rice is usually white, an egg a whole one
-const STAPLE_FOR: Record<string, string[]> = { rice: ['white'], reis: ['poliert'], egg: ['whole'], eggs: ['whole'], ei: ['whole'] }
+const STAPLE_FOR: Record<string, string[]> = { rice: ['white'], reis: ['poliert'], egg: ['whole'], eggs: ['whole'], ei: ['whole'], potato: ['flesh', 'skin'], potatoes: ['flesh', 'skin'], kartoffel: ['flesh', 'skin'], kartoffeln: ['flesh', 'skin'], cream: ['heavy', 'whipping', 'fluid'] }
 // how it was made, never what it is
 const PREPARED = new Set(['raw', 'fresh', 'cooked', 'boiled', 'fried', 'baked', 'roasted', 'grilled', 'steamed', 'dried', 'frozen', 'canned', 'ground', 'gekocht', 'gekochtes', 'gekochte', 'gebraten', 'gegrillt', 'gebacken', 'frisch', 'frische', 'rohe', 'roh'])
 const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -256,7 +256,8 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
 
   // one letter off, and nothing here is called what was typed: "aple" means apple, not maple. In English a food has to
   // have a word that starts like it; elsewhere words are joined ("nuss" in "Haselnuss"), so anywhere will do
-  const fixes = new Map(key.split(' ').flatMap((w) => { const r = respell(w, locale); return r ? [[w, r] as const] : [] }))
+  // (a name of several words that is known as a whole is spelled right: "yogurt bianco")
+  const fixes = new Map((locale && locale !== 'en' && englishFor(key, locale).length ? [] : key.split(' ')).flatMap((w) => { const r = respell(w, locale); return r ? [[w, r] as const] : [] }))
   for (const w of fixes.keys()) {
     const named = !locale || locale === 'en' ? sql`${foods.searchText} ~ ${'\\m' + w}` : sql`${foods.searchText} like ${'%' + w + '%'}`
     if ((await db.select({ id: foods.id }).from(foods).where(and(...where, named)).limit(1)).length) fixes.delete(w)
@@ -304,7 +305,7 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     // the word that names the food: in "2% milk" that is the milk, in "fried egg" the egg
     const head = tokens.find((t) => !/^[\d%.,/]+$/.test(t) && !PREPARED.has(t)) ?? tokens[0]
     const first = whole[0] ?? englishFor(head, locale)[0] ?? head
-    const unusual = UNUSUAL.filter((w) => !key.includes(w.slice(0, 5)))
+    const unusual = UNUSUAL.filter((w) => !key.includes(w.slice(0, 5)) && !first.includes(w.slice(0, 5)))
     const staple = [...STAPLE, ...new Set([head, first].flatMap((w) => (Object.hasOwn(STAPLE_FOR, w) ? STAPLE_FOR[w] : [])))].filter((w) => !key.includes(w))
     // names compared without commas, word by word: "chicken breast" is the start of "Chicken, breast, raw",
     // and "salmon" is not the start of "Salmonberries"

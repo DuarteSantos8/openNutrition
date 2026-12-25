@@ -23,6 +23,34 @@ afterAll(() => h.close())
 
 const first = async (q: string, locale: string) => (await searchFoods(h.db, id, searchSchema.parse({ q }), locale)).items[0]?.name
 
+describe('the everyday words of a kitchen, in every language', () => {
+  const KITCHEN = [
+    'Yogurt, plain, whole milk', 'Snacks, granola bar, NATURE VALLEY, with yogurt coating', 'Cereals, whole wheat hot natural cereal, dry', 'Beans, snap, green, raw', 'Kidney beans, NFS',
+    'Potatoes, flesh and skin, raw', 'Potato, hash brown, from fresh', 'Potato, french fries, from fresh, baked', 'Potatoes, mashed, home-prepared, whole milk added', 'Apples, raw, with skin', 'Applesauce, regular', 'Jam', 'Jam or jelly, NFS',
+    'Ham, prosciutto', 'Peppers, serrano, raw', 'Peppers, sweet, red, raw', 'Pepper, banana, raw', 'Cheese, Parmesan, hard', 'Parmesan cheese topping, fat free', 'Veal parmigiana', 'Cream, fluid, heavy whipping', 'Cream cheese, regular, plain',
+    'Zucchini, pickled', 'Squash, zucchini, baby, raw', 'Sweet potato leaves, raw', 'Sweet potato, raw, unprepared', 'Cassava, raw', 'Pudding, tapioca, made from dry mix', 'Cornsalad, raw', 'Pickles, NFS', 'Cream, sour, cultured',
+  ]
+  let k: Awaited<ReturnType<typeof freshDb>>
+  let me: string
+  beforeAll(async () => {
+    k = await freshDb()
+    me = (await signUp('kitchen')).id
+    const base = { brand: null, category: null, barcode: null, barcodeAliases: [], basisUnit: 'g' as const, nutrients: { energy: 100 }, nutrientFlags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, packageUnit: null, ingredientsText: null, imageUrl: null, imageLicense: null, license: 'CC0-1.0', attribution: 'USDA', sourceUrl: null, language: 'en', qualityFlags: [], sourceUpdatedAt: null }
+    await upsertFoods(k.db, KITCHEN.map((name, i) => ({ ...base, source: 'usda', sourceId: `k${i}`, name })) as NormalizedFood[])
+  })
+  afterAll(() => k.close())
+  it.each([
+    ['Joghurt nature', 'de', 'Yogurt, plain'], ['yaourt nature', 'fr', 'Yogurt, plain'], ['yogurt bianco', 'it', 'Yogurt, plain'], ['yogur natural', 'es', 'Yogurt, plain'], ['iogurte natural', 'pt', 'Yogurt, plain'],
+    ['pommes de terre', 'fr', 'Potatoes, flesh'], ['patata', 'es', 'Potatoes, flesh'], ['batata', 'pt', 'Potatoes, flesh'], ['Kartoffel', 'de', 'Potatoes, flesh'], ['potato', 'en', 'Potatoes, flesh'],
+    ['Pommes', 'de', 'Potato, french fries'], ['pommes', 'fr', 'Apples, raw'], ['pommes frites', 'fr', 'Potato, french fries'], ['Kartoffelstock', 'de', 'Potatoes, mashed'],
+    ['haricots verts', 'fr', 'Beans, snap'], ['fagioli', 'it', 'Kidney beans'], ['compote', 'fr', 'Applesauce'], ['jamón serrano', 'es', 'Ham, prosciutto'], ['prosciutto crudo', 'it', 'Ham, prosciutto'],
+    ['parmigiano', 'it', 'Cheese, Parmesan'], ['parmesan', 'en', 'Cheese, Parmesan'], ['Peperoni', 'de', 'Peppers, sweet'], ['Rahm', 'de', 'Cream, fluid'], ['crème fraîche', 'fr', 'Cream, sour'],
+    ['Zucchetti', 'de', 'Squash, zucchini'], ['Süsskartoffel', 'de', 'Sweet potato, raw'], ['batata doce', 'pt', 'Sweet potato, raw'], ['mandioca', 'pt', 'Cassava'], ['Nüsslisalat', 'de', 'Cornsalad'], ['cornichons', 'fr', 'Pickles'],
+  ])('%s (%s) finds %s', async (q, locale, name) => {
+    expect((await searchFoods(k.db, me, searchSchema.parse({ q }), locale)).items[0]?.name.slice(0, name.length)).toBe(name)
+  })
+})
+
 describe('food search, the words people type', () => {
   it.each([
     ['peanut buter', 'en', 'Peanut butter, smooth style'],
