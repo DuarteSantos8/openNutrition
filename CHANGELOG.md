@@ -27,6 +27,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Settings, Account: this device comes first, older ones are one tap away, and signing out the others asks before it does.
 - Settings, Your data starts with your exports. Connecting openGym is one row below them.
 - The shopping list remembers what you ticked off when you leave it, and an empty one takes you straight to planning tomorrow.
+- Foods by category: one short list in your language, and inside each one what you eat comes first, then everyday foods. Fruit starts with apples and bananas now.
 - Your very first food: common foods to tap are right on the screen, without buttons for a list that is still empty, and each of them is found on every server.
 - Food search in other languages puts the plain food first: "pan" finds bread before sweet pastries, "riso" white rice before black.
 - Protein, carbs and fat next to the calories in every food list, on your recipes, saved meals and the meals on Today. (idea from Discord, thanks!)

@@ -1,6 +1,6 @@
 import type { MessageKey, T } from '@/i18n'
 
-/** USDA food groups (the catalogue stores them in English) and their names in every language */
+/** The food groups (src/lib/foodGroups.ts, called by their USDA names) in every language */
 export const CAT_KEY: Record<string, string> = {
   'Vegetables and Vegetable Products': 'veg',
   'Fruits and Fruit Juices': 'fruit',
@@ -21,6 +21,11 @@ export const CAT_KEY: Record<string, string> = {
   'Lamb, Veal, and Game Products': 'game',
   'Sweets': 'sweets',
   'Baked Products': 'baked',
+  'Breakfast Cereals': 'cereals',
+  'Meals, Entrees, and Side Dishes': 'meals',
+  'Snacks': 'snacks',
+  'Baby Foods': 'baby',
+  'American Indian/Alaska Native Foods': 'native',
 }
 
 /** A catalogue category in the reader's language; names we do not know (other sources) stay as they are. */

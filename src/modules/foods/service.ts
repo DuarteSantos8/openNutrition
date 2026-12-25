@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { Db } from '@/db'
 import { diaryEntries, foodBarcodes, foods, recentSearches } from '@/db/schema'
 import { allBarcodeKeys, normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
+import { GROUP_ORDER, groupOf, groupParts } from '@/lib/foodGroups'
 import { cleanNutrients, completeness, type NutrientCode } from '@/lib/nutrients/registry'
 import { energyLooksInconsistent, type Serving } from '@/lib/nutrients/calc'
 import { HttpError, notFound } from '@/server/http'
@@ -193,15 +194,19 @@ export type SearchInput = z.infer<typeof searchSchema>
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => '\\' + c)
 
 /** Catalogue categories with how many foods each holds, largest first (for browsing). */
+/** The food groups that have something in them, in the order people look for them (src/lib/foodGroups.ts). */
 export async function foodCategories(db: Db, userId: string) {
   const rows = await db
     .select({ category: foods.category, n: sql<number>`count(*)::int` })
     .from(foods)
-    .where(and(visibleTo(userId), isNull(foods.duplicateOf), sql`${foods.category} is not null`))
+    .where(and(visibleTo(userId), isNull(foods.duplicateOf), inArray(foods.source, ['usda', 'swiss']), sql`${foods.category} is not null`))
     .groupBy(foods.category)
-    .orderBy(sql`count(*) desc`)
-    .limit(40)
-  return rows.filter((r) => r.n >= 2).map((r) => ({ name: r.category as string, count: r.n }))
+  const count = new Map<string, number>()
+  for (const r of rows) {
+    const g = groupOf(r.category as string)
+    if (g) count.set(g, (count.get(g) ?? 0) + r.n)
+  }
+  return GROUP_ORDER.filter((name) => count.has(name)).map((name) => ({ name, count: count.get(name)! }))
 }
 
 // Forms nobody means unless they type them: sorted after the plain food.
@@ -230,7 +235,14 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
   if (input.source?.length) where.push(inArray(foods.source, input.source as Food['source'][]))
   if (input.hasBarcode !== undefined) where.push(input.hasBarcode ? sql`${foods.barcode} is not null` : isNull(foods.barcode))
   if (input.complete) where.push(sql`${foods.completeness} >= 0.75`)
-  if (input.category) where.push(sql`${foods.category} ilike ${'%' + escapeLike(input.category) + '%'}`)
+  const group = input.category ? groupParts(input.category) : null
+  if (input.category) {
+    where.push(
+      group
+        ? or(inArray(foods.category, group.names), ...(group.swiss ? [sql`${foods.category} ~ ${group.swiss}`] : []))!
+        : sql`${foods.category} ilike ${'%' + escapeLike(input.category) + '%'}`,
+    )
+  }
   if (input.mine) where.push(eq(foods.createdBy, userId))
 
   // protein per kcal; rows with almost no energy (broken records, water) do not get to win
@@ -316,9 +328,24 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
       sql`${foods.id}`,
     ]
   } else {
-    order = [...(input.sort === 'protein' ? [proteinDensity] : []), desc(foods.completeness), sql`${foods.name}`]
+    // looking through a group: what this person eats, then the everyday foods, those named in their language
+    // before the others, plain ones first ("Apple, raw" is short, its forty variants are not)
+    order = [
+      ...(input.sort === 'protein' ? [proteinDensity] : []),
+      ...(group
+        ? [
+            sql`coalesce(${eaten.n}, 0) desc`,
+            ...(group.everyday ? [sql`(case when ${foods.searchText} ~ ${group.everyday} then 0 else 1 end)`] : []),
+            sql`(case when ${foods.language} = ${locale ?? 'en'} or ${foods.names} ? ${locale ?? 'en'} then 0 else 1 end)`,
+            sql`(case when ${foods.searchText} ~ ${'\\m(' + UNUSUAL.join('|') + ')(s|es|d|ed)?\\M'} then 1 else 0 end)`,
+            sql`length(${foods.name})`,
+          ]
+        : []),
+      desc(foods.completeness),
+      sql`${foods.name}`,
+    ]
   }
-  if (!key) {
+  if (!key && !group) {
     const rows = await db
       .select()
       .from(foods)
@@ -334,7 +361,7 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
   const ranking = sql.join([...order, sql`${foods.id}`], sql`, `)
   // ranked as ids and names only: a common word matches thousands of foods, and carrying every column
   // of each through two sorts was most of the time (#118)
-  const page = (match: SQL) =>
+  const page = (match: SQL | null) =>
     db.transaction(async (tx) => {
       // for this query only: how alike a word must be, and no compiling of a query that runs once
       await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', '0.45', true), set_config('jit', 'off', true)`)
@@ -342,7 +369,7 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
         .select({ id: foods.id, searchText: foods.searchText, pos: sql<number>`row_number() over (order by ${ranking})`.as('pos') })
         .from(foods)
         .leftJoin(eaten, eq(eaten.foodId, foods.id))
-        .where(and(...where, match))
+        .where(match ? and(...where, match) : and(...where))
         .as('ranked')
       const copies = tx
         .select({ id: ranked.id, pos: ranked.pos, copy: sql<number>`row_number() over (partition by ${ranked.searchText} order by ${ranked.pos})`.as('copy') })
@@ -359,7 +386,8 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
       return (await tx.select({ food: foods }).from(hits).innerJoin(foods, eq(foods.id, hits.id)).orderBy(hits.pos)).map((r) => r.food)
     })
   // look-alikes always rank below foods with every word, so while those fill the page they change nothing
-  let items = await page(exact!)
+  let items = await page(exact)
+  if (!key) return { items: items.slice(0, input.pageSize), hasMore: items.length > input.pageSize }
   // a word of three letters is like far too many others: "oat" is no Oaxaca cheese and no "meat only". Once a few
   // foods really have it, those are the answer (asked the same way on every page)
   const sure = key.length <= 3 && (await db.select({ id: foods.id }).from(foods).where(and(...where, exact!)).limit(3)).length === 3
