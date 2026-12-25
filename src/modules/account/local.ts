@@ -5,14 +5,16 @@ import { asc, eq, sql } from 'drizzle-orm'
 import type { Db } from '@/db'
 import { users } from '@/db/schema'
 import type { User } from '@/server/session'
-import { DEFAULT_SETTINGS } from './service'
+import { pickLocale } from '@/i18n/locales'
+import { DEFAULT_SETTINGS, localizeSlots } from './service'
 
 /** Not a real address: `.invalid` never resolves (RFC 2606). */
 export const LOCAL_EMAIL = 'local@opennutrition.invalid'
 
 let cachedId: string | null = null
 
-export async function localUser(db: Db): Promise<User> {
+/** `languages`: what the device asks for (Accept-Language), so a fresh account starts in that language. */
+export async function localUser(db: Db, languages?: string | null): Promise<User> {
   if (cachedId) {
     const [u] = await db.select().from(users).where(eq(users.id, cachedId)).limit(1)
     if (u) return u
@@ -27,9 +29,10 @@ export async function localUser(db: Db): Promise<User> {
       .limit(1)
   let [u] = await pick()
   if (!u) {
+    const locale = pickLocale(languages)
     await db
       .insert(users)
-      .values({ email: LOCAL_EMAIL, passwordHash: null, displayName: 'You', role: 'admin', locale: 'en', settings: { ...DEFAULT_SETTINGS } })
+      .values({ email: LOCAL_EMAIL, passwordHash: null, displayName: 'You', role: 'admin', locale, settings: { ...DEFAULT_SETTINGS, mealSlots: localizeSlots(DEFAULT_SETTINGS.mealSlots, 'en', locale) } })
       .onConflictDoNothing()
     ;[u] = await pick()
   }

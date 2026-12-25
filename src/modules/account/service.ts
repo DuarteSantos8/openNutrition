@@ -76,7 +76,7 @@ const DEFAULT_MEAL_NAMES: Record<string, Record<string, string>> = {
 }
 
 /** Default meal names follow the language as long as the user has not renamed them. */
-function localizeSlots(slots: UserSettings['mealSlots'], from: string, to: string): UserSettings['mealSlots'] {
+export function localizeSlots(slots: UserSettings['mealSlots'], from: string, to: string): UserSettings['mealSlots'] {
   const a = DEFAULT_MEAL_NAMES[from] ?? DEFAULT_MEAL_NAMES.en
   const b = DEFAULT_MEAL_NAMES[to] ?? DEFAULT_MEAL_NAMES.en
   return slots.map((s) => (a[s.id] && a[s.id] === s.name && b[s.id] ? { ...s, name: b[s.id] } : s))

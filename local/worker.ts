@@ -71,6 +71,8 @@ async function handle(r: LocalRequest): Promise<Response> {
   // same origin by construction: the page and this worker are one app
   headers.set('host', url.host)
   headers.delete('origin')
+  // a browser says this by itself, a call inside the phone does not: the first account starts in the phone's language
+  if (!headers.has('accept-language')) headers.set('accept-language', (navigator.languages?.length ? navigator.languages : [navigator.language]).join(','))
   const req = new Request(url, { method: r.method, headers, body: r.body && !['GET', 'HEAD'].includes(r.method.toUpperCase()) ? r.body : undefined, signal: abort.signal })
   return handler(req, { params: Promise.resolve(params) })
 }

@@ -7,10 +7,19 @@ import { parseIngredientLine, slicesIn } from '@/lib/import/recipe'
 import { basisFromSnapshot, snapshotFromFood } from '../diary/snapshot'
 import { foodDto, searchFoods, type Food, type SearchInput } from './service'
 import { englishFor } from './terms'
+import { searchKey } from './text'
 
 // On a plate these are cooked; "150 g rice" in a described meal is never 150 g of dry rice.
-const EATEN_COOKED = /\b(rice|reis|pasta|spaghetti|noodles?|nudeln|teigwaren|quinoa|couscous|bulgur|lentils?|linsen|beans|bohnen|potato(es)?|kartoffeln?|barley|millet)\b/i
-const SAYS_RAW = /\b(raw|dry|dried|uncooked|roh|trocken|ungekocht)\b/i
+const EATEN_COOKED = /\b(rice|reis|pasta|spaghetti|noodles?|nudeln|teigwaren|quinoa|couscous|bulgur|lentils?|linsen|beans|bohnen|potato(es)?|kartoffeln?|barley|millet|chickpeas?|kichererbsen)\b/i
+const NOT_BOILED = /\b(fries|chips|flour|bread|salad|mashed|brown)\b/i
+const SAYS_RAW = /(?<!\p{L})(raw|dry|dried|uncooked|roh|rohe|trocken|ungekocht|cru|crue?s|crus|crudo|crudi|cruda|crudos|crudas|crua|sec|secs|secos?|secas?|secchi|secco)(?!\p{L})/iu
+/** The same in every language: "150 g feijão" are cooked beans as well. */
+const eatenCooked = (food: string, locale?: string) => {
+  if (EATEN_COOKED.test(food)) return true
+  const key = searchKey(food)
+  const en = [key, ...key.split(' ')].map((w) => englishFor(w, locale)[0]).find(Boolean)
+  return !!en && EATEN_COOKED.test(en) && !NOT_BOILED.test(en)
+}
 
 /** `plate`: the line describes food as eaten (describe your meal), not a recipe ingredient. `mine`: only the person's own foods. */
 export async function matchLine(db: Db, userId: string, line: string, opts: { plate?: boolean; locale?: string; mine?: boolean } = {}) {
@@ -18,7 +27,7 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
   // one Chinese character is a whole word (蛋, 饭, 茶); one Latin letter is not. The ranges are the
   // ones searchKey keeps, so a character it would fold away cannot trigger a one-character search.
   const find = async (q: string) => (q.length >= 2 || /[々㐀-䶿一-鿿豈-﫿]/.test(q) ? (await searchFoods(db, userId, { q, page: 1, pageSize: 1, complete: false, mine: opts.mine } as SearchInput, opts.locale)).items[0] : undefined)
-  const cookedFirst = opts.plate && EATEN_COOKED.test(p.food) && !SAYS_RAW.test(line)
+  const cookedFirst = opts.plate && eatenCooked(p.food, opts.locale) && !SAYS_RAW.test(line)
   const cooked = cookedFirst ? await find(`${p.food} cooked`) : undefined
   // without cooked rice in the catalogue, that finds a cooked steak
   const found = (cooked && isMainly(cooked, p.food, opts.locale) ? cooked : undefined) ?? (await find(p.food))
@@ -50,7 +59,7 @@ function isMainly(hit: Food, query: string, locale?: string): boolean {
   const one = (w: string) => w.replace(/(es|s|n)$/, '')
   const words = (s: string) => s.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean).map(one)
   const first = new Set(words(hit.name.split(',')[0]))
-  return words(query).some((w) => first.has(w)) || query.toLowerCase().split(/\s+/).some((w) => englishFor(w, locale).some((en) => words(en).every((x) => first.has(x))))
+  return words(query).some((w) => first.has(w)) || [...query.toLowerCase().split(/\s+/), searchKey(query), ...searchKey(query).split(' ')].some((w) => englishFor(w, locale).some((en) => words(en).every((x) => first.has(x))))
 }
 
 const ONE_HAN = /^[々㐀-䶿一-鿿豈-﫿]$/

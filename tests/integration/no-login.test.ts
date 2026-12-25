@@ -94,6 +94,24 @@ describe('LOGIN_REQUIRED=false on a fresh server', () => {
   })
 })
 
+describe('the first local user speaks the language of the device', () => {
+  it.each([
+    ['de-CH,de;q=0.9,en;q=0.8', 'de', 'Mittagessen'],
+    ['ru-RU,fr-CA', 'fr', 'Déjeuner'],
+    ['zh-TW', 'zh-Hant', '午餐'],
+    ['ru-RU', 'en', 'Lunch'],
+  ])('%s -> %s', async (asked, locale, lunch) => {
+    const h = await freshDb()
+    off()
+    const { user } = (await call(me, 'GET', '/api/v1/me', { headers: { 'accept-language': asked } })).json
+    expect(user.locale).toBe(locale)
+    expect(user.settings.mealSlots.find((s: { id: string }) => s.id === 'lunch').name).toBe(lunch)
+    // only the first time: a changed device does not change what is set in the app
+    expect((await call(me, 'GET', '/api/v1/me', { headers: { 'accept-language': 'it' } })).json.user.locale).toBe(locale)
+    await h.close()
+  })
+})
+
 describe('LOGIN_REQUIRED=false on a server that already has accounts', () => {
   let h: Awaited<ReturnType<typeof freshDb>>
   let guest: string
