@@ -29,6 +29,7 @@ describe('the everyday words of a kitchen, in every language', () => {
     'Potatoes, flesh and skin, raw', 'Potato, hash brown, from fresh', 'Potato, french fries, from fresh, baked', 'Potatoes, mashed, home-prepared, whole milk added', 'Apples, raw, with skin', 'Applesauce, regular', 'Jam', 'Jam or jelly, NFS',
     'Ham, prosciutto', 'Peppers, serrano, raw', 'Peppers, sweet, red, raw', 'Pepper, banana, raw', 'Cheese, Parmesan, hard', 'Parmesan cheese topping, fat free', 'Veal parmigiana', 'Cream, fluid, heavy whipping', 'Cream cheese, regular, plain',
     'Zucchini, pickled', 'Squash, zucchini, baby, raw', 'Sweet potato leaves, raw', 'Sweet potato, raw, unprepared', 'Cassava, raw', 'Pudding, tapioca, made from dry mix', 'Cornsalad, raw', 'Pickles, NFS', 'Cream, sour, cultured',
+    'Chocolate milk, whole', 'Chocolate candy', 'Chocolate, dark, 70-85% cacao solids', 'Candies, milk chocolate', 'Mozzarella cheese, tomato, and basil, with oil', 'Cheese, mozzarella, whole milk', 'Cheese, white, queso blanco', 'Cottage cheese, full fat',
   ]
   let k: Awaited<ReturnType<typeof freshDb>>
   let me: string
@@ -46,6 +47,7 @@ describe('the everyday words of a kitchen, in every language', () => {
     ['haricots verts', 'fr', 'Beans, snap'], ['fagioli', 'it', 'Kidney beans'], ['compote', 'fr', 'Applesauce'], ['jamón serrano', 'es', 'Ham, prosciutto'], ['prosciutto crudo', 'it', 'Ham, prosciutto'],
     ['parmigiano', 'it', 'Cheese, Parmesan'], ['parmesan', 'en', 'Cheese, Parmesan'], ['Peperoni', 'de', 'Peppers, sweet'], ['Rahm', 'de', 'Cream, fluid'], ['crème fraîche', 'fr', 'Cream, sour'],
     ['Zucchetti', 'de', 'Squash, zucchini'], ['Süsskartoffel', 'de', 'Sweet potato, raw'], ['batata doce', 'pt', 'Sweet potato, raw'], ['mandioca', 'pt', 'Cassava'], ['Nüsslisalat', 'de', 'Cornsalad'], ['cornichons', 'fr', 'Pickles'],
+    ['chocolate', 'en', 'Chocolate candy'], ['chocolate milk', 'en', 'Chocolate milk'], ['dunkle Schokolade', 'de', 'Chocolate, dark'], ['chocolat au lait', 'fr', 'Candies, milk'], ['mozzarella', 'en', 'Cheese, mozzarella'], ['fromage blanc', 'fr', 'Cottage cheese'],
   ])('%s (%s) finds %s', async (q, locale, name) => {
     expect((await searchFoods(k.db, me, searchSchema.parse({ q }), locale)).items[0]?.name.slice(0, name.length)).toBe(name)
   })

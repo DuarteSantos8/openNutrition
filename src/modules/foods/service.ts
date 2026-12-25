@@ -232,6 +232,8 @@ const UNUSUAL = ['dried', 'dehydrated', 'powder', 'freeze', 'frozen', 'canned', 
 const STAPLE = ['raw', 'whole', 'plain', 'fresh', 'breast', 'rolled', 'ripe', 'skinless', 'boneless', 'brewed', 'roh', 'nature', 'naturell']
 // a few foods have an everyday kind that is not a general word: rice is usually white, an egg a whole one
 const STAPLE_FOR: Record<string, string[]> = { rice: ['white'], reis: ['poliert'], egg: ['whole'], eggs: ['whole'], ei: ['whole'], potato: ['flesh', 'skin'], potatoes: ['flesh', 'skin'], kartoffel: ['flesh', 'skin'], kartoffeln: ['flesh', 'skin'], cream: ['heavy', 'whipping', 'fluid'] }
+// and a few have dishes or drinks that carry their name: chocolate is the bar, mozzarella the cheese
+const UNUSUAL_FOR: Record<string, string[]> = { chocolate: ['milk', 'syrup', 'beverage', 'pudding', 'drink', 'cookie', 'cereal', 'mousse', 'topping', 'frosting', 'coated', 'covered', 'dairy', 'fondue'], mozzarella: ['tomato', 'basil'] }
 // how it was made, never what it is
 const PREPARED = new Set(['raw', 'fresh', 'cooked', 'boiled', 'fried', 'baked', 'roasted', 'grilled', 'steamed', 'dried', 'frozen', 'canned', 'ground', 'gekocht', 'gekochtes', 'gekochte', 'gebraten', 'gegrillt', 'gebacken', 'frisch', 'frische', 'rohe', 'roh'])
 const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -305,7 +307,7 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     // the word that names the food: in "2% milk" that is the milk, in "fried egg" the egg
     const head = tokens.find((t) => !/^[\d%.,/]+$/.test(t) && !PREPARED.has(t)) ?? tokens[0]
     const first = whole[0] ?? englishFor(head, locale)[0] ?? head
-    const unusual = UNUSUAL.filter((w) => !key.includes(w.slice(0, 5)) && !first.includes(w.slice(0, 5)))
+    const unusual = [...UNUSUAL, ...(words.length === 1 ? [...new Set([head, first])].flatMap((w) => (Object.hasOwn(UNUSUAL_FOR, w) ? UNUSUAL_FOR[w] : [])) : [])].filter((w) => !key.includes(w.slice(0, 5)) && !first.includes(w.slice(0, 5)))
     const staple = [...STAPLE, ...new Set([head, first].flatMap((w) => (Object.hasOwn(STAPLE_FOR, w) ? STAPLE_FOR[w] : [])))].filter((w) => !key.includes(w))
     // names compared without commas, word by word: "chicken breast" is the start of "Chicken, breast, raw",
     // and "salmon" is not the start of "Salmonberries"
@@ -316,6 +318,8 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     const startsWith = (w: string) => sql`${plain} ~ ${'^' + reEscape(w) + '(s|es)?\\M'}`
     order = [
       sql`(case when ${allTokens} then 1 else 0 end) desc`,
+      // a name known as a whole means that food (or what is called just that): "fromage blanc" before "Cheese, white"
+      ...(whole.length ? [sql`(case when ${like(key)} or ${sql.join(whole.map((a) => sql`(${sql.join(a.split(' ').map(like), sql` and `)})`), sql` or `)} then 1 else 0 end) desc`] : []),
       // among look-alikes the closest first, in coarse steps: "peanut buter" means the butter, not raw peanuts
       sql`(case when ${allTokens} then 1 else round(word_similarity(${key}, ${foods.searchText})::numeric, 1) end) desc`,
       // lifters ask "which of these gives me the most protein for the calories?"
