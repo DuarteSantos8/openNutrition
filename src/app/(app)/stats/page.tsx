@@ -366,6 +366,8 @@ function WeightCard({ weights, goalInfo, user, short, monthName }: { weights: { 
   const last = weights[weights.length - 1]
   const [w, setW] = useState<number | null>(null)
   const [date, setDate] = useState(localISO())
+  // an earlier weigh-in that is being corrected
+  const [fix, setFix] = useState<{ id: string; date: string } | null>(null)
   const target = goalInfo?.kg ?? null
   const fromOpenGym = goalInfo?.source === 'opengym'
   const [goal, setGoal] = useState<number | null>(target ? Math.round(fmt.weightValue(target) * 10) / 10 : null)
@@ -403,6 +405,8 @@ function WeightCard({ weights, goalInfo, user, short, monthName }: { weights: { 
     if (!w) return
     try {
       await api('/api/v1/body-weights', { body: { date, weightKg: toKg(w) } })
+      // it was another day after all: the new one is saved, the old one goes
+      if (fix && fix.date !== date) await api(`/api/v1/body-weights/${fix.id}`, { method: 'DELETE' })
       invalidate('/api/v1/analytics/', '/api/v1/body-weights')
       setLog(false)
       toast(t('common.saved'))
@@ -428,7 +432,7 @@ function WeightCard({ weights, goalInfo, user, short, monthName }: { weights: { 
           <button className="btn sm" style={target ? { color: 'var(--yellow-t)' } : undefined} onClick={() => setGoalOpen(true)}>
             <Icon name={fromOpenGym ? 'repeat' : 'target'} /> {target ? fmt.num(fmt.weightValue(target), 1) : t('insights.goal')}
           </button>
-          <button className="btn sm" onClick={() => { setW(last ? Math.round(fmt.weightValue(last.weightKg) * 10) / 10 : null); setDate(localISO()); setLog(true) }}>
+          <button className="btn sm" onClick={() => { setW(last ? Math.round(fmt.weightValue(last.weightKg) * 10) / 10 : null); setDate(localISO()); setFix(null); setLog(true) }}>
             <Icon name="plus" /> {t('insights.log')}
           </button>
         </div>
@@ -487,12 +491,14 @@ function WeightCard({ weights, goalInfo, user, short, monthName }: { weights: { 
           <div className="sect-b">
             {[...list.data.items].reverse().map((x) => (
               <SwipeRow key={x.id} onDelete={() => removeWeight(x)} deleteLabel={t('common.delete')}>
-              <div className="lrow">
-                <span className="lrow-m">
-                  <span className="lrow-t num">{fmt.weight(x.weightKg)}</span>
-                  <span className="lrow-s">{fmt.date(x.date)}{x.source === 'opengym' ? ' · openGym' : ''}</span>
-                </span>
-                <button className="iconbtn" aria-label={t('common.delete')} onClick={() => removeWeight(x)}><Icon name="trash" /></button>
+              <div className="lrow-quick">
+                <button type="button" className="lrow tap" onClick={() => { setAll(false); setW(Math.round(fmt.weightValue(x.weightKg) * 10) / 10); setDate(x.date); setFix(x); setLog(true) }}>
+                  <span className="lrow-m">
+                    <span className="lrow-t num">{fmt.weight(x.weightKg)}</span>
+                    <span className="lrow-s">{fmt.date(x.date)}{x.source === 'opengym' ? ' · openGym' : ''}</span>
+                  </span>
+                </button>
+                <button className="iconbtn self-center me-2" aria-label={t('common.delete')} onClick={() => removeWeight(x)}><Icon name="trash" /></button>
               </div>
               </SwipeRow>
             ))}

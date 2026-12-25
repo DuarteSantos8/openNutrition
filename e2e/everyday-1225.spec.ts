@@ -133,3 +133,18 @@ test('a supplement of the stack opened by its address keeps its plan', async ({ 
   const item = (await (await page.request.get(`/api/v1/stack?date=${day()}`)).json()).items[0]
   expect(item).toMatchObject({ favourite: true, schedule: { times: ['07:30', '21:00'], servings: 2 } })
 })
+
+test('a weigh-in is corrected by a tap: the number, or the day', async ({ page }) => {
+  await start(page, 'scale')
+  for (const [n, kg] of [[-3, 80], [-1, 97]] as const) expect((await page.request.post('/api/v1/body-weights', { data: { date: day(n), weightKg: kg } })).ok()).toBe(true)
+  const list = async () => ((await (await page.request.get(`/api/v1/body-weights?from=${day(-9)}&to=${day()}`)).json()).items as { date: string; weightKg: number }[]).map((x) => [x.date, x.weightKg])
+  await page.goto('/stats')
+  await page.getByRole('button', { name: 'All weigh-ins' }).click()
+  await page.getByRole('button', { name: /^97/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Log weight' })
+  await sheet.getByRole('textbox', { name: 'Body weight' }).fill('79')
+  await sheet.locator('input[type=date]').fill(day(-2))
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await expect(sheet).toHaveCount(0)
+  expect(await list()).toEqual([[day(-3), 80], [day(-2), 79]])
+})

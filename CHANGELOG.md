@@ -45,6 +45,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - The search in Settings knows everyday words such as dark, backup, weight or log out.
 - The calendar goes as far ahead as you can plan. When you planned something, Today shows the shopping list, and Copy leaves out what you ticked.
 - The pace in the weekly check-in is in pounds when you use pounds, and + on an empty goal weight starts from your last weight.
+- Tap a weigh-in in the list to correct it.
 - With large text on a small phone, names in Daily targets, Meals and Stats are no longer cut off or covered.
 - The + sheet has the foods to eat again as soon as it opens, nothing moves away under your finger.
 - Today shows your food sooner, and Statistics opens faster with a long diary.
