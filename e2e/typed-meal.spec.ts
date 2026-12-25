@@ -10,7 +10,8 @@ async function account(page: Page) {
 }
 const offer = (page: Page) => page.getByRole('button', { name: 'Log it with the amounts' })
 
-test.use({ viewport: { width: 360, height: 740 } })
+// no service worker: it would answer before the test can hold something back
+test.use({ viewport: { width: 360, height: 740 }, serviceWorkers: 'block' })
 
 test('a whole meal typed into the search is one tap from the list to check', async ({ page }) => {
   await account(page)
