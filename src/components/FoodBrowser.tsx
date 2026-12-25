@@ -57,6 +57,9 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
   }
   const done = useRef(false)
   const favs = useApi<{ items: Food[] }>('/api/v1/favourites')
+  // nothing eaten yet: no list to sort or pick from, so the foods to start with move up instead
+  const recent = useApi<{ items: Food[] }>(view === 'recent' && !often ? '/api/v1/foods/recent' : null)
+  const nothingYet = recent.data?.items.length === 0
   const favIds = new Set(favs.data?.items.map((f) => f.id))
   const dq = useDebounced(q.trim(), 220)
   const searching = dq.length >= 2 || !!category
@@ -161,7 +164,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
             <Segmented value={view} onChange={setView} options={views.map((v) => ({ value: v.value, label: <span className="text-[0.8125rem]">{v.label}</span> }))} />
           </div>
           {view === 'categories' && <Categories onPick={setCategory} />}
-          {view === 'recent' && (
+          {view === 'recent' && !nothingYet && (
             <div className="mb-2 flex gap-2 flex-wrap justify-between">
               <div className="flex gap-2" role="group" aria-label={t('add.order')}>
                 <button type="button" className={'chip' + (often ? '' : ' on')} aria-pressed={!often} onClick={() => setOften(false)}>{t('add.order.latest')}</button>

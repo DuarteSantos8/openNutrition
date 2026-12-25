@@ -587,7 +587,8 @@ body:has(.save-bar.show) :is(.app:not(.app-stack), .app-stack > .page, .page-lay
 .wz-ftin .muted + .wz-num-in { margin-left: 10px; }
 .wz-num-in { width: 100%; min-width: 0; background: none; border: none; outline: none; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; color: var(--label); padding: 0; }
 .wz-num-in::placeholder { color: var(--label-4); font-weight: 500; font-size: 1.375rem; }
-/* 178 cm next to two more numbers does not fit a 320 px phone at full size */
+/* 178 cm next to two more numbers does not fit a small phone at full size */
+@media (max-width: 389px) { .wz-num { padding-inline: 10px; } .wz-num-in { font-size: 1.5rem; } }
 @media (max-width: 350px) { .wz-num { padding-inline: 9px; } .wz-num-in { font-size: 1.4rem; } .wz-num-in::placeholder { font-size: 1.2rem; } .wz-nums { gap: 8px; } }
 .wz-num:focus-within { box-shadow: inset 0 0 0 2px var(--acc); }
 .wz-days { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
