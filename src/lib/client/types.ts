@@ -28,7 +28,7 @@ export interface User {
     allergens?: string[]
     seenNews?: string
     accent?: string
-    today?: { order: string[]; hidden: string[] } | null
+    today?: { order: string[]; hidden: string[]; v?: number } | null
     /** lib/overviewLayout.ts */
     overview?: { tiles: string[]; more?: string[]; compact?: false } | null
     stats?: { order: string[]; hidden: string[] } | null

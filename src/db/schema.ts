@@ -81,7 +81,7 @@ export interface UserSettings {
   /** accent colour, one of lib/accent.ts ACCENT_IDS; absent = lime */
   accent?: string
   /** Today's cards (lib/todayLayout.ts): the order and what is switched off; absent or null = the default */
-  today?: { order: string[]; hidden: string[] } | null
+  today?: { order: string[]; hidden: string[]; v?: number } | null
   /** Today's overview card (lib/overviewLayout.ts): extra tiles and the "More nutrients" list; absent or null = the default */
   overview?: { tiles: string[]; more?: string[]; compact?: false; bars?: true } | null
   /** Stats cards (lib/statsLayout.ts), like today */

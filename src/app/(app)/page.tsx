@@ -31,6 +31,8 @@ import { NutrientRows } from '@/components/NutrientRows'
 import { SwipeRow } from '@/components/SwipeRow'
 import { Bar, Empty, ErrorBox, Segmented, Sheet, Skeleton, toast, errorText, Tip } from '@/components/ui'
 import { ApiError, api, invalidate, useApi } from '@/lib/client/api'
+import { shortName } from '@/lib/client/foodName'
+import { foodWaiting } from '@/lib/client/outbox'
 import { addDays, localISO, PLAN_DAYS } from '@/lib/client/format'
 import { useSwipeNav } from '@/lib/client/useSwipeNav'
 import { MEAL_TINT, mealIcon, nutrientIcon } from '@/lib/client/icons'
@@ -205,7 +207,7 @@ export default function TodayPage() {
     }
   }
 
-  async function copyFrom(fromDate: string, fromMeal?: string, toMeal?: string) {
+  const copyFrom = (fromDate: string, fromMeal?: string, toMeal?: string) => onceAtATime(`copy ${date} ${toMeal ?? ''}`, async () => {
     try {
       const r = await api<Logged>('/api/v1/diary/copy', { body: { fromDate, toDate: date, fromMeal, toMeal } })
       invalidate('/api/v1/diary/', '/api/v1/analytics/')
@@ -213,7 +215,7 @@ export default function TodayPage() {
     } catch (e) {
       toast(errorText(e, t), true)
     }
-  }
+  })
 
   // Today's cards by id, drawn in the person's own order (Settings, Look & Today; lib/todayLayout.ts).
   // The default order is the one this screen always had. Getting started and What's new are not
@@ -289,9 +291,9 @@ export default function TodayPage() {
         {/* meals */}
         <div className="sec-t">
           <span className="h-ic"><Icon name="utensils" />{t('dash.meals')}</span>
-          {day.data && day.data.meals.every((m) => m.entries.length === 0) && prevMeals > 0 && (
+          {day.data && day.data.meals.every((m) => m.entries.length === 0) && prevMeals > 0 && !foodWaiting(date) && (
             <button className="btn plain xs" onClick={() => copyFrom(addDays(date, -1))}>
-              <Icon name="repeat" /> {t('meal.repeatYesterday')}
+              <Icon name="repeat" /> {t(date === today ? 'meal.repeatYesterday' : 'meal.likeDayBefore')}
             </button>
           )}
         </div>
@@ -340,7 +342,7 @@ export default function TodayPage() {
                 <span className="plan-tick" aria-hidden="true"><Icon name="check" /></span>
                 <span className="lrow-m">
                   <span className="lrow-t clamp2">{sm.name}</span>
-                  <span className="lrow-s truncate">{t('mplan.planned')} · {sm.items.slice(0, 2).map((i) => i.name.split(',')[0]).join(', ')}{sm.items.length > 2 ? ` +${sm.items.length - 2}` : ''}</span>
+                  <span className="lrow-s truncate">{t('mplan.planned')} · {sm.items.slice(0, 2).map((i) => shortName(i.name)).join(', ')}{sm.items.length > 2 ? ` +${sm.items.length - 2}` : ''}</span>
                 </span>
                 {sm.totals.totals.energy !== undefined && <span className="lrow-v num muted">{fmt.energy(sm.totals.totals.energy)}</span>}
               </button>
@@ -352,8 +354,8 @@ export default function TodayPage() {
             {m.entries.length === 0 && !plan.length && (() => {
               // an empty meal offers what was eaten there the day before: one tap, done
               const was = prev.data?.meals.find((x) => x.id === m.id)
-              if (!was?.entries.length) return null
-              const names = was.entries.map((e) => e.name.split(',')[0]).slice(0, 2).join(', ') + (was.entries.length > 2 ? ` +${was.entries.length - 2}` : '')
+              if (!was?.entries.length || foodWaiting(date, m.id)) return null
+              const names = was.entries.map((e) => shortName(e.name)).slice(0, 2).join(', ') + (was.entries.length > 2 ? ` +${was.entries.length - 2}` : '')
               return (
                 <button className="lrow tap meal-again" onClick={() => copyFrom(addDays(date, -1), m.id, m.id)}>
                   <span className="meal-again-i" aria-hidden="true"><Icon name="repeat" /></span>
@@ -385,7 +387,7 @@ export default function TodayPage() {
                 <span className="meal-again-i" aria-hidden="true"><Icon name="plus" /></span>
                 <span className="lrow-m">
                   <span className="lrow-t clamp2">{c.name}</span>
-                  <span className="lrow-s truncate">{t('meal.usuallyWith', { name: c.with.split(',')[0], amount: c.unit === 'g' || c.unit === 'ml' ? fmt.grams(c.amount, c.unit) : `${fmt.num(c.amount)} ×` })}</span>
+                  <span className="lrow-s truncate">{t('meal.usuallyWith', { name: shortName(c.with), amount: c.unit === 'g' || c.unit === 'ml' ? fmt.grams(c.amount, c.unit) : `${fmt.num(c.amount)} ×` })}</span>
                 </span>
                 {c.energy !== null && <span className="lrow-v num muted">{fmt.energy(c.energy)}</span>}
               </button>
@@ -885,7 +887,7 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
   const meal = day?.meals.find((m) => m.id === mealId)
   if (!meal) return null
   // two lunches called "Lunch" look the same in the list: what is in it says more
-  const suggested = meal ? [...new Set(meal.entries.map((e) => e.name.split(',')[0].trim()))].slice(0, 2).join(', ').slice(0, 80) || meal.name : ''
+  const suggested = meal ? [...new Set(meal.entries.map((e) => shortName(e.name)))].slice(0, 2).join(', ').slice(0, 80) || meal.name : ''
   async function save() {
     if (!meal || !meal.entries.length) return
     try {

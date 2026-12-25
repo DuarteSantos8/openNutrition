@@ -3,7 +3,7 @@
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { recipeIngredients, recipes, type FoodSnapshot } from '@/db/schema'
+import { diaryEntries, recipeIngredients, recipes, type FoodSnapshot } from '@/db/schema'
 import { computeRecipe, nutrientsFor, type RecipeResult } from '@/lib/nutrients/calc'
 import { HttpError, notFound } from '@/server/http'
 import { fetchPublicText } from '@/server/publicFetch'
@@ -113,10 +113,28 @@ export async function listRecipes(db: Db, userId: string) {
   const rs = await db.select().from(recipes).where(eq(recipes.userId, userId)).orderBy(desc(recipes.updatedAt))
   if (!rs.length) return []
   const ings = await db.select().from(recipeIngredients).where(inArray(recipeIngredients.recipeId, rs.map((r) => r.id)))
+  // how much of each was logged last, so half a portion again is one tap
+  const logged = await db
+    .selectDistinctOn([diaryEntries.recipeId], { recipeId: diaryEntries.recipeId, amount: diaryEntries.amount, unit: diaryEntries.unit })
+    .from(diaryEntries)
+    .where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.recipeId, rs.map((r) => r.id))))
+    .orderBy(diaryEntries.recipeId, desc(diaryEntries.createdAt))
+  const lastOf = new Map(logged.map((l) => [l.recipeId, { amount: l.amount, unit: l.unit }]))
   return rs.map((r) => {
     const own = ings.filter((i) => i.recipeId === r.id).sort((a, b) => a.position - b.position)
-    return recipeDto(r, own)
+    const last = lastOf.get(r.id)
+    return { ...recipeDto(r, own), ...(last && canLog(r, own, last) ? { last } : {}) }
   })
+}
+
+/** Grams logged while the recipe had a weight say nothing once that weight is gone. */
+function canLog(r: Recipe, ings: RecipeIngredient[], q: { amount: number; unit: string }) {
+  try {
+    nutrientsFor(recipeNutrition(r, ings).basis, q)
+    return true
+  } catch {
+    return false
+  }
 }
 
 export async function deleteRecipe(db: Db, userId: string, id: string) {

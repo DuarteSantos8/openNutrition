@@ -220,7 +220,7 @@ export const updateMeSchema = z.object({
       accent: z.enum(ACCENT_IDS).optional(),
       /** Today's cards: order and what is switched off; unknown ids are dropped, null goes back to the default */
       today: z
-        .object({ order: z.array(z.string().max(24)).max(24), hidden: z.array(z.string().max(24)).max(24) })
+        .object({ order: z.array(z.string().max(24)).max(24), hidden: z.array(z.string().max(24)).max(24), v: z.number().int().optional() })
         .transform((v) => cleanToday(v))
         .nullable()
         .optional(),

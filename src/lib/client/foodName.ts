@@ -20,6 +20,9 @@ export function foodName(f: { name: string; source: string; names?: Partial<Reco
   return localName(f.names, locale) ?? (f.source === 'usda' ? tidyName(f.name) : f.name)
 }
 
+/** "Oats, rolled, raw" is "Oats"; the comma in "Milk 3,5%" belongs to its number. */
+export const shortName = (name: string) => name.split(/,(?!\d)/)[0].trim()
+
 export function tidyName(name: string): string {
   let s = name
   for (const re of NOISE) s = s.replace(re, '')

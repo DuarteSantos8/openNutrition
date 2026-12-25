@@ -110,6 +110,25 @@ test('the + on a recipe logs one portion and stays on the list', async () => {
   await undo()
 })
 
+test('half a portion of a recipe: the + offers half again', async () => {
+  await page.goto(`/add?date=${today}&meal=dinner`)
+  await page.getByRole('radio', { name: 'Recipes' }).click()
+  await page.getByRole('button', { name: /^Lentil stew/ }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('textbox', { name: 'Amount' }).first().fill('0.5')
+  await sheet.getByRole('button', { name: /^Log\b/ }).click()
+  await page.goto(`/add?date=${today}&meal=dinner`)
+  await page.getByRole('radio', { name: 'Recipes' }).click()
+  await page.getByRole('button', { name: 'Log Lentil stew: 0.5 × serving' }).click()
+  const dinner = async () => {
+    const d = (await (await page.request.get(`/api/v1/diary/${today}`)).json()) as { meals: { id: string; entries: { id: string; nutrients: { energy: number } }[] }[] }
+    return d.meals.find((m) => m.id === 'dinner')!.entries
+  }
+  await expect.poll(async () => (await dinner()).map((e) => Math.round(e.nutrients.energy))).toEqual([175, 175])
+  // leave the day as it was
+  for (const e of await dinner()) await page.request.delete(`/api/v1/diary/entries/${e.id}`)
+})
+
 test('a quick entry with a wrong number is corrected from the diary', async () => {
   await page.request.post('/api/v1/diary/entries', { data: { date: today, mealSlot: 'snacks', custom: { name: 'Cak', nutrients: { energy: 40, fibre: 2 } }, amount: 1, unit: 'serving', sourceKind: 'custom', estimated: true } })
   await page.goto('/')

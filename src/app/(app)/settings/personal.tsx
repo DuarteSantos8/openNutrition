@@ -14,7 +14,7 @@ import { useHasPlugin } from '@/lib/client/native'
 import { allowNativeReminders, syncNativeReminders } from '@/lib/client/nativeReminders'
 import { ensurePush, pushSupported } from '@/lib/client/push'
 import type { StackItem, Targets, User } from '@/lib/client/types'
-import { TODAY_ALWAYS, TODAY_CARDS, isDefaultToday, moveCard, todayHidden, todayOrder, type TodayCard, type TodayId } from '@/lib/todayLayout'
+import { TODAY_ALWAYS, TODAY_CARDS, cleanToday, isDefaultToday, moveCard, todayHidden, todayOrder, type TodayCard, type TodayId } from '@/lib/todayLayout'
 import type { MessageKey } from '@/i18n'
 import { hasBars, MAX_MORE, MAX_TILES, OVERVIEW_TILES, cleanOverview, isDefaultOverview, isMoreCode, moreNutrients, moveItem, overviewTiles, type OverviewConf, type OverviewTile, isCompact } from '@/lib/overviewLayout'
 import { NUTRIENTS, type NutrientCode, type NutrientGroup } from '@/lib/nutrients/registry'
@@ -166,7 +166,8 @@ export function TodaySettingsPage() {
   const listed = order.filter((id) => id !== 'fasting' || !!user.settings.fasting?.enabled)
   const name = (id: TodayId) => t(`today.custom.card.${id}` as MessageKey)
 
-  function save(next: { order: TodayCard[]; hidden: TodayId[] } | null) {
+  function save(to: { order: TodayCard[]; hidden: TodayId[] } | null) {
+    const next = to && cleanToday({ ...to, v: 2 })
     setConf(next)
     return patch({ settings: { today: next } })
   }

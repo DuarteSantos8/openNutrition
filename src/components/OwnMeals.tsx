@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { useApp } from './AppProvider'
-import { onceAtATime, type SheetFood } from './FoodSheet'
+import { onceAtATime, portionOf, type SheetFood } from './FoodSheet'
 import Icon from './Icon'
 import { Macros } from './Macros'
 import { TagField, useKnownTags } from './TagField'
@@ -24,6 +24,8 @@ interface RecipeDto {
   /** missing in an answer the device cached before there were tags */
   tags?: string[]
   ingredients?: { name: string }[]
+  /** how much was logged last time; an older server does not say */
+  last?: { amount: number; unit: string }
   nutrition: { perServing: Food['nutrients']; weightG: number | null; flags: Food['nutrientFlags'] }
 }
 interface SavedMealDto {
@@ -41,7 +43,7 @@ const SEARCH_FROM = 9
 const FIRST_HITS = 4
 
 function RecipeRow({ r, date, meal, onPick }: { r: RecipeDto; date: string; meal: string; onPick: (f: SheetFood) => void }) {
-  const { t, fmt } = useApp()
+  const { t, fmt, user } = useApp()
   const n = r.nutrition
   const food: SheetFood = {
     foodId: null,
@@ -55,12 +57,17 @@ function RecipeRow({ r, date, meal, onPick }: { r: RecipeDto; date: string; meal
       : { basisUnit: 'serving', nutrients: n.perServing, flags: n.flags, servings: [{ id: 'portion', label: t('recipe.perPortion'), quantity: 1, unit: 'serving' }], defaultServingId: 'portion' },
     license: null,
     attribution: t('source.recipe'),
+    last: r.last ?? null,
   }
-  /** the + is one portion, as the row says */
+  /** the + is what the row says: as much as last time, else one portion */
+  const again = r.last ?? { amount: 1, unit: 'serving:portion' }
+  const whole = again.amount === 1 && again.unit.startsWith('serving')
+  const p = whole ? { label: t('recipe.perPortion'), nutrients: n.perServing } : portionOf(food.basis, again, t, user.unitSystem === 'imperial')
+  const label = whole || !again.unit.startsWith('serving') ? p.label : `${Math.round(again.amount * 100) / 100} × ${t('common.serving')}`
   const log = () => onceAtATime(r.id, async () => {
     try {
-      const made = await api<Logged>('/api/v1/diary/entries', { hint: { name: r.name, nutrients: n.perServing }, body: { date, mealSlot: meal, recipeId: r.id, amount: 1, unit: 'serving:portion', sourceKind: 'recipe' } })
-      invalidate('/api/v1/diary/', '/api/v1/analytics/')
+      const made = await api<Logged>('/api/v1/diary/entries', { hint: { name: r.name, nutrients: p.nutrients }, body: { date, mealSlot: meal, recipeId: r.id, ...again, sourceKind: 'recipe' } })
+      invalidate('/api/v1/diary/', '/api/v1/analytics/', '/api/v1/recipes')
       undoToast([made], t('add.logged', { name: r.name }), t)
     } catch (e) {
       toast(errorText(e, t), true)
@@ -71,11 +78,11 @@ function RecipeRow({ r, date, meal, onPick }: { r: RecipeDto; date: string; meal
       <button className="lrow tap" onClick={() => onPick(food)}>
         <span className="lrow-m">
           <span className="lrow-t">{r.name}</span>
-          <Macros n={n.perServing} lead={n.perServing.energy !== undefined ? fmt.energy(n.perServing.energy) : '?'} after={t('recipe.perPortion')} />
+          <Macros n={p.nutrients} lead={p.nutrients.energy !== undefined ? fmt.energy(p.nutrients.energy) : '?'} after={label} />
         </span>
       </button>
       <Link className="iconbtn !bg-transparent self-center" href={`/recipes/${r.id}`} aria-label={t('common.edit')}><Icon name="pencil" /></Link>
-      <button className="quick-add" onClick={() => void log()} aria-label={t('add.logName', { name: r.name, amount: t('recipe.perPortion') })}><Icon name="plus" /></button>
+      <button className="quick-add" onClick={() => void log()} aria-label={t('add.logName', { name: r.name, amount: label })}><Icon name="plus" /></button>
     </div>
   )
 }

@@ -18,6 +18,7 @@ const READABLE_API = [
   /^\/api\/v1\/analytics\/(history|rings)/,
   /^\/api\/v1\/foods\/(recent|categories)$/,
   /^\/api\/v1\/favourites$/,
+  /^\/api\/v1\/body-weights$/,
   /^\/api\/v1\/(saved-meals|recipes)$/,
   /^\/api\/v1\/integration\/opengym\/training/,
   /^\/api\/v1\/ai\/status$/,
