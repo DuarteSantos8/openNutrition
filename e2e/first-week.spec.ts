@@ -140,6 +140,7 @@ test('the recipe tutorial waits for amounts and more ingredients, and goes back'
   const card = page.locator('.tour-card')
   for (const id of ['r-intro', 'r-name', 'r-servings', 'r-link']) {
     await step(id)
+    if (id === 'r-name') await page.locator('#r-name').fill('Tutorial rice')
     await card.getByRole('button', { name: 'Next' }).click()
   }
   await step('r-add')
