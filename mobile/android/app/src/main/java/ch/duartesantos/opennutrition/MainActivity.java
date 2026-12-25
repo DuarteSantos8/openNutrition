@@ -57,7 +57,9 @@ public class MainActivity extends BridgeActivity {
                         return;
                     }
                     // an open sheet closes first; a page that does not answer (still loading, an older
-                    // server) must not swallow the button, so back goes on without it after a moment
+                    // server) must not swallow the button, so back goes on without it after a moment.
+                    // The page gets less time than that: answering late it does nothing, or a busy phone
+                    // would close the sheet and leave the page with one press.
                     final boolean[] done = { false };
                     final Runnable leave = () -> {
                         if (done[0]) return;
@@ -65,8 +67,9 @@ public class MainActivity extends BridgeActivity {
                         if (webView.canGoBack()) webView.goBack();
                         else moveTaskToBack(true);
                     };
-                    webView.postDelayed(leave, 400);
-                    webView.evaluateJavascript("!!(window.__onBack&&window.__onBack())", closed -> {
+                    webView.postDelayed(leave, 2000);
+                    long until = System.currentTimeMillis() + 1500;
+                    webView.evaluateJavascript("Date.now()<" + until + "&&!!(window.__onBack&&window.__onBack())", closed -> {
                         if (done[0]) return;
                         webView.removeCallbacks(leave);
                         if ("true".equals(closed)) done[0] = true;
