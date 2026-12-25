@@ -165,7 +165,8 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
           </div>
           {view === 'categories' && <Categories onPick={setCategory} />}
           {view === 'recent' && !nothingYet && (
-            <div className="mb-2 flex gap-2 flex-wrap justify-between">
+            // their place is kept while it loads, so they neither flash up nor push the list down
+            <div className={'mb-2 flex gap-2 flex-wrap justify-between' + (!often && recent.loading ? ' invisible' : '')}>
               <div className="flex gap-2" role="group" aria-label={t('add.order')}>
                 <button type="button" className={'chip' + (often ? '' : ' on')} aria-pressed={!often} onClick={() => setOften(false)}>{t('add.order.latest')}</button>
                 <button type="button" className={'chip' + (often ? ' on' : '')} aria-pressed={often} onClick={() => setOften(true)}>{t('add.order.often')}</button>

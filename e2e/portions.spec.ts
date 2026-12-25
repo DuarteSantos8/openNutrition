@@ -41,9 +41,10 @@ test('pick several foods and log them with one button', async ({ page }) => {
   expect(r.status()).toBe(201)
   await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true } } })
   await page.goto('/add?meal=lunch')
-  await page.getByRole('button', { name: 'Pick several' }).click()
+  // nothing eaten yet, so there is no list to pick from: the button comes with the first search
   const search = page.getByPlaceholder('Search foods and brands')
   await search.fill('banana')
+  await page.getByRole('button', { name: 'Pick several' }).click()
   await page.locator('button.lrow', { hasText: 'Banana' }).first().click()
   await search.fill('oats rolled')
   await page.locator('button.lrow', { hasText: 'Oats' }).first().click()
