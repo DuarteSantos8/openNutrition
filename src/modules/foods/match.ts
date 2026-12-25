@@ -3,9 +3,10 @@
 // the same search people use, so results are as good (and as fast) as typing it in.
 import type { Db } from '@/db'
 import { nutrientsFor } from '@/lib/nutrients/calc'
-import { parseIngredientLine, slicesIn } from '@/lib/import/recipe'
+import { parseIngredientLine } from '@/lib/import/recipe'
 import { basisFromSnapshot, snapshotFromFood } from '../diary/snapshot'
 import { foodDto, searchFoods, type Food, type SearchInput } from './service'
+import { pieceOf } from './piece'
 import { englishFor } from './terms'
 import { searchKey } from './text'
 
@@ -21,31 +22,6 @@ const eatenCooked = (food: string, locale?: string) => {
   return !!en && EATEN_COOKED.test(en) && !NOT_BOILED.test(en)
 }
 
-// what a count never means: "10 grapes" are no ten cups, "2 eggs" no two ounces
-const MEASURE = /(?<!\p{L})(cups?|tbsp|tsp|tablespoons?|teaspoons?|fl\.? oz|oz|ounces?|lbs?|pounds?|ml|cl|dl|quart|pint|gallon|inch|cubic|guideline|calorie|nlea|reference|tassen?|el|tl|esslöffel|teelöffel|tasses?|cuillères?|tazz[ae]|cucchiai\w*|tazas?|cucharad\w*|xícaras?|chávenas?|colher\w*)(?!\p{L})|^\s*\d+([.,]\d+)?\s*(g|kg)\b/iu
-const PART = /(?<!\p{L})(slices?|pieces?|scheiben?|tranches?|fett[ae]|rebanadas?|fatias?|wedges?|halves|half|quarter)(?!\p{L})/iu
-const BIT = /(?<!\p{L})(strips?|rings?|sticks?|sections?|sprigs?|leaf|leaves|mini|miniature|bite[- ]size|silver dollar|snack[- ]size|cherry|single serving|package|pot)(?!\p{L})/iu
-const LARGE = /(?<!\p{L})(large|big|gross|grosse[ns]?|große[ns]?|grande?s?)(?!\p{L})/iu
-const SMALL = /(?<!\p{L})(small|little|klein|kleine[ns]?|petite?s?|piccol[aoei]|pequeñ[ao]s?|pequen[ao]s?)(?!\p{L})/iu
-
-/** The serving one of this food is: the size that was named, else an everyday one. None: the person is asked, not a cup guessed. */
-function pieceOf(hit: Food, line: string) {
-  // drinks come by the cup, can or bottle
-  const drink = hit.servings.some((s) => /fl\.? oz/i.test(s.label)) && hit.servings.find((s) => /^\s*1 (cup|mug|glass)(?!\p{L})(?! of)|^\s*1 (can|bottle)(?!\p{L})/iu.test(s.label))
-  if (drink) return drink
-  // the usual size of an egg is large, of everything else medium
-  const egg = /^eggs?(?!\p{L})/iu.test(hit.name)
-  const rank = (label: string) => {
-    if (MEASURE.test(label)) return /container|can|bottle/i.test(label) && /oz|ml/i.test(label) ? 4 : 99
-    if (BIT.test(label)) return 99
-    const big = LARGE.test(label), little = SMALL.test(label), extra = /extra|jumbo|thin|thick/i.test(label)
-    const size = LARGE.test(line) ? big && !extra : SMALL.test(line) ? little && !extra : egg ? big && !extra : /medium|regular|personal/i.test(label)
-    return (PART.test(label) ? 5 : /serving|portion/i.test(label) ? 3 : 0) + (size ? 0 : !big && !little && !extra ? 1 : extra ? 3 : 2)
-  }
-  const best = hit.servings.map((s) => ({ s, r: rank(s.label) })).sort((a, b) => a.r - b.r)[0]
-  return best && best.r < 99 ? best.s : undefined
-}
-
 /** `plate`: the line describes food as eaten (describe your meal), not a recipe ingredient. `mine`: only the person's own foods. */
 export async function matchLine(db: Db, userId: string, line: string, opts: { plate?: boolean; locale?: string; mine?: boolean } = {}) {
   const p = parseIngredientLine(line)
@@ -55,7 +31,12 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
   const cookedFirst = opts.plate && eatenCooked(p.food, opts.locale) && !SAYS_RAW.test(line)
   const cooked = cookedFirst ? await find(`${p.food} cooked`) : undefined
   // without cooked rice in the catalogue, that finds a cooked steak
-  const found = (cooked && isMainly(cooked, p.food, opts.locale) ? cooked : undefined) ?? (await find(p.food))
+  let found = cooked && isMainly(cooked, p.food, opts.locale) ? cooked : undefined
+  // "1 potato": cooked potato "as ingredient" has no piece, the potato itself does
+  if (!found || (p.amount !== null && !p.unit && !pieceOf(found, line, p.slices))) {
+    const plain = await find(p.food)
+    if (!found || (plain && isMainly(plain, p.food, opts.locale) && pieceOf(plain, line, p.slices))) found = plain
+  }
   const hit = found && reliable(found, p.food) ? found : undefined
   let amount: number | null = null
   let unit = 'g'
@@ -70,10 +51,15 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
       }
     }
     // "3 eggs": a count means the food's own piece, if it has one
-    const piece = p.slices ? (hit.servings.find((s) => slicesIn(s.label) && /medium|regular/i.test(s.label)) ?? hit.servings.find((s) => slicesIn(s.label) && !BIT.test(s.label) && !/crust not eaten|thin/i.test(s.label)) ?? hit.servings.find((s) => slicesIn(s.label))) : pieceOf(hit, line)
-    const count = p.slices && piece ? Math.round((p.amount / slicesIn(piece.label)!) * 100) / 100 : p.amount
+    const piece = p.unit ? null : pieceOf(hit, line, p.slices)
+    const count = piece ? Math.round((p.amount / piece.per) * 100) / 100 : p.amount
+    // "1 cup of milk" where a cup is one of its portions
+    const cup = p.unit === 'cup' ? (hit.servings.find((s) => /^\s*1 cup\s*(, cooked|\(.*\))?$/i.test(s.label)) ?? null) : null
+    const kcal = piece ? ((hit.nutrients.energy ?? 0) * piece.serving.quantity * count) / 100 : 0
     if (p.unit && fits(p.unit, p.amount)) [amount, unit] = [p.amount, p.unit]
-    else if (!p.unit && piece && fits(`serving:${piece.id}`, count)) [amount, unit] = [count, `serving:${piece.id}`]
+    else if (cup && fits(`serving:${cup.id}`, p.amount)) [amount, unit] = [p.amount, `serving:${cup.id}`]
+    // several of something for more than a day's food: rather the wrong food or portion than a meal, so the person is asked
+    else if (piece && !(p.amount > 1 && hit.basisUnit !== 'serving' && kcal > 1500) && fits(`serving:${piece.serving.id}`, count)) [amount, unit] = [count, `serving:${piece.serving.id}`]
     else if (!p.unit && !p.slices && hit.basisUnit === 'serving' && hit.servings[0]) [amount, unit] = [p.amount, `serving:${hit.servings[0].id}`]
   }
   return { line, query: p.food, food: hit ? foodDto(hit) : null, amount, unit }

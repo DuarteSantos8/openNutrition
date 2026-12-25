@@ -90,7 +90,7 @@ it('a counted food is that many pieces, never cups', async () => {
     ['Grapes, raw', { '1 cup': 150, '1 grape': 7 }],
     ['Carrots, raw', { '1 cup grated': 110, '1 slice': 3, '1 strip medium': 4, '1 small (5-1/2" long)': 50, '1 medium': 61, '1 large': 72 }],
     ['Salmon, raw', { '1 cup': 135, '1 oz': 28 }],
-    ['Coffee, brewed', { '1 fl oz': 30, '1 large': 600, '1 cup (8 fl oz)': 240 }],
+    ['Coffee, brewed', { '1 fl oz': 30, '1 small': 360, '1 large': 600, '1 cup (8 fl oz)': 240 }],
     ['Bread, white', { '1 slice, crust not eaten': 13, '1 large or thick slice': 43, '1 medium or regular slice': 28 }],
   ]
   await upsertFoods(k.db, FOODS.map(([name, m], i) => ({ ...base, servings: of(m), source: 'usda', sourceId: `c${i}`, name })) as NormalizedFood[])
@@ -106,6 +106,9 @@ it('a counted food is that many pieces, never cups', async () => {
   expect(await grams('2 grosse Karotten', 'de')).toBe(144)
   expect(await grams('1 coffee')).toBe(240)
   expect(await grams('2 slices of bread')).toBe(56)
+  expect(await grams('1 large coffee')).toBe(600)
+  expect(await grams('1 kleiner Kaffee', 'de')).toBe(360)
+  expect(await grams('a dozen eggs')).toBe(600)
   // it has no piece: the person says how much
   expect(await grams('1 salmon')).toBe(null)
   await k.close()

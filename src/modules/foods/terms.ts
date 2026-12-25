@@ -5,6 +5,7 @@ import { ZH_HANT } from './terms-zh'
 // "Vollmilch") still finds "Oats", "Chicken breast", "Milk, whole". Keys are search keys
 // (lowercase, accents removed: "käse" -> "kase"); "ae/oe/ue" spellings are looked up too.
 const DE: Record<string, string[]> = {
+  brezel: ['pretzel soft'], brezeln: ['pretzel soft'],
   // grains, bread, pasta
   haferflocken: ['oats'], hafer: ['oats'], musli: ['muesli', 'granola'], granola: ['granola'], cornflakes: ['corn flakes'],
   brot: ['bread'], vollkornbrot: ['bread whole wheat'], toast: ['bread white', 'toast'], brotchen: ['roll'], semmel: ['roll'], weggli: ['roll'], gipfeli: ['croissant'], gipfel: ['croissant'],
@@ -62,6 +63,7 @@ const ROMANCE: Record<string, string[]> = {
   weisse_bohnen: ['beans white'], chocolate_preto: ['chocolate dark'], chocolate_meio_amargo: ['chocolate dark'], champinones: ['mushrooms'], champinon: ['mushrooms'], abobrinha: ['zucchini'], abobrinhas: ['zucchini'],
   yogur_griego_natural: ['yogurt greek plain'], iogurte_grego_natural: ['yogurt greek plain'], yaourt_grec_nature: ['yogurt greek plain'], yogurt_greco_bianco: ['yogurt greek plain'], griechischer_joghurt_nature: ['yogurt greek plain'], feijao_preto: ['beans black'], feijoes_pretos: ['beans black'], fagioli_bianchi: ['beans white'], fagioli_neri: ['beans black'], frijoles_negros: ['beans black'], au_four: ['baked'], vapeur: ['steamed', 'boiled'], al_horno: ['baked'], al_forno: ['baked'], al_vapor: ['steamed', 'boiled'], al_vapore: ['steamed', 'boiled'], desnatado: ['nonfat', 'skim'], desnatada: ['nonfat', 'skim'], scremato: ['nonfat', 'skim'], ecreme: ['nonfat', 'skim'],
   the_vert: ['tea green'], te_verde: ['tea green'], cha_verde: ['tea green'], gruner_tee: ['tea green'], the_noir: ['tea black'], te_negro: ['tea black'], cha_preto: ['tea black'], te_nero: ['tea black'], schwarzer_tee: ['tea black'], the_a_la_menthe: ['tea herbal'], te_de_menta: ['tea herbal'], te_alla_menta: ['tea herbal'], cha_de_menta: ['tea herbal'], cha_de_hortela: ['tea herbal'], pfefferminztee: ['tea herbal'], tisane: ['tea herbal'], tisana: ['tea herbal'], infusion: ['tea herbal'], the_glace: ['tea iced'], te_helado: ['tea iced'], te_freddo: ['tea iced'], cha_gelado: ['tea iced'], pimienta_negra: ['spices pepper black'], pimenta_preta: ['spices pepper black'], pimenta_do_reino: ['spices pepper black'], schwarzer_pfeffer: ['spices pepper black'], poivre_noir: ['spices pepper black'], pepe_nero: ['spices pepper black'], pimienta_blanca: ['spices pepper white'], pimenta_branca: ['spices pepper white'], weisser_pfeffer: ['spices pepper white'], poivre_blanc: ['spices pepper white'], pepe_bianco: ['spices pepper white'], pfefferminze: ['peppermint'], maionese: ['mayonnaise'], mayonesa: ['mayonnaise'], papas_fritas: ['potato french fries'], patate_dolci: ['sweet potato'], patata_dolce: ['sweet potato'], pizza_au_four: ['pizza'], pizza_al_forno: ['pizza'], pizza_al_horno: ['pizza'],
+  cornetto: ['croissant'],
   spiegeleier: ['egg fried'], ruhreier: ['egg scrambled'], oeuf_au_plat: ['egg fried'], oeufs_au_plat: ['egg fried'], oeufs_brouilles: ['egg scrambled'], uova_strapazzate: ['egg scrambled'], uovo_fritto: ['egg fried'], uova_fritte: ['egg fried'], huevo_frito: ['egg fried'], huevos_fritos: ['egg fried'], huevos_revueltos: ['egg scrambled'], ovo_frito: ['egg fried'], ovos_fritos: ['egg fried'], ovos_estrelados: ['egg fried'], ovos_mexidos: ['egg scrambled'],
   dunkle_schokolade: ['chocolate dark'], joghurt_nature: ['yogurt plain'], jogurt_nature: ['yogurt plain'], naturjoghurt: ['yogurt plain'], joghurt_natur: ['yogurt plain'], kaffee_mit_milch: ['coffee latte'],
   yaourt_nature: ['yogurt plain'], yaourt_grec: ['yogurt greek'], pommes_de_terre: ['potato'], haricots_verts: ['beans snap green'], haricots_rouges: ['kidney beans'], haricots_blancs: ['beans white'],
@@ -227,8 +229,8 @@ export function chineseFor(run: string): string[] {
 // British and Australian words for foods the records name in American English
 const BRITISH: Record<string, string[]> = {
   prawn: ['shrimp'], prawns: ['shrimp'], mince: ['ground'], minced: ['ground'], rocket: ['arugula'], coriander: ['coriander', 'cilantro'], beetroot: ['beets'], porridge: ['oatmeal', 'oats'], swede: ['rutabaga'],
-  sultanas: ['raisins'], crisps: ['potato chips'], gherkin: ['pickles'], gherkins: ['pickles'], capsicum: ['peppers sweet'], wholemeal: ['whole wheat'], eggs: ['egg'], donut: ['doughnut'], donuts: ['doughnut'], skimmed: ['skim'], mayo: ['mayonnaise'], tinned: ['canned'], cornflour: ['cornstarch'],
-  gammon: ['ham'], coke: ['cola'], mangetout: ['peas edible-podded', 'snow peas'], houmous: ['hummus'], yoghurt: ['yogurt'], yoghurts: ['yogurt'], sweetcorn: ['corn sweet'], treacle: ['molasses'],
+  sultanas: ['raisins'], crisps: ['potato chips'], gherkin: ['pickles'], gherkins: ['pickles'], capsicum: ['peppers sweet'], wholemeal: ['whole wheat'], eggs: ['egg'], sausages: ['sausage'], burritos: ['burrito'], thighs: ['thigh'], drinks: ['drink'], donut: ['doughnut'], donuts: ['doughnut'], skimmed: ['skim'], mayo: ['mayonnaise'], tinned: ['canned'], cornflour: ['cornstarch'],
+  gammon: ['ham'], coke: ['soft drink cola'], yolks: ['yolk'], mangetout: ['peas edible-podded', 'snow peas'], houmous: ['hummus'], yoghurt: ['yogurt'], yoghurts: ['yogurt'], sweetcorn: ['corn sweet'], treacle: ['molasses'],
 }
 // the single words of these lists, by language, for a word that is one letter off (before they are merged below)
 const singles = (words: string[]) => words.map((w) => w.replace(/_$/, '')).filter((w) => /^[a-z]{4,}$/.test(w))
@@ -293,8 +295,6 @@ export function englishFor(token: string, locale?: string): string[] {
   // a Chinese run is looked up whole: "鸡胸肉" finds 鸡胸肉, then 鸡胸
   if (locale && /^zh(-|$)/i.test(locale) && HAN.test(token)) return chineseFor(token)
   const known = DE[token] ?? DE[plain(token)]
-  // the records say "Sausage, beef": more than one of them is the same food
-  if (!known && (!locale || locale === 'en') && /^[a-z]{5,}s$/.test(token) && !/(oes|ies|ches|shes|ss|us|is)$/.test(token)) return [token.slice(0, -1)]
   if (known || !locale || locale === 'en' || locale === 'vi') return known ?? []
   const other = otherNumber(token).find((w) => DE[w])
   return other ? DE[other] : []
