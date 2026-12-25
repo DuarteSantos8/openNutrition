@@ -10,6 +10,7 @@ const NAMES = [
   'Peanuts, raw', 'Peanut butter, smooth style', 'Milk, reduced fat, fluid, 2% milkfat', 'Hot chocolate, made with 2% milk', 'Shrimp, raw', 'Fried eggplant', 'Egg, whole, cooked, fried',
   'Mushrooms, white, raw', 'Watermelon, raw', 'Fast foods, beef sandwich, plain', 'Strawberries, raw', 'Pâté de foie, canned', 'Potato, raw', 'Apple, raw', 'Pasta, cooked',
   'Oats, whole grain, rolled', 'Oat milk, plain', 'Flour, oat, whole grain', 'Cheese, oaxaca, solid', 'Chicken, drumstick, meat only, cooked, braised', 'Tuna, meat only',
+  'Syrup, maple', 'Beef, cured, breakfast strips', 'Tomto crackers',
   'Pan Dulce, no topping', 'Bread, whole wheat', 'Rice, black, unenriched, raw', 'Rice, white, long grain, raw',
 ]
 beforeAll(async () => {
@@ -25,6 +26,11 @@ const first = async (q: string, locale: string) => (await searchFoods(h.db, id, 
 describe('food search, the words people type', () => {
   it.each([
     ['peanut buter', 'en', 'Peanut butter, smooth style'],
+    // one letter off, although "aple" is in "maple" and "cured, breakfast" is like "bred"
+    ['aple', 'en', 'Apple, raw'],
+    ['bred', 'en', 'Bread, whole wheat'],
+    // something here is called just that
+    ['tomto', 'en', 'Tomto crackers'],
     ['2% milk', 'en', 'Milk, reduced fat, fluid, 2% milkfat'],
     ['prawns', 'en', 'Shrimp, raw'],
     ['fried egg', 'en', 'Egg, whole, cooked, fried'],

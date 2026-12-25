@@ -206,6 +206,11 @@ const BRITISH: Record<string, string[]> = {
   sultanas: ['raisins'], crisps: ['potato chips'], gherkin: ['pickles'], gherkins: ['pickles'], capsicum: ['peppers sweet'], wholemeal: ['whole wheat'], skimmed: ['skim', 'nonfat'], tinned: ['canned'], cornflour: ['cornstarch'],
   gammon: ['ham'], coke: ['cola'], mangetout: ['peas edible-podded', 'snow peas'], houmous: ['hummus'], yoghurt: ['yogurt'], yoghurts: ['yogurt'], sweetcorn: ['corn sweet'], treacle: ['molasses'],
 }
+// the single words of these lists, by language, for a word that is one letter off (before they are merged below)
+const singles = (words: string[]) => words.map((w) => w.replace(/_$/, '')).filter((w) => /^[a-z]{4,}$/.test(w))
+const EN_WORDS = singles([...[DE, ROMANCE, BRITISH].flatMap((d) => Object.values(d).flatMap((v) => v.flatMap((x) => x.split(' ')))), ...Object.keys(BRITISH)])
+const SPELL = { en: new Set(EN_WORDS), de: new Set([...singles(Object.keys(DE)), ...EN_WORDS]), romance: new Set(singles(Object.keys(ROMANCE))) }
+
 for (const [k, v] of Object.entries(BRITISH)) DE[k] = [...new Set([...(DE[k] ?? []), ...v])]
 
 // keys with a trailing _ repeat a word already listed for another language; the plain key is the one people type
@@ -257,4 +262,35 @@ export function englishFor(token: string, locale?: string): string[] {
   if (known || !locale || locale === 'en' || locale === 'vi') return known ?? []
   const other = otherNumber(token).find((w) => DE[w])
   return other ? DE[other] : []
+}
+
+/** 0 when `typed` lacks one letter of `word`, 1 two letters swapped, 2 one too many, 3 one wrong; null further off. */
+function slip(typed: string, word: string): number | null {
+  const d = word.length - typed.length
+  if (Math.abs(d) > 1) return null
+  let i = 0
+  while (i < typed.length && typed[i] === word[i]) i++
+  if (d === 1) return typed.slice(i) === word.slice(i + 1) ? 0 : null
+  if (d === -1) return typed.slice(i + 1) === word.slice(i) ? 2 : null
+  if (typed[i] === word[i + 1] && typed[i + 1] === word[i] && typed.slice(i + 2) === word.slice(i + 2)) return 1
+  return typed.slice(i + 1) === word.slice(i + 1) ? 3 : null
+}
+
+/**
+ * The food word someone meant who is one letter off: "aple" -> "apple", "tomto" -> "tomato". The first letter
+ * has to be right. Null for a word that is known, too short, or near none. Whether the catalogue has the word
+ * as it was typed is for the caller to ask first: a brand may well be called that.
+ */
+export function respell(token: string, locale = 'en'): string | null {
+  if (!/^[a-z]{4,}$/.test(token) || locale === 'vi' || /^zh/.test(locale) || englishFor(token, locale).length) return null
+  const words = locale === 'en' || locale === 'de' ? SPELL[locale] : SPELL.romance
+  if (words.has(token)) return null
+  let best: string | null = null
+  let least = 4
+  for (const w of words) {
+    if (w[0] !== token[0]) continue
+    const n = slip(token, w)
+    if (n !== null && n < least) [best, least] = [w, n]
+  }
+  return best
 }
