@@ -115,15 +115,16 @@ export async function listRecipes(db: Db, userId: string) {
   const ings = await db.select().from(recipeIngredients).where(inArray(recipeIngredients.recipeId, rs.map((r) => r.id)))
   // how much of each was logged last, so half a portion again is one tap
   const logged = await db
-    .selectDistinctOn([diaryEntries.recipeId], { recipeId: diaryEntries.recipeId, amount: diaryEntries.amount, unit: diaryEntries.unit })
+    .selectDistinctOn([diaryEntries.recipeId], { recipeId: diaryEntries.recipeId, amount: diaryEntries.amount, unit: diaryEntries.unit, createdAt: diaryEntries.createdAt })
     .from(diaryEntries)
     .where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.recipeId, rs.map((r) => r.id))))
     .orderBy(diaryEntries.recipeId, desc(diaryEntries.createdAt))
-  const lastOf = new Map(logged.map((l) => [l.recipeId, { amount: l.amount, unit: l.unit }]))
+  const lastOf = new Map(logged.map((l) => [l.recipeId, l]))
   return rs.map((r) => {
     const own = ings.filter((i) => i.recipeId === r.id).sort((a, b) => a.position - b.position)
-    const last = lastOf.get(r.id)
-    return { ...recipeDto(r, own), ...(last && canLog(r, own, last) ? { last } : {}) }
+    const l = lastOf.get(r.id)
+    const last = l && { amount: l.amount, unit: l.unit }
+    return { ...recipeDto(r, own), ...(last && canLog(r, own, last) ? { last } : {}), ...(l ? { lastAt: l.createdAt.getTime() } : {}) }
   })
 }
 

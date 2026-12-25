@@ -26,6 +26,8 @@ interface RecipeDto {
   ingredients?: { name: string }[]
   /** how much was logged last time; an older server does not say */
   last?: { amount: number; unit: string }
+  /** when that was (ms) */
+  lastAt?: number
   nutrition: { perServing: Food['nutrients']; weightG: number | null; flags: Food['nutrientFlags'] }
 }
 interface SavedMealDto {
@@ -42,7 +44,8 @@ const SEARCH_FROM = 9
 /** Hits of one's own shown above the catalogue before "Show more". */
 const FIRST_HITS = 4
 
-function RecipeRow({ r, date, meal, onPick }: { r: RecipeDto; date: string; meal: string; onPick: (f: SheetFood) => void }) {
+/** One recipe. Among the recent foods (`recent`) it looks like one of them, without the way to its editor. */
+export function RecipeRow({ r, date, meal, onPick, recent }: { r: RecipeDto; date: string; meal: string; onPick: (f: SheetFood) => void; recent?: boolean }) {
   const { t, fmt, user } = useApp()
   const n = r.nutrition
   const food: SheetFood = {
@@ -73,15 +76,22 @@ function RecipeRow({ r, date, meal, onPick }: { r: RecipeDto; date: string; meal
       toast(errorText(e, t), true)
     }
   })
+  const energy = p.nutrients.energy
   return (
     <div className="lrow-quick">
       <button className="lrow tap" onClick={() => onPick(food)}>
         <span className="lrow-m">
-          <span className="lrow-t">{r.name}</span>
-          <Macros n={p.nutrients} lead={p.nutrients.energy !== undefined ? fmt.energy(p.nutrients.energy) : '?'} after={label} />
+          <span className={'lrow-t' + (recent ? ' clamp2' : '')}>{r.name}</span>
+          {recent ? <Macros n={p.nutrients} /> : <Macros n={p.nutrients} lead={energy !== undefined ? fmt.energy(energy) : '?'} after={label} />}
         </span>
+        {recent && (
+          <span className="lrow-v num text-[0.9375rem]">
+            {energy !== undefined ? fmt.energyNum(energy) : <span className="miss">?</span>}
+            <span className="block small dim truncate max-w-[110px]">{label}</span>
+          </span>
+        )}
       </button>
-      <Link className="iconbtn !bg-transparent self-center" href={`/recipes/${r.id}`} aria-label={t('common.edit')}><Icon name="pencil" /></Link>
+      {!recent && <Link className="iconbtn !bg-transparent self-center" href={`/recipes/${r.id}`} aria-label={t('common.edit')}><Icon name="pencil" /></Link>}
       <button className="quick-add" onClick={() => void log()} aria-label={t('add.logName', { name: r.name, amount: label })}><Icon name="plus" /></button>
     </div>
   )
@@ -223,6 +233,12 @@ export function SavedMeals({ date, meal }: { date: string; meal: string }) {
       <MealSheet meal={editing} onClose={() => setEditing(null)} />
     </>
   )
+}
+
+/** Recipes eaten before. `loading` until the device knows, so a list does not jump when they arrive. */
+export function useRecentRecipes(on: boolean) {
+  const r = useApi<{ items: RecipeDto[] }>(on ? '/api/v1/recipes' : null)
+  return { recipes: r.data?.items.filter((x) => x.lastAt) ?? [], loading: on && r.loading }
 }
 
 export interface OwnHits {

@@ -811,7 +811,7 @@ button.hm-c { cursor: pointer; }
 .swpane.armed .lab .icn { transform: scale(1); }
 .swpane.armed .lab b { font-weight: 800; }
 /* a row with a + draws its own line across both parts (.lrow-quick below): a second one on top shows darker */
-.swrow + .swrow .lrow:not(.lrow-quick > .lrow)::before { content: ''; position: absolute; inset-inline-start: 14px; inset-inline-end: 0; top: 0; height: 0.5px; background: var(--sep); }
+:is(.swrow, .lrow-quick) + .swrow .lrow:not(.lrow-quick > .lrow)::before { content: ''; position: absolute; inset-inline-start: 14px; inset-inline-end: 0; top: 0; height: 0.5px; background: var(--sep); }
 .toast .toast-act { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--acc-ink); font-weight: 700; padding: 8px 12px; border-radius: 14px; min-height: 36px; cursor: pointer; }
 .toast .toast-act .icn { font-size: 1rem; }
 
@@ -829,7 +829,7 @@ button.hm-c { cursor: pointer; }
 /* a recent food with a one-tap "+" for the last portion */
 .lrow-quick { display: flex; align-items: stretch; position: relative; }
 .lrow-quick > .lrow { flex: 1; min-width: 0; padding-inline-end: 4px; }
-:is(.lrow, .lrow-quick) + .lrow-quick::before, .lrow-quick + .lrow::before { content: ''; position: absolute; inset-inline-start: 14px; inset-inline-end: 0; top: 0; height: 0.5px; background: var(--sep); z-index: 1; }
+:is(.lrow, .lrow-quick, .swrow) + .lrow-quick::before, .lrow-quick + .lrow::before { content: ''; position: absolute; inset-inline-start: 14px; inset-inline-end: 0; top: 0; height: 0.5px; background: var(--sep); z-index: 1; }
 .quick-add { flex: none; width: 52px; display: grid; place-items: center; color: var(--acc-ink); transition: transform var(--fast) var(--ease); }
 .quick-add .icn { width: 20px; height: 20px; padding: 6px; box-sizing: content-box; border-radius: 99px; background: var(--acc-soft); }
 .quick-add:active { transform: scale(var(--press-scale-sm)); }
@@ -876,7 +876,7 @@ button.train-chip::after { content: ''; position: absolute; inset: -9px 0; }
 .swpane.t-orange button { background: var(--orange); color: #000; }
 .swpane.t-blue { background: color-mix(in srgb, var(--blue) 22%, var(--surface)); }
 .swpane.t-blue button { background: var(--blue); color: #fff; }
-.swrow + .swrow .lrow-quick::before { content: ''; position: absolute; inset-inline-start: 14px; inset-inline-end: 0; top: 0; height: 0.5px; background: var(--sep); z-index: 2; }
+:is(.swrow, .lrow-quick) + .swrow .lrow-quick::before { content: ''; position: absolute; inset-inline-start: 14px; inset-inline-end: 0; top: 0; height: 0.5px; background: var(--sep); z-index: 2; }
 
 .meal-i { width: 32px; height: 32px; border-radius: 9px; flex: none; display: grid; place-items: center; color: var(--tint); background: color-mix(in srgb, var(--tint) 16%, transparent); font-size: 1.125rem; }
 .meal-again { border-top: 0.5px solid var(--sep); }
