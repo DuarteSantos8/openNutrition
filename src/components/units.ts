@@ -11,6 +11,7 @@ export interface UnitOption {
 // other language these words read as noise. Whole words only, so brand names stay as they are.
 const DE_WORDS: [RegExp, string][] = [
   [/\bwithout shell\b/gi, 'ohne Schale'],
+  [/\blarge eggs\b/gi, 'grosse Eier'], [/\beggs\b/gi, 'Eier'], [/\binch(es)?\b/gi, 'Zoll'],
   [/\breference serving\b/gi, 'Referenzportion'], [/\bservings?\b|\bportions?\b/gi, 'Portion'], [/\bcups?\b/gi, 'Tasse'], [/\btbsp\b|\btablespoons?\b/gi, 'EL'],
   [/\btsp\b|\bteaspoons?\b/gi, 'TL'], [/\bfl oz\b/gi, 'fl oz'], [/\bslices?\b/gi, 'Scheibe'], [/\bpieces?\b|\bpcs?\b/gi, 'Stück'], [/\bextra large\b/gi, 'sehr gross'], [/\blarge\b/gi, 'gross'],
   [/\bmedium\b/gi, 'mittel'], [/\bsmall\b/gi, 'klein'], [/\bwhole\b/gi, 'ganz'], [/\bcontainer\b/gi, 'Becher'], [/\bpackage\b|\bpackets?\b/gi, 'Packung'],
