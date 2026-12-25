@@ -1,4 +1,6 @@
 // Which icon stands for what, the same everywhere: a nutrient, a meal, a food category.
+import { mealKind } from '@/lib/mealKind'
+
 export const NUTRIENT_ICON: Record<string, string> = {
   energy: 'flame',
   protein: 'drumstick',
@@ -24,11 +26,8 @@ export function mealIcon(id: string, name = '', chosen?: string): string {
   if (known[id]) return known[id]
   const n = name.toLowerCase()
   if (/train|workout|gym|sport/.test(n)) return 'dumbbell'
-  if (/früh|frueh|morgen|breakfast|zmorge/.test(n)) return 'sunrise'
-  if (/mittag|lunch|zmittag/.test(n)) return 'sun'
-  if (/abend|dinner|znacht/.test(n)) return 'moon'
-  if (/snack|zvieri|znüni|znueni/.test(n)) return 'cookie'
-  return 'utensils'
+  const kind = mealKind(name)
+  return kind ? known[kind] : 'utensils'
 }
 
 /** Tints for meal icons, so the four usual meals are told apart at a glance. */

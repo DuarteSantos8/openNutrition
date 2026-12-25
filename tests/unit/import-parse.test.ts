@@ -177,3 +177,27 @@ describe('Lifesum', () => {
     expect(readExport('commentid,userid,date,comment\n1,2,2026-03-02,hello', 'notes.csv')).toBeNull()
   })
 })
+
+describe('tables in the other languages of the app', () => {
+  it.each([
+    ['Date;Repas;Aliment;Quantité;Calories;Protéines (g);Glucides (g);Lipides (g)', 'Petit déjeuner', 'Pain'],
+    ['Data;Pasto;Alimento;Quantità;Calorie;Proteine (g);Carboidrati (g);Grassi (g)', 'Colazione', 'Pane'],
+    ['Fecha;Comida;Alimento;Cantidad;Calorías;Proteínas (g);Carbohidratos (g);Grasas (g)', 'Desayuno', 'Pan'],
+    ['Data;Refeição;Alimento;Quantidade;Calorias;Proteínas (g);Hidratos de carbono (g);Gorduras (g)', 'Pequeno-almoço', 'Pão'],
+    ['Datum;Mahlzeit;Lebensmittel;Menge;Kalorien;Eiweiß (g);Kohlenhydrate (g);Fett (g)', 'Frühstück', 'Brot'],
+  ])('%s', (head, meal, food) => {
+    const r = readExport(`${head}\n03/04/2026;${meal};${food};100 g;250;8,5;48;1,2\n`)!
+    expect(r.kind).toBe('food')
+    // the 3rd of April, not the 4th of March
+    expect(r.foods).toEqual([expect.objectContaining({ date: '2026-04-03', meal, name: food, nutrients: { energy: 250, protein: 8.5, carbohydrate: 48, fat: 1.2 } })])
+  })
+
+  it('an American table keeps month before day', () => {
+    expect(readExport('Date,Meal,Calories\n03/04/2026,Lunch,500\n')!.foods[0].date).toBe('2026-03-04')
+  })
+
+  it('weigh-ins, and a food weight next to calories is no weigh-in', () => {
+    expect(readExport('Date;Poids (kg)\n2026-04-03;81,9\n')).toMatchObject({ kind: 'weight', weights: [{ date: '2026-04-03', kg: 81.9 }] })
+    expect(readExport('Datum;Lebensmittel;Gewicht;Kalorien\n03.04.2026;Brot;100;250\n')).toMatchObject({ kind: 'food', foods: [{ name: 'Brot', nutrients: { energy: 250 } }] })
+  })
+})

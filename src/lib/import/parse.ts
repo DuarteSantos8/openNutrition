@@ -3,6 +3,7 @@
 // diary entries and weigh-ins here. Headers are matched loosely: the apps rename them between export
 // paths and languages, and a column we do not recognise is simply left out (unknown, never zero).
 import type { NutrientCode, NutrientMap } from '@/lib/nutrients/registry'
+import { mealKind } from '@/lib/mealKind'
 import { readFatSecret } from './fatsecret'
 
 /** A file with more rows than anyone's diary has: reading stops there instead of filling the memory. */
@@ -124,21 +125,21 @@ export interface Parsed {
   columns: NutrientCode[]
 }
 
-const norm = (h: string) => h.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9%]+/g, ' ').trim()
+const norm = (h: string) => h.toLowerCase().replaceAll('ß', 'ss').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9%]+/g, ' ').trim()
 
 // header (normalised) -> nutrient and the factor from the column's unit to our canonical unit
 const NUTRIENT_HEADERS: [RegExp, NutrientCode, number][] = [
-  [/^(calories|energy kcal|energy|kcal|kalorien|energie kcal|calories kcal)$/, 'energy', 1],
-  [/^(energy kj|kj|kilojoules)$/, 'energy', 1 / 4.184],
-  [/^(protein|protein g|proteins|eiweiss|eiweiss g)$/, 'protein', 1],
-  [/^(carbohydrates|carbohydrates g|carbs|carbs g|carbohydrate|kohlenhydrate|kohlenhydrate g|net carbs g)$/, 'carbohydrate', 1],
-  [/^(fat|fats|fat g|total fat|fett|fett g)$/, 'fat', 1],
-  [/^(saturated fat|saturated fat g|saturated|sat fat g|gesattigte fettsauren)$/, 'saturated_fat', 1],
+  [/^(calories|energy kcal|energy|kcal|kalorien|kalorien kcal|energie kcal|calories kcal|calorie|calorie kcal|energia kcal|calorias|calorias kcal)$/, 'energy', 1],
+  [/^(energy kj|energie kj|energia kj|kj|kilojoules)$/, 'energy', 1 / 4.184],
+  [/^(protein|protein g|proteins|eiweiss|eiweiss g|proteine|proteine g|proteines|proteines g|proteinas|proteinas g)$/, 'protein', 1],
+  [/^(carbohydrates|carbohydrates g|carbs|carbs g|carbohydrate|kohlenhydrate|kohlenhydrate g|net carbs g|glucides|glucides g|carboidrati|carboidrati g|carbohidratos|carbohidratos g|hidratos de carbono|hidratos de carbono g|carboidratos|carboidratos g)$/, 'carbohydrate', 1],
+  [/^(fat|fats|fat g|total fat|fett|fett g|lipides|lipides g|matieres grasses|matieres grasses g|grassi|grassi g|grasas|grasas g|gorduras|gorduras g|lipidos|lipidos g)$/, 'fat', 1],
+  [/^(saturated fat|saturated fat g|saturated|sat fat g|gesattigte fettsauren|gesattigte fettsauren g|acides gras satures|acides gras satures g|grassi saturi|grassi saturi g|grasas saturadas|grasas saturadas g|gorduras saturadas|gorduras saturadas g)$/, 'saturated_fat', 1],
   [/^(polyunsaturated fat|polyunsaturated g)$/, 'polyunsaturated_fat', 1],
   [/^(monounsaturated fat|monounsaturated g)$/, 'monounsaturated_fat', 1],
   [/^(trans fat|trans fats g)$/, 'trans_fat', 1],
-  [/^(fiber|fiber g|fibre|fibre g|ballaststoffe)$/, 'fibre', 1],
-  [/^(sugar|sugar g|sugars|sugars g|zucker)$/, 'sugars', 1],
+  [/^(fiber|fiber g|fibre|fibre g|ballaststoffe|ballaststoffe g|fibres|fibres g|fibres alimentaires|fibres alimentaires g|fibra|fibra g|fibras|fibras g)$/, 'fibre', 1],
+  [/^(sugar|sugar g|sugars|sugars g|zucker|zucker g|sucres|sucres g|zuccheri|zuccheri g|azucares|azucares g|azucar|azucar g|acucares|acucares g|acucar|acucar g)$/, 'sugars', 1],
   [/^(sodium|sodium mg|natrium mg)$/, 'sodium', 1],
   [/^(potassium|potassium mg)$/, 'potassium', 1],
   [/^(cholesterol|cholesterol mg)$/, 'cholesterol', 1],
@@ -156,14 +157,16 @@ const NUTRIENT_HEADERS: [RegExp, NutrientCode, number][] = [
   [/^(alcohol g|alcohol)$/, 'alcohol', 1],
   [/^(water g|water)$/, 'water', 1],
 ]
-const DATE_HEADERS = /^(date|day|datum|tag)$/
+const DATE_HEADERS = /^(date|day|datum|tag|jour|data|giorno|fecha|dia)$/
 /** a row that sums the day up instead of being something eaten (normalised text) */
-const TOTAL_ROW = /^(daily |day |days )?(total|totals|summary|sum|gesamt|summe|tagestotal|total du jour|totale|totale giornaliero)$/
-const MEAL_HEADERS = /^(meal|group|type|mahlzeit|meal name)$/
-const NAME_HEADERS = /^(food name|name|food|description|lebensmittel)$/
-const AMOUNT_HEADERS = /^(amount|quantity|menge|serving size)$/
-const UNIT_HEADERS = /^(units|unit|einheit)$/
-const WEIGHT_HEADERS = /^(weight|weight kg|weight lbs|body weight|gewicht|gewicht kg)$/
+const TOTAL_ROW = /^(daily |day |days )?(total|totals|summary|sum|gesamt|summe|tagestotal|total du jour|totale|totale giornaliero|total del dia|total diario|total do dia)$/
+const MEAL_HEADERS = /^(meal|group|type|mahlzeit|meal name|repas|pasto|comida|refeicao)$/
+const NAME_HEADERS = /^(food name|name|food|description|lebensmittel|aliment|aliments|alimento|alimenti|alimentos|nom|nome|nombre)$/
+const AMOUNT_HEADERS = /^(amount|quantity|menge|serving size|quantite|quantita|cantidad|quantidade)$/
+const UNIT_HEADERS = /^(units|unit|einheit|unite|unita|unidad|unidade)$/
+const WEIGHT_HEADERS = /^(weight|weight kg|weight lbs|body weight|gewicht|gewicht kg|poids|poids kg|peso|peso kg)$/
+/** a table in one of these languages writes 03/04 for the 3rd of April, whatever its days are */
+const DAY_FIRST = /^(datum|tag|jour|data|giorno|fecha|dia|repas|pasto|comida|refeicao|mahlzeit|poids|peso|gewicht|aliments?|alimento|alimenti|alimentos)( kg)?$/
 
 /** "2026-10-14", "10/14/2026", "14.10.2026", "14/10/2026" -> ISO, or null. */
 export function parseDate(v: string, dayFirst: boolean): string | null {
@@ -208,7 +211,7 @@ export function readExport(text: string, fileName = ''): Parsed | null {
   if (date < 0) return null
   const body = rows.slice(1)
   // US apps write month/day; if any first part is above 12 the file is day/month
-  const dayFirst = body.some((r) => {
+  const dayFirst = head.some((h) => DAY_FIRST.test(h)) || body.some((r) => {
     const m = /^(\d{1,2})\/(\d{1,2})\//.exec(r[date]?.trim() ?? '')
     return !!m && +m[1] > 12
   })
@@ -216,14 +219,14 @@ export function readExport(text: string, fileName = ''): Parsed | null {
   // weigh-ins: a weight column, or Cronometer's biometrics (Metric = Weight, Unit, Amount)
   const metric = col(/^metric$/)
   const weightCol = col(WEIGHT_HEADERS)
-  if (metric >= 0 || (weightCol >= 0 && col(/^calories|^energy/) < 0)) {
+  if (metric >= 0 || (weightCol >= 0 && !head.some((h) => NUTRIENT_HEADERS.some(([re, code]) => code === 'energy' && re.test(h))))) {
     const unitCol = col(UNIT_HEADERS)
     const amountCol = metric >= 0 ? col(/^amount$/) : weightCol
     const lbsHeader = /lbs?$/.test(head[weightCol] ?? '')
     const weights: WeightRow[] = []
     let skipped = 0
     for (const r of body) {
-      if (metric >= 0 && !/weight|gewicht/i.test(r[metric] ?? '')) continue
+      if (metric >= 0 && !/weight|gewicht|poids|peso/i.test(r[metric] ?? '')) continue
       const d = parseDate(r[date] ?? '', dayFirst)
       const n = parseNumber(r[amountCol] ?? '')
       const lbs = lbsHeader || /lb/i.test(r[unitCol] ?? '')
@@ -400,14 +403,16 @@ export function appName(app: ImportApp): string {
 /** Their meal name -> one of our slots: by name first, then by time of day words, else snacks. */
 export function mapMeal(meal: string | null, slots: { id: string; name: string }[]): string {
   const ids = slots.map((s) => s.id)
-  const pick = (id: string) => (ids.includes(id) ? id : null)
+  // the usual meal itself, or one of their own that is called like it
+  const pick = (id: string) => (ids.includes(id) ? id : (slots.find((x) => mealKind(x.name) === id)?.id ?? null))
   if (meal) {
     const m = norm(meal)
     const byName = slots.find((s) => norm(s.name) === m)
     if (byName) return byName.id
-    if (/breakfast|fruhstuck|morning/.test(m)) return pick('breakfast') ?? ids[0]
-    if (/lunch|mittag/.test(m)) return pick('lunch') ?? ids[Math.min(1, ids.length - 1)]
-    if (/dinner|supper|abend/.test(m)) return pick('dinner') ?? ids[Math.min(2, ids.length - 1)]
+    const kind = mealKind(meal)
+    if (kind === 'breakfast') return pick('breakfast') ?? ids[0]
+    if (kind === 'lunch') return pick('lunch') ?? ids[Math.min(1, ids.length - 1)]
+    if (kind === 'dinner') return pick('dinner') ?? ids[Math.min(2, ids.length - 1)]
   }
   return pick('snacks') ?? ids[ids.length - 1]
 }

@@ -63,6 +63,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 
 **Fixed**
 - What you drink with a meal counts toward your water goal in every language: Vollmilch, Orangensaft or thé vert were left out. Porridge, soup and tuna in water no longer count as a drink.
+- Importing a table from another app works with French, Italian, Spanish and Portuguese column names too, and its meals land in the right place. A "Petit déjeuner" used to end up in the snacks.
 - Android, on this phone only: after the phone went off without warning (empty battery, crash), the app could stay on "Opening your diary" and never open again. New files are now made safe first, and a diary stuck this way can open again after the update.
 - On this phone only, Android: "Your diary did not open" could come up when the system made the screen anew at the wrong moment (another text size, or just after the phone started) and stayed until you closed the app.
 - On this phone only: if the database stops while the app is open (a full phone, too little memory), the app opens it again by itself. Before, it stopped answering until you closed the app, and could show an empty day.
