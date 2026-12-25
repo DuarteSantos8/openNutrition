@@ -38,7 +38,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Import: when a table is a diary with one column under an unknown name, the hint says which column to rename. “Energy (cal)” and “Brennwert (kcal)” are read directly.
 - iPhone, diary on this phone only: opening a day, searching and logging are many times faster, and the app starts sooner. It compared all its files after every question.
 - iPhone, diary on this phone only: when the phone runs out of space, a save is kept completely or not at all, so the diary still opens. What is logged after that is really saved.
-- The app opens sooner: today's diary is asked for together with your account, not after it.
+- With your own server the app opens a little sooner: today's diary is asked for together with your account, not after it.
 - The + learns at which hour you have which meal. After a few late lunches it suggests lunch at that hour. This stays on your device.
 - The + sheet has the foods to eat again as soon as it opens, nothing moves away under your finger.
 - Today shows your food sooner, and Statistics opens faster with a long diary.
