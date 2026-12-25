@@ -100,6 +100,9 @@ jobs:
         run: |
           xcrun simctl terminate "$UDID" ch.duartesantos.opennutrition 2>/dev/null || true
           xcrun simctl spawn "$UDID" defaults write ch.duartesantos.opennutrition openNutrition.serverURL local
+          # a German phone: the pictures show whether the first start speaks its language
+          xcrun simctl spawn "$UDID" defaults write -g AppleLanguages -array de-CH
+          xcrun simctl spawn "$UDID" defaults write -g AppleLocale -string de_CH
           xcrun simctl launch --console-pty "$UDID" ch.duartesantos.opennutrition > build/local-console.log 2>&1 &
           LPID=$!
           sleep 30; xcrun simctl io "$UDID" screenshot build/local-30s.png || true
