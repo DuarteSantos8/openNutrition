@@ -2,11 +2,14 @@
 // "How your numbers are calculated": every formula the app uses, filled in with this person's own
 // values, and where each one comes from. Nothing here is a setting; it explains the settings.
 import { useApp } from '@/components/AppProvider'
-import { Header, Row, Section } from '@/components/ui'
+import { Header, Row, Section, Segmented } from '@/components/ui'
 import { useApi } from '@/lib/client/api'
 import { localISO } from '@/lib/client/format'
+import { GUIDELINES, defaultGuideline, type GuidelineId } from '@/lib/alcoholGuidelines'
+import { usePatchMe } from '../settings/usePatchMe'
 import { activityFactor, proteinPerKg, suggestTargets } from '@/lib/targets'
 import type { Targets } from '@/lib/client/types'
+import type { MessageKey } from '@/i18n'
 
 interface CheckIn {
   ready: boolean
@@ -17,7 +20,7 @@ interface CheckIn {
 
 
 // the papers and tables behind the numbers; citations stay as published
-const SOURCES: { what: 'rest' | 'kcalPerKg' | 'pace' | 'protein' | 'perMeal' | 'fibre' | 'water' | 'refs'; cite: string; href?: string }[] = [
+const SOURCES: { what: 'rest' | 'kcalPerKg' | 'pace' | 'protein' | 'perMeal' | 'fibre' | 'water' | 'refs' | 'alcohol'; cite: string; href?: string }[] = [
   { what: 'rest', cite: 'Mifflin MD, St Jeor ST, et al. A new predictive equation for resting energy expenditure in healthy individuals. Am J Clin Nutr. 1990;51(2):241-247.' },
   { what: 'kcalPerKg', cite: 'Hall KD. What is the required energy deficit per unit weight loss? Int J Obes. 2008;32(3):573-576.' },
   { what: 'pace', cite: 'Garthe I, Raastad T, et al. Effect of two different weight-loss rates on body composition and strength and power-related performance in elite athletes. Int J Sport Nutr Exerc Metab. 2011;21(2):97-104.' },
@@ -26,11 +29,18 @@ const SOURCES: { what: 'rest' | 'kcalPerKg' | 'pace' | 'protein' | 'perMeal' | '
   { what: 'perMeal', cite: 'Schoenfeld BJ, Aragon AA. How much protein can the body use in a single meal for muscle-building? J Int Soc Sports Nutr. 2018;15:10.' },
   { what: 'fibre', cite: 'Institute of Medicine. Dietary Reference Intakes for Energy, Carbohydrate, Fiber, Fat, Fatty Acids, Cholesterol, Protein, and Amino Acids. National Academies Press; 2005.' },
   { what: 'water', cite: 'EFSA Panel on Dietetic Products, Nutrition and Allergies. Scientific Opinion on Dietary Reference Values for water. EFSA Journal. 2010;8(3):1459.' },
+  { what: 'alcohol', cite: 'World Health Organization. No level of alcohol consumption is safe for our health. Statement of the WHO Regional Office for Europe, 4 January 2023.', href: 'https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health' },
+  { what: 'alcohol', cite: 'World Health Organization. Alcohol. Fact sheet (heavy episodic drinking: at least 60 g of pure alcohol on one occasion).', href: 'https://www.who.int/news-room/fact-sheets/detail/alcohol' },
+  { what: 'alcohol', cite: 'UK Chief Medical Officers. Alcohol guidelines review: report from the guidelines development group to the UK Chief Medical Officers. Department of Health; 2016.', href: 'https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/545937/UK_CMOs__report.pdf' },
+  { what: 'alcohol', cite: "Canadian Centre on Substance Use and Addiction. Canada's Guidance on Alcohol and Health: Final Report. 2023.", href: 'https://ccsa.ca/canadas-guidance-alcohol-and-health' },
+  { what: 'alcohol', cite: 'CREA (Consiglio per la ricerca in agricoltura e l\'analisi dell\'economia agraria). Linee guida per una sana alimentazione. 2018; alcohol units as given by the Istituto Superiore di Sanità (EpiCentro).', href: 'https://www.epicentro.iss.it/alimentazione/linee-guida-sana-alimentazione-crea-2018' },
   { what: 'refs', cite: 'National Institutes of Health, Office of Dietary Supplements. Nutrient Recommendations and Databases (Dietary Reference Intakes).', href: 'https://ods.od.nih.gov/HealthInformation/nutrientrecommendations.aspx' },
 ]
 
 export default function HowPage() {
   const { t, fmt, user } = useApp()
+  const patch = usePatchMe()
+  const guideline = defaultGuideline(user.locale, user.settings.alcoholGuideline)
   const today = localISO()
   const ci = useApi<CheckIn>(`/api/v1/checkin?date=${today}`)
   const tg = useApi<{ current: Targets | null; base?: Targets | null }>('/api/v1/me/targets')
@@ -128,6 +138,18 @@ export default function HowPage() {
         <div className="lrow !block"><p className="how-f">{t('how.refsText')}</p></div>
         <Row icon="leaf" tint="var(--green)" title={t('nutr.title')} chevron href="/nutrients" />
       </Section>
+
+      <div id="alcohol">
+        <Section title={t('how.alcohol.title')} footer={t('how.alcohol.text')}>
+          <div className="lrow !block">
+            <p className="small dim mb-2">{t('alcohol.guideline')}</p>
+            <Segmented<GuidelineId> value={guideline} onChange={(g) => void patch({ settings: { alcoholGuideline: g } })} label={t('alcohol.guideline')} options={GUIDELINES.map((g) => ({ value: g, label: t(`alcohol.g.${g}` as MessageKey) }))} />
+          </div>
+          {(['uk', 'ca', 'it', 'who'] as const).map((g) => (
+            <div key={g} className="lrow !block"><p className="how-f">{t(`how.alcohol.${g}` as MessageKey)}</p></div>
+          ))}
+        </Section>
+      </div>
 
       <Section title={t('how.sources')} footer={t('how.disclaimer')}>
         {SOURCES.map((s, i) => (

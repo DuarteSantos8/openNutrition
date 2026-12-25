@@ -55,6 +55,8 @@ export interface UserSettings {
   waterReminders?: { enabled: boolean; from: string; to: string; everyMin: number }
   /** a push when a scheduled supplement dose is due and not taken yet */
   supplementReminders?: boolean
+  /** the guideline the Alcohol card in Stats compares with (lib/alcoholGuidelines.ts); absent = by language */
+  alcoholGuideline?: 'uk' | 'ca' | 'it'
   /** more food on training days, less on rest days, same weekly total */
   dayTargets?: import('@/lib/dayTargets').DayTargetsConf
   /** single days swapped by hand to training or rest, over the schedule (#91) */

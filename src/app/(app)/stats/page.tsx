@@ -27,6 +27,7 @@ import type { NutrientCode, NutrientMap } from '@/lib/nutrients/registry'
 import type { MessageKey } from '@/i18n'
 import { intlLocale } from '@/i18n/locales'
 import { STATS_RANGED, statsVisible, type StatsCard } from '@/lib/statsLayout'
+import { EPISODE_G, alcoholNotices, dailyLimit, defaultGuideline, guidelineSex, type AlcoholNotice } from '@/lib/alcoholGuidelines'
 
 interface DayRow {
   date: string
@@ -76,7 +77,7 @@ export default function StatsPage() {
   const rings = userRings(user)
   const [heatMetric, setHeatMetric] = useState<RingMetric>(rings[0]?.metric ?? 'energy')
   const [micro, setMicro] = useState<NutrientCode>('fibre')
-  const [drinkMetric, setDrinkMetric] = useState<'water' | 'alcohol' | 'caffeine'>('water')
+  const [drinkMetric, setDrinkMetric] = useState<'water' | 'caffeine'>('water')
   const [supp, setSupp] = useState(0)
   // switching the period from far down the page keeps the cards of the last one until the new answer
   // is in, so the page does not collapse to a skeleton under the finger and jump back to the top
@@ -265,20 +266,21 @@ export default function StatsPage() {
             <section className="card" aria-labelledby="drk-h">
               <h2 id="drk-h" className="h-ic"><Icon name="glass" />{t('drinks.title')}</h2>
               <div className="seg-range">
-                <Segmented value={drinkMetric} onChange={setDrinkMetric} options={(['water', 'alcohol', 'caffeine'] as const).map((m) => ({ value: m, label: <span className="text-[0.8125rem]">{t(`nutrient.${m}` as MessageKey)}</span> }))} />
+                <Segmented value={drinkMetric} onChange={setDrinkMetric} options={(['water', 'caffeine'] as const).map((m) => ({ value: m, label: <span className="text-[0.8125rem]">{t(`nutrient.${m}` as MessageKey)}</span> }))} />
               </div>
               <LineChart
                 {...chart}
                 points={drinkPts}
                 h={140}
-                color={drinkMetric === 'water' ? 'var(--rc-sky)' : drinkMetric === 'alcohol' ? 'var(--purple)' : '#a2785c'}
-                unit={drinkMetric === 'water' ? 'l' : drinkMetric === 'alcohol' ? 'g' : 'mg'}
+                color={drinkMetric === 'water' ? 'var(--rc-sky)' : '#a2785c'}
+                unit={drinkMetric === 'water' ? 'l' : 'mg'}
                 goal={drinkMetric === 'water' && lastTargets?.water ? lastTargets.water / 1000 : null}
                 formatValue={(v) => fmt.num(v, drinkMetric === 'water' ? 2 : 0)}
                 label={t(`nutrient.${drinkMetric}` as MessageKey)}
               />
             </section>
           ),
+          alcohol: ranged && <AlcoholCard days={data.days} short={short} monthName={monthName} />,
           micros: ranged && (
             <section className="card" aria-labelledby="mic-h">
               <h2 id="mic-h" className="h-ic"><Icon name="leaf" />{t('insights.micros')}</h2>
@@ -332,6 +334,51 @@ export default function StatsPage() {
         )
       })()}
     </>
+  )
+}
+
+/** Alcohol over the period at the top, its days as the top counts them (30 for a month, so 1M shows /30). */
+function AlcoholCard({ days: rangeDays, short, monthName }: { days: DayRow[]; short: (d: string) => string; monthName: (m: number) => string }) {
+  const { t, fmt, user } = useApp()
+  // a day with food logged and none of it alcoholic is a day of zero
+  const days = rangeDays.filter((d) => d.logged).map((d) => ({ date: d.date, g: d.food.alcohol ?? 0 }))
+  const points: ChartPoint[] = days.map((d) => ({ t: ms(d.date), y: d.g, d: d.date }))
+  const total = days.reduce((a, d) => a + d.g, 0)
+  const week = days.length ? (total / days.length) * 7 : null
+  const free = days.filter((d) => d.g <= 0).length
+  // what the public guidelines say about it (references on the "How your numbers are calculated" page)
+  const guideline = defaultGuideline(user.locale, user.settings.alcoholGuideline)
+  const sex = guidelineSex(user.settings.profile)
+  const notices = alcoholNotices(guideline, sex, week, days.map((d) => d.g))
+  const noticeText = (n: AlcoholNotice) =>
+    n.kind === 'week' ? t(n.ok ? 'alcohol.week.ok' : 'alcohol.week.warn', { v: fmt.num(week ?? 0, 0), limit: fmt.num(n.limit, 0) })
+    : n.kind === 'zone' ? t(`alcohol.zone.${n.zone}` as MessageKey, { v: fmt.num(week ?? 0, 0) })
+    : n.kind === 'day' ? t(n.ok ? 'alcohol.day.ok' : 'alcohol.day.warn', { n: n.n, limit: fmt.num(n.limit, 0) })
+    : t('alcohol.episode', { n: n.n })
+  const noticeLevel = (n: AlcoholNotice): 'ok' | 'warn' | 'high' =>
+    n.kind === 'episode' ? 'high' : n.kind === 'zone' ? (n.zone === 'low' ? 'ok' : n.zone === 'moderate' ? 'warn' : 'high') : n.ok ? 'ok' : 'warn'
+  return (
+    <section className="card" aria-labelledby="alc-h">
+      <h2 id="alc-h" className="h-ic"><Icon name="wine" />{t('nutrient.alcohol')}</h2>
+      <div className="tiles mb-2.5">
+        <div className="tile"><div className="l"><Icon name="chart" />{t('alcohol.total')}</div><div className="v">{fmt.num(total, 0)}<small> g</small></div></div>
+        <div className="tile"><div className="l"><Icon name="chartLine" />{t('alcohol.week')}</div><div className="v">{week !== null ? fmt.num(week, 0) : '–'}<small> g</small></div></div>
+        <div className="tile"><div className="l"><Icon name="wine" />{t('alcohol.drinksWeek')}</div><div className="v">{week !== null ? fmt.num(week / 10, 1) : '–'}</div></div>
+        <div className="tile"><div className="l"><Icon name="calendar" />{t('alcohol.free')}</div><div className="v">{free}<small> / {days.length}</small></div></div>
+      </div>
+      <LineChart points={points} h={140} color="var(--purple)" unit="g" goal={dailyLimit(guideline, sex)} limits={[{ y: EPISODE_G, color: 'var(--red)' }]} formatValue={(v) => fmt.num(v, 0)} label={t('nutrient.alcohol')} formatDate={short} monthName={monthName} empty={t('insights.noData')} />
+      {notices.map((n, i) => {
+        const level = noticeLevel(n)
+        return (
+          <p key={i} className="small mt-2 flex gap-2 items-start" role={level === 'ok' ? undefined : 'status'} style={{ color: level === 'ok' ? 'var(--green-t)' : level === 'warn' ? 'var(--orange-t)' : 'var(--red-t)' }}>
+            <span className="mt-0.5 shrink-0"><Icon name={level === 'ok' ? 'check' : 'warning'} /></span>
+            <span>{noticeText(n)}</span>
+          </p>
+        )
+      })}
+      <p className="small muted mt-2">{t('alcohol.guideline')}: {t(`alcohol.g.${guideline}` as MessageKey)} · <Link href="/how#alcohol" className="text-acc-ink">{t('alcohol.sources')} ›</Link></p>
+      <p className="small muted mt-1">{t('alcohol.note')}</p>
+    </section>
   )
 }
 

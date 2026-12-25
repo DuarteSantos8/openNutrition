@@ -7,10 +7,10 @@ import { makeLayout } from './cardLayout'
  * diet, am I moving at the right pace (the weight and its trend) and how much do I eat on average,
  * then the detail (a lifter's review, Discord, Dec 2026). A saved order stays as it is.
  */
-export const STATS_CARDS = ['weight', 'averages', 'calories', 'macros', 'links', 'tiles', 'heatmap', 'drinks', 'micros', 'supplements', 'patterns', 'measurements'] as const
+export const STATS_CARDS = ['weight', 'averages', 'calories', 'macros', 'links', 'tiles', 'heatmap', 'drinks', 'alcohol', 'micros', 'supplements', 'patterns', 'measurements'] as const
 export type StatsCard = (typeof STATS_CARDS)[number]
 /** the cards that follow the period picker (7 days … a year): the picker sits right above the first of them */
-export const STATS_RANGED: readonly StatsCard[] = ['calories', 'macros', 'averages', 'drinks', 'micros', 'supplements']
+export const STATS_RANGED: readonly StatsCard[] = ['calories', 'macros', 'averages', 'drinks', 'alcohol', 'micros', 'supplements']
 
 const L = makeLayout<StatsCard>(STATS_CARDS)
 

@@ -28,6 +28,7 @@ export function LineChart({
   color = 'var(--acc)',
   axes = true,
   goal = null,
+  limits = null,
   series = null,
   formatValue,
   formatDate,
@@ -41,6 +42,8 @@ export function LineChart({
   color?: string
   axes?: boolean
   goal?: number | null
+  /** more dashed lines across the chart, each with its colour and an optional label (a limit, not a goal) */
+  limits?: { y: number; color: string; label?: string }[] | null
   series?: { points: ChartPoint[]; color: string; style?: 'dots' | 'line' }[] | null
   formatValue: (v: number) => string
   formatDate: (iso: string) => string
@@ -87,6 +90,11 @@ export function LineChart({
   if (goal != null && isFinite(goal)) {
     ymin = Math.min(ymin, goal)
     ymax = Math.max(ymax, goal)
+  }
+  for (const l of limits ?? []) {
+    if (!isFinite(l.y)) continue
+    ymin = Math.min(ymin, l.y)
+    ymax = Math.max(ymax, l.y)
   }
   if (ymin === ymax) {
     ymin -= 1
@@ -175,6 +183,12 @@ export function LineChart({
             </linearGradient>
           </defs>
           {grid}
+          {(limits ?? []).filter((l) => isFinite(l.y)).map((l, i) => (
+            <g key={'lim' + i}>
+              <line x1={P.l} y1={Y(l.y)} x2={W - P.r} y2={Y(l.y)} stroke={l.color} strokeWidth="1.6" strokeDasharray="5 4" />
+              <text x={W - P.r - 2} y={Y(l.y) - 5} textAnchor="end" fontSize="9.5" fontWeight="700" fill={l.color} stroke="var(--surface)" strokeWidth="3" paintOrder="stroke">{l.label ?? formatValue(l.y)}</text>
+            </g>
+          ))}
           {goal != null && isFinite(goal) && (
             <>
               <line x1={P.l} y1={Y(goal)} x2={W - P.r} y2={Y(goal)} stroke="var(--yellow)" strokeWidth="1.6" strokeDasharray="7 4" />

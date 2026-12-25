@@ -30,4 +30,9 @@ describe('Stats layout (#47)', () => {
     for (const id of STATS_RANGED) expect(STATS_CARDS).toContain(id)
     expect(STATS_RANGED).not.toContain('heatmap')
   })
+  it('the alcohol card is in the default order, follows the period at the top, and can be switched off', () => {
+    expect(statsOrder(null)).toContain('alcohol')
+    expect(STATS_RANGED).toContain('alcohol')
+    expect(statsVisible({ order: [], hidden: ['alcohol'] })).not.toContain('alcohol')
+  })
 })

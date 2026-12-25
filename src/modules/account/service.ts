@@ -190,6 +190,7 @@ export const updateMeSchema = z.object({
         })
         .optional(),
       supplementReminders: z.boolean().optional(),
+      alcoholGuideline: z.enum(['uk', 'ca', 'it']).optional(),
       weeklySummary: z.boolean().optional(),
       gettingStartedDone: z.boolean().optional(),
       logReminder: z.object({ enabled: z.boolean(), time: z.string().regex(/^\d{2}:\d{2}$/) }).optional(),
