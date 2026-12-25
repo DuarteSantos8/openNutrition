@@ -111,6 +111,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Moving an entry says where it went, with Undo. Messages use the short name of a food.
 - Amounts say what they weigh together: "2 × egg (101 g)".
 - A food you just deleted is not suggested again right away. Your own foods say they are yours.
+- The diary on an Android phone opens faster.
 
 **Fixed**
 - A setting you change right before leaving the page is kept, and "Keep editing" always brings back the right form.

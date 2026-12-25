@@ -177,14 +177,15 @@ export async function mend(dir: FileSystemDirectoryHandle): Promise<void> {
   // A file that already held something when the list was last written as a whole stays missing: made anew,
   // its loss would go unnoticed. What came after that is in Postgres' own log; an old spare file takes its
   // place, a new one could be gone again after the next hard stop.
-  for (const [path, name] of used) {
+  const unsure = [...used].filter(([path, name]) => !held.has(name) || EXPENDABLE.test(path))
+  // asked for all at once: one after the other, these few hundred took a phone seconds at every start
+  const here = await Promise.all(unsure.map(([, name]) => there.get(name)?.getFile().catch((e) => {
+    if (missing(e)) return null
+    throw e
+  })))
+  for (const [k, [path, name]] of unsure.entries()) {
     const expendable = EXPENDABLE.test(path)
-    if (held.has(name) && !expendable) continue
-    const here = await there.get(name)?.getFile().catch((e) => {
-      if (missing(e)) return null
-      throw e
-    })
-    if (here) continue
+    if (here[k]) continue
     if (expendable) {
       note('unlink', path)
       note('deletePoolFile', name)
