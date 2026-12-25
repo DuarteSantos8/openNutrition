@@ -15,7 +15,7 @@
 .tour-wide { width: min(380px, calc(100vw - 32px)); }
 .tour-card h2 { margin: 2px 0 6px; font-size: 1.125rem; font-weight: 700; letter-spacing: -0.02em; color: var(--label); overflow-wrap: anywhere; }
 .tour-card p { margin: 0 0 12px; font-size: 0.9375rem; line-height: 1.45; color: var(--label-2, var(--label)); overflow-wrap: anywhere; }
-.tour-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
+.tour-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
 .tour-count { font-size: 0.75rem; font-weight: 600; color: var(--label-2, var(--label)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tour-skip { background: none; border: 0; padding: 6px 0; font: inherit; font-size: 0.8125rem; font-weight: 500; color: var(--acc-ink); cursor: pointer; text-align: end; }
 .tour-acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }

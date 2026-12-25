@@ -419,9 +419,10 @@ textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + var(--sab)); z-index: 80; background: color-mix(in srgb, var(--surface-2) 88%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); color: var(--label); padding: 11px 18px; border-radius: var(--r-xl); font-size: 0.9375rem; font-weight: 500; box-shadow: 0 10px 30px -6px rgba(0,0,0,.5); display: flex; gap: 8px; align-items: center; animation: toastin var(--med) var(--ease); width: max-content; max-width: 88vw; }
 @keyframes toastin { from { opacity: 0; transform: translateX(-50%) translateY(6px); } to { opacity: 1; transform: translateX(-50%); } }
 .toast > .icn { flex: none; font-size: 1.125rem; }
-.toast-msg { min-width: 0; }
-.toast.has-action { padding: 4px 6px; }
-.toast.has-action .toast-msg { flex: 1; padding: 7px 0; }
+.toast-msg { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+/* with very large text the action goes under the message rather than squeezing it */
+.toast.has-action { padding: 4px 6px; flex-wrap: wrap; justify-content: flex-end; }
+.toast.has-action .toast-msg { flex: 1; min-width: 7rem; padding: 7px 0; }
 .toast .toast-x { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--label-2); cursor: pointer; }
 .toast .toast-x .icn { font-size: 0.9375rem; }
 .toast .toast-x:active, .toast .toast-act:active { background: color-mix(in srgb, var(--label) 10%, transparent); }

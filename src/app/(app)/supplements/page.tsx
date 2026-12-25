@@ -529,6 +529,8 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
       )}
     </details>
   )
+  // opened to put it on the stack: that is the button to press
+  const stacking = !item && !logMode
   return (
     <Sheet open onClose={close} title={s.name}>
       <div className="small muted mb-3">{[s.brand, t(`supp.cat.${s.category}` as MessageKey), t(`supp.form.${s.form}` as MessageKey)].filter(Boolean).join(' · ')}</div>
@@ -541,7 +543,7 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
           </div>
           <div style={{ width: 150 }}><Stepper value={servings} onChange={setServings} step={1} min={0.5} max={50} ariaLabel={t('supp.servingsPerDose')} /></div>
         </div>
-        <button className="btn primary" onClick={logNow} disabled={!servings}><Icon name="check" /> {t('supp.logIntake')}</button>
+        <button className={'btn ' + (stacking ? 'tinted' : 'primary')} onClick={logNow} disabled={!servings}><Icon name="check" /> {t('supp.logIntake')}</button>
       </div>
 
       {item && label}
@@ -573,7 +575,7 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
             <div className="text-[0.9375rem]">{t('supp.favourite')}</div>
             <Switch checked={fav} onChange={setFav} label={t('supp.favourite')} />
           </div>
-          <button className="btn tinted mt-2" onClick={() => void saveStack()} disabled={busy || servings === null}>{item ? t('common.save') : t('supp.addToStack')}</button>
+          <button className={'btn mt-2 ' + (stacking ? 'primary' : 'tinted')} data-tour="supp-save" onClick={() => void saveStack()} disabled={busy || servings === null}>{item ? t('common.save') : t('supp.addToStack')}</button>
           {item && <button className="btn danger mt-2" onClick={remove}>{t('supp.remove')}</button>}
         </div>
       </details>

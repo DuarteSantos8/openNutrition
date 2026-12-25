@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import en from '@/i18n/en'
 import {
-  FLOWS, TOUR, TUTORIALS, aboveBar, anchorsOf, indexOfStep, markOffered, markPeeked, markSetupDone, markTourDone, markTutorialDone, noteStep,
+  ENDS_WITH, FLOWS, TOUR, madeSoFar, noteMade, TUTORIALS, aboveBar, anchorsOf, indexOfStep, markOffered, markPeeked, markSetupDone, markTourDone, markTutorialDone, noteStep,
   peekDue, placeCard, readTour, shouldOffer, stepFrom, tutorialDone, unionRect, visiblePart,
 } from '@/lib/client/tour'
 
@@ -12,9 +12,9 @@ const mem = () => {
 }
 
 describe('app tour: the stops', () => {
-  it('the tour has 8 to 12 stops and every flow ends on a card in the middle', () => {
-    expect(TOUR.length).toBeGreaterThanOrEqual(8)
-    expect(TOUR.length).toBeLessThanOrEqual(12)
+  it('the tour is short: 6 to 9 stops, and every flow ends on a card in the middle', () => {
+    expect(TOUR.length).toBeGreaterThanOrEqual(6)
+    expect(TOUR.length).toBeLessThanOrEqual(9)
     for (const steps of Object.values(FLOWS)) {
       expect(steps.at(-1)!.anchor).toBeNull()
       expect(new Set(steps.map((s) => s.id)).size).toBe(steps.length)
@@ -38,8 +38,21 @@ describe('app tour: the stops', () => {
   it('the meal tutorial never logs by itself: its Log stop is the user\'s own tap', () => {
     const log = FLOWS.meal.find((s) => s.anchor === 'food-log')!
     expect(log.open).toBe(true)
-    expect(log.until!({ path: '/add', sheets: 1, has: () => true })).toBe(false)
-    expect(log.until!({ path: '/add', sheets: 0, has: () => false })).toBe(true)
+    expect(log.own).toBe(true)
+    // closed without logging: back to the search, no congratulations
+    const c = { path: '/add', sheets: 0, has: () => false, filled: () => false, on: () => false, did: () => false }
+    expect(log.until).toBeUndefined()
+    expect(log.lost!(c)).toBe(true)
+    expect(ENDS_WITH.meal).toBe('entry')
+    const before = madeSoFar()
+    noteMade('POST', '/api/v1/diary/entries')
+    noteMade('POST', '/api/v1/saved-meals/x/log')
+    noteMade('PATCH', '/api/v1/diary/entries/x')
+    noteMade('POST', '/api/v1/recipes/import')
+    expect(madeSoFar()).toEqual({ ...before, entry: before.entry + 2 })
+  })
+  it('a stop that waits for the app has a way back when that did not happen', () => {
+    for (const steps of Object.values(FLOWS)) for (const s of steps) if (s.lost) expect(s.back).toBeTruthy()
   })
   it('walks forward and back, and stops at either end', () => {
     expect(stepFrom(TOUR, 0, 1)).toBe(1)

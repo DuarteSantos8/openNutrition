@@ -19,6 +19,26 @@ export interface TourCtx {
   sheets: number
   /** whether an element with this data-tour is on screen */
   has: (anchor: string) => boolean
+  /** its field has something in it */
+  filled: (anchor: string) => boolean
+  /** its button can be pressed */
+  on: (anchor: string) => boolean
+  /** the user made one of these since the tutorial began */
+  did: (what: Made) => boolean
+}
+
+/** What a tutorial is about, counted by lib/client/api.ts: it only congratulates on what really happened. */
+export type Made = 'entry' | 'recipe' | 'stack'
+const made: Record<Made, number> = { entry: 0, recipe: 0, stack: 0 }
+export const madeSoFar = () => ({ ...made })
+export function noteMade(method: string, path: string) {
+  if (method !== 'POST') return
+  if (/^\/api\/v1\/(diary\/entries|saved-meals\/[^/]+\/log)$/.test(path)) {
+    made.entry++
+    // who logs before the tour was offered has found the way without it
+    if (readTour().pending) markOffered()
+  } else if (path === '/api/v1/recipes') made.recipe++
+  else if (path === '/api/v1/stack') made.stack++
 }
 
 /**
@@ -34,7 +54,10 @@ export interface TourCtx {
  * `lost(ctx)` + `back`: the stop no longer makes sense (its sheet was closed): go back to `back`.
  * `optional`: an element that may not be there (a card hidden in the layout, no targets yet) is
  *   passed over rather than pointed at from nowhere.
- * `nudge`: the anchor shows its own little motion hint while the stop is up (the day swipe).
+ * `own`: the app's own control is the way on (a food to tap, Log, Save), so the card has no Next that
+ *   would walk past it.
+ * `needs(ctx)`: Next can be tapped once this holds.
+ * `high(ctx)`: the slim bar moves to the top, off the buttons of the sheet below it.
  */
 export interface TourStep {
   id: string
@@ -47,23 +70,21 @@ export interface TourStep {
   until?: (c: TourCtx) => boolean
   lost?: (c: TourCtx) => boolean
   back?: string
-  nudge?: boolean
+  own?: boolean
+  needs?: (c: TourCtx) => boolean
+  high?: (c: TourCtx) => boolean
   /** only on the way forward: it speaks about a sheet that is closed by the time one goes back */
   once?: boolean
 }
 
-/** The tour: Today, Add food, the other tabs, Settings. 12 stops at most, fewer when optional ones
- *  have nothing to show. */
+/** The tour: Today, Add food, the other tabs, Settings. Only what one needs on the first day; the rest
+ *  explains itself where it is. */
 export const TOUR: TourStep[] = [
   { id: 'rings', route: '/', anchor: 'ov-rings' },
   { id: 'week', route: '/', anchor: 'week', optional: true },
-  { id: 'swipe', route: '/', anchor: 'overview', nudge: true },
-  { id: 'meal', route: '/', anchor: 'meal-more', optional: true },
   { id: 'track', route: '/', anchor: 'tab-add' },
   { id: 'where', route: '/add', anchor: ['add-where', 'add-left'] },
   { id: 'search', route: '/add', anchor: ['add-search', 'add-actions'] },
-  { id: 'tabs', route: '/add', anchor: 'add-tabs' },
-  { id: 'supps', route: '/supplements', anchor: 'tab-supps' },
   { id: 'stats', route: '/stats', anchor: 'tab-stats' },
   { id: 'look', route: '/settings/look', anchor: 'look-today' },
   { id: 'done', route: null, anchor: null },
@@ -72,40 +93,42 @@ export const TOUR: TourStep[] = [
 const sheetOpen = (c: TourCtx) => c.sheets > 0
 
 // Log your first meal: the real screen and the real Log button, pressed by the user only. Nothing
-// is ever logged by the tour itself; "Next" on the last stop just moves on.
+// is ever logged by the tour itself. Once something is logged, however, it goes to the last card.
 const MEAL: TourStep[] = [
   { id: 'm-intro', route: null, anchor: null },
-  { id: 'm-search', route: '/add', anchor: 'add-search', free: true, until: (c) => c.has('food-amount') },
+  { id: 'm-search', route: '/add', anchor: 'add-search', free: true, own: true, until: (c) => c.has('food-amount') },
   { id: 'm-amount', route: '/add', anchor: ['food-amount', 'food-quick'], open: true, sheet: true, lost: (c) => !c.has('food-amount'), back: 'm-search' },
-  { id: 'm-log', route: '/add', anchor: 'food-log', open: true, sheet: true, until: (c) => !c.has('food-log') },
+  { id: 'm-log', route: '/add', anchor: 'food-log', open: true, sheet: true, own: true, lost: (c) => !c.has('food-log'), back: 'm-search' },
   { id: 'm-done', route: null, anchor: null },
 ]
 
 // Make a recipe: the real form. Nothing exists until its own Save.
 const RECIPE: TourStep[] = [
   { id: 'r-intro', route: null, anchor: null },
-  { id: 'r-name', route: '/recipes/new', anchor: 'recipe-name', open: true },
+  { id: 'r-name', route: '/recipes/new', anchor: 'recipe-name', open: true, needs: (c) => c.filled('recipe-name') },
   { id: 'r-servings', route: '/recipes/new', anchor: 'recipe-servings', open: true },
   { id: 'r-link', route: '/recipes/new', anchor: 'recipe-link', open: true, optional: true },
-  { id: 'r-add', route: '/recipes/new', anchor: 'recipe-add', open: true, until: sheetOpen },
-  { id: 'r-pick', route: '/recipes/new', anchor: null, free: true, sheet: true, once: true, until: (c) => !sheetOpen(c) },
-  { id: 'r-more', route: '/recipes/new', anchor: null, free: true, sheet: true },
-  { id: 'r-save', route: '/recipes/new', anchor: 'recipe-save', open: true, until: (c) => c.path !== '/recipes/new' },
+  { id: 'r-add', route: '/recipes/new', anchor: 'recipe-add', open: true, own: true, until: sheetOpen },
+  { id: 'r-pick', route: '/recipes/new', anchor: null, free: true, sheet: true, once: true, own: true, until: (c) => !sheetOpen(c) && c.has('recipe-ing'), lost: (c) => !sheetOpen(c) && !c.has('recipe-ing'), back: 'r-add' },
+  { id: 'r-more', route: '/recipes/new', anchor: null, free: true, sheet: true, needs: (c) => c.on('recipe-save') },
+  { id: 'r-save', route: '/recipes/new', anchor: 'recipe-save', open: true, own: true },
   { id: 'r-done', route: null, anchor: null },
 ]
 
 // Set up supplements: the real stack; whatever is added is added by the user's own taps.
 const SUPPS: TourStep[] = [
   { id: 's-intro', route: null, anchor: null },
-  { id: 's-add', route: '/supplements', anchor: 'supp-add', open: true, until: sheetOpen },
-  { id: 's-find', route: '/supplements', anchor: null, free: true, sheet: true, once: true, until: (c) => !sheetOpen(c) },
+  { id: 's-add', route: '/supplements', anchor: 'supp-add', open: true, own: true, until: sheetOpen },
+  { id: 's-find', route: '/supplements', anchor: null, free: true, sheet: true, once: true, own: true, high: (c) => c.has('supp-save'), until: (c) => !sheetOpen(c) && c.did('stack'), lost: (c) => !sheetOpen(c) && !c.did('stack'), back: 's-add' },
   { id: 's-stack', route: '/supplements', anchor: 'supp-stack', optional: true },
-  { id: 's-today', route: '/', anchor: 'today-supps', optional: true },
+  { id: 's-today', route: '/', anchor: 'today-supps-b', optional: true },
   { id: 's-done', route: null, anchor: null },
 ]
 
 export type Flow = 'tour' | 'meal' | 'recipe' | 'supps'
 export const FLOWS: Record<Flow, TourStep[]> = { tour: TOUR, meal: MEAL, recipe: RECIPE, supps: SUPPS }
+/** Once this is made there is nothing left to show: on to the last card, from whichever stop. */
+export const ENDS_WITH: Partial<Record<Flow, Made>> = { meal: 'entry', recipe: 'recipe' }
 /** The tutorials, in the order Settings and the tour's last card list them. */
 export const TUTORIALS: Exclude<Flow, 'tour'>[] = ['meal', 'recipe', 'supps']
 

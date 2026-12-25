@@ -9,7 +9,7 @@ import { ConversionError } from '@/lib/nutrients/units'
 import type { MessageKey, T } from '@/i18n'
 import { localName } from '@/i18n/locales'
 import type { Entry, Food } from '@/lib/client/types'
-import { foodName } from '@/lib/client/foodName'
+import { foodName, shortName } from '@/lib/client/foodName'
 import { foodChanged, splitRecipe, undoToast, type Logged } from './undo'
 import { useKeep, useSheetDraft, type SheetDraft } from '@/lib/client/unsaved'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
@@ -120,7 +120,7 @@ async function logAsLast(f: Food, date: string, mealSlot: string, t: T, locale: 
   }
   const r = await api<Logged>('/api/v1/diary/entries', { hint: { name: f.name, nutrients }, body: { date, mealSlot, foodId: f.id, amount: f.last.amount, unit: f.last.unit, sourceKind: 'recent' } })
   foodChanged()
-  undoToast([r], t('add.logged', { name: foodName(f, locale) }), t)
+  undoToast([r], t('add.logged', { name: shortName(foodName(f, locale)) }), t)
 }
 
 export function sheetFoodFromEntry(e: Entry): SheetFood {
@@ -263,6 +263,7 @@ function FoodForm({ onClose, leave, food, date, meal, entry, sourceKind = 'searc
     try {
       let made: Logged | null = null
       const foodTitle = localName(food.names, user.locale) ?? food.name
+      const said = food.foodId ? shortName(foodTitle) : foodTitle
       if (entry) {
         await api(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: { amount, unit, mealSlot, date: day, estimated } })
       } else {
@@ -282,8 +283,18 @@ function FoodForm({ onClose, leave, food, date, meal, entry, sourceKind = 'searc
       foodChanged()
       form.saved()
       if (food.recipeId) invalidate('/api/v1/recipes')
-      if (made) undoToast([made], t('add.logged', { name: foodTitle }), t)
-      else toast(entry && entry.mealSlot !== mealSlot ? `${foodTitle}: ${user.settings.mealSlots.find((s) => s.id === mealSlot)?.name ?? t('drinks.title')}` : t('common.saved'))
+      if (made) undoToast([made], t('add.logged', { name: said }), t)
+      else if (entry && entry.mealSlot !== mealSlot) {
+        const back = async () => {
+          try {
+            await api(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: { mealSlot: entry.mealSlot } })
+            foodChanged()
+          } catch (e) {
+            toast(errorText(e, t), true)
+          }
+        }
+        toast(t('entry.moved', { name: said, meal: user.settings.mealSlots.find((s) => s.id === mealSlot)?.name ?? t('drinks.title') }), false, { label: t('common.undo'), run: () => void back() })
+      } else toast(t('common.saved'))
       onLogged?.()
       if (form.here()) onClose()
     } catch (e) {

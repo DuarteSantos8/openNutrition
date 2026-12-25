@@ -187,12 +187,14 @@ export default function TodayPage() {
     }
   }
 
+  /** catalogue names run to five lines in a message; what somebody typed is said in full */
+  const said = (e: Entry) => (e.foodId ? shortName(e.name) : e.name)
   async function removeEntry(e: Entry) {
     try {
       await api(`/api/v1/diary/entries/${e.id}`, { method: 'DELETE' })
       forgetDrafts(e.id)
       // an entry that never reached the server is simply gone (its placeholder cannot be re-logged)
-      toast(t('dash.gone', { name: e.name }), false, e.pending ? undefined : { label: t('common.undo'), run: () => void restoreEntry(e) })
+      toast(t('dash.gone', { name: said(e) }), false, e.pending ? undefined : { label: t('common.undo'), run: () => void restoreEntry(e) })
       foodChanged()
     } catch (err) {
       toast(errorText(err, t), true)
@@ -209,7 +211,7 @@ export default function TodayPage() {
     try {
       const made = await api<Logged>(`/api/v1/diary/entries/${e.id}/duplicate`, { body: {} })
       foodChanged()
-      undoToast([made], t('add.logged', { name: e.name }), t)
+      undoToast([made], t('add.logged', { name: said(e) }), t)
     } catch (err) {
       toast(errorText(err, t), true)
     }

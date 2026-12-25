@@ -2,7 +2,7 @@
 // The weekly check-in: what you really burn, why the number is what it is, and new targets to
 // accept, edit or skip. Nothing changes until you say so.
 import { useState } from 'react'
-import { missingText } from '@/lib/client/checkin'
+import { missingText, onlyWaiting } from '@/lib/client/checkin'
 import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
 import { LineChart } from '@/components/LineChart'
@@ -112,7 +112,7 @@ export default function CheckInPage() {
 
       {s && !s.ready && (
         <section className="card">
-          <Empty icon="scale" title={t('checkin.notYet')}>
+          <Empty icon="scale" title={t(onlyWaiting(s.missing) ? 'checkin.almost' : 'checkin.notYet')}>
             {missingText(s.missing, t)}
           </Empty>
           <p className="small muted mt-2">{t('checkin.how')}</p>

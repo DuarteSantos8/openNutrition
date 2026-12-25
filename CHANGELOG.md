@@ -108,6 +108,8 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - The period picker in Stats stays at the top while you scroll. (#150 by @Borgna02, thanks!)
 
 **Fixed**
+- A saved meal can be logged again after one of its foods or recipes was deleted. Its numbers were still there all along.
+- The tutorials wait until you really logged, saved or added something, and end where you find it. The app tour is shorter.
 - Android: on a busy phone one press of the back button could close a sheet and leave the page as well. Now it does one or the other.
 - What you drink with a meal counts toward your water goal in every language: Vollmilch, Orangensaft or thé vert were left out. Porridge, soup and tuna in water no longer count as a drink.
 - Importing a table from another app works with French, Italian, Spanish and Portuguese column names too, and its meals land in the right place. A "Petit déjeuner" used to end up in the snacks.

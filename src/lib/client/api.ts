@@ -5,6 +5,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { apiFetch } from './transport'
 import { localISO } from './format'
 import { learnMeal } from './mealTimes'
+import { noteMade } from './tour'
 import type { NutrientMap } from '@/lib/nutrients/registry'
 import { serverReachable } from './local'
 import { enqueue, entryPreview, outboxReady, overlay, PENDING, pendingOps, queueable, subscribeOutbox, type Preview } from './outbox'
@@ -60,6 +61,7 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
   const method = opts.method ?? (opts.form || opts.body !== undefined ? 'POST' : 'GET')
   const got = !opts.form && outboxReady() && queueable(method, path) ? ((await queued(method, path, opts)) as T) : await send<T>(path, opts)
   if (method === 'POST') learnMeal(path, opts.body, localISO())
+  noteMade(method, path)
   return got
 }
 

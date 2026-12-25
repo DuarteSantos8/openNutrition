@@ -1,6 +1,9 @@
 import type { T } from '@/i18n'
 
 /** What the weekly check-in still waits for, in one sentence. `waitDays` is absent on an older server. */
+/** Enough is logged, only some days are still to pass. */
+export const onlyWaiting = (m: { completeDays: number; weighIns: number; waitDays?: number } | null) => !!m && !m.completeDays && !m.weighIns && !!m.waitDays
+
 export function missingText(m: { completeDays: number; weighIns: number; waitDays?: number } | null, t: T): string {
   if (m && !m.completeDays && !m.weighIns && m.waitDays) return t('checkin.missingWait', { n: m.waitDays })
   // only what is really missing: "0 more weigh-ins" is no help

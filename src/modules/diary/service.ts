@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { listMyServings, withMyServings } from '@/modules/foods/servings'
 import { VOLUME_UNITS } from '@/lib/nutrients/units'
 import type { Db } from '@/db'
-import { dayNotes, diaryEntries, favouriteFoods, foods, savedMeals, supplementIntakes, users, type EntrySourceKind, type FoodSnapshot, type SavedMealItem } from '@/db/schema'
+import { dayNotes, diaryEntries, favouriteFoods, foods, recipes, savedMeals, supplementIntakes, users, type EntrySourceKind, type FoodSnapshot, type SavedMealItem } from '@/db/schema'
 import { nutrientsFor, sumNutrients, type Serving } from '@/lib/nutrients/calc'
 import { cleanNutrients, type NutrientMap } from '@/lib/nutrients/registry'
 import { HttpError, notFound } from '@/server/http'
@@ -604,13 +604,20 @@ export async function logSavedMeal(db: Db, user: User, id: string, date: string,
   return db.transaction(async (txRaw) => {
     const tx = txRaw as unknown as Db
     const out: DiaryEntry[] = []
+    // a food or recipe deleted since: the meal has its numbers, only the link is gone
+    const ids = (k: 'foodId' | 'recipeId') => m.items.map((i) => i[k]).filter((x): x is string => !!x)
+    const there = new Set([
+      ...(ids('foodId').length ? await tx.select({ id: foods.id }).from(foods).where(inArray(foods.id, ids('foodId'))) : []),
+      ...(ids('recipeId').length ? await tx.select({ id: recipes.id }).from(recipes).where(inArray(recipes.id, ids('recipeId'))) : []),
+    ].map((x) => x.id))
+    const link = (id?: string | null) => (id && there.has(id) ? id : null)
     for (const i of m.items) {
       const computed = computeEntry(i.snapshot, i.amount, i.unit)
       const [row] = await tx
         .insert(diaryEntries)
         .values({
           userId: user.id, date, mealSlot: slot, position: await nextPosition(tx, user.id, date, slot),
-          foodId: i.foodId, recipeId: i.recipeId, savedMealId: m.id, sourceKind: 'saved_meal', name: i.name, brand: i.snapshot.brand,
+          foodId: link(i.foodId), recipeId: link(i.recipeId), savedMealId: m.id, sourceKind: 'saved_meal', name: i.name, brand: i.snapshot.brand,
           amount: i.amount, unit: i.unit, ...computed, snapshot: i.snapshot, createdAt: at,
         })
         .returning()

@@ -15,10 +15,10 @@ import { useApp } from './AppProvider'
 import Icon from './Icon'
 import type { MessageKey } from '@/i18n'
 import {
-  FLOWS, TUTORIALS, aboveBar, anchorsOf, closeTour, indexOfStep, markOffered, markPeeked, markTourDone, markTutorialDone, noteStep, openTour,
-  placeCard, stepFrom, unionRect, useTour, visiblePart, type Band, type Box, type Flow, type TourCtx,
+  FLOWS, TUTORIALS, aboveBar, anchorsOf, closeTour, indexOfStep, markOffered, markTourDone, markTutorialDone, noteStep, openTour,
+  placeCard, stepFrom, unionRect, useTour, visiblePart, type Band, type Box, type Flow, type TourCtx, ENDS_WITH, madeSoFar,
 } from '@/lib/client/tour'
-import { nudgeSideways } from '@/lib/client/peek'
+import { keepTab } from '@/lib/client/addTab'
 import { reducedMotion } from '@/lib/client/display'
 import './tour.css'
 
@@ -36,6 +36,11 @@ export function findAnchor(name: string): HTMLElement | null {
   return null
 }
 const findAll = (names: string[]) => names.map(findAnchor).filter((x): x is HTMLElement => !!x)
+/** The field in a stop's element, or the element itself. */
+const fieldIn = (name: string) => {
+  const el = findAnchor(name)
+  return el instanceof HTMLInputElement ? el : (el?.querySelector('input') ?? null)
+}
 const sheetCount = () => document.querySelectorAll('.sheet[role=dialog]').length
 
 // Sheets close on Escape (components/ui.tsx Sheet, the top one only); the tour's own Escape
@@ -190,15 +195,25 @@ function Run({ flow, at }: { flow: Flow; at?: string | null }) {
   const [title, body] = copyOf(t, step.id)
   const tutorial = flow !== 'tour'
   const names = anchorsOf(step)
+  const [before] = useState(madeSoFar)
+  // the stop whose Next may be tapped, and the one whose bar goes to the top
+  const [metAt, setMetAt] = useState(-1)
+  const [high, setHigh] = useState(false)
 
-  const ctxNow = (): TourCtx => ({ path: pathRef.current, sheets: sheetCount(), has: (n) => !!findAnchor(n) })
+  const ctxNow = (): TourCtx => ({ path: pathRef.current, sheets: sheetCount(), has: (n) => !!findAnchor(n), filled: (n) => !!fieldIn(n)?.value.trim(), on: (n) => findAnchor(n)?.matches(':disabled') === false, did: (w) => madeSoFar()[w] > before[w] })
 
   const finish = (completed = false) => {
     if (!tutorial) markTourDone()
     else if (completed) markTutorialDone(flow)
-    closeSheets()
+    // left halfway, what is open and typed stays
+    if (completed) closeSheets()
     closeTour()
-    if (!tutorial && completed && pathRef.current !== '/') router.replace('/')
+    if (!completed) return
+    // where the new thing is: the diary, or the recipes
+    if (flow === 'recipe') {
+      keepTab('recipes', '*')
+      router.replace('/add')
+    } else if (flow !== 'supps' && pathRef.current !== '/') router.replace('/')
   }
   const go = (dir: 1 | -1) => {
     dirRef.current = dir
@@ -255,12 +270,6 @@ function Run({ flow, at }: { flow: Flow; at?: string | null }) {
       if (first && !visibleOf(els, viewBand(insets))) first.scrollIntoView?.({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
       setWhat(nameOf(first ?? null))
       setReadyAt(i)
-      // the day swipe shows itself: the card slides a little and comes back
-      if (step.nudge && first) {
-        tm = setTimeout(() => {
-          if (!gone && nudgeSideways(first)) markPeeked('day')
-        }, reduced ? 0 : 650)
-      }
     }
     look()
     return () => {
@@ -281,11 +290,6 @@ function Run({ flow, at }: { flow: Flow; at?: string | null }) {
     const tick = () => {
       let els = anchorRef.current
       if (names.length && (!els.length || els.some((e) => !e.isConnected))) els = anchorRef.current = findAll(names)
-      // the day swipe's nudge moves the card: the spotlight stays put meanwhile
-      if (els.some((e) => e.dataset.nudging)) {
-        raf = requestAnimationFrame(tick)
-        return
-      }
       const view = viewBand(insets)
       const vis = els.length ? visibleOf(els, view) : null
       const now = Date.now()
@@ -347,10 +351,19 @@ function Run({ flow, at }: { flow: Flow; at?: string | null }) {
   // Stops that wait for something (a sheet opened, a food logged) look now and then; one that no
   // longer makes sense (its sheet was closed) goes back to where it does.
   useEffect(() => {
-    if (!ready || !(step.until || step.lost)) return
+    const end = ENDS_WITH[flow]
+    if (!ready || i === steps.length - 1 || !(step.until || step.lost || step.needs || step.own || end)) return
     let lostFor = 0
     const iv = setInterval(() => {
       const c = ctxNow()
+      if (end && c.did(end)) {
+        clearInterval(iv)
+        dirRef.current = 1
+        setI(steps.length - 1)
+        return
+      }
+      if (step.needs) setMetAt(step.needs(c) ? i : -1)
+      if (step.high) setHigh(step.high(c))
       if (step.until?.(c)) {
         clearInterval(iv)
         goRef.current(1)
@@ -376,7 +389,7 @@ function Run({ flow, at }: { flow: Flow; at?: string | null }) {
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [flow])
-  useCardKeys(cardRef, () => finish(false), !(step.open || step.free))
+  useCardKeys(cardRef, () => finish(i === steps.length - 1), !(step.open || step.free))
 
   const view = band ?? viewBand(insets)
   const pad = 6
@@ -409,7 +422,12 @@ function Run({ flow, at }: { flow: Flow; at?: string | null }) {
   const counter = <span className="tour-count">{t('tour.step', { n: i + 1, total: steps.length })}</span>
   const skip = !last && (
     <button type="button" className="tour-skip" onClick={() => finish(false)}>
-      {tutorial ? t('tour.skipShort') : t('tour.skip')}
+      {t('tour.skipShort')}
+    </button>
+  )
+  const next = !step.own && (
+    <button type="button" className="btn sm primary" onClick={() => go(1)} disabled={!!step.needs && metAt !== i}>
+      {last ? (tutorial ? t('common.done') : t('tour.letsGo')) : t('tour.next')}
     </button>
   )
   const runTutorial = (f: Flow) => {
@@ -419,7 +437,7 @@ function Run({ flow, at }: { flow: Flow; at?: string | null }) {
 
   // The screen is the user's: a slim bar out of the way, and a ring, not a dimmer.
   if (step.free) {
-    const atBottom = (sheetTop != null && sheetTop < view.top + 140) || (sheetTop == null && !!rect && rect.top < view.vh / 2)
+    const atBottom = !(step.high && high) && ((sheetTop != null && sheetTop < view.top + 140) || (sheetTop == null && !!rect && rect.top < view.vh / 2))
     return (
       <div className="tour tour-free" data-step={step.id} data-flow={flow}>
         {rect && ready && sheetTop == null && <div className="tour-ring" style={{ top: rect.top - 4, left: rect.left - 4, width: rect.width + 8, height: rect.height + 8, transition: motion }} />}
@@ -429,7 +447,7 @@ function Run({ flow, at }: { flow: Flow; at?: string | null }) {
           <p id="tour-b">{body}</p>
           <div className="tour-acts">
             {i > 0 && <button type="button" className="btn sm" onClick={() => go(-1)}>{t('common.back')}</button>}
-            <button type="button" className="btn sm primary" onClick={() => go(1)}>{t('tour.next')}</button>
+            {next}
           </div>
         </div>
       </div>
@@ -484,9 +502,7 @@ function Run({ flow, at }: { flow: Flow; at?: string | null }) {
         )}
         <div className="tour-acts">
           {i > 0 && <button type="button" className="btn sm" onClick={() => go(-1)}>{t('common.back')}</button>}
-          <button type="button" className="btn sm primary" onClick={() => go(1)}>
-            {last ? (tutorial ? t('common.done') : t('tour.letsGo')) : t('tour.next')}
-          </button>
+          {next}
         </div>
       </div>
     </div>
