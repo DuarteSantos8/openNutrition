@@ -91,3 +91,45 @@ test('days that are planned: the calendar goes there, Today leads to the shoppin
   await next.click()
   await expect(next).toBeDisabled()
 })
+
+test('an unsaved recipe: back on the same page, and left while it is being saved', async ({ page }) => {
+  await start(page, 'draft2')
+  const food = (await (await page.request.post('/api/v1/foods', { data: { name: 'Zebra lentils', basisUnit: 'g', nutrients: { energy: 120 } } })).json()).food.id as string
+  const id = (await (await page.request.post('/api/v1/recipes', { data: { name: 'Stew', servings: 2, ingredients: [{ foodId: food, amount: 200, unit: 'g' }] } })).json()).recipe.id as string
+  await page.goto('/foods')
+  await page.getByRole('radio', { name: 'Recipes' }).click()
+  const edit = page.getByRole('link', { name: 'Edit' })
+  const name = page.locator('#r-name')
+  await edit.click()
+  await name.fill('Edit one')
+  await page.locator('[data-back]').click()
+  await expect(page.getByRole('button', { name: 'Keep editing' })).toBeVisible()
+  // the same recipe opened by hand, with the message still there
+  await edit.click()
+  await expect(name).toHaveValue('Stew')
+  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(name).toHaveValue('Edit one')
+  // Save, and gone before the answer: it is saved, and nothing says otherwise
+  await page.route(`**/api/v1/recipes/${id}`, async (r) => { if (r.request().method() === 'PUT') await new Promise((f) => setTimeout(f, 1500)); await r.continue() })
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.locator('[data-back]').click()
+  await expect(page.getByText('Edit one')).toBeVisible()
+  await expect(page.getByText('Not saved yet')).toHaveCount(0)
+  await expect(page).toHaveURL(/\/foods/)
+  await edit.click()
+  await expect(name).toHaveValue('Edit one')
+})
+
+test('a supplement of the stack opened by its address keeps its plan', async ({ page }) => {
+  await start(page, 'stacked')
+  const supplementId = (await (await page.request.post('/api/v1/supplements', { data: { name: 'Mag Night', category: 'other', form: 'capsule', servingQuantity: 1, servingUnit: 'capsule', ingredients: [] } })).json()).supplement.id as string
+  await page.request.post('/api/v1/stack', { data: { supplementId, schedule: { times: ['07:30', '21:00'], days: [], servings: 2 }, favourite: true } })
+  await page.goto(`/supplements?product=${supplementId}`)
+  const sheet = page.getByRole('dialog', { name: 'Mag Night' })
+  await expect(sheet.getByRole('button', { name: '07:30 ×' })).toBeVisible()
+  await expect(sheet.getByText('Add to stack')).toHaveCount(0)
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(sheet).toHaveCount(0)
+  const item = (await (await page.request.get(`/api/v1/stack?date=${day()}`)).json()).items[0]
+  expect(item).toMatchObject({ favourite: true, schedule: { times: ['07:30', '21:00'], servings: 2 } })
+})

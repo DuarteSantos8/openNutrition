@@ -13,7 +13,7 @@ import { Empty, ErrorBox, Header, Sheet, Skeleton, Stepper, Switch, toast, error
 import { nativeRemindersAvailable, syncNativeReminders } from '@/lib/client/nativeReminders'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
-import { addDays, localISO } from '@/lib/client/format'
+import { addDays, dayOf, localISO } from '@/lib/client/format'
 import { repeatIntakePayload } from '@/lib/client/supplements'
 import type { Intake, StackItem, Supplement } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
@@ -39,16 +39,25 @@ export default function SupplementsPage() {
     if (stack.data && nativeRemindersAvailable()) void syncNativeReminders(stack.data.items, t('tab.supplements'), remindersOn)
   }, [stack.data, remindersOn, t])
 
+  // opened by its address (just made, scanned): as the one in the stack if it is there, or its plan would be written over
+  const opened = useRef<string | null>(null)
+  const stackItems = stack.data?.items
+  const stackKnown = !!stackItems || !!stack.error
   useEffect(() => {
-    if (!productParam) return
+    if (!productParam) opened.current = null
+    if (!productParam || !stackKnown || opened.current === productParam) return
     let live = true
     api<{ supplement: Supplement }>(`/api/v1/supplements/${productParam}`)
-      .then((r) => live && setOpen({ supplement: r.supplement, item: null, mode: 'manage' }))
+      .then((r) => {
+        if (!live) return
+        opened.current = productParam
+        setOpen({ supplement: r.supplement, item: stackItems?.find((i) => i.supplementId === r.supplement.id) ?? null, mode: 'manage' })
+      })
       .catch(() => {})
     return () => {
       live = false
     }
-  }, [productParam])
+  }, [productParam, stackKnown, stackItems])
 
   const take = (i: StackItem, time: string | null, servings: number) => takeDoses([{ supplementId: i.supplementId, servings, date, scheduledTime: time }], t)
   async function removeFromStack(i: StackItem) {
@@ -118,7 +127,7 @@ export default function SupplementsPage() {
     }
   }
   // caught up on another day: the planned time, not the moment of the tap
-  const takenTime = (h: Intake) => (localISO(new Date(h.takenAt)) === h.date ? fmt.time(h.takenAt) : (h.scheduledTime ?? ''))
+  const takenTime = (h: Intake) => (dayOf(new Date(h.takenAt)) === h.date ? fmt.time(h.takenAt) : (h.scheduledTime ?? ''))
   const items = stack.data?.items ?? []
   const due = items.filter((i) => i.today.doses.length)
   const openItem = (i: StackItem, mode: 'log' | 'manage' = 'manage') => setOpen({ supplement: i.supplement, item: i, mode })
@@ -425,8 +434,17 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
   }
 
   // logging is the main thing; the schedule and the label fold away (open when managing the stack).
-  // One that is not in the stack yet shows how to put it there.
+  // For one that is not in the stack yet, putting it there comes first.
   const logMode = data.mode === 'log'
+  const label = (
+    <details className="fold" open={!logMode}>
+      <summary>{t('supp.label')}</summary>
+      <div className="card !bg-surface mt-2"><SupplementLabel s={s} /></div>
+      {s.ownerId && s.source === 'user' && (
+        <Link className="btn plain mt-2" href={`/supplements/new?edit=${s.id}`}><Icon name="pencil" /> {t('supp.editOwn')}</Link>
+      )}
+    </details>
+  )
   return (
     <Sheet open onClose={onClose} title={s.name}>
       <div className="small muted mb-3">{[s.brand, t(`supp.cat.${s.category}` as MessageKey), t(`supp.form.${s.form}` as MessageKey)].filter(Boolean).join(' · ')}</div>
@@ -442,14 +460,7 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
         <button className="btn primary" onClick={logNow} disabled={!servings}><Icon name="check" /> {t('supp.logIntake')}</button>
       </div>
 
-      <details className="fold" open={!logMode && !!item}>
-        <summary>{t('supp.label')}</summary>
-        <div className="card !bg-surface mt-2"><SupplementLabel s={s} /></div>
-        {s.ownerId && s.source === 'user' && (
-          <Link className="btn plain mt-2" href={`/supplements/new?edit=${s.id}`}><Icon name="pencil" /> {t('supp.editOwn')}</Link>
-        )}
-      </details>
-
+      {item && label}
       <details className="fold" open={!logMode}>
         <summary>{item ? t('supp.planSection') : t('supp.addToStack')}</summary>
         <div className="card !bg-surface mt-2">
@@ -482,6 +493,7 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
           {item && <button className="btn danger mt-2" onClick={remove}>{t('supp.remove')}</button>}
         </div>
       </details>
+      {!item && label}
     </Sheet>
   )
 }
