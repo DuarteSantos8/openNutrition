@@ -31,6 +31,8 @@ interface Opts {
   signal?: AbortSignal
   /** ms without an answer that count as no connection */
   timeout?: number
+  /** the browser finishes sending it when the page goes away meanwhile; for small bodies only (64 KB in all) */
+  keepalive?: boolean
   /** for a diary entry logged while offline: its name and nutrients, shown until it is synced */
   hint?: { name?: string; nutrients?: NutrientMap }
 }
@@ -90,7 +92,7 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
   let res: Response
   let text: string
   try {
-    res = await apiFetch(path, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, credentials: 'same-origin', signal: opts.timeout ? AbortSignal.any([AbortSignal.timeout(opts.timeout), ...(opts.signal ? [opts.signal] : [])]) : opts.signal })
+    res = await apiFetch(path, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, keepalive: opts.keepalive, credentials: 'same-origin', signal: opts.timeout ? AbortSignal.any([AbortSignal.timeout(opts.timeout), ...(opts.signal ? [opts.signal] : [])]) : opts.signal })
     // read in here as well: the connection can also go while the answer is on its way
     text = await res.text()
   } catch (e) {
