@@ -76,14 +76,17 @@ export function sheetFoodFromFood(f: Food): SheetFood {
 
 /** The last portion of a recent food, as "120 g" or "1 × slice", with its energy. */
 export function lastPortion(f: Food, t: T, imperial: boolean): { label: string; nutrients: NutrientMap } | null {
-  if (!f.last) return null
-  const b = sheetFoodFromFood(f).basis
-  const opt = unitOptions(b, t, imperial).find((o) => o.value === f.last!.unit)
-  const n = Math.round(f.last.amount * 100) / 100
-  const label = f.last.unit.startsWith('serving') ? `${n} × ${opt?.label ?? t('common.serving')}` : `${n} ${opt?.label ?? f.last.unit}`
+  return f.last ? portionOf(sheetFoodFromFood(f).basis, f.last, t, imperial) : null
+}
+
+/** An amount of a food or recipe as a label, with what is in it. */
+export function portionOf(b: NutritionBasis, last: { amount: number; unit: string }, t: T, imperial: boolean): { label: string; nutrients: NutrientMap } {
+  const opt = unitOptions(b, t, imperial).find((o) => o.value === last.unit)
+  const n = Math.round(last.amount * 100) / 100
+  const label = last.unit.startsWith('serving') ? `${n} × ${opt?.label ?? t('common.serving')}` : `${n} ${opt?.label ?? last.unit}`
   let nutrients: NutrientMap = {}
   try {
-    nutrients = nutrientsFor(b, { amount: f.last.amount, unit: f.last.unit }).nutrients
+    nutrients = nutrientsFor(b, last).nutrients
   } catch {
     // a portion that is gone from the food: its name still helps
   }
@@ -260,6 +263,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
         })
       }
       foodChanged()
+      if (food.recipeId) invalidate('/api/v1/recipes')
       if (made) undoToast([made], t('add.logged', { name: foodTitle }), t)
       else toast(entry && entry.mealSlot !== mealSlot ? `${foodTitle}: ${user.settings.mealSlots.find((s) => s.id === mealSlot)?.name ?? t('drinks.title')}` : t('common.saved'))
       onLogged?.()
