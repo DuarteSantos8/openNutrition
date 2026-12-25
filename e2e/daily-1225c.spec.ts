@@ -133,3 +133,18 @@ test('light: the chosen tab is white, also when the phone decides', async ({ pag
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect(page.locator('.seg > button.on').first()).toHaveCSS('background-color', 'rgb(99, 99, 102)')
 })
+
+test('the tip about swiping never pushes the day down while it loads', async ({ page }) => {
+  await account(page, 'daily-tip')
+  const f = await food(page, 'Daily rice')
+  const tip = page.locator('.tip', { hasText: 'Swipe the overview' })
+  await page.goto('/')
+  await expect(page.getByText('Nothing logged yet')).toBeVisible()
+  await expect(tip).toHaveCount(0)
+  await log(page, f.id, 'lunch', iso(0))
+  await page.goto('/')
+  await expect(page.locator('.swrow', { hasText: 'Daily rice' })).toBeVisible()
+  await expect(tip).toHaveCount(0)
+  await page.goto('/')
+  await expect(tip).toBeVisible()
+})

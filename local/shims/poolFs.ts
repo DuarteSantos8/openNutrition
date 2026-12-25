@@ -224,10 +224,25 @@ export class SafeFs extends OpfsAhpFS {
   #noFilesUntil = 0
   /** When the copy of the list was made, if that was just now. */
   #copyMade: number | null = null
-  constructor(name: string, options: ConstructorParameters<typeof OpfsAhpFS>[1]) {
+  #onStep: (what: string) => void
+  constructor(name: string, options: ConstructorParameters<typeof OpfsAhpFS>[1], onStep: (what: string) => void = () => {}) {
     super(name, options)
+    this.#onStep = onStep
     this.#dir = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(name)
   }
+  /** Opens all files; PGlite loads Postgres itself after that. */
+  override async init(...args: Parameters<OpfsAhpFS['init']>) {
+    const options = await super.init(...args)
+    this.#onStep('files open')
+    return options
+  }
+
+  /** Called once Postgres is loaded and about to start. */
+  override async initialSyncFs(): Promise<void> {
+    await super.initialSyncFs()
+    this.#onStep('postgres loaded')
+  }
+
   /**
    * PGlite empties the list and writes it anew. Before that, everything the new one names is on the disk
    * (what is missing later counts as lost, see `mend`), and so is a complete copy.
