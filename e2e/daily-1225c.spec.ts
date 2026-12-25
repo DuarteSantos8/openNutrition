@@ -70,7 +70,7 @@ test('moving an entry says where it went and can be undone; a deleted food is no
   // an entry does not know who made its food, so it does not claim it is the community's
   await expect(sheet.getByText('Community')).toHaveCount(0)
   await sheet.getByRole('combobox', { name: 'Meal' }).selectOption('dinner')
-  await sheet.getByRole('button', { name: /^Save/ }).click()
+  await sheet.getByRole('button', { name: /^Save ·/ }).click()
   const toast = page.locator('.toast')
   await expect(toast).toContainText('Daily bread is in Dinner now')
   await expect(at('Dinner').locator('.swrow', { hasText: 'Daily bread' })).toBeVisible()
