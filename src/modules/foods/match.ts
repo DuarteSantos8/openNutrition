@@ -21,6 +21,31 @@ const eatenCooked = (food: string, locale?: string) => {
   return !!en && EATEN_COOKED.test(en) && !NOT_BOILED.test(en)
 }
 
+// what a count never means: "10 grapes" are no ten cups, "2 eggs" no two ounces
+const MEASURE = /(?<!\p{L})(cups?|tbsp|tsp|tablespoons?|teaspoons?|fl\.? oz|oz|ounces?|lbs?|pounds?|ml|cl|dl|quart|pint|gallon|inch|cubic|guideline|calorie|nlea|reference|tassen?|el|tl|esslöffel|teelöffel|tasses?|cuillères?|tazz[ae]|cucchiai\w*|tazas?|cucharad\w*|xícaras?|chávenas?|colher\w*)(?!\p{L})|^\s*\d+([.,]\d+)?\s*(g|kg)\b/iu
+const PART = /(?<!\p{L})(slices?|pieces?|scheiben?|tranches?|fett[ae]|rebanadas?|fatias?|wedges?|halves|half|quarter)(?!\p{L})/iu
+const BIT = /(?<!\p{L})(strips?|rings?|sticks?|sections?|sprigs?|leaf|leaves|mini|miniature|bite[- ]size|silver dollar|snack[- ]size|cherry|single serving|package|pot)(?!\p{L})/iu
+const LARGE = /(?<!\p{L})(large|big|gross|grosse[ns]?|große[ns]?|grande?s?)(?!\p{L})/iu
+const SMALL = /(?<!\p{L})(small|little|klein|kleine[ns]?|petite?s?|piccol[aoei]|pequeñ[ao]s?|pequen[ao]s?)(?!\p{L})/iu
+
+/** The serving one of this food is: the size that was named, else an everyday one. None: the person is asked, not a cup guessed. */
+function pieceOf(hit: Food, line: string) {
+  // drinks come by the cup, can or bottle
+  const drink = hit.servings.some((s) => /fl\.? oz/i.test(s.label)) && hit.servings.find((s) => /^\s*1 (cup|mug|glass)(?!\p{L})(?! of)|^\s*1 (can|bottle)(?!\p{L})/iu.test(s.label))
+  if (drink) return drink
+  // the usual size of an egg is large, of everything else medium
+  const egg = /^eggs?(?!\p{L})/iu.test(hit.name)
+  const rank = (label: string) => {
+    if (MEASURE.test(label)) return /container|can|bottle/i.test(label) && /oz|ml/i.test(label) ? 4 : 99
+    if (BIT.test(label)) return 99
+    const big = LARGE.test(label), little = SMALL.test(label), extra = /extra|jumbo|thin|thick/i.test(label)
+    const size = LARGE.test(line) ? big && !extra : SMALL.test(line) ? little && !extra : egg ? big && !extra : /medium|regular|personal/i.test(label)
+    return (PART.test(label) ? 5 : /serving|portion/i.test(label) ? 3 : 0) + (size ? 0 : !big && !little && !extra ? 1 : extra ? 3 : 2)
+  }
+  const best = hit.servings.map((s) => ({ s, r: rank(s.label) })).sort((a, b) => a.r - b.r)[0]
+  return best && best.r < 99 ? best.s : undefined
+}
+
 /** `plate`: the line describes food as eaten (describe your meal), not a recipe ingredient. `mine`: only the person's own foods. */
 export async function matchLine(db: Db, userId: string, line: string, opts: { plate?: boolean; locale?: string; mine?: boolean } = {}) {
   const p = parseIngredientLine(line)
@@ -44,8 +69,8 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
         return false
       }
     }
-    // "3 eggs": a count means the food's own piece, if it has one that is not a generic portion
-    const piece = hit.servings.find((s) => (p.slices ? slicesIn(s.label) : !/reference serving/i.test(s.label)))
+    // "3 eggs": a count means the food's own piece, if it has one
+    const piece = p.slices ? (hit.servings.find((s) => slicesIn(s.label) && /medium|regular/i.test(s.label)) ?? hit.servings.find((s) => slicesIn(s.label) && !BIT.test(s.label) && !/crust not eaten|thin/i.test(s.label)) ?? hit.servings.find((s) => slicesIn(s.label))) : pieceOf(hit, line)
     const count = p.slices && piece ? Math.round((p.amount / slicesIn(piece.label)!) * 100) / 100 : p.amount
     if (p.unit && fits(p.unit, p.amount)) [amount, unit] = [p.amount, p.unit]
     else if (!p.unit && piece && fits(`serving:${piece.id}`, count)) [amount, unit] = [count, `serving:${piece.id}`]

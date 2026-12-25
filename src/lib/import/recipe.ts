@@ -163,7 +163,7 @@ export function slicesIn(label: string): number | null {
   const n = m[1] ? Number(m[1].replace(',', '.')) : 1
   return n > 0 ? n : null
 }
-const NOISE = /\b(to taste|nach belieben|optional|for serving|zum servieren|finely|fein|chopped|gehackt|diced|gewürfelt|sliced|geschnitten|minced|fresh|frisch|large|gross|small|klein|medium|mittel|about|etwa|of)\b|\bca\./gi
+const NOISE = /\b(to taste|nach belieben|optional|for serving|zum servieren|finely|fein|chopped|gehackt|diced|gewürfelt|sliced|geschnitten|minced|fresh|frisch|large|gross(?:e[nrs]?)?|small|klein(?:e[nrs]?)?|medium|mittel(?:gross(?:e[nrs]?)?)?|mittlere[nrs]?|about|etwa|of)\b|\bca\./gi
 
 export function parseIngredientLine(line: string): ParsedLine {
   // whitespace folded first: a long run of it cannot make the patterns below backtrack for long
