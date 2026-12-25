@@ -84,6 +84,7 @@ export async function previewImport(db: Db, user: User, files: ImportFile[]) {
   const { newFoods, newWeights, newOwn } = await notYetThere(db, user.id, foodRows, weights, ownFoods)
   const derived = await plan(db, user.id, newFoods, app)
   const library = libraries.length ? shortened((await planLibrary(db, user, libraries, noChoices())).plan) : null
+  const mealName = (id: string) => user.settings.mealSlots.find((s) => s.id === id)?.name ?? id
   return {
     app,
     appName: appName(app),
@@ -98,7 +99,7 @@ export async function previewImport(db: Db, user: User, files: ImportFile[]) {
     duplicates: foodRows.length - newFoods.length + weights.length - newWeights.length + ownFoods.length - newOwn.length,
     days: new Set(newFoods.map((f) => f.date)).size,
     ...range([...newFoods.map((f) => f.date), ...newWeights.map((w) => w.date)]),
-    sample: newFoods.slice(0, 5).map((f) => ({ date: f.date, meal: mapMeal(f.meal, user.settings.mealSlots), name: f.name, energy: f.nutrients.energy })),
+    sample: newFoods.slice(0, 5).map((f) => ({ date: f.date, meal: mealName(mapMeal(f.meal, user.settings.mealSlots)), name: f.name, energy: f.nutrients.energy })),
   }
 }
 

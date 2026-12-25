@@ -34,7 +34,7 @@ import { ALLERGENS } from '@/lib/allergens'
 import { moveItem } from '@/lib/overviewLayout'
 import { WEEK_STARTS, weekOrder, weekStartOf } from '@/lib/week'
 import { NutrientGoalsSection } from './nutrientGoals'
-import { DEFAULT_DAY_TARGETS, balanceWeek, weekBalance } from '@/lib/dayTargets'
+import { DEFAULT_DAY_TARGETS, balanceWeek, restDayLess, weekBalance } from '@/lib/dayTargets'
 import { intlLocale } from '@/i18n/locales'
 
 export const PAGES = {
@@ -137,9 +137,17 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
   const patch = usePatchMe()
   const og = useApi<{ linked: boolean }>('/api/v1/integration/opengym')
   const c = user.settings.dayTargets ?? DEFAULT_DAY_TARGETS
-  const set = (next: Partial<typeof c>) => patch({ settings: { dayTargets: { ...c, ...next } } }).then(() => invalidate('/api/v1/me/targets', '/api/v1/analytics/'))
+  // typed digit by digit: a 2 on the way to 250 is not saved yet
+  const [typing, setTyping] = useState<number | null>(null)
+  const extra = (v: number | null) => {
+    if (v === null) return
+    setTyping(v < 50 || v > 1000 ? v : null)
+    if (v >= 50 && v <= 1000) void set({ extraKcal: Math.round(v) })
+  }
+  const set = (next: Partial<typeof c>) => patch({ settings: { dayTargets: { ...c, ...next } } }).then((ok) => ok && invalidate('/api/v1/me/targets', '/api/v1/analytics/'))
   const perWeek = c.source === 'weekdays' ? c.weekdays.length : user.settings.profile?.trainingDays ?? 3
-  const restLess = perWeek > 0 && perWeek < 7 ? Math.round((c.extraKcal * perWeek) / (7 - perWeek)) : 0
+  const restLess = restDayLess(c.extraKcal, perWeek, base?.energy)
+  const evens = perWeek > 0 && perWeek < 7 && restLess === Math.round((c.extraKcal * perWeek) / (7 - perWeek))
   const dayName = (d: number, weekday: 'short' | 'long' = 'short') => new Intl.DateTimeFormat(intlLocale(user.locale), { weekday, timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 9, 18 + d)))
   const custom = c.source === 'custom'
   const perDay = Array.from({ length: 7 }, (_, i) => c.perDay?.[i] ?? 0)
@@ -193,13 +201,13 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
             )}
             {!custom && <div className="lrow">
               <span className="lrow-m"><span className="lrow-t">{t('dayT.extra')}</span></span>
-              <div style={{ width: 170 }}><Stepper value={c.extraKcal} onChange={(v) => v && void set({ extraKcal: Math.round(v) })} step={50} min={50} max={1000} unit="kcal" ariaLabel={t('dayT.extra')} /></div>
+              <div style={{ width: 170 }} onBlur={() => typing !== null && extra(Math.min(1000, Math.max(50, typing)))}><Stepper value={typing ?? c.extraKcal} onChange={extra} step={50} min={50} max={1000} unit="kcal" ariaLabel={t('dayT.extra')} /></div>
             </div>}
           </>
         )}
       </div>
       <div className="sect-f">
-        {!base?.energy ? t('dayT.needEnergy') : c.enabled && custom ? (off === 0 ? t('dayT.customFit') : t(off > 0 ? 'dayT.customOver' : 'dayT.customUnder', { kcal: fmt.num(Math.abs(off)) })) : c.enabled ? `${t('dayT.summary', { plus: fmt.num(c.extraKcal), minus: fmt.num(restLess), n: perWeek })} ${t('dayT.swapTip')}` : t('dayT.off')}
+        {!base?.energy ? t('dayT.needEnergy') : c.enabled && custom ? (off === 0 ? t('dayT.customFit') : t(off > 0 ? 'dayT.customOver' : 'dayT.customUnder', { kcal: fmt.num(Math.abs(off)) })) : c.enabled ? `${t(evens || restLess === 0 ? 'dayT.summary' : 'dayT.capped', { plus: fmt.num(c.extraKcal), minus: fmt.num(restLess), n: perWeek, more: fmt.num(c.extraKcal * perWeek - restLess * (7 - perWeek)) })} ${t('dayT.swapTip')}` : t('dayT.off')}
       </div>
     </section>
   )
@@ -628,7 +636,7 @@ function MealsPage() {
         )}
       </Sheet>
       <div className={'save-bar' + (dirty ? ' show' : '')}>
-        <button className="btn primary" disabled={!dirty || slots.some((s) => !s.name.trim())} onClick={() => patch({ settings: { mealSlots: slots.map((s) => ({ ...s, name: s.name.trim() })) } }).then(() => { invalidate('/api/v1/diary/'); toast(t('common.saved')) })}>
+        <button className="btn primary" disabled={!dirty || slots.some((s) => !s.name.trim())} onClick={() => patch({ settings: { mealSlots: slots.map((s) => ({ ...s, name: s.name.trim() })) } }).then((ok) => { if (ok) { invalidate('/api/v1/diary/'); toast(t('common.saved')) } })}>
           {t('common.save')}
         </button>
       </div>

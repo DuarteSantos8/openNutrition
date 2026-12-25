@@ -23,8 +23,8 @@ export function NutrientGoalsSection() {
   const unit = (c: NutrientCode) => NUTRIENT_BY_CODE[c].unit
 
   async function save(code: NutrientCode, goal: NutrientGoal | null) {
+    if (!(await patch({ settings: withGoal(user.settings, code, goal) }))) return
     setEditing(null)
-    await patch({ settings: withGoal(user.settings, code, goal) })
     invalidate('/api/v1/analytics/')
     toast(t('common.saved'))
   }

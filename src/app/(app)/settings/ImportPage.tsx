@@ -163,6 +163,9 @@ export function ImportPage() {
   // the diary part of the files, or nothing readable at all
   const diary = preview && (preview.files.length > 0 || !preview.library) ? preview : null
 
+  // rows of the diary files that make no sense: said here, or nobody would miss them
+  const left = diary?.files.reduce((a, f) => a + f.skipped, 0) ?? 0
+
   const fileKey = [user.id, ...files.map((f) => `${f.name} ${f.size} ${f.lastModified}`)].join('/')
 
   return (
@@ -202,6 +205,7 @@ export function ImportPage() {
           {diary.foods > 0 && <p className="small mt-1">{t('import.own', { n: diary.foods })}</p>}
           {diary.goalKg !== null && <p className="small mt-1">{t('import.goal', { kg: fmt.num(diary.goalKg, 1) })}</p>}
           {diary.duplicates > 0 && <p className="small muted mt-1">{t('import.duplicates', { n: diary.duplicates })}</p>}
+          {left > 0 && <p className="small miss mt-1">{t('import.skipped', { n: left })}</p>}
           {diary.unreadable.length > 0 && <p className="small miss mt-1">{t('import.unreadable', { files: diary.unreadable.join(', ') })}</p>}
           {diary.sample.length > 0 && (
             <div className="sect-b !bg-surface-2 mt-3">

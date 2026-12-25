@@ -216,7 +216,7 @@ export function TodaySettingsPage() {
       <OverviewSettings />
 
       <Section>
-        <button type="button" className="lrow tap acc" disabled={isDefaultToday(conf)} onClick={() => void save(null).then(() => toast(t('today.custom.resetDone')))}>
+        <button type="button" className="lrow tap acc" disabled={isDefaultToday(conf)} onClick={() => void save(null).then((ok) => ok && toast(t('today.custom.resetDone')))}>
           <span className="lrow-i"><Icon name="undo" /></span>
           <span className="lrow-t">{t('today.custom.reset')}</span>
         </button>
@@ -302,7 +302,7 @@ function OverviewSettings() {
       </Section>
 
       <Section>
-        <button type="button" className="lrow tap acc" disabled={isDefaultOverview(conf)} onClick={() => void save(null).then(() => toast(t('ovs.resetDone')))}>
+        <button type="button" className="lrow tap acc" disabled={isDefaultOverview(conf)} onClick={() => void save(null).then((ok) => ok && toast(t('ovs.resetDone')))}>
           <span className="lrow-i"><Icon name="undo" /></span>
           <span className="lrow-t">{t('ovs.reset')}</span>
         </button>
@@ -380,7 +380,7 @@ export function StatsSettingsPage() {
         ))}
       </Section>
       <Section>
-        <button type="button" className="lrow tap acc" disabled={isDefaultStats(conf)} onClick={() => void save(null).then(() => toast(t('stats.custom.resetDone')))}>
+        <button type="button" className="lrow tap acc" disabled={isDefaultStats(conf)} onClick={() => void save(null).then((ok) => ok && toast(t('stats.custom.resetDone')))}>
           <span className="lrow-i"><Icon name="undo" /></span>
           <span className="lrow-t">{t('today.custom.reset')}</span>
         </button>
@@ -475,8 +475,7 @@ export function NotificationsPage() {
         await ensurePush(t)
         invalidate('/api/v1/push')
       }
-      await patch({ settings })
-      after?.()
+      if (await patch({ settings })) after?.()
     } catch (e) {
       toast(errorText(e, t), true)
     } finally {
@@ -491,7 +490,7 @@ export function NotificationsPage() {
     setBusy(true)
     try {
       if (on && !(await allowNativeReminders())) throw new Error(t('iphone.notifyDenied'))
-      await patch({ settings: { supplementReminders: on } })
+      if (!(await patch({ settings: { supplementReminders: on } }))) return
       const stack = await api<{ items: StackItem[] }>(`/api/v1/stack?date=${localISO()}`)
       await syncNativeReminders(stack.items, t('tab.supplements'), on)
       if (on) toast(t('supp.remindOn'))

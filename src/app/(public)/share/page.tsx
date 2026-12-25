@@ -38,7 +38,13 @@ export default function SharePage() {
   const n = (v: number | null) => (v === null ? '–' : Math.round(v).toLocaleString(lang))
   const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString(lang, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
   const logged = data?.days.filter((d) => d.logged) ?? []
-  const avg = (k: 'energy' | 'protein') => (logged.length ? logged.reduce((a, d) => a + (d[k] ?? 0), 0) / logged.length : null)
+  const avg = (k: 'energy' | 'protein') => {
+    const known = logged.filter((d) => d[k] !== null)
+    // today is not over yet; it counts only when there is nothing else
+    const past = known.filter((d) => d.date < iso(new Date()))
+    const list = past.length ? past : known
+    return list.length ? list.reduce((a, d) => a + d[k]!, 0) / list.length : null
+  }
 
   return (
     <PublicShell title={data ? t('share.title', { name: data.name }) : t('share.titlePlain')}>

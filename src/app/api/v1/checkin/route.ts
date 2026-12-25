@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { checkInState, decideCheckIn, decideSchema } from '@/modules/checkin/service'
+import { checkInState, decideCheckIn, decideSchema, undoCheckIn } from '@/modules/checkin/service'
 import { withUser } from '@/server/api'
 import { body, json, route } from '@/server/http'
 import { clientToday } from '@/server/today'
@@ -18,4 +18,11 @@ export const POST = route(async (req) => {
   const { db, user } = await withUser(req)
   const input = await body(req, decideSchema.extend({ date: z.iso.date().optional() }))
   return json({ checkIn: await decideCheckIn(db, user, day(req, input.date), input) }, { status: 201 })
+})
+
+/** Undo today's decision. */
+export const DELETE = route(async (req) => {
+  const { db, user } = await withUser(req)
+  await undoCheckIn(db, user, day(req))
+  return json({ ok: true })
 })

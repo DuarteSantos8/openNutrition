@@ -71,7 +71,7 @@ export default function StatsPage() {
   const [range, setRange] = useState<(typeof RANGES)[number]>('30')
   const to = localISO()
   const from = addDays(to, -(Number(range) - 1))
-  const h = useApi<History>(`/api/v1/analytics/history?from=${from}&to=${to}`)
+  const h = useApi<History>(`/api/v1/analytics/history?from=${from}&to=${to}&today=${localISO()}`)
   const year = useApi<{ days: (RingValues & { date: string; logged: boolean })[] }>(`/api/v1/analytics/rings?from=${addDays(to, -370)}&to=${to}`)
   const rings = userRings(user)
   const [heatMetric, setHeatMetric] = useState<RingMetric>(rings[0]?.metric ?? 'energy')

@@ -3,7 +3,7 @@
 
 import { nutrientGoals } from '@/lib/nutrientGoals'
 import { startOfWeek, weekStartOf, type WeekStart } from '@/lib/week'
-import { and, asc, eq, gte, lte, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, lt, lte, sql, type SQL } from 'drizzle-orm'
 import { MEASURE_KINDS } from '@/lib/measurements'
 import { findPatterns } from '@/lib/patterns'
 import { z } from 'zod'
@@ -127,7 +127,7 @@ function byDate<T extends { date: string }>(rows: T[]) {
   return m
 }
 
-export async function history(db: Db, user: User, from: string, to: string) {
+export async function history(db: Db, user: User, from: string, to: string, today?: string) {
   // the first week and month of the range are shown whole, not cut where the range starts (a range that
   // begins on a Wednesday would otherwise average that week over two days): they are read from their start
   const first = weekStartOf(user.settings)
@@ -164,6 +164,9 @@ export async function history(db: Db, user: User, from: string, to: string) {
   })
 
   const days = dayRows.filter((d) => d.date >= from)
+  // today is not over: a breakfast would pull the week's average down (unless it is all there is)
+  const past = dayRows.filter((d) => d.date !== today)
+  const whole = past.some((d) => d.logged) ? past : dayRows
 
   // supplement intake per ingredient per day (e.g. creatine 5 g), from the label snapshots
   const suppSeries = new Map<string, { unit: string; byDate: Record<string, number> }>()
@@ -184,6 +187,12 @@ export async function history(db: Db, user: User, from: string, to: string) {
   let streak = 0
   const last = days.length && !days[days.length - 1].logged ? days.length - 2 : days.length - 1
   for (let i = last; i >= 0 && days[i].logged; i--) streak++
+  // logged on every day of the range: it began before, whatever range is on screen
+  if (last >= 0 && streak === last + 1) {
+    const before = await db.selectDistinct({ date: diaryEntries.date }).from(diaryEntries).where(and(eq(diaryEntries.userId, user.id), lt(diaryEntries.date, from))).orderBy(desc(diaryEntries.date))
+    const day = Date.parse(from + 'T00:00:00Z')
+    for (let i = 0; i < before.length && Date.parse(before[i].date + 'T00:00:00Z') === day - (i + 1) * 86_400_000; i++) streak++
+  }
   const weights = await db
     .select({ date: bodyWeights.date, weightKg: bodyWeights.weightKg, source: bodyWeights.source })
     .from(bodyWeights)
@@ -194,8 +203,8 @@ export async function history(db: Db, user: User, from: string, to: string) {
     from,
     to,
     days,
-    weeks: averages(dayRows.filter((d) => d.date >= wFrom), (d) => weekKey(d.date, first)),
-    months: averages(dayRows.filter((d) => d.date >= mFrom), (d) => d.date.slice(0, 7)),
+    weeks: averages(whole.filter((d) => d.date >= wFrom), (d) => weekKey(d.date, first)),
+    months: averages(whole.filter((d) => d.date >= mFrom), (d) => d.date.slice(0, 7)),
     consistency: {
       days: days.length,
       loggedDays: logged.length,

@@ -75,7 +75,7 @@ describe('importing another app', () => {
     const p = await call(upload, 'POST', '/x', { cookie: alice.cookie, body: form([['servings.csv', CRONO], ['weights.csv', WEIGHT], ['notes.csv', 'Date,Note\n2026-09-03,hi']], true) })
     expect(p.status).toBe(200)
     expect(p.json).toMatchObject({ app: 'cronometer', entries: 3, weights: 2, days: 2, from: '2026-09-03', to: '2026-09-04', unreadable: ['notes.csv'] })
-    expect(p.json.sample[0]).toMatchObject({ meal: 'breakfast', name: 'Oats, rolled' })
+    expect(p.json.sample[0]).toMatchObject({ meal: 'Breakfast', name: 'Oats, rolled' })
     expect((await call(day, 'GET', '/x', { cookie: alice.cookie, params: { date: '2026-09-03' } })).json.meals.flatMap((m: { entries: unknown[] }) => m.entries)).toHaveLength(0)
   })
 

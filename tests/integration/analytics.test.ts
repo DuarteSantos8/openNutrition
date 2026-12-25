@@ -34,6 +34,21 @@ beforeAll(async () => {
 afterAll(() => h.close())
 
 describe('history', () => {
+  it('leaves the open day out of the averages, and counts a run of days from its real start', async () => {
+    const eve = await signUp('eve')
+    for (const d of ['01', '02', '03', '04', '05', '06', '07']) await quick(eve.cookie, `2026-10-${d}`, { energy: d === '07' ? 200 : 2000 })
+    const get = async (q: string) => (await call(historyRoute, 'GET', `/x?${q}`, { cookie: eve.cookie })).json
+    const r = await get('from=2026-10-05&to=2026-10-07&today=2026-10-07')
+    expect(r.weeks).toMatchObject([{ loggedDays: 2, days: 2, average: { energy: 2000 } }])
+    expect(r.days).toHaveLength(3)
+    expect(r.consistency.currentStreak).toBe(7)
+    expect((await get('from=2026-10-01&to=2026-10-07&today=2026-10-07')).consistency.currentStreak).toBe(7)
+    // the very first day is all there is: it counts
+    const first = await signUp('first')
+    await quick(first.cookie, '2026-10-07', { energy: 300 })
+    expect((await call(historyRoute, 'GET', '/x?from=2026-10-05&to=2026-10-07&today=2026-10-07', { cookie: first.cookie })).json.weeks).toMatchObject([{ loggedDays: 1, average: { energy: 300 } }])
+  })
+
   it('returns every day in the range with logged/incomplete markers and targets', async () => {
     const r = await call(historyRoute, 'GET', '/api/v1/analytics/history?from=2026-10-04&to=2026-10-08', { cookie: alice.cookie })
     expect(r.status).toBe(200)

@@ -85,6 +85,11 @@ describe('check-in proposal', () => {
     expect(p.carbohydrate).toBe(Math.round((2130 - 680 - 630) / 4 / 5) * 5)
     expect(p.steady).toBe(false)
   })
+  it('keeps every target as it is when they fit, also macros that do not add up to the energy', () => {
+    const current = { energy: 2500, protein: 150, carbohydrate: 300, fat: 82 }
+    expect(proposeTargets({ tdee: 2520, trendKg: 80, kgPerWeek: 0, current, floor: 1500 })).toMatchObject({ ...current, steady: true })
+  })
+
   it('says "steady" for changes under 50 kcal and respects the floor', () => {
     expect(proposeTargets({ tdee: 2520, trendKg: 80, kgPerWeek: 0, current: { energy: 2500 }, floor: 1500 })).toMatchObject({ energy: 2500, steady: true })
     expect(proposeTargets({ tdee: 1600, trendKg: 60, kgPerWeek: -0.75, current: {}, floor: 1500 }).energy).toBe(1500)

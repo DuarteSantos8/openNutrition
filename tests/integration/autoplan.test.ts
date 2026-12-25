@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { call, freshDb, signUp } from '../helpers'
 import { GET as preview, POST as apply } from '@/app/api/v1/diary/autoplan/route'
+import { POST as saveMeal, GET as savedMeals } from '@/app/api/v1/saved-meals/route'
 import { POST as add } from '@/app/api/v1/diary/entries/route'
 import { GET as getDay } from '@/app/api/v1/diary/[date]/route'
 import { PUT as putTargets } from '@/app/api/v1/me/targets/route'
@@ -76,6 +77,24 @@ describe('plan this day for me', () => {
     const p = (await call(preview, 'GET', `/x?date=${d2}`, { cookie: kai.cookie })).json
     expect(p.left.energy).toBe(2000 - 570)
     expect(p.plan.meals.map((m: { slot: string }) => m.slot)).not.toContain('breakfast')
+  })
+
+  it('leaves room for a meal the meal plan has waiting, and saving the same meal twice keeps one', async () => {
+    const D = day(4)
+    const oats = (await call(getDay, 'GET', '/x', { cookie: kai.cookie, params: { date: day(-1) } })).json.meals.find((m: { id: string }) => m.id === 'breakfast').entries
+    const save = async (body: object) => (await call(saveMeal, 'POST', '/x', { cookie: kai.cookie, body: { entryIds: oats.map((e: { id: string }) => e.id), ...body } })).json.meal
+    const meal = await save({ name: 'Oat bowl' })
+    expect((await save({ name: 'Oat bowl' })).id).toBe(meal.id)
+    expect((await save({ name: 'Oats', reuse: true })).id).toBe(meal.id)
+    // a name of its own is a meal of its own
+    expect((await save({ name: 'Holiday oats' })).id).not.toBe(meal.id)
+    expect((await call(savedMeals, 'GET', '/x', { cookie: kai.cookie })).json.items).toHaveLength(2)
+    const free = (await call(preview, 'GET', `/x?date=${D}`, { cookie: kai.cookie })).json
+    await call(patchMe, 'PATCH', '/x', { cookie: kai.cookie, body: { settings: { mealPlan: [{ id: 'p1', mealId: meal.id, slot: 'breakfast', days: [0, 1, 2, 3, 4, 5, 6] }] } } })
+    const r = (await call(preview, 'GET', `/x?date=${D}`, { cookie: kai.cookie })).json
+    expect(r.plan.meals.map((m: { slot: string }) => m.slot)).toEqual(['lunch', 'dinner'])
+    expect(r.left.energy).toBe(free.left.energy - 380)
+    await call(patchMe, 'PATCH', '/x', { cookie: kai.cookie, body: { settings: { mealPlan: [] } } })
   })
 
   it('stays within a week', async () => {
