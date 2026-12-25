@@ -50,7 +50,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
   const [byProtein, setByProtein] = useState(false)
   const [picked, setPicked] = useState<Food[]>([])
   // Recent in two orders: the latest first, or what you log most often (#61, in a meal: that meal)
-  const [often, setOftenState] = useState(() => typeof window !== 'undefined' && localStorage.getItem('on.recentOrder') === 'often')
+  const [oftenKept, setOftenState] = useState(() => typeof window !== 'undefined' && localStorage.getItem('on.recentOrder') === 'often')
   const setOften = (v: boolean) => {
     setOftenState(v)
     localStorage.setItem('on.recentOrder', v ? 'often' : 'latest')
@@ -58,8 +58,9 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
   const done = useRef(false)
   const favs = useApi<{ items: Food[] }>('/api/v1/favourites')
   // nothing eaten yet: no list to sort or pick from, so the foods to start with move up instead
-  const recent = useApi<{ items: Food[] }>(view === 'recent' && !often ? '/api/v1/foods/recent' : null)
+  const recent = useApi<{ items: Food[] }>(view === 'recent' ? '/api/v1/foods/recent' : null)
   const nothingYet = recent.data?.items.length === 0
+  const often = oftenKept && !nothingYet
   const favIds = new Set(favs.data?.items.map((f) => f.id))
   const dq = useDebounced(q.trim(), 220)
   const searching = dq.length >= 2 || !!category
@@ -166,7 +167,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
           {view === 'categories' && <Categories onPick={setCategory} />}
           {view === 'recent' && !nothingYet && (
             // their place is kept while it loads, so they neither flash up nor push the list down
-            <div className={'mb-2 flex gap-2 flex-wrap justify-between' + (!often && recent.loading ? ' invisible' : '')}>
+            <div className={'mb-2 flex gap-2 flex-wrap justify-between' + (recent.loading ? ' invisible' : '')}>
               <div className="flex gap-2" role="group" aria-label={t('add.order')}>
                 <button type="button" className={'chip' + (often ? '' : ' on')} aria-pressed={!often} onClick={() => setOften(false)}>{t('add.order.latest')}</button>
                 <button type="button" className={'chip' + (often ? ' on' : '')} aria-pressed={often} onClick={() => setOften(true)}>{t('add.order.often')}</button>

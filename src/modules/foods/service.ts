@@ -182,7 +182,7 @@ export const searchSchema = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform((v) => v === 'true'),
-  category: z.string().trim().max(80).optional(),
+  category: z.string().trim().max(160).optional(),
   /** only products this user added */
   mine: z
     .enum(['true', 'false'])
@@ -194,19 +194,28 @@ export type SearchInput = z.infer<typeof searchSchema>
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => '\\' + c)
 
 /** Catalogue categories with how many foods each holds, largest first (for browsing). */
-/** The food groups that have something in them, in the order people look for them (src/lib/foodGroups.ts). */
+// "Broccoli, raw" from three datasets is one food in a list; a name the search key cannot hold stays its own
+const COPY_OF = sql`coalesce(nullif(${foods.searchText}, ''), ${foods.id}::text)`
+
+/**
+ * The food groups that have something in them, in the order people look for them (src/lib/foodGroups.ts),
+ * then the largest categories of a table a server added itself (Taiwan's, a CSV). The categories of single
+ * products from Open Food Facts are far too narrow for a list.
+ */
 export async function foodCategories(db: Db, userId: string) {
   const rows = await db
-    .select({ category: foods.category, n: sql<number>`count(*)::int` })
+    .select({ category: foods.category, n: sql<number>`count(distinct ${COPY_OF})::int` })
     .from(foods)
-    .where(and(visibleTo(userId), isNull(foods.duplicateOf), inArray(foods.source, ['usda', 'swiss']), sql`${foods.category} is not null`))
+    .where(and(visibleTo(userId), isNull(foods.duplicateOf), inArray(foods.source, ['usda', 'swiss', 'tfda', 'csv']), sql`${foods.category} is not null`))
     .groupBy(foods.category)
   const count = new Map<string, number>()
+  const own: { name: string; count: number }[] = []
   for (const r of rows) {
     const g = groupOf(r.category as string)
     if (g) count.set(g, (count.get(g) ?? 0) + r.n)
+    else if (r.n >= 2 && !r.category!.startsWith('Verschiedenes/')) own.push({ name: r.category as string, count: r.n })
   }
-  return GROUP_ORDER.filter((name) => count.has(name)).map((name) => ({ name, count: count.get(name)! }))
+  return [...GROUP_ORDER.filter((name) => count.has(name)).map((name) => ({ name, count: count.get(name)! })), ...own.sort((a, b) => b.count - a.count).slice(0, 30)]
 }
 
 // Forms nobody means unless they type them: sorted after the plain food.
@@ -366,13 +375,13 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
       // for this query only: how alike a word must be, and no compiling of a query that runs once
       await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', '0.45', true), set_config('jit', 'off', true)`)
       const ranked = tx
-        .select({ id: foods.id, searchText: foods.searchText, pos: sql<number>`row_number() over (order by ${ranking})`.as('pos') })
+        .select({ id: foods.id, copyOf: sql<string>`${COPY_OF}`.as('copy_of'), pos: sql<number>`row_number() over (order by ${ranking})`.as('pos') })
         .from(foods)
         .leftJoin(eaten, eq(eaten.foodId, foods.id))
         .where(match ? and(...where, match) : and(...where))
         .as('ranked')
       const copies = tx
-        .select({ id: ranked.id, pos: ranked.pos, copy: sql<number>`row_number() over (partition by ${ranked.searchText} order by ${ranked.pos})`.as('copy') })
+        .select({ id: ranked.id, pos: ranked.pos, copy: sql<number>`row_number() over (partition by ${ranked.copyOf} order by ${ranked.pos})`.as('copy') })
         .from(ranked)
         .as('copies')
       const hits = tx

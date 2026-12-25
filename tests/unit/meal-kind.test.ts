@@ -19,6 +19,13 @@ describe('mealKind', () => {
     }
   })
 
+  it('a main meal named with a snack stays the main meal, and Chinese meals find their own', () => {
+    for (const [n, k] of [['Dinner & Snacks', 'dinner'], ['Lunch/Snack', 'lunch'], ['Cena en casa', 'dinner'], ['Matin', 'breakfast'], ['Midi', 'lunch'], ['Soir', 'dinner'], ['En-cas', 'snacks']]) expect(mealKind(n), n).toBe(k)
+    const zh = ['早餐', '午餐', '晚餐', '加餐', '宵夜'].map((name, i) => ({ id: `m${i}`, name }))
+    expect(zh.map((s) => mapMeal(s.name, zh))).toEqual(['m0', 'm1', 'm2', 'm3', 'm4'])
+    expect(mapMeal('Dinner', zh)).toBe('m2')
+  })
+
   it('guesses nothing it does not know', () => {
     for (const n of ['Pre-workout', 'Uncategorized', '晚餐後點心', 'Meal 4', '']) expect(mealKind(n), n).toBeNull()
   })

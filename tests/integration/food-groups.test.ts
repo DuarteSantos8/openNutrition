@@ -18,6 +18,7 @@ beforeAll(async () => {
     row('swiss', 'Früchte/Früchte frisch', 'Apfel, roh', { language: 'de', names: { en: 'Apple, fresh' } }),
     row('swiss', 'Milch und Milchprodukte/Milch- und Joghurtgetränke;Alkoholfreie Getränke/Kaffee', 'Milchkaffee', { language: 'de' }),
     row('usda', 'Fast Foods', 'Taco'), row('usda', 'Restaurant Foods', 'Pizza'),
+    row('tfda', '魚貝類', 'Milkfish, raw'), row('tfda', '魚貝類', 'Squid, raw'), row('csv', 'Snacks', 'Чипсы'), row('csv', 'Snacks', 'Сухари'),
     row('off', 'hazelnut spreads', 'Spread one'), row('off', 'hazelnut spreads', 'Spread two'),
   ] as unknown as NormalizedFood[])
 })
@@ -27,10 +28,15 @@ const names = async (category: string, locale: string, q?: string) => (await sea
 
 it('puts every catalogue into the same few groups', async () => {
   expect(await foodCategories(h.db, id)).toEqual([
-    { name: FRUIT, count: 6 },
+    { name: FRUIT, count: 5 },
     { name: 'Dairy and Egg Products', count: 1 },
     { name: 'Restaurant Foods', count: 2 },
+    { name: 'Snacks', count: 2 },
+    // a table the server added itself keeps its own names
+    { name: '魚貝類', count: 2 },
   ])
+  expect((await names('Snacks', 'en')).sort()).toEqual(['Сухари', 'Чипсы'])
+  expect((await names('魚貝類', 'en')).sort()).toEqual(['Milkfish, raw', 'Squid, raw'])
   expect((await names('Restaurant Foods', 'en')).sort()).toEqual(['Pizza', 'Taco'])
 })
 

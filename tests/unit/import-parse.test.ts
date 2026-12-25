@@ -201,3 +201,25 @@ describe('tables in the other languages of the app', () => {
     expect(readExport('Datum;Lebensmittel;Gewicht;Kalorien\n03.04.2026;Brot;100;250\n')).toMatchObject({ kind: 'food', foods: [{ name: 'Brot', nutrients: { energy: 250 } }] })
   })
 })
+
+describe('whose weight, and which day', () => {
+  it.each([
+    'Date,Food,Weight,Calories (cal)\n2026-10-14,Bread,100,250\n',
+    'Date,Food,Weight,Calories Consumed\n2026-10-14,Bread,100,250\n',
+    'Data;Alimento;Peso;Energia\n14/10/2026;Pane;100;250\n',
+    'Date;Aliment;Poids;Énergie\n14/10/2026;Pain;100;250\n',
+    'Datum;Lebensmittel;Gewicht\n14.10.2026;Brot;100\n',
+  ])('the weight of a food is never a weigh-in: %s', (csv) => expect(readExport(csv)?.weights ?? []).toEqual([]))
+
+  it.each([
+    ['Date,Weight,kcal\n2026-10-14,81,2500\n', 81],
+    ['Datum;Gewicht;Kalorien\n14.10.2026;81,9;2500\n', 81.9],
+  ])('a weigh-in next to the calories of the day stays one: %s', (csv, kg) => expect(readExport(csv)).toMatchObject({ kind: 'weight', weights: [{ date: '2026-10-14', kg }] }))
+
+  it('the days settle the order before the language does', () => {
+    const days = (csv: string) => readExport(csv)!.foods.map((f) => f.date)
+    expect(days('Date,Food,Tag,Calories\n03/04/2026,Bread,x,250\n')).toEqual(['2026-03-04'])
+    expect(days('Datum,Mahlzeit,Kalorien\n10/14/2026,Lunch,250\n10/05/2026,Lunch,250\n')).toEqual(['2026-10-14', '2026-10-05'])
+    expect(days('Date;Nom;Quantité;Calories\n03/04/2026;Pain;100;250\n')).toEqual(['2026-04-03'])
+  })
+})

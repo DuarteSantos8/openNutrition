@@ -131,16 +131,16 @@ const norm = (h: string) => h.toLowerCase().replaceAll('ß', 'ss').normalize('NF
 const NUTRIENT_HEADERS: [RegExp, NutrientCode, number][] = [
   [/^(calories|energy kcal|energy|kcal|kalorien|kalorien kcal|energie kcal|calories kcal|calorie|calorie kcal|energia kcal|calorias|calorias kcal)$/, 'energy', 1],
   [/^(energy kj|energie kj|energia kj|kj|kilojoules)$/, 'energy', 1 / 4.184],
-  [/^(protein|protein g|proteins|eiweiss|eiweiss g|proteine|proteine g|proteines|proteines g|proteinas|proteinas g)$/, 'protein', 1],
+  [/^(protein|protein g|proteins|eiweiss|eiweiss g|proteine|proteine g|proteines|proteines g|proteinas|proteinas g|proteina|proteina g)$/, 'protein', 1],
   [/^(carbohydrates|carbohydrates g|carbs|carbs g|carbohydrate|kohlenhydrate|kohlenhydrate g|net carbs g|glucides|glucides g|carboidrati|carboidrati g|carbohidratos|carbohidratos g|hidratos de carbono|hidratos de carbono g|carboidratos|carboidratos g)$/, 'carbohydrate', 1],
-  [/^(fat|fats|fat g|total fat|fett|fett g|lipides|lipides g|matieres grasses|matieres grasses g|grassi|grassi g|grasas|grasas g|gorduras|gorduras g|lipidos|lipidos g)$/, 'fat', 1],
+  [/^(fat|fats|fat g|total fat|fett|fett g|lipides|lipides g|matieres grasses|matieres grasses g|grassi|grassi g|grasas|grasas g|grasa|grasa g|gorduras|gorduras g|lipidos|lipidos g)$/, 'fat', 1],
   [/^(saturated fat|saturated fat g|saturated|sat fat g|gesattigte fettsauren|gesattigte fettsauren g|acides gras satures|acides gras satures g|grassi saturi|grassi saturi g|grasas saturadas|grasas saturadas g|gorduras saturadas|gorduras saturadas g)$/, 'saturated_fat', 1],
   [/^(polyunsaturated fat|polyunsaturated g)$/, 'polyunsaturated_fat', 1],
   [/^(monounsaturated fat|monounsaturated g)$/, 'monounsaturated_fat', 1],
   [/^(trans fat|trans fats g)$/, 'trans_fat', 1],
   [/^(fiber|fiber g|fibre|fibre g|ballaststoffe|ballaststoffe g|fibres|fibres g|fibres alimentaires|fibres alimentaires g|fibra|fibra g|fibras|fibras g)$/, 'fibre', 1],
   [/^(sugar|sugar g|sugars|sugars g|zucker|zucker g|sucres|sucres g|zuccheri|zuccheri g|azucares|azucares g|azucar|azucar g|acucares|acucares g|acucar|acucar g)$/, 'sugars', 1],
-  [/^(sodium|sodium mg|natrium mg)$/, 'sodium', 1],
+  [/^(sodium|sodium mg|natrium mg|sodio mg)$/, 'sodium', 1],
   [/^(potassium|potassium mg)$/, 'potassium', 1],
   [/^(cholesterol|cholesterol mg)$/, 'cholesterol', 1],
   // micronutrients only with a unit in the header: MyFitnessPal's plain "Calcium" is % of daily value
@@ -165,8 +165,11 @@ const NAME_HEADERS = /^(food name|name|food|description|lebensmittel|aliment|ali
 const AMOUNT_HEADERS = /^(amount|quantity|menge|serving size|quantite|quantita|cantidad|quantidade)$/
 const UNIT_HEADERS = /^(units|unit|einheit|unite|unita|unidad|unidade)$/
 const WEIGHT_HEADERS = /^(weight|weight kg|weight lbs|body weight|gewicht|gewicht kg|poids|poids kg|peso|peso kg)$/
-/** a table in one of these languages writes 03/04 for the 3rd of April, whatever its days are */
-const DAY_FIRST = /^(datum|tag|jour|data|giorno|fecha|dia|repas|pasto|comida|refeicao|mahlzeit|poids|peso|gewicht|aliments?|alimento|alimenti|alimentos)( kg)?$/
+/** a table in one of these languages writes 03/04 for the 3rd of April; "tag" and "data" are English words too, so they only count as the date's own heading */
+const DAY_FIRST = /^(jour|giorno|fecha|dia|datum|repas|pasto|comida|refeicao|mahlzeit|poids|peso|gewicht|aliments?|alimento|alimenti|alimentos|lebensmittel|nom|nome|nombre|menge|quantite|quantita|cantidad|quantidade|kalorien|calorias|eiweiss|kohlenhydrate|glucides|lipides|proteines|proteinas|carboidrati|carbohidratos|carboidratos|hidratos de carbono|grassi|grasas|gorduras)( kg| g| kcal)?$/
+/** a column that names something eaten: a weight next to it is the food's, never the person's */
+const EATEN_HEADERS = /^(food name|food|lebensmittel|aliments?|alimento|alimenti|alimentos|meal|meal name|mahlzeit|repas|pasto|comida|refeicao)$/
+const ENERGY_LIKE = /^(calori|kalori|energ|kcal|kj)/
 
 /** "2026-10-14", "10/14/2026", "14.10.2026", "14/10/2026" -> ISO, or null. */
 export function parseDate(v: string, dayFirst: boolean): string | null {
@@ -210,16 +213,19 @@ export function readExport(text: string, fileName = ''): Parsed | null {
   const date = col(DATE_HEADERS)
   if (date < 0) return null
   const body = rows.slice(1)
-  // US apps write month/day; if any first part is above 12 the file is day/month
-  const dayFirst = head.some((h) => DAY_FIRST.test(h)) || body.some((r) => {
+  // US apps write month/day. The days themselves settle it when one is above 12; else the language of the table
+  const parts = body.flatMap((r) => {
     const m = /^(\d{1,2})\/(\d{1,2})\//.exec(r[date]?.trim() ?? '')
-    return !!m && +m[1] > 12
+    return m ? [[+m[1], +m[2]]] : []
   })
+  const dayFirst = parts.some(([a]) => a > 12) || (!parts.some(([, b]) => b > 12) && (/^(tag|data)$/.test(head[date]) || head.some((h) => DAY_FIRST.test(h))))
 
   // weigh-ins: a weight column, or Cronometer's biometrics (Metric = Weight, Unit, Amount)
   const metric = col(/^metric$/)
   const weightCol = col(WEIGHT_HEADERS)
-  if (metric >= 0 || (weightCol >= 0 && !head.some((h) => NUTRIENT_HEADERS.some(([re, code]) => code === 'energy' && re.test(h))))) {
+  // a weight beside a food is the food's; beside nothing but the day's calories it is the person's
+  const ofFood = head.some((h) => EATEN_HEADERS.test(h)) || (head.some((h) => ENERGY_LIKE.test(h)) && col(NAME_HEADERS) >= 0) || col(/^calories|^energy/) >= 0
+  if (metric >= 0 || (weightCol >= 0 && !ofFood)) {
     const unitCol = col(UNIT_HEADERS)
     const amountCol = metric >= 0 ? col(/^amount$/) : weightCol
     const lbsHeader = /lbs?$/.test(head[weightCol] ?? '')
@@ -407,7 +413,8 @@ export function mapMeal(meal: string | null, slots: { id: string; name: string }
   const pick = (id: string) => (ids.includes(id) ? id : (slots.find((x) => mealKind(x.name) === id)?.id ?? null))
   if (meal) {
     const m = norm(meal)
-    const byName = slots.find((s) => norm(s.name) === m)
+    // a Chinese name has no letters norm() keeps: it is compared as it is written
+    const byName = slots.find((s) => (m ? norm(s.name) === m : s.name.trim() === meal.trim()))
     if (byName) return byName.id
     const kind = mealKind(meal)
     if (kind === 'breakfast') return pick('breakfast') ?? ids[0]
