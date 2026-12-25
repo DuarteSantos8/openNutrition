@@ -182,7 +182,7 @@ export default function TodayPage() {
     try {
       await api(`/api/v1/diary/entries/${e.id}`, { method: 'DELETE' })
       // an entry that never reached the server is simply gone (its placeholder cannot be re-logged)
-      toast(t('common.deleted'), false, e.pending ? undefined : { label: t('common.undo'), run: () => void restoreEntry(e) })
+      toast(t('dash.gone', { name: e.name }), false, e.pending ? undefined : { label: t('common.undo'), run: () => void restoreEntry(e) })
       invalidate('/api/v1/diary/', '/api/v1/analytics/')
     } catch (err) {
       toast(errorText(err, t), true)
@@ -884,13 +884,15 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
   const targets = picked.filter((d) => nextDays.includes(d))
   const meal = day?.meals.find((m) => m.id === mealId)
   if (!meal) return null
+  // two lunches called "Lunch" look the same in the list: what is in it says more
+  const suggested = meal ? [...new Set(meal.entries.map((e) => e.name.split(',')[0].trim()))].slice(0, 2).join(', ').slice(0, 80) || meal.name : ''
   async function save() {
     if (!meal || !meal.entries.length) return
     try {
-      // no name typed: it takes the meal's name, as the placeholder promises
-      await api('/api/v1/saved-meals', { body: { name: name.trim() || meal.name, entryIds: meal.entries.filter((e) => !e.pending).map((e) => e.id) } })
+      // no name typed: it takes the one the placeholder shows
+      await api('/api/v1/saved-meals', { body: { name: name.trim() || suggested, entryIds: meal.entries.filter((e) => !e.pending).map((e) => e.id) } })
       invalidate('/api/v1/saved-meals')
-      toast(t('common.saved'))
+      toast(t('meal.savedWhere'))
       setName('')
       onClose()
     } catch (e) {
@@ -901,7 +903,7 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
     if (!meal || !meal.entries.length || !planDays.length) return
     setPlanning(true)
     try {
-      const r = await api<{ meal: { id: string } }>('/api/v1/saved-meals', { body: { name: name.trim() || meal.name, entryIds: meal.entries.filter((e) => !e.pending).map((e) => e.id) } })
+      const r = await api<{ meal: { id: string } }>('/api/v1/saved-meals', { body: { name: name.trim() || suggested, entryIds: meal.entries.filter((e) => !e.pending).map((e) => e.id) } })
       await patchMe({ settings: { mealPlan: [...(user.settings.mealPlan ?? []), { id: newPlanId(), mealId: r.meal.id, slot: meal.id, days: planDays }] } })
       invalidate('/api/v1/saved-meals', '/api/v1/diary/')
       toast(t('mplan.added', { n: planDays.length }), false, { label: t('mplan.see'), run: () => router.push('/settings/plan') })
@@ -968,12 +970,11 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
       )}
       {meal.entries.length > 0 && (
         <div className="mt-3">
-          <label className="lbl" htmlFor="meal-name">{t('meal.saveName')}</label>
+          <label className="lbl" htmlFor="meal-name">{t('meal.save')}</label>
           <div className="flex gap-2">
-            <input id="meal-name" className="field on2" value={name} onChange={(e) => setName(e.target.value)} placeholder={meal.name} />
+            <input id="meal-name" className="field on2" value={name} onChange={(e) => setName(e.target.value)} placeholder={suggested} aria-label={t('meal.saveName')} />
             <button className="btn tinted sm" onClick={save} disabled={!meal.entries.length}>{t('common.save')}</button>
           </div>
-          <p className="small muted mt-2">{t('meal.save')} · {t('dash.entries', { n: meal.entries.length })}</p>
         </div>
       )}
       {meal.entries.length > 0 && (

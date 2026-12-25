@@ -22,6 +22,8 @@ export const DRINKS: DrinkKind[] = [
   { id: 'sparkling', icon: 'bubbles', tint: 'var(--teal)', per100: { ...ZERO }, sizes: [250, 330, 500, 1000] },
   { id: 'tea', icon: 'cup', tint: 'var(--green)', per100: { ...ZERO, energy: 1, carbohydrate: 0.3, caffeine: 20 }, sizes: [200, 300, 500] },
   { id: 'coffee', icon: 'cup', tint: '#a2785c', per100: { ...ZERO, energy: 1, protein: 0.1, caffeine: 40 }, sizes: [30, 150, 250, 350] },
+  // USDA "Coffee, Latte" (FDC 2710386)
+  { id: 'latte', icon: 'cup', tint: '#c49a6c', per100: { ...ZERO, energy: 43, protein: 2.8, fat: 1.6, carbohydrate: 4.4, sugars: 4.1, caffeine: 36 }, sizes: [150, 250, 350, 450] },
   { id: 'soda', icon: 'can', tint: 'var(--red)', per100: { ...ZERO, energy: 42, carbohydrate: 10.6, sugars: 10.6 }, sizes: [250, 330, 500] },
   { id: 'diet', icon: 'can', tint: 'var(--grey)', per100: { ...ZERO, energy: 0.3 }, sizes: [250, 330, 500] },
   { id: 'juice', icon: 'juice', tint: 'var(--orange)', per100: { ...ZERO, energy: 45, protein: 0.7, fat: 0.2, carbohydrate: 10.4, sugars: 8.4, fibre: 0.2 }, sizes: [200, 250, 330] },

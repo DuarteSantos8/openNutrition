@@ -63,6 +63,10 @@ test('quick entry of a number off a menu: ≤ 4 taps', async () => {
 })
 
 test('repeat yesterday: ≤ 2 taps', async () => {
+  // offered on a day without food only
+  const today = iso(new Date())
+  const d = (await (await page.request.get(`/api/v1/diary/${today}`)).json()) as { meals: { entries: { id: string }[] }[] }
+  for (const e of d.meals.flatMap((m) => m.entries)) await page.request.delete(`/api/v1/diary/entries/${e.id}`)
   await start()
   await tap(page.getByRole('button', { name: 'Track' }))
   await tap(page.getByRole('dialog').getByRole('button', { name: /Repeat yesterday/ }))

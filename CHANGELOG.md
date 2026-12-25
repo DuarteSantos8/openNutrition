@@ -27,6 +27,12 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Settings, Account: this device comes first, older ones are one tap away, and signing out the others asks before it does.
 - Settings, Your data starts with your exports. Connecting openGym is one row below them.
 - The shopping list remembers what you ticked off when you leave it, and an empty one takes you straight to planning tomorrow.
+- The + sheet says which meal and day it logs to, and you can change both right there. It also shows your last weight.
+- "Repeat yesterday" in the + sheet is there only while the day has no food, so breakfast no longer ends up in it twice.
+- Today stays put after your first food of the day: "What fits now" has moved below your meals. It also leaves out foods with hardly any protein when protein is what you need.
+- "Usually with" no longer offers what you already had today in another meal.
+- Latte is one of the drinks now, and every drink starts at its own usual size.
+- A saved meal suggests a name from what is in it, and the message says where to find it.
 - Foods by category: one short list in your language, and inside each one what you eat comes first, then everyday foods. Fruit starts with apples and bananas now.
 - Copied a day or a meal without a connection by accident? Undo is there now as well.
 - Your very first food: common foods to tap are right on the screen, without buttons for a list that is still empty, and each of them is found on every server.

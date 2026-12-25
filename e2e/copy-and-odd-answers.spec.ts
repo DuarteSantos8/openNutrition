@@ -12,22 +12,22 @@ test.beforeAll(async ({ browser }) => {
   expect((await page.request.post('/api/v1/auth/register', { data: { email: `odd-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Odd' } })).ok()).toBe(true)
   await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true, gettingStartedDone: true } } })
   for (const name of ['Porridge', 'Soup']) await page.request.post('/api/v1/diary/entries', { data: { date: day(-1), mealSlot: 'lunch', custom: { name, nutrients: { energy: 400 } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })
-  await page.request.post('/api/v1/diary/entries', { data: { date: day(0), mealSlot: 'lunch', custom: { name: 'Eaten today', nutrients: { energy: 300 } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })
+  await page.request.post('/api/v1/diary/entries', { data: { date: day(0), mealSlot: 'drinks', custom: { name: 'Drunk today', nutrients: { energy: 300 } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })
 })
 test.afterAll(async () => page.close())
 
 const names = async () => {
-  const d = (await (await page.request.get(`/api/v1/diary/${day(0)}`)).json()) as { meals: { entries: { name: string }[] }[] }
-  return d.meals.flatMap((m) => m.entries.map((e) => e.name)).sort()
+  const d = (await (await page.request.get(`/api/v1/diary/${day(0)}`)).json()) as { meals: { entries: { name: string }[] }[]; drinks: { entries: { name: string }[] } }
+  return [...d.meals, d.drinks].flatMap((m) => m.entries.map((e) => e.name)).sort()
 }
 
 test('repeat yesterday from the + menu, then undo: only the copies go', async () => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Track', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: /Repeat yesterday/ }).click()
-  await expect.poll(names).toEqual(['Eaten today', 'Porridge', 'Soup'])
+  await expect.poll(names).toEqual(['Drunk today', 'Porridge', 'Soup'])
   await page.getByRole('button', { name: 'Undo' }).click()
-  await expect.poll(names).toEqual(['Eaten today'])
+  await expect.poll(names).toEqual(['Drunk today'])
 })
 
 for (const [what, status, body] of [

@@ -5,7 +5,7 @@ import { TODAY_ALWAYS, TODAY_CARDS, cleanToday, isDefaultToday, moveCard, todayH
 describe('Today order and hidden cards', () => {
   it('nothing saved is the order Today always had, with everything shown', () => {
     for (const conf of [undefined, null, {}, { order: [], hidden: [] }]) {
-      expect(todayOrder(conf)).toEqual(['week', 'overview', 'fits', 'drinks', 'fasting', 'meals', 'supplements', 'note'])
+      expect(todayOrder(conf)).toEqual(['week', 'overview', 'drinks', 'fasting', 'meals', 'fits', 'supplements', 'note'])
       expect(todayVisible(conf)).toEqual([...TODAY_CARDS])
       expect(isDefaultToday(conf)).toBe(true)
     }
@@ -26,9 +26,9 @@ describe('Today order and hidden cards', () => {
 
   it('a card added later turns up at its default place in an older saved order', () => {
     // saved before "fits" and "note" existed
-    expect(todayOrder({ order: ['week', 'overview', 'drinks', 'fasting', 'meals', 'supplements'] })).toEqual(['week', 'overview', 'fits', 'drinks', 'fasting', 'meals', 'supplements', 'note'])
+    expect(todayOrder({ order: ['week', 'overview', 'drinks', 'fasting', 'meals', 'supplements'] })).toEqual(['week', 'overview', 'drinks', 'fasting', 'meals', 'fits', 'supplements', 'note'])
     // in a reordered list it follows the card it comes after by default
-    expect(todayOrder({ order: ['meals', 'supplements', 'overview', 'week'] })).toEqual(['meals', 'supplements', 'note', 'overview', 'fits', 'drinks', 'fasting', 'week'])
+    expect(todayOrder({ order: ['meals', 'supplements', 'overview', 'week'] })).toEqual(['meals', 'fits', 'supplements', 'note', 'overview', 'drinks', 'fasting', 'week'])
     // and goes first when nothing before it is there
     expect(todayOrder({ order: ['meals'] })[0]).toBe('week')
   })
@@ -37,7 +37,7 @@ describe('Today order and hidden cards', () => {
     expect(TODAY_ALWAYS).toEqual(['overview', 'meals'])
     const conf = { order: [], hidden: ['overview', 'meals', 'week', 'drinks'] }
     expect([...todayHidden(conf)].sort()).toEqual(['drinks', 'week'])
-    expect(todayVisible(conf)).toEqual(['overview', 'fits', 'fasting', 'meals', 'supplements', 'note'])
+    expect(todayVisible(conf)).toEqual(['overview', 'fasting', 'meals', 'fits', 'supplements', 'note'])
   })
 
   it('the openGym chip can be switched off without having a place in the order', () => {
@@ -47,7 +47,7 @@ describe('Today order and hidden cards', () => {
 
   it('moves a card one place and stops at the ends', () => {
     const o = todayOrder(null)
-    expect(moveCard(o, 'drinks', -1).slice(0, 4)).toEqual(['week', 'overview', 'drinks', 'fits'])
+    expect(moveCard(o, 'drinks', -1).slice(0, 4)).toEqual(['week', 'drinks', 'overview', 'fasting'])
     expect(moveCard(o, 'week', -1)).toBe(o)
     expect(moveCard(o, 'note', 1)).toBe(o)
     expect(moveCard(o, 'note', -1).slice(-2)).toEqual(['note', 'supplements'])
@@ -57,12 +57,12 @@ describe('Today order and hidden cards', () => {
     const o = todayOrder(null)
     const listed = o.filter((id) => id !== 'fasting')
     const next = moveCard(o, 'drinks', 1, listed)
-    expect(next).toEqual(['week', 'overview', 'fits', 'meals', 'fasting', 'drinks', 'supplements', 'note'])
+    expect(next).toEqual(['week', 'overview', 'meals', 'fasting', 'drinks', 'fits', 'supplements', 'note'])
     expect(moveCard(o, 'fasting', 1, listed)).toBe(o)
   })
 
   it('cleans a value for saving', () => {
-    expect(cleanToday({ order: ['note', 'meals', 'x'], hidden: ['overview', 'note', 'y'] })).toEqual({ order: ['week', 'overview', 'fits', 'drinks', 'fasting', 'note', 'meals', 'supplements'], hidden: ['note'] })
+    expect(cleanToday({ order: ['note', 'meals', 'x'], hidden: ['overview', 'note', 'y'] })).toEqual({ order: ['week', 'overview', 'drinks', 'fasting', 'note', 'meals', 'fits', 'supplements'], hidden: ['note'] })
     expect(cleanToday(null)).toEqual({ order: [...TODAY_CARDS], hidden: [] })
   })
 })

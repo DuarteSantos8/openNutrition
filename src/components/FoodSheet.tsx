@@ -242,6 +242,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
     setBusy(true)
     try {
       let made: Logged | null = null
+      const foodTitle = localName(food.names, user.locale) ?? food.name
       if (entry) {
         await api(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: { amount, unit, mealSlot, date: day, estimated } })
       } else {
@@ -259,8 +260,8 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
         })
       }
       foodChanged()
-      if (made) undoToast([made], t('add.logged', { name: localName(food.names, user.locale) ?? food.name }), t)
-      else toast(t('common.saved'))
+      if (made) undoToast([made], t('add.logged', { name: foodTitle }), t)
+      else toast(entry && entry.mealSlot !== mealSlot ? `${foodTitle}: ${user.settings.mealSlots.find((s) => s.id === mealSlot)?.name ?? t('drinks.title')}` : t('common.saved'))
       onLogged?.()
       onClose()
     } catch (e) {
@@ -489,7 +490,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
 
       <div className="sheet-foot">
         <button className="btn primary" data-tour="food-log" onClick={submit} disabled={busy || !amount || !result?.ok}>
-          {busy ? t('common.loading') : entry ? t('food.update') : t('food.log')}
+          {busy ? t('common.loading') : entry ? t('common.save') : t('food.log')}
           {!busy && energy !== undefined && <span className="opacity-70 font-medium">· {fmt.energy(energy)}</span>}
         </button>
         {/* what is changed here and not saved yet would get lost */}

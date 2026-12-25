@@ -15,6 +15,8 @@ export function DrinkSheet({ open, onClose, date }: { open: boolean; onClose: ()
   const { t, fmt } = useApp()
   const [kind, setKind] = useState<DrinkKind>(DRINKS[0])
   const [ml, setMl] = useState<number | null>(250)
+  // an amount someone chose stays with the next drink when it has it too; else each starts at its own usual size
+  const [chosen, setChosen] = useState(false)
   const [busy, setBusy] = useState(false)
   const name = (d: DrinkKind) => t(`drinks.kind.${d.id}` as MessageKey)
   const per = (c: 'energy' | 'sugars' | 'alcohol' | 'caffeine') => (kind.per100[c] !== undefined && ml ? (kind.per100[c]! * ml) / 100 : undefined)
@@ -45,7 +47,7 @@ export function DrinkSheet({ open, onClose, date }: { open: boolean; onClose: ()
             className={'dk' + (kind.id === d.id ? ' on' : '')}
             onClick={() => {
               setKind(d)
-              setMl(d.sizes.includes(ml ?? 0) ? ml : d.sizes[Math.min(1, d.sizes.length - 1)])
+              setMl(d.id === kind.id || (chosen && d.sizes.includes(ml ?? 0)) ? ml : d.sizes[isPlain(d) ? 0 : 1])
             }}
           >
             <span className="dk-i" style={{ '--tint': d.tint } as React.CSSProperties}><Icon name={d.icon} /></span>
@@ -56,12 +58,12 @@ export function DrinkSheet({ open, onClose, date }: { open: boolean; onClose: ()
 
       <div className="chips fs-quick" role="group" aria-label={t('food.quickAmounts')}>
         {kind.sizes.map((s) => (
-          <button key={s} className={'chip' + (ml === s ? ' on' : '')} onClick={() => setMl(s)}>
+          <button key={s} className={'chip' + (ml === s ? ' on' : '')} onClick={() => { setMl(s); setChosen(true) }}>
             {fmt.volume(s)}
           </button>
         ))}
       </div>
-      <div className="mb-3" onKeyDown={onEnter(log, !busy && !!ml)}><Stepper value={ml === null ? null : fmt.fromMl(ml)} onChange={(v) => setMl(v === null ? null : Math.round(fmt.toMl(v)))} step={fmt.volumeUnit === 'ml' ? (kind.sizes[0] <= 40 ? 10 : 50) : 1} min={0} max={fmt.fromMl(5000)} unit={fmt.volumeUnit} ariaLabel={t('drinks.amount')} /></div>
+      <div className="mb-3" onKeyDown={onEnter(log, !busy && !!ml)}><Stepper value={ml === null ? null : fmt.fromMl(ml)} onChange={(v) => { setChosen(true); setMl(v === null ? null : Math.round(fmt.toMl(v))) }} step={fmt.volumeUnit === 'ml' ? (kind.sizes[0] <= 40 ? 10 : 50) : 1} min={0} max={fmt.fromMl(5000)} unit={fmt.volumeUnit} ariaLabel={t('drinks.amount')} /></div>
 
       {!isPlain(kind) && (
         <div className="fs-sum !py-3">

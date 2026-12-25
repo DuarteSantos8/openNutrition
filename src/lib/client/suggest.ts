@@ -42,6 +42,8 @@ export function whatFits<C extends Candidate>(cands: C[], left: Remaining, n = 3
   }
   const seen = new Set<string>()
   return fits
+    // a food that closes next to nothing of the gap is no answer to it: broccoli is no protein
+    .filter((c) => !proteinFirst || (c.protein ?? 0) >= Math.min(5, proteinLeft! * 0.1))
     .filter((c) => (seen.has(c.name) ? false : (seen.add(c.name), true)))
     .map((c) => ({ c, s: score(c) }))
     .sort((a, b) => b.s - a.s)
