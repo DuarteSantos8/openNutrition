@@ -118,6 +118,8 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Without a server, and on a server without sign-in, the app starts in the language of your device instead of English, meal names included.
 - The food search knows more everyday words in German, French, Italian, Spanish and Portuguese: pommes de terre, haricots verts, yogur natural, Kartoffelstock, parmigiano and many more. "Potato" lists the plain potato before the hash browns. What you already eat stays on top.
 - Describe your meal: rice, pasta, potatoes and beans count as cooked in every language, not only in English and German. "150 g feijão" used to log dry beans.
+- Describe your meal and recipe links: "2 eggs" are two eggs and "10 grapes" ten grapes. Some foods were counted in cups. Where a food has no piece, you say how much it was.
+- First setup on a phone from the US: a weight typed in kilos could turn into pounds when the server answered late.
 - On a slow connection the app no longer starts in English for a moment when yours is another language, and it changes over by itself when the language could not be loaded at first.
 - A setting you change right before leaving the page is kept, and "Keep editing" always brings back the right form.
 - A saved meal can be logged again after one of its foods or recipes was deleted. Its numbers were still there all along.

@@ -79,6 +79,41 @@ it.each([
   await k.close()
 })
 
+// kcal as the catalogue has them: every food here has 100 per 100 g, so the grams are what is counted
+it('a counted food is that many pieces, never cups', async () => {
+  const k = await freshDb()
+  const me = (await signUp('count')).id
+  const base = { brand: null, category: null, barcode: null, barcodeAliases: [], basisUnit: 'g' as const, nutrients: { energy: 100 }, nutrientFlags: {}, density: null, defaultServingId: null, packageQuantity: null, packageUnit: null, ingredientsText: null, imageUrl: null, imageLicense: null, license: 'CC0-1.0', attribution: 'x', sourceUrl: null, language: 'en', qualityFlags: [], sourceUpdatedAt: null }
+  const of = (m: Record<string, number>) => Object.entries(m).map(([label, quantity], n) => ({ id: `s${n}`, label, quantity, unit: 'g' }))
+  const FOODS: [string, Record<string, number>][] = [
+    ['Egg, whole, raw, fresh', { '1 cup (4.86 large eggs)': 243, '1 medium': 44, '1 extra large': 56, '1 small': 38, '1 jumbo': 63, '1 large': 50 }],
+    ['Grapes, raw', { '1 cup': 150, '1 grape': 7 }],
+    ['Carrots, raw', { '1 cup grated': 110, '1 slice': 3, '1 strip medium': 4, '1 small (5-1/2" long)': 50, '1 medium': 61, '1 large': 72 }],
+    ['Salmon, raw', { '1 cup': 135, '1 oz': 28 }],
+    ['Coffee, brewed', { '1 fl oz': 30, '1 small': 360, '1 large': 600, '1 cup (8 fl oz)': 240 }],
+    ['Bread, white', { '1 slice, crust not eaten': 13, '1 large or thick slice': 43, '1 medium or regular slice': 28 }],
+  ]
+  await upsertFoods(k.db, FOODS.map(([name, m], i) => ({ ...base, servings: of(m), source: 'usda', sourceId: `c${i}`, name })) as NormalizedFood[])
+  const grams = async (line: string, locale = 'en') => {
+    const r = await matchLine(k.db, me, line, { plate: true, locale })
+    const s = r.food?.servings.find((x) => `serving:${x.id}` === r.unit)
+    return r.amount === null ? null : Math.round(r.amount * (s?.quantity ?? 1))
+  }
+  expect(await grams('2 Eier', 'de')).toBe(100)
+  expect(await grams('2 small eggs')).toBe(76)
+  expect(await grams('10 grapes')).toBe(70)
+  expect(await grams('2 carrots')).toBe(122)
+  expect(await grams('2 grosse Karotten', 'de')).toBe(144)
+  expect(await grams('1 coffee')).toBe(240)
+  expect(await grams('2 slices of bread')).toBe(56)
+  expect(await grams('1 large coffee')).toBe(600)
+  expect(await grams('1 kleiner Kaffee', 'de')).toBe(360)
+  expect(await grams('a dozen eggs')).toBe(600)
+  // it has no piece: the person says how much
+  expect(await grams('1 salmon')).toBe(null)
+  await k.close()
+})
+
 it('what someone eats stays first, also when the words are a known name', async () => {
   const k = await freshDb()
   const me = (await signUp('eats')).id

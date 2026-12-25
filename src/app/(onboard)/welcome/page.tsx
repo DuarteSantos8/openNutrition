@@ -125,9 +125,11 @@ export default function WelcomePage() {
   const next = () => idx < visible.length - 1 && go(visible[idx + 1], 1)
   const back = () => (idx > 0 ? go(visible[idx - 1], -1) : fromSettings ? goBack(router, '/settings') : undefined)
 
+  // the units on screen are the ones the numbers were typed in: an answer that comes late never turns 66 kg into 66 lb
+  const units = useRef<'metric' | 'imperial' | null>(null)
   async function patchMe(body: Record<string, unknown>) {
-    const r = await api<{ user: User }>('/api/v1/me', { method: 'PATCH', body })
-    setUser(r.user)
+    const r = await api<{ user: User }>('/api/v1/me', { method: 'PATCH', body: units.current ? { ...body, unitSystem: units.current } : body })
+    setUser(units.current ? { ...r.user, unitSystem: units.current } : r.user)
   }
   // the numbers already typed are converted, not cleared, when the units change
   function switchUnits(to: 'metric' | 'imperial') {
@@ -135,6 +137,7 @@ export default function WelcomePage() {
     const toImp = to === 'imperial'
     if (height !== null) setHeight(Math.round(toImp ? height / 2.54 : height * 2.54))
     if (weightIn != null) setWeight(Math.round((toImp ? weightIn * 2.2046226218 : weightIn / 2.2046226218) * 10) / 10)
+    units.current = to
     setUser({ ...user, unitSystem: to })
     patchMe({ unitSystem: to }).catch((e) => toast(errorText(e, t), true))
   }
@@ -143,7 +146,10 @@ export default function WelcomePage() {
   useEffect(() => {
     if (step !== 'body' || guessed.current || fromSettings || user.settings.onboarded || user.unitSystem !== 'metric') return
     guessed.current = true
-    if (height === null && weightIn === undefined && /-(US|LR|MM)\b/i.test(navigator.language)) patchMe({ unitSystem: 'imperial' }).catch(() => {})
+    if (height !== null || weightIn !== undefined || !/-(US|LR|MM)\b/i.test(navigator.language)) return
+    units.current = 'imperial'
+    setUser({ ...user, unitSystem: 'imperial' })
+    patchMe({ unitSystem: 'imperial' }).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step])
   async function skip() {

@@ -44,7 +44,9 @@ describe('describe your meal', () => {
     expect(await one('2 slices peaches')).toMatchObject({ food: { name: 'Peaches, raw' }, amount: null })
     // three slices of a portion that is two of them
     expect(await one('3 slices zopf')).toMatchObject({ amount: 1.5, unit: 'serving:p7' })
-    expect(await one('3 Stück Zopf')).toMatchObject({ amount: 3 })
+    // three whole loaves would be 4500 kcal: the person is asked
+    expect(await one('3 Stück Zopf')).toMatchObject({ amount: null })
+    expect(await one('1 Zopf')).toMatchObject({ amount: 1, unit: expect.stringContaining('serving:') })
   })
   it('splits a sentence into foods, in English and German', () => {
     expect(splitMeal('2 eggs, a banana and 200 g greek yogurt')).toEqual(['2 eggs', 'a banana', '200 g greek yogurt'])

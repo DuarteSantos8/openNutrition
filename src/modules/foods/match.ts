@@ -3,9 +3,10 @@
 // the same search people use, so results are as good (and as fast) as typing it in.
 import type { Db } from '@/db'
 import { nutrientsFor } from '@/lib/nutrients/calc'
-import { parseIngredientLine, slicesIn } from '@/lib/import/recipe'
+import { parseIngredientLine } from '@/lib/import/recipe'
 import { basisFromSnapshot, snapshotFromFood } from '../diary/snapshot'
 import { foodDto, searchFoods, type Food, type SearchInput } from './service'
+import { pieceOf } from './piece'
 import { englishFor } from './terms'
 import { searchKey } from './text'
 
@@ -30,7 +31,12 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
   const cookedFirst = opts.plate && eatenCooked(p.food, opts.locale) && !SAYS_RAW.test(line)
   const cooked = cookedFirst ? await find(`${p.food} cooked`) : undefined
   // without cooked rice in the catalogue, that finds a cooked steak
-  const found = (cooked && isMainly(cooked, p.food, opts.locale) ? cooked : undefined) ?? (await find(p.food))
+  let found = cooked && isMainly(cooked, p.food, opts.locale) ? cooked : undefined
+  // "1 potato": cooked potato "as ingredient" has no piece, the potato itself does
+  if (!found || (p.amount !== null && !p.unit && !pieceOf(found, line, p.slices))) {
+    const plain = await find(p.food)
+    if (!found || (plain && isMainly(plain, p.food, opts.locale) && pieceOf(plain, line, p.slices))) found = plain
+  }
   const hit = found && reliable(found, p.food) ? found : undefined
   let amount: number | null = null
   let unit = 'g'
@@ -44,11 +50,16 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
         return false
       }
     }
-    // "3 eggs": a count means the food's own piece, if it has one that is not a generic portion
-    const piece = hit.servings.find((s) => (p.slices ? slicesIn(s.label) : !/reference serving/i.test(s.label)))
-    const count = p.slices && piece ? Math.round((p.amount / slicesIn(piece.label)!) * 100) / 100 : p.amount
+    // "3 eggs": a count means the food's own piece, if it has one
+    const piece = p.unit ? null : pieceOf(hit, line, p.slices)
+    const count = piece ? Math.round((p.amount / piece.per) * 100) / 100 : p.amount
+    // "1 cup of milk" where a cup is one of its portions
+    const cup = p.unit === 'cup' ? (hit.servings.find((s) => /^\s*1 cup\s*(, cooked|\(.*\))?$/i.test(s.label)) ?? null) : null
+    const kcal = piece ? ((hit.nutrients.energy ?? 0) * piece.serving.quantity * count) / 100 : 0
     if (p.unit && fits(p.unit, p.amount)) [amount, unit] = [p.amount, p.unit]
-    else if (!p.unit && piece && fits(`serving:${piece.id}`, count)) [amount, unit] = [count, `serving:${piece.id}`]
+    else if (cup && fits(`serving:${cup.id}`, p.amount)) [amount, unit] = [p.amount, `serving:${cup.id}`]
+    // more than a meal: rather the wrong food or portion, or a whole pie where a slice was meant, so the person is asked
+    else if (piece && !(hit.basisUnit !== 'serving' && kcal > (p.amount > 1 ? 1200 : 3000)) && fits(`serving:${piece.serving.id}`, count)) [amount, unit] = [count, `serving:${piece.serving.id}`]
     else if (!p.unit && !p.slices && hit.basisUnit === 'serving' && hit.servings[0]) [amount, unit] = [p.amount, `serving:${hit.servings[0].id}`]
   }
   return { line, query: p.food, food: hit ? foodDto(hit) : null, amount, unit }
