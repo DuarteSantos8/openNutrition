@@ -12,15 +12,20 @@ import { browserLocale } from '@/i18n/locales'
 import { openServerPicker, useHasPlugin } from '@/lib/client/native'
 import { IS_LOCAL } from '@/lib/client/local'
 
+const noChange = () => () => {}
+
 export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const locale = useSyncExternalStore(
-    () => () => {},
+    noChange,
     browserLocale,
     () => 'en',
   )
   const t = useT(locale)
   const ready = useLocaleReady(locale)
   const lost = useLocaleLost(locale)
+  // the page from the server is in English, whoever asks: only the logo stands until the language is known and there
+  const here = useSyncExternalStore(noChange, () => true, () => false)
+  const veil = here && (ready || lost) ? undefined : ({ visibility: 'hidden' } as const)
   const router = useRouter()
   const params = useSearchParams()
   const [email, setEmail] = useState('')
@@ -120,9 +125,9 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   }
 
   return (
-    <main className="app" style={{ visibility: ready || lost ? undefined : 'hidden', maxWidth: 420, paddingTop: 'calc(var(--sat) + 10vh)' }}>
+    <main className="app" style={{ ...veil, maxWidth: 420, paddingTop: 'calc(var(--sat) + 10vh)' }}>
       <div className="flex flex-col items-center text-center mb-8">
-        <Mark size={64} />
+        <span style={{ visibility: 'visible' }}><Mark size={64} /></span>
         <h1 className="mt-4 text-[1.75rem] font-bold tracking-tight">{mode === 'login' ? t('auth.welcome') : t('auth.create')}</h1>
         <p className="muted mt-1 text-[0.9375rem]">{t('app.tagline')}</p>
         {inApp && host && (

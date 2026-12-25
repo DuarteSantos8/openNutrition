@@ -47,7 +47,7 @@ export interface TypedMeal {
 }
 
 // names that begin with a number or with something that looks like an amount
-const NAME = /^\s*(?:\d+(?:[.,]\d+)?\s*%|\d+\s*(?:up|in|grains?|korn|seeds?|guys|musketeers|layer|minute|cheese|formaggi|fromages|quesos|queijos)\b|\d+\s*(?:cup|minute|pot)\s+(?:noodles?|ramen|soup)\b)/i
+const NAME = /^\s*(?:\d+(?:[.,]\d+)?\s*%|\d+\s*(?:up|in|grains?|korn|seeds?|guys|musketeers|layer|minute|formaggi|fromages|quesos|queijos|leches|inch)\b|\d+\s*cheese\s+(?:pizza|blend|sauce|mix)\b|\d+\s*(?:cup|minute|pot)\s+(?:noodles?|ramen)\b)/i
 const HAS_NUMBER = /\d|[½⅓⅔¼¾⅛]|[一二两兩三四五六七八九十半]/
 
 /** "2 eggs and toast", "200 g rice": something with an amount in it, or null for an ordinary search. */
@@ -60,6 +60,7 @@ export function typedMeal(text: string, locale?: string): TypedMeal | null {
   if (read.length === 1) return { parts, search: read[0].unit || read[0].slices ? read[0].food : text }
   // "200 g mac and cheese", "200 g arroz con pollo": one dish or two foods, nobody can tell from here. The plain search it is
   const whole = parseIngredientLine(text)
-  if (read.slice(1).every((p) => p.amount === null) && read[0].unit && !/[,;，；、\n]/.test(text)) return { parts: null, search: whole.food || text }
+  const withUnit = read.filter((p) => p.amount !== null)
+  if (withUnit.length === 1 && withUnit[0].unit && (withUnit[0] === read[0] || withUnit[0] === read.at(-1)) && whole.unit && !/[,;，；、\n]/.test(text)) return { parts: null, search: whole.food || text }
   return { parts, search: text }
 }

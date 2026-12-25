@@ -48,3 +48,21 @@ test('a language that takes its time is waited for: no English in between', asyn
   await expect(page.getByText('Noch nichts eingetragen')).toBeVisible({ timeout: 20_000 })
   expect(await page.evaluate(() => (window as unknown as { english?: boolean }).english ?? false)).toBe(false)
 })
+
+test.describe('signed out, with a German browser', () => {
+  test.use({ locale: 'de-CH' })
+  test('the sign-in page never shows English first', async ({ page }) => {
+    await page.route(/\.js(\?|$)/, async (route) => {
+      const res = await route.fetch()
+      await new Promise((ok) => setTimeout(ok, 1000))
+      await route.fulfill({ response: res })
+    })
+    await page.goto('/login', { waitUntil: 'commit' })
+    const seen = new Set<string>()
+    await expect(async () => {
+      for (const h of await page.locator('h1:visible').allInnerTexts()) seen.add(h)
+      expect([...seen].join()).toContain('Willkommen')
+    }).toPass({ intervals: [50], timeout: 25_000 })
+    expect([...seen]).toHaveLength(1)
+  })
+})

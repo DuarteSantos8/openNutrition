@@ -85,3 +85,22 @@ test('an answer that comes after the words were changed is left out', async ({ p
   await expect(sheet.getByText('Typed zegg')).toBeVisible()
   await expect(sheet.getByText('Typed zbread')).toHaveCount(0)
 })
+
+test('closed while it is still being logged, what did not get saved is offered back', async ({ page }) => {
+  await account(page)
+  let n = 0
+  await page.route('**/api/v1/diary/entries', async (r) => {
+    if (r.request().method() !== 'POST') return r.continue()
+    await new Promise((ok) => setTimeout(ok, 1000))
+    return ++n === 2 ? r.fulfill({ status: 500, json: { error: { code: 'internal', message: 'no' } } }) : r.continue()
+  })
+  await page.goto('/add?meal=lunch')
+  await page.getByRole('searchbox').fill('2 zegg and 200 g zbread')
+  await offer(page).click()
+  const sheet = page.getByRole('dialog', { name: 'Describe your meal' })
+  await sheet.getByRole('button', { name: /^Log 2/ }).click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(sheet.getByText('Typed zbread')).toBeVisible()
+  await expect(sheet.getByText('Typed zegg')).toHaveCount(0)
+})

@@ -5,6 +5,7 @@
 // logged with the model's own estimate. Without one it is plain search: instant, on any server.
 import { uuid } from '@/lib/client/uuid'
 import { useRouter } from 'next/navigation'
+import { flushSync } from 'react-dom'
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 import { useApp } from './AppProvider'
 import { FoodPicker } from './FoodPicker'
@@ -91,7 +92,11 @@ function DescribeBody({ onClose, date: day, meal: slot, draft, typed }: { onClos
     const r = new Ctor()
     r.lang = speechLocale(user.locale)
     r.interimResults = false
-    r.onresult = (e) => setText((s) => [s, e.results[0][0].transcript].filter(Boolean).join(', '))
+    r.onresult = (e) => {
+      setText((s) => [s, e.results[0][0].transcript].filter(Boolean).join(', '))
+      setTouched(true)
+      dropLookup()
+    }
     r.onend = () => setListening(null)
     r.onerror = (e) => {
       setListening(null)
@@ -168,6 +173,8 @@ function DescribeBody({ onClose, date: day, meal: slot, draft, typed }: { onClos
   const kcal = chosen.reduce((a, i) => a + (energyOf(i)?.energy ?? 0), 0)
 
   async function logAll() {
+    // from here on there is something to lose: a part of it may not get saved after the sheet is closed
+    flushSync(() => setTouched(true))
     setBusy(true)
     form.start()
     const made: Logged[] = []

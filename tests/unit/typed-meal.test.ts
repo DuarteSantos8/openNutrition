@@ -31,13 +31,17 @@ describe('a search with an amount in it', () => {
   })
   it('one amount before a dish with "and" in it offers nothing, and searches for the dish', () => {
     expect(typedMeal('200 g mac and cheese', 'en')).toEqual({ parts: null, search: 'mac and cheese' })
+    expect(typedMeal('fish and chips 300 g', 'en')).toEqual({ parts: null, search: 'fish and chips' })
+    expect(typedMeal('200 g skyr and a banana', 'en')?.parts).toHaveLength(2)
+    expect(typedMeal('1 cup soup', 'en')?.parts).toEqual(['1 cup soup'])
   })
   it('reads numbers the way they are meant', () => {
     expect(parseIngredientLine('1,000 g rice')).toMatchObject({ amount: 1000, unit: 'g' })
     expect(parseIngredientLine('1,500 kg Kartoffeln')).toMatchObject({ amount: 1500, unit: 'g' })
     expect(parseIngredientLine('2 x 200 g rice')).toMatchObject({ amount: 400, unit: 'g', food: 'rice' })
     expect(parseIngredientLine('200 ml ca cao').food).toBe('ca cao')
-    expect(parseIngredientLine('quatre œufs').amount).toBe(4)
+    expect(parseIngredientLine('0,500 g Hefe')).toMatchObject({ amount: 0.5, unit: 'g' })
+    expect(parseIngredientLine('2x eggs')).toMatchObject({ amount: 2, food: 'eggs' })
     expect(parseIngredientLine('ba quả trứng')).toMatchObject({ amount: 3, food: 'trứng' })
   })
 })
@@ -57,6 +61,13 @@ describe('slices and pieces', () => {
   })
   it('are recognised in Vietnamese and Chinese', () => {
     for (const [line, food] of [['3 lát bánh mì', 'bánh mì'], ['3片面包', '面包'], ['兩片吐司', '吐司'], ['面包 2片', '面包']]) expect(parseIngredientLine(line), line).toMatchObject({ unit: null, food, slices: true })
+  })
+  it('keep names that begin with a number word', () => {
+    for (const [line, amount, food] of [['ba chỉ heo 200g', 200, 'ba chỉ heo'], ['quatre épices 5 g', 5, 'quatre épices'], ['Quattro formaggi 200 g', 200, 'Quattro formaggi'], ['cinco especias', null, 'cinco especias']] as const) expect(parseIngredientLine(line), line).toMatchObject({ amount, food })
+  })
+  it('are thick or thin, which is not the food', () => {
+    for (const [line, food] of [['2 large slices of bread', 'bread'], ['2 dicke Scheiben Brot', 'Brot'], ['3 fette prosciutto', 'prosciutto'], ['2 slices thin crust pizza', 'thin crust pizza'], ['2 slices thick cut bacon', 'thick cut bacon']]) expect(parseIngredientLine(line), line).toMatchObject({ food, slices: true })
+    expect(slicesIn('1 large or thick slice')).toBe(1)
   })
   it('do not take away half a name', () => {
     expect(parseIngredientLine('8 fette biscottate')).toMatchObject({ food: 'fette biscottate' })
