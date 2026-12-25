@@ -815,6 +815,8 @@ const es: Record<MessageKey, string> = {
   'lib.why.unit': "A la cantidad le falta la unidad, por ejemplo g, ml o porción",
   'lib.why.noRows': "No hay filas debajo de los títulos",
   'lib.why.diary': "Parece un diario. Llama «Date» a la columna de los días y «Calorías» a la de la energía, y elige el archivo arriba.",
+  'lib.why.diaryDate': "Parece un diario. Cambia el nombre de la columna «{name}» a «Date» y elige el archivo arriba.",
+  'lib.why.diaryEnergy': "Parece un diario. Cambia el nombre de la columna «{name}» a «Calorías» y elige el archivo arriba.",
   'lib.why.tooHigh': "Más calorías de las que puede tener un alimento. Revisa el peso.",
   'lib.why.tooMuch': "Más de 100 g de algo en 100 g. Revisa el peso y los números.",
   'lib.why.twice': "Ese nombre ya está en tu archivo",

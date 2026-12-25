@@ -2,7 +2,7 @@
 // carries on. After a panic (no space left for a checkpoint) or a crash (out of memory) every further question gets
 // an empty answer without an error: the diary would look empty, and what is written would seem to be saved. It even
 // ends the statement that broke off, so half of it could stay.
-import { PGlite, type Transaction } from '@electric-sql/pglite'
+import { PGlite, protocol, type Transaction } from '@electric-sql/pglite'
 
 export class DatabaseDiedError extends Error {
   override name = 'DatabaseDiedError'
@@ -48,6 +48,37 @@ export class LivePGlite extends PGlite {
       this.onDeath()
       throw new DatabaseDiedError('the database stopped', { cause: e })
     }
+  }
+
+  /**
+   * PGlite forgets the ROLLBACK when saving fails right after BEGIN (no space left). Everything after it would
+   * run inside that forgotten transaction, be answered as saved, and be gone at the next start.
+   */
+  override _runExclusiveTransaction<T>(fn: () => Promise<T>): Promise<T> {
+    return super._runExclusiveTransaction(async () => {
+      try {
+        return await fn()
+      } catch (e) {
+        if (!this.died && this.isInTransaction()) await this.execProtocol(protocol.serialize.query('ROLLBACK'), { syncToFs: false })
+        throw e
+      }
+    })
+  }
+
+  #saving: Promise<void> | null = null
+  #next: Promise<void> | null = null
+
+  /**
+   * PGlite answers at once when another save is already waiting for its turn: "saved" before it is.
+   * Here whoever comes meanwhile waits for that one, which takes along what they changed.
+   */
+  override syncToFs(): Promise<void> {
+    return (this.#next ??= (async () => {
+      await this.#saving?.catch(() => {})
+      this.#next = null
+      this.#saving = super.syncToFs()
+      await this.#saving
+    })())
   }
 
   /** PGlite makes single statements safe before it answers, but forgets the COMMIT of a transaction. */

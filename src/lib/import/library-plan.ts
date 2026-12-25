@@ -35,7 +35,7 @@ export interface LibraryRecipe {
   /** the numbers of one portion, when the file gives the recipe's totals */
   whole: NutritionBasis | null
 }
-export type UnreadReason = 'name' | 'numbers' | 'energy' | 'cell' | 'part' | 'unit' | 'noRows' | 'diary' | 'tooHigh' | 'tooMuch' | 'twice' | 'portions' | 'totals' | 'tooMany' | 'empty'
+export type UnreadReason = 'name' | 'numbers' | 'energy' | 'cell' | 'part' | 'unit' | 'noRows' | 'diary' | 'diaryDate' | 'diaryEnergy' | 'tooHigh' | 'tooMuch' | 'twice' | 'portions' | 'totals' | 'tooMany' | 'empty'
 export interface UnreadRow {
   row: number
   name: string

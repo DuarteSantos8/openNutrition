@@ -47,3 +47,24 @@ test('Today: the diary first, and nothing jumps when the rest arrives', async ({
   }
   expect((await strip.boundingBox())!.y).toBeLessThan(before - 30)
 })
+
+test('the + sheet has the foods to eat again when it opens, the drinks stay where they are', async ({ page, baseURL }) => {
+  const headers = { origin: baseURL! }
+  const email = `ready-${Date.now()}@example.test`
+  expect((await page.request.post('/api/v1/auth/register', { headers, data: { email, password: 'correct horse battery staple', displayName: 'Ready' } })).ok()).toBe(true)
+  expect((await page.request.patch('/api/v1/me', { headers, data: { settings: { onboarded: true } } })).ok()).toBe(true)
+  const food = (await (await page.request.get('/api/v1/foods?q=banana')).json()).items[0]
+  await page.request.post('/api/v1/diary/entries', { headers, data: { date: today(), mealSlot: 'lunch', foodId: food.id, amount: 100, unit: 'g' } })
+  // a slow phone: the list takes a second
+  await page.route('**/api/v1/foods/recent', async (r) => {
+    await new Promise((x) => setTimeout(x, 1000))
+    await r.continue().catch(() => {})
+  })
+  const listed = page.waitForResponse('**/api/v1/foods/recent')
+  await page.goto('/')
+  await listed
+  await page.getByRole('button', { name: 'Track', exact: true }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet).toBeVisible()
+  expect(await sheet.locator('.lrow-quick').count()).toBeGreaterThan(0)
+})

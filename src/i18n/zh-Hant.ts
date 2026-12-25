@@ -803,6 +803,8 @@ const zhHant: Record<MessageKey, string> = {
   'lib.why.unit': "數量缺少單位，例如 g、ml 或份",
   'lib.why.noRows': "標題下面沒有任何列",
   'lib.why.diary': "這看起來是飲食日記。請把日期那一欄命名為「Date」，把熱量那一欄命名為「Calories」，再從上方選擇檔案。",
+  'lib.why.diaryDate': "這看起來是飲食日記。請把「{name}」這一欄改名為「Date」，再從上方選擇檔案。",
+  'lib.why.diaryEnergy': "這看起來是飲食日記。請把「{name}」這一欄改名為「Calories」，再從上方選擇檔案。",
   'lib.why.tooHigh': "熱量超過了食物可能的上限，請檢查重量。",
   'lib.why.tooMuch': "100 g 裡某種成分超過了 100 g。請檢查重量和數字。",
   'lib.why.twice': "檔案中已有同名食物",
