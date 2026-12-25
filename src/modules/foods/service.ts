@@ -14,7 +14,7 @@ import { LICENSES } from '../sources/licenses'
 import { config } from '@/server/config'
 import { barcodeProviders, searchProvider } from '../sources/registry'
 import { ProviderError, type NormalizedFood } from '../sources/types'
-import { englishFor, respell, vietnameseTokens } from './terms'
+import { englishFor, englishNames, respell, vietnameseTokens } from './terms'
 import { dedupeKey, searchKey, outsideSearchKey } from './text'
 
 export type Food = typeof foods.$inferSelect
@@ -230,14 +230,15 @@ const STOPWORDS_VI = new Set(['va', 'voi', 'of', 'the', 'and', 'with'])
 const UNUSUAL = ['dried', 'dehydrated', 'powder', 'freeze', 'frozen', 'canned', 'babyfood', 'infant', 'imitation', 'juice', 'nectar', 'sauce', 'chip', 'overripe', 'unripe', 'sweetened', 'concentrate', 'strained', 'fried', 'coated', 'breaded', 'cake', 'patty', 'patties', 'sandwich', 'salad', 'stick', 'scalloped', 'flavored', 'pie', 'soup', 'casserole', 'dip', 'melon', 'nugget', 'alaska', 'getrocknet', 'gedorrt', 'paniert', 'frittiert', 'pickled', 'fries', 'topping', 'sprouted', 'snack', 'cracker', 'glutinous', 'decaffeinated']
 // Words that mark the everyday version of a food; more of them ranks higher (English and Swiss German).
 const STAPLE = ['raw', 'whole', 'plain', 'fresh', 'breast', 'rolled', 'ripe', 'skinless', 'boneless', 'brewed', 'roh', 'nature', 'naturell']
-// what a bean is where it is typed, when nothing else says which
-const KIND: Record<string, string> = { feijao: 'black', feijoes: 'black', frijoles: 'pinto', frijol: 'pinto', fagioli: 'kidney' }
+// what is meant where a word stands alone (or only with how it was made): the bean of that country, wheat flour, black tea
+const KIND: Record<string, string[]> = { feijao: ['black'], feijoes: ['black'], frijoles: ['pinto'], frijol: ['pinto'], fagioli: ['kidney'], sugar: ['granulated', 'white'], flour: ['wheat', 'white', 'purpose'], tea: ['black'] }
 // a few foods have an everyday kind that is not a general word: rice is usually white, an egg a whole one
-const STAPLE_FOR: Record<string, string[]> = { rice: ['white'], reis: ['poliert'], egg: ['whole'], eggs: ['whole'], ei: ['whole'], potato: ['flesh'], potatoes: ['flesh'], sugar: ['granulated', 'white'], flour: ['wheat', 'white', 'purpose'], tea: ['black'], mayonnaise: ['regular'], cream: ['heavy', 'whipping', 'fluid'] }
+const STAPLE_FOR: Record<string, string[]> = { rice: ['white'], reis: ['poliert'], egg: ['whole'], eggs: ['whole'], ei: ['whole'], potato: ['flesh'], potatoes: ['flesh'], mayonnaise: ['regular'], cream: ['heavy', 'whipping', 'fluid'] }
 // and a few have dishes or drinks that carry their name: chocolate is the bar, mozzarella the cheese
 const UNUSUAL_FOR: Record<string, string[]> = { chocolate: ['milk', 'syrup', 'beverage', 'pudding', 'drink', 'cookie', 'cereal', 'mousse', 'topping', 'frosting', 'coated', 'covered', 'dairy', 'fondue'], mozzarella: ['tomato', 'basil'], 'sweet potato': ['leaves'], coriander: ['seed'], cilantro: ['seed'], mustard: ['greens', 'spinach', 'oil', 'dip', 'dressing'], mint: ['julep'], sugar: ['apples'], tea: ['herbal', 'iced'], burger: ['king'], hamburger: ['king'], 'ice cream': ['cone', 'cones'] }
 // how it was made, never what it is
 const PREPARED = new Set(['raw', 'fresh', 'cooked', 'boiled', 'fried', 'baked', 'roasted', 'grilled', 'steamed', 'dried', 'frozen', 'canned', 'ground', 'gekocht', 'gekochtes', 'gekochte', 'gebraten', 'gegrillt', 'gebacken', 'frisch', 'frische', 'rohe', 'roh', 'whole', 'skim', 'skimmed', 'lowfat', 'plain'])
+const HAN_KEY = /\p{Script=Han}/u
 const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** `locale`: the person's language, so a record named in that language (Swiss database) ranks by that name. */
@@ -291,7 +292,7 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     const like = (w: string) => sql`${foods.searchText} like ${'%' + escapeLike(w) + '%'}`
     // each word, or its English equivalent ("haferflocken" -> "oats"), must appear. A name of several words is one
     // thing ("fromage blanc" is no white cheese, "pomme de terre" no apple), also with more around it ("yaourt nature sucré")
-    const named = (w: string) => (locale && locale !== 'en' ? englishFor(w, locale) : [])
+    const named = (w: string) => (locale && locale !== 'en' ? englishFor(w, locale) : englishNames(w))
     const whole = words.length > 1 ? named(key) : []
     const parts: { typed: string[]; en: string[] }[] = []
     if (whole.length) parts.push({ typed: tokens, en: whole })
@@ -318,11 +319,15 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     // trigram word similarity, so "protien" still finds "protein". The operator and not the function: only
     // the operator can use the trigram index (#118). Its limit is set below.
     alike = sql`((${allTokens}) or ${key} <% ${foods.searchText})`
+    const howMade = (t: string) => PREPARED.has(t) || PREPARED.has(englishFor(t, locale)[0] ?? '')
     // the word that names the food: in "2% milk" that is the milk, in "fried egg" the egg
-    const head = tokens.find((t) => !/^[\d%.,/]+$/.test(t) && !PREPARED.has(t)) ?? tokens[0]
+    const head = tokens.find((t) => !/^[\d%.,/]+$/.test(t) && !howMade(t)) ?? tokens[0]
     const first = parts.find((p) => p.typed.includes(head))?.en[0] ?? head
-    const unusual = [...UNUSUAL, ...(words.length === 1 ? [...new Set([head, first])].flatMap((w) => (Object.hasOwn(UNUSUAL_FOR, w) ? UNUSUAL_FOR[w] : [])) : []), ...(words.length > 1 && Object.hasOwn(UNUSUAL_FOR, en) ? UNUSUAL_FOR[en] : [])].filter((w) => !key.includes(w.slice(0, 5)) && !first.includes(w.slice(0, 5)))
-    const staple = [...STAPLE, ...new Set([head, first].flatMap((w) => (Object.hasOwn(STAPLE_FOR, w) ? STAPLE_FOR[w] : []))), ...(words.length === 1 && locale !== 'en' && Object.hasOwn(KIND, head) ? [KIND[head]] : [])].filter((w) => !key.includes(w))
+    const alone = tokens.filter((t) => !howMade(t)).length === 1
+    // a word that was asked for, in any language, is not unusual: 巧克力牛奶 is chocolate milk
+    const asked = parts.flatMap((p) => p.en).join(' ')
+    const unusual = [...UNUSUAL, ...(alone ? [...new Set([head, first])].flatMap((w) => (Object.hasOwn(UNUSUAL_FOR, w) ? UNUSUAL_FOR[w] : [])) : []), ...(words.length > 1 && Object.hasOwn(UNUSUAL_FOR, en) ? UNUSUAL_FOR[en] : [])].filter((w) => !key.includes(w.slice(0, 5)) && !first.includes(w.slice(0, 5)) && !(HAN_KEY.test(key) && asked.includes(w)))
+    const staple = [...STAPLE, ...new Set([head, first].flatMap((w) => (Object.hasOwn(STAPLE_FOR, w) ? STAPLE_FOR[w] : []))), ...(alone ? [...new Set([head, first])].flatMap((w) => (Object.hasOwn(KIND, w) ? KIND[w] : [])) : [])].filter((w) => !key.includes(w))
     // names compared without commas, word by word: "chicken breast" is the start of "Chicken, breast, raw",
     // and "salmon" is not the start of "Salmonberries"
     const plain = sql`regexp_replace(${foods.searchText}, ',', '', 'g')`

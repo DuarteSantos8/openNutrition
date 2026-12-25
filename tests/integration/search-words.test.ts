@@ -1,7 +1,9 @@
 // What people really type: the other number of a word, British words, two typos in a name, how it was cooked
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { freshDb, signUp } from '../helpers'
 import { searchFoods, searchSchema, upsertFoods } from '@/modules/foods/service'
+import { matchLine } from '@/modules/foods/match'
+import { resetRateLimits } from '@/server/ratelimit'
 import { diaryEntries } from '@/db/schema'
 import type { NormalizedFood } from '@/modules/sources/types'
 
@@ -33,7 +35,7 @@ describe('the everyday words of a kitchen, in every language', () => {
     'Chocolate milk, whole', 'Chocolate candy', 'Chocolate, dark, 70-85% cacao solids', 'Candies, milk chocolate', 'Mozzarella cheese, tomato, and basil, with oil', 'Cheese, mozzarella, whole milk', 'Cheese, white, queso blanco', 'Cottage cheese, full fat',
     'Spices, coriander seed', 'Cilantro, raw', 'Milk, fat free (skim)', 'Yogurt, plain, skim milk', 'Milk, whole', 'Yogurt, whole milk, plain', 'Beans, black, mature seeds, raw', 'Beans, white, mature seeds, raw', 'Black beans and white rice', 'Potatoes, boiled, cooked in skin, skin, with salt', 'Potatoes, boiled, cooked in skin, flesh, with salt',
     'Sugar-apples, (sweetsop), raw', 'Sugar, white, granulated or lump', 'Tea, herbal, brewed, Hohoysi', 'Tea, hot, leaf, black', 'Snacks, rice cracker brown rice, plain', 'Rice, brown, long grain, unenriched, raw',
-    'Mustard', 'Mustard greens, raw', 'Pears, raw', 'Spices, pepper, black', 'Potatoes, baked, flesh and skin, without salt', 'Yogurt, Greek, plain, whole milk',
+    'Beans, black, mature seeds, cooked, boiled, with salt', 'Mustard', 'Mustard greens, raw', 'Pears, raw', 'Spices, pepper, black', 'Potatoes, baked, flesh and skin, without salt', 'Yogurt, Greek, plain, whole milk',
   ]
   let k: Awaited<ReturnType<typeof freshDb>>
   let me: string
@@ -54,12 +56,27 @@ describe('the everyday words of a kitchen, in every language', () => {
     ['chocolate', 'en', 'Chocolate candy'], ['chocolate milk', 'en', 'Chocolate milk'], ['dunkle Schokolade', 'de', 'Chocolate, dark'], ['chocolat au lait', 'fr', 'Candies, milk'], ['mozzarella', 'en', 'Cheese, mozzarella'], ['fromage blanc', 'fr', 'Cottage cheese'],
     ['Koriander', 'de', 'Cilantro'], ['lait écrémé', 'fr', 'Milk, fat free'], ['skim milk', 'en', 'Milk, fat free'], ['whole milk', 'en', 'Milk, whole'], ['feijão', 'pt', 'Beans, black'], ['feijão branco', 'pt', 'Beans, white'],
     ['boiled potato', 'en', 'Potatoes, boiled, cooked in skin, flesh'], ['Senf', 'de', 'Mustard'], ['poivre', 'fr', 'Spices, pepper'], ['batata', 'es', 'Sweet potato, raw'],
-    ['sugar', 'en', 'Sugar, white'], ['Tee', 'de', 'Tea, hot'], ['Schwarztee', 'de', 'Tea, hot'], ['brown rice', 'en', 'Rice, brown'],
+    ['sugar', 'en', 'Sugar, white'], ['Tee', 'de', 'Tea, hot'], ['Schwarztee', 'de', 'Tea, hot'], ['brown rice', 'en', 'Rice, brown'], ['skimmed milk', 'en', 'Milk, fat free'], ['巧克力牛奶', 'zh-Hans', 'Chocolate milk'], ['schwarzer Pfeffer', 'de', 'Spices, pepper'], ['tè nero', 'it', 'Tea, hot'],
     // a known name with another word around it
     ['pommes de terre au four', 'fr', 'Potatoes, baked'], ['yogur griego natural', 'es', 'Yogurt, Greek, plain'],
   ])('%s (%s) finds %s', async (q, locale, name) => {
     expect((await searchFoods(k.db, me, searchSchema.parse({ q }), locale)).items[0]?.name.slice(0, name.length)).toBe(name)
   })
+})
+
+describe('described meals and eaten foods', { timeout: 30_000 }, () => {
+beforeEach(resetRateLimits)
+it.each([
+  ['150 g feijão', 'pt', 'Beans, black, mature seeds, cooked'],
+  ['150 g frijoles negros', 'es', 'Beans, black, mature seeds, cooked'],
+  ['150 g feijão cru', 'pt', 'Beans, black, mature seeds, raw'],
+])('on a plate %s (%s) is %s', async (line, locale, name) => {
+  const k = await freshDb()
+  const me = (await signUp('plate' + line.length + locale)).id
+  const base = { brand: null, category: null, barcode: null, barcodeAliases: [], basisUnit: 'g' as const, nutrients: { energy: 100 }, nutrientFlags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, packageUnit: null, ingredientsText: null, imageUrl: null, imageLicense: null, license: 'CC0-1.0', attribution: 'x', sourceUrl: null, language: 'en', qualityFlags: [], sourceUpdatedAt: null }
+  await upsertFoods(k.db, ['Beans, black, mature seeds, raw', 'Beans, black, mature seeds, cooked, boiled, with salt', 'Beans, snap, green, raw', 'Beef, steak, cooked'].map((n, i) => ({ ...base, source: 'usda', sourceId: `p${i}`, name: n })) as NormalizedFood[])
+  expect((await matchLine(k.db, me, line, { plate: true, locale })).food?.name.slice(0, name.length)).toBe(name)
+  await k.close()
 })
 
 it('what someone eats stays first, also when the words are a known name', async () => {
@@ -74,6 +91,7 @@ it('what someone eats stays first, also when the words are a known name', async 
   // never eaten, but called just that
   expect((await top('Joghurt nature', 'de')).map((f) => f.name)).toContain('Joghurt, nature')
   await k.close()
+})
 })
 
 describe('food search, the words people type', () => {
