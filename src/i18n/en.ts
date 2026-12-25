@@ -812,7 +812,7 @@ const en = {
   'lib.why.part': "“{cell}” cannot be used here. The rest comes over.",
   'lib.why.unit': "The amount needs a unit, such as g, ml or portion",
   'lib.why.noRows': "There are no rows under the headers",
-  'lib.why.diary': "This looks like a diary. Name its column with the days “Date” and choose it at the top.",
+  'lib.why.diary': "This looks like a diary. Name the column with the days “Date” and the one with the energy “Calories”, then choose the file at the top.",
   'lib.why.tooHigh': "More calories than any food can have. Check the weight.",
   'lib.why.tooMuch': "More than 100 g of something in 100 g. Check the weight and the numbers.",
   'lib.why.twice': "The same name is in your file already",

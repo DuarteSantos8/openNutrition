@@ -816,7 +816,7 @@ const zh: Record<MessageKey, string> = {
   'lib.why.part': "“{cell}”在这里无法使用，其余内容会导入。",
   'lib.why.unit': "数量缺少单位，例如 g、ml 或份",
   'lib.why.noRows': "标题下面没有任何行",
-  'lib.why.diary': "这看起来是饮食日记。请把日期那一列命名为“Date”，再从上方选择文件。",
+  'lib.why.diary': "这看起来是饮食日记。请把日期那一列命名为“Date”，把热量那一列命名为“Calories”，再从上方选择文件。",
   'lib.why.tooHigh': "热量超过了食物可能的上限，请检查重量。",
   'lib.why.tooMuch': "100 g 里某种成分超过了 100 g。请检查重量和数字。",
   'lib.why.twice': "文件中已有同名食物",

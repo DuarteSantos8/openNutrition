@@ -1895,7 +1895,7 @@ const vi: Record<MessageKey, string> = {
   'lib.why.part': "Không dùng được “{cell}” ở đây. Phần còn lại vẫn được nhập.",
   'lib.why.unit': "Số lượng thiếu đơn vị, ví dụ g, ml hoặc khẩu phần",
   'lib.why.noRows': "Không có dòng nào dưới tiêu đề cột",
-  'lib.why.diary': "Tệp này giống nhật ký ăn uống. Đặt tên cột ngày là “Date” rồi chọn tệp ở phía trên.",
+  'lib.why.diary': "Tệp này giống nhật ký ăn uống. Đặt tên cột ngày là “Date” và cột năng lượng là “Calories”, rồi chọn tệp ở phía trên.",
   'lib.why.tooHigh': "Nhiều calo hơn mức một món có thể có. Kiểm tra lại khối lượng.",
   'lib.why.tooMuch': "Hơn 100 g của một chất trong 100 g. Hãy kiểm tra khối lượng và các con số.",
   'lib.why.twice': "Tên này đã có trong tệp",

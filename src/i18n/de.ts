@@ -813,7 +813,7 @@ const de: Record<MessageKey, string> = {
   'lib.why.part': "«{cell}» lässt sich hier nicht verwenden. Der Rest kommt mit.",
   'lib.why.unit': "Der Menge fehlt die Einheit, zum Beispiel g, ml oder Portion",
   'lib.why.noRows': "Unter den Spaltentiteln stehen keine Zeilen",
-  'lib.why.diary': "Das sieht nach einem Tagebuch aus. Nenn die Spalte mit den Tagen «Datum» und wähl die Datei oben.",
+  'lib.why.diary': "Das sieht nach einem Tagebuch aus. Nenn die Spalte mit den Tagen «Datum» und die mit der Energie «Kalorien», dann wähl die Datei oben.",
   'lib.why.tooHigh': "Mehr Kalorien, als ein Lebensmittel haben kann. Prüf das Gewicht.",
   'lib.why.tooMuch': "Mehr als 100 g von etwas in 100 g. Prüf das Gewicht und die Zahlen.",
   'lib.why.twice': "Dieser Name steht schon in deiner Datei",

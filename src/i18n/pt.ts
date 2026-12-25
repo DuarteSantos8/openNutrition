@@ -813,7 +813,7 @@ const pt: Record<MessageKey, string> = {
   'lib.why.part': "«{cell}» não pode ser usado aqui. O resto é importado.",
   'lib.why.unit': "Falta a unidade da quantidade, por exemplo g, ml ou porção",
   'lib.why.noRows': "Não há linhas por baixo dos títulos",
-  'lib.why.diary': "Parece um diário. Chama «Date» à coluna dos dias e escolhe o ficheiro em cima.",
+  'lib.why.diary': "Parece um diário. Chama «Date» à coluna dos dias e «Calorias» à da energia, depois escolhe o ficheiro em cima.",
   'lib.why.tooHigh': "Mais calorias do que um alimento pode ter. Verifica o peso.",
   'lib.why.tooMuch': "Mais de 100 g de algo em 100 g. Verifica o peso e os números.",
   'lib.why.twice': "Esse nome já está no teu ficheiro",

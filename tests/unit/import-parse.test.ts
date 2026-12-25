@@ -223,3 +223,7 @@ describe('whose weight, and which day', () => {
     expect(days('Date;Nom;Quantité;Calories\n03/04/2026;Pain;100;250\n')).toEqual(['2026-04-03'])
   })
 })
+
+it.each(['Date;Calories', 'Datum;Kalorien', 'Date;Calorie', 'Date;Calorías', 'Date;Calorias', 'Date;Calories (cal)'])('the column names the hint asks for are read: %s', (head) => {
+  expect(readExport(`${head}\n2026-10-14;250\n`)?.foods).toMatchObject([{ date: '2026-10-14' }])
+})
