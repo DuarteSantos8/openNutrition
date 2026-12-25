@@ -44,6 +44,33 @@ test('skipping the last setup question keeps the targets, the weight and the ans
   expect((await get(page, '/api/v1/me')).user.settings).toMatchObject({ onboarded: true, profile: { birthYear: 1995 } })
 })
 
+test.describe('a phone from the US', () => {
+  test.use({ locale: 'en-US', serviceWorkers: 'block' })
+  test('kilos typed while the guess of pounds is still being saved stay kilos', async ({ page }) => {
+    await register(page, 'units')
+    await page.route('**/api/v1/me', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.continue()
+      const res = await route.fetch()
+      await new Promise((r) => setTimeout(r, route.request().postData()?.includes('imperial') ? 2500 : 100))
+      await route.fulfill({ response: res })
+    })
+    await page.goto('/welcome')
+    const next = page.locator('.wz-foot .btn.primary')
+    await next.click()
+    await page.getByRole('button', { name: /Maintain|Stay/ }).or(page.getByRole('radio', { name: /Maintain|Stay/ })).first().click()
+    await next.click()
+    await expect(page.getByRole('radio', { name: 'ft · lb' })).toBeChecked()
+    await page.getByText('cm · kg').click()
+    await page.getByRole('textbox', { name: 'Height' }).fill('170')
+    await page.getByRole('textbox', { name: 'Weight' }).fill('66')
+    await page.waitForTimeout(3000)
+    await expect(page.getByRole('radio', { name: 'cm · kg' })).toBeChecked()
+    await expect(page.getByRole('textbox', { name: 'Height' })).toHaveValue('170')
+    await expect(page.getByRole('textbox', { name: 'Weight' })).toHaveValue('66')
+    expect((await get(page, '/api/v1/me')).user.unitSystem).toBe('metric')
+  })
+})
+
 test('nothing found: just the calories, with the name kept, or a new product on the right day', async ({ page }) => {
   await start(page, 'nohit')
   await page.goto(`/add?date=${day(-1)}&meal=snacks`)
