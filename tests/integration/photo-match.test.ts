@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { freshDb, signUp } from '../helpers'
-import { upsertFoods } from '@/modules/foods/service'
+import { contributeFood, upsertFoods } from '@/modules/foods/service'
 import { matchCandidate } from '@/modules/ai/service'
 import type { NormalizedFood } from '@/modules/sources/types'
 
@@ -110,5 +110,41 @@ describe('foods whose main name is not English (#155)', () => {
   })
   it('leaves an app in English as it was', async () => {
     expect(await match(lentils, 'en')).toEqual([])
+  })
+})
+
+describe('own foods that only share a word (#182)', () => {
+  const mine = async (id: string, names: string[]) => {
+    const u = await signUp(id)
+    for (const name of names) await contributeFood(h.db, u as unknown as Parameters<typeof contributeFood>[1], { name, basisUnit: 'g', nutrients: { energy: 100 }, servings: [] } as unknown as Parameters<typeof contributeFood>[2])
+    return async (name: string, label: string, searchTerms: string[] = [], locale = 'de') => (await matchCandidate(h.db, u.id, { name, label, searchTerms }, { locale })).map((f) => f.name)
+  }
+  beforeAll(async () => {
+    await upsertFoods(h.db, [food('tuna-salad', 'Tuna salad', 187), food('mixed-salad', 'Salad, mixed greens, raw', 20), food('sauce-red', 'Sauce, red, chili', 90), food('nigiri', 'Sushi, nigiri, tuna', 140)])
+  })
+  it('are never first when the catalogue has the food', async () => {
+    const m = await mine('kinds', ['Salat Granatapfel-Armband', 'Joghurtsauce'])
+    expect((await m('tuna salad', 'Thonsalat', ['salad']))[0]).toBe('Tuna salad')
+    expect((await m('mixed salad', 'Gemischter Salat', ['green salad', 'salad']))[0]).toBe('Salad, mixed greens, raw')
+    expect((await m('red sauce', 'Rote Sauce', ['chili sauce']))[0]).toBe('Sauce, red, chili')
+  })
+  it('a tuna salad is one in either German, and by its English name', async () => {
+    const m = await mine('tuna', ['Thunfischsalat', 'Salat Granatapfel-Armband'])
+    expect((await m('tuna salad', 'Thonsalat'))[0]).toBe('Thunfischsalat')
+    expect((await m('tuna salad', 'Hausgemachter Thunfischsalat'))[0]).toBe('Thunfischsalat')
+    expect((await m('tuna nigiri', 'Thunfisch-Nigiri'))[0]).toBe('Sushi, nigiri, tuna')
+  })
+  it('one that really is the food stays first', async () => {
+    const m = await mine('really', ['Quark Vanille', 'Vollkornbrot', 'Skyr', 'Omas Linsensuppe', 'Protein porridge'])
+    expect((await m('bread', 'Brot'))[0]).toBe('Vollkornbrot')
+    expect((await m('skyr with berries', 'Skyr mit Beeren'))[0]).toBe('Skyr')
+    expect((await m('lentil soup', 'Linsensuppe'))[0]).toBe('Omas Linsensuppe')
+    expect((await m('vanilla curd', 'Vanillequark'))[0]).toBe('Quark Vanille')
+    expect((await m('porridge', 'porridge', ['oatmeal'], 'en'))[0]).toBe('Protein porridge')
+  })
+  it('the same in an app in English', async () => {
+    const m = await mine('english', ['Pomegranate salad', 'Tuna salad with corn'])
+    expect((await m('tuna salad', 'tuna salad', ['salad'], 'en'))[0]).toBe('Tuna salad with corn')
+    expect((await m('mixed salad', 'mixed salad', ['salad'], 'en'))[0]).toBe('Salad, mixed greens, raw')
   })
 })

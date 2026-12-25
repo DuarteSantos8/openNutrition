@@ -106,3 +106,48 @@ export function labelScore(label: string, name: string, locale?: string): number
   parts.forEach((p, i) => (s -= p.filter((x) => !has(x)).length * (i ? 0.15 : 0.8)))
   return s
 }
+
+/** Words that differ between Swiss and High German; a model uses either, whatever the app is set to. */
+const SWISS: [string, string][] = [
+  ['thon', 'thunfisch'], ['poulet', 'hähnchen'], ['poulet', 'huhn'], ['peperoni', 'paprika'], ['rüebli', 'karotten'], ['zucchetti', 'zucchini'], ['glace', 'eis'], ['rahm', 'sahne'], ['gipfeli', 'croissant'],
+  ['nüsslisalat', 'feldsalat'], ['teigwaren', 'nudeln'], ['kartoffelstock', 'kartoffelpüree'], ['weggli', 'brötchen'], ['kefen', 'zuckerschoten'], ['randen', 'rote bete'], ['baumnuss', 'walnuss'], ['cervelat', 'wurst'],
+]
+/** The label, and the same in the other German: "Thonsalat" is a "Thunfischsalat". */
+export function sameInGerman(label: string, locale?: string): string[] {
+  if (locale !== 'de') return [label]
+  const out = [label]
+  for (const pair of SWISS)
+    for (const [a, b] of [pair, [pair[1], pair[0]]]) {
+      // the start of a word, so the "eis" of "Reis" is left alone; a short word only on its own
+      const re = new RegExp(`(?<!\\p{L})${a}${a.length < 4 ? '(?!\\p{L})' : ''}`, 'iu')
+      if (re.test(label)) out.push(label.replace(re, b[0].toUpperCase() + b.slice(1)))
+    }
+  return out.slice(0, 4)
+}
+
+/** says how, not what: "homemade", "light" */
+const HOW = set('hausgemacht hausgemachter hausgemachte hausgemachtes selbstgemacht selbstgemachter selbstgemachte natur nature naturel naturell light fettarm fettarmer fettarme mager klassisch klassischer frisch frischer frische klein kleiner kleine gross grosser grosse maison fait leger fatto casa casero casera caseiro caseira natural homemade home made plain fresh small large cooked boiled steamed fried stir grilled roasted baked braised stewed poached sliced chopped diced boneless skinless organic gekocht gekochter gekochte gekochtes gebraten gebratener gebratene gebratenes grilliert grillierter grilliertes grillierte')
+
+/** What `a` says that `b` does not: the "thon" of Thonsalat, next to a salad with pomegranate. */
+function own(a: string[], b: string[], locale?: string): string[] {
+  return a.filter((w) => {
+    if (HOW.has(w) || b.some((x) => same(w, x, locale))) return false
+    if (locale !== 'de') return true
+    const inside = b.filter((x) => compound(w, x))
+    if (inside.some((x) => x.length > w.length)) return false
+    // a compound is known when all its parts are, bar the joining s or n
+    const rest = inside.reduce((r, x) => r.replace(x, ''), w)
+    return !inside.length || rest.length > 2
+  })
+}
+/**
+ * Two foods of the same kind that are not the same: each says something the other does not ("Thonsalat" and
+ * "Salat mit Granatapfel", "red sauce" and "yoghurt sauce"). "Brot" and "Vollkornbrot" can be one food.
+ */
+export function anotherKind(label: string, name: string, locale?: string): boolean {
+  if (HAN.test(label) || HAN.test(name)) return false
+  const [a, b] = [label, name].map((s) => wordsOf(s, locale).filter(content))
+  // the rest of a longer word counts too: the yoghurt of "Joghurtsauce"
+  const more = locale === 'de' ? b.filter((x) => !HOW.has(x) && !a.some((w) => same(w, x, locale)) && a.some((w) => w.length < x.length && compound(w, x)) && a.reduce((r, w) => (w.length >= 4 ? r.replace(w, '') : r), x).length > 2) : []
+  return own(a, b, locale).length > 0 && (own(b, a, locale).length > 0 || more.length > 0)
+}

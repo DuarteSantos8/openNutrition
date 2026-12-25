@@ -120,6 +120,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Describe your meal: rice, pasta, potatoes and beans count as cooked in every language, not only in English and German. "150 g feijão" used to log dry beans.
 - Describe your meal and recipe links: "2 eggs" are two eggs and "10 grapes" ten grapes. Some foods were counted in cups. Where a food has no piece, you say how much it was.
 - First setup on a phone from the US: a weight typed in kilos could turn into pounds when the server answered late.
+- Meal photos: a food of your own is only suggested first when it really is that food. A tuna salad could be taken for the pomegranate salad you saved, and "Thonsalat" did not find your "Thunfischsalat" (#182).
 - On a slow connection the app no longer starts in English for a moment when yours is another language, and it changes over by itself when the language could not be loaded at first.
 - A setting you change right before leaving the page is kept, and "Keep editing" always brings back the right form.
 - A saved meal can be logged again after one of its foods or recipes was deleted. Its numbers were still there all along.
