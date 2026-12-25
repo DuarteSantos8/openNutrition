@@ -548,6 +548,7 @@ const de: Record<MessageKey, string> = {
   'supp.days': 'Tage',
   'supp.everyDay': 'Jeden Tag',
   'supp.servingsPerDose': 'Portionen pro Einnahme',
+  'supp.takenAt': "Eingenommen um",
   'supp.ingredientMissing': "Bei einer Menge fehlt noch die Zutat. Wähl einen Nährstoff oder gib einen Namen ein.",
   'supp.counts': 'Nährstoffe zur Tagessumme zählen',
   'supp.countsHint': 'Schalte das aus, wenn du dieses Produkt auch als Essen einträgst, damit nichts doppelt zählt.',

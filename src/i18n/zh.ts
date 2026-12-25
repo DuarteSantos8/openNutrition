@@ -550,6 +550,7 @@ const zh: Record<MessageKey, string> = {
   'supp.days': '星期',
   'supp.everyDay': '每天',
   'supp.servingsPerDose': '每剂份数',
+  'supp.takenAt': "服用时间",
   'supp.ingredientMissing': "有一个用量还没有对应的成分。请选择营养素或输入名称。",
   'supp.counts': '营养素计入每日总量',
   'supp.countsHint': '如果你也把这个产品当食物记录，就关掉它，避免重复计算。',

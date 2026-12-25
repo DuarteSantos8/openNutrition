@@ -9,11 +9,11 @@ import { SwipeRow } from '@/components/SwipeRow'
 import Icon from '@/components/Icon'
 import { ScanBox } from '@/components/ScanBox'
 import { SupplementLabel } from '@/components/SupplementParts'
-import { Empty, ErrorBox, Header, Sheet, Skeleton, Stepper, Switch, toast, errorText, Tip } from '@/components/ui'
+import { DatePill, Empty, ErrorBox, Header, Sheet, Skeleton, Stepper, Switch, toast, errorText, Tip } from '@/components/ui'
 import { nativeRemindersAvailable, syncNativeReminders } from '@/lib/client/nativeReminders'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { normalizeBarcode, type BarcodeFormat } from '@/lib/barcode'
-import { addDays, dayOf, localISO } from '@/lib/client/format'
+import { addDays, dayOf, localISO, relDay } from '@/lib/client/format'
 import { repeatIntakePayload } from '@/lib/client/supplements'
 import type { Intake, StackItem, Supplement } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
@@ -26,6 +26,7 @@ export default function SupplementsPage() {
   const stack = useApi<{ items: StackItem[] }>(`/api/v1/stack?date=${date}`)
   const history = useApi<{ items: Intake[] }>(`/api/v1/intakes?from=${addDays(date, -13)}&to=${date}`)
   const [finding, setFinding] = useState(false)
+  const [fixing, setFixing] = useState<Intake | null>(null)
   const [open, setOpen] = useState<{ supplement: Supplement; item: StackItem | null; mode: 'log' | 'manage' } | null>(null)
   const [findMode, setFindMode] = useState<'log' | 'manage'>('manage')
   const productParam = params.get('product')
@@ -127,6 +128,8 @@ export default function SupplementsPage() {
     }
   }
   // caught up on another day: the planned time, not the moment of the tap
+  // for the time field: always 24 hours, whatever the language shows
+  const takenTime24 = (h: Intake) => (dayOf(new Date(h.takenAt)) === h.date ? new Date(h.takenAt).toTimeString().slice(0, 5) : (h.scheduledTime ?? ''))
   const takenTime = (h: Intake) => (dayOf(new Date(h.takenAt)) === h.date ? fmt.time(h.takenAt) : (h.scheduledTime ?? ''))
   const items = stack.data?.items ?? []
   const due = items.filter((i) => i.today.doses.length)
@@ -208,11 +211,14 @@ export default function SupplementsPage() {
                 onDelete={() => removeIntake(h)}
                 deleteLabel={t('common.delete')}
               >
-                <div className="lrow">
+                <div className="lrow-quick">
+                  <button type="button" className="lrow tap" onClick={() => setFixing(h)}>
                   <span className="lrow-m">
                     <span className="lrow-t clamp2">{h.snapshot.name}</span>
                     <span className="lrow-s">{[`${fmt.date(h.date)} ${takenTime(h)}`.trim(), doseText(h.servings, h.snapshot.servingQuantity, h.snapshot.servingUnit, t, fmt.num)].join(' · ')}{!h.countsTowardTotals ? ` · ${t('supp.notCounted')}` : ''}</span>
                   </span>
+                  </button>
+                  <span className="flex items-center gap-2 pe-3">
                   {canRepeat && (
                     <button
                       type="button"
@@ -227,6 +233,7 @@ export default function SupplementsPage() {
                     </button>
                   )}
                   <button type="button" className="iconbtn" aria-label={t('common.delete')} onClick={() => removeIntake(h)}><Icon name="trash" /></button>
+                  </span>
                 </div>
               </SwipeRow>
             )
@@ -234,6 +241,7 @@ export default function SupplementsPage() {
         </section>
       )}
 
+      {fixing && <FixSheet key={fixing.id} intake={fixing} time={takenTime24(fixing)} onClose={() => setFixing(null)} />}
       <FindSheet open={finding} onClose={() => setFinding(false)} onOpen={(s) => { setFinding(false); setOpen({ supplement: s, item: items.find((i) => i.supplementId === s.id) ?? null, mode: findMode }) }} />
       <ProductSheet key={(open?.supplement.id ?? 'none') + (open?.mode ?? '')} data={open} date={date} onClose={() => { setOpen(null); if (productParam) router.replace('/supplements') }} onChanged={refresh} />
       <Sheet open={picking} onClose={() => setPicking(false)} title={t('supp.logIntake')}>
@@ -387,6 +395,54 @@ const CAT_TINT: Record<string, string> = {
   omega3: 'var(--teal)',
 }
 
+/** Correct a dose that is logged: how many, which day, what time. */
+function FixSheet({ intake: h, time: was, onClose }: { intake: Intake; time: string; onClose: () => void }) {
+  const { t, fmt } = useApp()
+  const [servings, setServings] = useState<number | null>(h.servings)
+  const [date, setDate] = useState(h.date)
+  const [time, setTime] = useState(was)
+  const [busy, setBusy] = useState(false)
+  async function save() {
+    setBusy(true)
+    let at: Date | null = null
+    if (time && (time !== was || date !== h.date)) {
+      at = new Date(`${date}T${time}`)
+      // one in the morning still belongs to the day before, for a day that starts later
+      if (dayOf(at) !== date) at.setDate(at.getDate() + 1)
+    }
+    try {
+      await api(`/api/v1/intakes/${h.id}`, { method: 'PATCH', body: { servings, date, ...(at ? { takenAt: at.toISOString() } : {}) } })
+      refresh()
+      toast(t('common.saved'))
+      onClose()
+    } catch (e) {
+      toast((e as ApiError).code === 'already_taken' ? t('supp.alreadyTaken') : errorText(e, t), true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const s = h.snapshot
+  return (
+    <Sheet open onClose={onClose} title={s.name}>
+      <div className="sect-b mb-4">
+        <div className="lrow !flex-wrap gap-y-2">
+          <span className="lrow-m !flex-[1_1_8rem]"><span className="lrow-t">{t('food.amount')}</span><span className="lrow-s">{servings ? doseText(servings, s.servingQuantity, s.servingUnit, t, fmt.num) : '–'}</span></span>
+          <div style={{ width: 150 }}><Stepper value={servings} onChange={setServings} step={1} min={0.5} max={50} ariaLabel={t('food.amount')} /></div>
+        </div>
+        <div className="lrow">
+          <span className="lrow-m"><span className="lrow-t">{t('common.date')}</span></span>
+          <DatePill value={date} onChange={setDate} label={t('common.date')} max={localISO()} format={(d) => relDay(d, t, fmt.date)} />
+        </div>
+        <div className="lrow !flex-wrap gap-y-2">
+          <span className="lrow-m !flex-[1_1_7rem]"><span className="lrow-t">{t('supp.takenAt')}</span></span>
+          <input type="time" className="field on2 !py-1 !w-[9.75rem]" value={time} onChange={(e) => setTime(e.target.value)} aria-label={t('supp.takenAt')} />
+        </div>
+      </div>
+      <button className="btn primary" disabled={busy || !servings || servings > 50} onClick={() => void save()}>{t('common.save')}</button>
+    </Sheet>
+  )
+}
+
 function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: Supplement; item: StackItem | null; mode: 'log' | 'manage' } | null; date: string; onClose: () => void; onChanged: () => void }) {
   const { t, user } = useApp()
   const item = data?.item ?? null
@@ -401,9 +457,10 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
   const [busy, setBusy] = useState(false)
   if (!data) return null
   const s = data.supplement
+  const logMode = data.mode === 'log'
   const dayNames = t('weekday.short').split(',')
 
-  async function saveStack() {
+  async function saveStack(leave = true) {
     setBusy(true)
     // two capsules stay two capsules, with or without a time (#124)
     const all = typed && newTime && !times.includes(newTime) ? [...times, newTime] : times
@@ -413,12 +470,21 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
       else await api('/api/v1/stack', { body: { supplementId: s.id, schedule, countsTowardTotals: counts, favourite: fav } })
       onChanged()
       toast(t('common.saved'))
-      onClose()
+      if (leave) onClose()
     } catch (e) {
       toast(errorText(e, t), true)
     } finally {
       setBusy(false)
     }
+  }
+  // closed with a change to the plan that is not saved: one tap on the message still saves it.
+  // When logging, the number is for this one dose and no change to the plan.
+  function close() {
+    const plan = (x: { times: string[]; days: number[]; servings: number }) => JSON.stringify([[...x.times].sort(), [...x.days].sort(), x.servings])
+    const now = { times: typed && newTime ? [...new Set([...times, newTime])] : times, days, servings: servings ?? 1 }
+    const changed = item && !logMode && (counts !== item.countsTowardTotals || fav !== item.favourite || plan(now) !== plan({ times: [], days: [], servings: 1, ...item.schedule }))
+    onClose()
+    if (changed) toast(t('recipe.notSaved'), false, { label: t('common.save'), run: () => void saveStack(false), ms: 10_000 })
   }
   async function logNow() {
     if (!servings) return
@@ -435,7 +501,6 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
 
   // logging is the main thing; the schedule and the label fold away (open when managing the stack).
   // For one that is not in the stack yet, putting it there comes first.
-  const logMode = data.mode === 'log'
   const label = (
     <details className="fold" open={!logMode}>
       <summary>{t('supp.label')}</summary>
@@ -446,7 +511,7 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
     </details>
   )
   return (
-    <Sheet open onClose={onClose} title={s.name}>
+    <Sheet open onClose={close} title={s.name}>
       <div className="small muted mb-3">{[s.brand, t(`supp.cat.${s.category}` as MessageKey), t(`supp.form.${s.form}` as MessageKey)].filter(Boolean).join(' · ')}</div>
 
       <div className="card !bg-surface">
@@ -489,7 +554,7 @@ function ProductSheet({ data, date, onClose, onChanged }: { data: { supplement: 
             <div className="text-[0.9375rem]">{t('supp.favourite')}</div>
             <Switch checked={fav} onChange={setFav} label={t('supp.favourite')} />
           </div>
-          <button className="btn tinted mt-2" onClick={saveStack} disabled={busy}>{item ? t('common.save') : t('supp.addToStack')}</button>
+          <button className="btn tinted mt-2" onClick={() => void saveStack()} disabled={busy}>{item ? t('common.save') : t('supp.addToStack')}</button>
           {item && <button className="btn danger mt-2" onClick={remove}>{t('supp.remove')}</button>}
         </div>
       </details>

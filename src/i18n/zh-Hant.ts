@@ -538,6 +538,7 @@ const zhHant: Record<MessageKey, string> = {
   'supp.days': '星期',
   'supp.everyDay': '每天',
   'supp.servingsPerDose': '每次劑量的份數',
+  'supp.takenAt': "服用時間",
   'supp.ingredientMissing': "有一個份量還沒有對應的成分。請選擇營養素或輸入名稱。",
   'supp.counts': '計入每日總量',
   'supp.countsHint': '如果你也把這個產品當成食物記錄，請關閉，避免重複計算。',

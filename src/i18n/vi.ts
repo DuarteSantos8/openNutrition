@@ -543,6 +543,7 @@ const vi: Record<MessageKey, string> = {
   'supp.days': 'Ngày',
   'supp.everyDay': 'Hằng ngày',
   'supp.servingsPerDose': 'Số khẩu phần mỗi liều',
+  'supp.takenAt': "Uống lúc",
   'supp.ingredientMissing': "Có một lượng chưa có thành phần. Hãy chọn một chất hoặc nhập tên.",
   'supp.counts': 'Tính dưỡng chất vào tổng mỗi ngày',
   'supp.countsHint': 'Tắt đi nếu bạn cũng ghi sản phẩm này như thực phẩm, để không bị tính hai lần.',

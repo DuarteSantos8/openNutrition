@@ -46,6 +46,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - The calendar goes as far ahead as you can plan. When you planned something, Today shows the shopping list, and Copy leaves out what you ticked.
 - The pace in the weekly check-in is in pounds when you use pounds, and + on an empty goal weight starts from your last weight.
 - Tap a weigh-in in the list to correct it.
+- Tap a supplement you took to correct how many, the day or the time. A changed plan you forgot to save is offered once more when you close it.
 - Quick taps in Settings all count, also on a slow connection.
 - A product you were typing in comes back with "Keep editing" when you leave the form by accident. A portion name without a size is pointed out instead of dropped.
 - "Saved" and "Planned" only appear when it really was saved.

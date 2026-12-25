@@ -547,6 +547,7 @@ const en = {
   'supp.days': 'Days',
   'supp.everyDay': 'Every day',
   'supp.servingsPerDose': 'Servings per dose',
+  'supp.takenAt': "Taken at",
   'supp.ingredientMissing': "One amount has no ingredient yet. Pick a nutrient or type a name.",
   'supp.counts': 'Count nutrients in daily totals',
   'supp.countsHint': 'Turn off if you also log this product as food, so nothing is counted twice.',

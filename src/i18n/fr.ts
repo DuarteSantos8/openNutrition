@@ -548,6 +548,7 @@ const fr: Record<MessageKey, string> = {
   'supp.days': 'Jours',
   'supp.everyDay': 'Tous les jours',
   'supp.servingsPerDose': 'Portions par dose',
+  'supp.takenAt': "Pris à",
   'supp.ingredientMissing': "Il manque l'ingrédient d'une quantité. Choisis un nutriment ou écris un nom.",
   'supp.counts': 'Compter les nutriments dans les totaux du jour',
   'supp.countsHint': "Désactive si tu enregistres aussi ce produit comme aliment, pour ne rien compter deux fois.",

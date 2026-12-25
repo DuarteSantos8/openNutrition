@@ -138,3 +138,30 @@ test('a check-in is decided once, and Undo brings the targets back', async ({ pa
   await expect(page.getByRole('button', { name: 'Use these targets' })).toBeVisible()
   expect(await energy()).toBe(2000)
 })
+
+test('a dose that was logged is corrected by a tap, and a changed plan is not lost on closing', async ({ page }) => {
+  await start(page, 'dose')
+  const { supplement } = await (await page.request.post('/api/v1/supplements', { data: { name: 'Mag Fix', category: 'mineral', form: 'capsule', servingQuantity: 1, servingUnit: 'capsule', ingredients: [{ name: 'Magnesium', amount: 100, unit: 'mg', amountBasis: 'nutrient', nutrientCode: 'magnesium' }] } })).json()
+  await page.request.post('/api/v1/stack', { data: { supplementId: supplement.id } })
+  await page.request.post('/api/v1/intakes', { data: { supplementId: supplement.id, servings: 1, date: day() } })
+  const taken = async () => (await (await page.request.get(`/api/v1/intakes?from=${day(-3)}&to=${day()}`)).json()).items as { date: string; servings: number; takenAt: string; nutrients: Record<string, number> }[]
+  await page.goto('/supplements')
+  await page.locator('.lrow.tap').filter({ hasText: 'Mag Fix' }).last().click()
+  const sheet = page.getByRole('dialog', { name: 'Mag Fix' })
+  await sheet.getByRole('textbox', { name: 'Amount' }).fill('2')
+  await sheet.locator('input[type=date]').fill(day(-1))
+  await sheet.getByLabel('Taken at').fill('07:15')
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await expect(sheet).toHaveCount(0)
+  const [d, ...more] = await taken()
+  expect(more).toEqual([])
+  expect(d).toMatchObject({ date: day(-1), servings: 2, nutrients: { magnesium: 200 } })
+  expect(new Date(d.takenAt).toTimeString().slice(0, 5)).toBe('07:15')
+
+  // two per dose, closed without Save: one tap on the message still saves it
+  await page.locator('.lrow.tap').filter({ hasText: 'Mag Fix' }).first().click()
+  await sheet.getByRole('button', { name: '+ Servings per dose' }).click()
+  await page.keyboard.press('Escape')
+  await page.locator('.toast').getByRole('button', { name: 'Save' }).click()
+  await expect.poll(async () => (await (await page.request.get(`/api/v1/stack?date=${day()}`)).json()).items[0].schedule?.servings).toBe(2)
+})
