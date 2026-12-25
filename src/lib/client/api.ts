@@ -181,6 +181,11 @@ function ask(path: string) {
   })
 }
 
+/** Asks before the screen that needs it is there; the screen then takes this answer. Nothing is shown by it. */
+export function askAhead(...paths: string[]) {
+  for (const p of paths) void fetchPath(p)
+}
+
 // the outbox changed: show waiting writes in every cached answer they belong to
 if (typeof window !== 'undefined')
   subscribeOutbox(() => {
