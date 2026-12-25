@@ -17,6 +17,13 @@ describe('what fits', () => {
     expect(r.some((p) => p.food.name === 'Pizza')).toBe(false)
     expect(r[0].proteinShare).toBeCloseTo(62 / 80)
   })
+  it('leaves out what closes next to nothing of a protein gap, and shows nothing when only that is left', () => {
+    const broccoli = { id: '7', name: 'Broccoli', energy: 35, protein: 2.8 }
+    const oats = { id: '8', name: 'Oats 80 g', energy: 300, protein: 10.5 }
+    expect(whatFits([broccoli, oats], { energy: 2400, protein: 178 }).map((p) => p.food.name)).toEqual(['Oats 80 g'])
+    expect(whatFits([broccoli], { energy: 2400, protein: 104 })).toEqual([])
+    expect(whatFits([broccoli], { energy: 400, protein: 20 })).toHaveLength(1)
+  })
   it('without much protein missing, picks what uses the energy left sensibly', () => {
     const r = whatFits(foods, { energy: 400, protein: 5 })
     expect(r[0].food.name).toBe('Chicken breast 200 g')

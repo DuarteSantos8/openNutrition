@@ -40,17 +40,18 @@ export async function companions(db: Db, userId: string, date: string): Promise<
     const k = `${e.date}|${e.slot}`
     meals.set(k, (meals.get(k) ?? new Set()).add(e.foodId!))
   }
+  // eaten today already, in whatever meal: it was moved there, or that was enough of it
+  const eaten = new Set(today.map((e) => e.foodId!))
   const best: { slot: string; foodId: string; with: string }[] = []
   for (const slot of new Set(today.map((e) => e.slot))) {
     if (slot === DRINKS_SLOT) continue
     const here = today.filter((e) => e.slot === slot)
-    const inMeal = new Set(here.map((e) => e.foodId!))
     const found = new Map<string, { score: number; with: string }>()
     for (const anchor of here) {
       const withAnchor = [...meals.values()].filter((m) => m.has(anchor.foodId!))
       if (withAnchor.length < 3) continue
       const counts = new Map<string, number>()
-      for (const m of withAnchor) for (const f of m) if (!inMeal.has(f)) counts.set(f, (counts.get(f) ?? 0) + 1)
+      for (const m of withAnchor) for (const f of m) if (!eaten.has(f)) counts.set(f, (counts.get(f) ?? 0) + 1)
       for (const [f, n] of counts) {
         const share = n / withAnchor.length
         if (n >= 3 && share >= 0.5 && share > (found.get(f)?.score ?? 0)) found.set(f, { score: share, with: anchor.name })

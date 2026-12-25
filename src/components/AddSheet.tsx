@@ -10,9 +10,10 @@ import { useApp } from './AppProvider'
 import { DrinkSheet, quickWater } from './DrinkSheet'
 import { FoodSheet, logLast, sheetFoodFromFood, type SheetFood } from './FoodSheet'
 import { FoodRow } from './FoodRow'
-import { NumberInput, onEnter, Sheet, toast, errorText } from './ui'
+import { DatePill, NumberInput, onEnter, Sheet, toast, errorText } from './ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
-import { addDays, localISO } from '@/lib/client/format'
+import { addDays, localISO, PLAN_DAYS, relDay } from '@/lib/client/format'
+import { mealIcon } from '@/lib/client/icons'
 import type { Food, StackItem, Totals } from '@/lib/client/types'
 
 /** The meal of the hour: the usual ids when they exist, else the slot at the same position. */
@@ -31,8 +32,16 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
   const { t, fmt, user } = useApp()
   const router = useRouter()
   const params = useSearchParams()
-  const d = date ?? params.get('date') ?? localISO()
-  const m = meal ?? defaultMeal(user.settings.mealSlots)
+  // where it goes stands at the top and can be changed there; each time the sheet opens it starts from the hour again
+  const [own, setOwn] = useState<{ date?: string; meal?: string }>({})
+  const [was, setWas] = useState(open)
+  if (open !== was) {
+    setWas(open)
+    if (open) setOwn({})
+  }
+  const d = own.date ?? date ?? params.get('date') ?? localISO()
+  const m = own.meal ?? meal ?? defaultMeal(user.settings.mealSlots)
+  const here = user.settings.mealSlots.find((s) => s.id === m)
   const [food, setFood] = useState<SheetFood | null>(null)
   const [weight, setWeight] = useState<number | null>(null)
   const [drink, setDrink] = useState(false)
@@ -47,7 +56,12 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
   const recent = useApi<{ items: Food[] }>(open ? '/api/v1/foods/recent' : null)
   const saved = useApi<{ items: { id: string; name: string; items: unknown[]; totals: Totals }[] }>(open ? '/api/v1/saved-meals' : null)
   const prev = useApi<{ meals: { entries: unknown[] }[] }>(open ? `/api/v1/diary/${addDays(d, -1)}` : null)
-  const prevCount = prev.data?.meals.reduce((a, x) => a + x.entries.length, 0) ?? 0
+  // copying the day before onto a day that has food would put breakfast there twice
+  const day = useApi<{ meals: { entries: unknown[] }[] }>(open ? `/api/v1/diary/${d}` : null)
+  const nothingYet = !!day.data && day.data.meals.every((x) => !x.entries.length)
+  const weights = useApi<{ items: { date: string; weightKg: number }[] }>(open ? `/api/v1/body-weights?from=${addDays(d, -90)}&to=${d}` : null)
+  const last = weights.data?.items.at(-1)
+  const prevCount = !nothingYet ? 0 : prev.data?.meals.reduce((a, x) => a + x.entries.length, 0) ?? 0
   async function logMeal({ id, name, totals }: { id: string; name: string; totals: Totals }) {
     try {
       const r = await api<Logged>(`/api/v1/saved-meals/${id}/log`, { hint: { name, nutrients: totals.totals }, body: { date: d, mealSlot: m } })
@@ -113,6 +127,17 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
   return (
     <>
       <Sheet open={open} onClose={onClose} title={t('track.title')}>
+        <div className="fs-where">
+          <label className="pill-select">
+            <Icon name={mealIcon(m, here?.name, here?.icon)} />
+            <span className="truncate">{here?.name ?? m}</span>
+            <Icon name="chevronDown" />
+            <select value={m} onChange={(e) => setOwn({ ...own, meal: e.target.value })} aria-label={t('food.meal')}>
+              {user.settings.mealSlots.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          </label>
+          <DatePill value={d} onChange={(v) => setOwn({ ...own, date: v })} label={t('food.date')} max={addDays(localISO(), PLAN_DAYS)} format={(v) => relDay(v, t, fmt.date)} />
+        </div>
         <div className="grid grid-cols-4 gap-2 max-[359px]:gap-1.5 mb-4">
           {items.map((i) => (
             <button key={i.path} className="flex flex-col items-center gap-2 min-w-0 rounded-[var(--r-card)] bg-surface py-3.5 press" onClick={() => go(i.path)}>
@@ -185,7 +210,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
           <button className="btn" onClick={() => { onClose(); setDrink(true) }}><Icon name="plus" /> {t('drinks.other')}</button>
         </div>
 
-        <div className="sec-t !mt-0"><span className="h-ic"><Icon name="scale" />{t('insights.weight')}</span></div>
+        <div className="sec-t !mt-0"><span className="h-ic"><Icon name="scale" />{t('insights.weight')}</span>{last && <span className="small muted num">{relDay(last.date, t, fmt.date)}: {fmt.weight(last.weightKg)}</span>}</div>
         <div className="flex gap-2 mb-2" onKeyDown={onEnter(saveWeight, !!weight)}>
           <NumberInput className="field on2" value={weight} onChange={setWeight} placeholder={`${t('track.weightToday')} (${fmt.weightUnit})`} ariaLabel={t('insights.weight')} />
           <button className="btn tinted sm" onClick={saveWeight} disabled={!weight}>{t('common.save')}</button>

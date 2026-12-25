@@ -10,7 +10,7 @@ export interface UnitOption {
 // USDA and Open Food Facts describe portions in English ("1 cup", "1 reference serving"); in any
 // other language these words read as noise. Whole words only, so brand names stay as they are.
 const DE_WORDS: [RegExp, string][] = [
-  [/\breference serving\b/gi, 'Referenzportion'], [/\bservings?\b/gi, 'Portion'], [/\bcups?\b/gi, 'Tasse'], [/\btbsp\b|\btablespoons?\b/gi, 'EL'],
+  [/\breference serving\b/gi, 'Referenzportion'], [/\bservings?\b|\bportions?\b/gi, 'Portion'], [/\bcups?\b/gi, 'Tasse'], [/\btbsp\b|\btablespoons?\b/gi, 'EL'],
   [/\btsp\b|\bteaspoons?\b/gi, 'TL'], [/\bfl oz\b/gi, 'fl oz'], [/\bslices?\b/gi, 'Scheibe'], [/\bpieces?\b|\bpcs?\b/gi, 'Stück'], [/\bextra large\b/gi, 'sehr gross'], [/\blarge\b/gi, 'gross'],
   [/\bmedium\b/gi, 'mittel'], [/\bsmall\b/gi, 'klein'], [/\bwhole\b/gi, 'ganz'], [/\bcontainer\b/gi, 'Becher'], [/\bpackage\b|\bpackets?\b/gi, 'Packung'],
   [/\bbars?\b/gi, 'Riegel'], [/\bscoops?\b/gi, 'Messlöffel'], [/\bcapsules?\b/gi, 'Kapsel'], [/\bsoftgels?\b/gi, 'Weichkapsel'], [/\btablets?\b/gi, 'Tablette'], [/\bgumm(y|ies)\b/gi, 'Gummi'],
@@ -21,7 +21,7 @@ const DE_WORDS: [RegExp, string][] = [
 const WORD_LANGS = ['fr', 'it', 'es', 'pt', 'vi', 'zh-Hans', 'zh-Hant']
 const WORDS: [RegExp, ...string[]][] = [
   [/\breference serving\b/gi, 'portion de référence', 'porzione di riferimento', 'porción de referencia', 'porção de referência', 'khẩu phần chuẩn', '参考份', '參考份'],
-  [/\bservings?\b/gi, 'portion', 'porzione', 'porción', 'porção', 'khẩu phần', '份', '份'],
+  [/\bservings?\b|\bportions?\b/gi, 'portion', 'porzione', 'porción', 'porção', 'khẩu phần', '份', '份'],
   [/\bcups?\b/gi, 'tasse', 'tazza', 'taza', 'chávena', 'cốc', '杯', '杯'],
   [/\btbsp\b|\btablespoons?\b/gi, 'c. à s.', 'cucchiaio', 'cda', 'c. sopa', 'muỗng canh', '汤匙', '湯匙'],
   [/\btsp\b|\bteaspoons?\b/gi, 'c. à c.', 'cucchiaino', 'cdta', 'c. chá', 'muỗng cà phê', '茶匙', '茶匙'],

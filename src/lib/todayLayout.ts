@@ -3,8 +3,9 @@
 // The rules (unknown ids ignored, new cards at their default place) are in lib/cardLayout.ts.
 import { makeLayout, type LayoutConf } from './cardLayout'
 
-/** every block of Today that can be moved, in the default order */
-export const TODAY_CARDS = ['week', 'overview', 'fits', 'drinks', 'fasting', 'meals', 'supplements', 'note'] as const
+/** every block of Today that can be moved, in the default order. What fits comes after the meals: it appears with
+ *  the first food of the day, and above them it pushed what was just logged off the screen */
+export const TODAY_CARDS = ['week', 'overview', 'drinks', 'fasting', 'meals', 'fits', 'supplements', 'note'] as const
 export type TodayCard = (typeof TODAY_CARDS)[number]
 /** cards that can be moved but never switched off: without them Today is not Today */
 export const TODAY_ALWAYS: readonly TodayCard[] = ['overview', 'meals']
