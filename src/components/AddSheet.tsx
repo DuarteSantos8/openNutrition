@@ -3,7 +3,7 @@ import { unitWord } from '@/components/units'
 // The "+" sheet is for tracking, not for setting things up: the four ways to log food, the
 // supplements still due today (one tap each), the foods eaten recently and today's weight.
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Icon from './Icon'
 import { foodChanged, undoToast, type Logged } from './undo'
 import { useApp } from './AppProvider'
@@ -55,10 +55,18 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
       toast(errorText(e, t), true)
     }
   }
+  // what changes the height of the sheet is there before it opens: coming later it moved the drinks away
+  // under the finger. Asked for once the screen below has what it needs, then kept fresh like the rest.
+  const [soon, setSoon] = useState(false)
+  useEffect(() => {
+    const id = setTimeout(() => setSoon(true), 1500)
+    return () => clearTimeout(id)
+  }, [])
+  const ready = open || soon
   const stack = useApi<{ items: StackItem[] }>(open ? `/api/v1/stack?date=${d}` : null)
-  const recent = useApi<{ items: Food[]; recipes?: RecipeDto[] }>(open ? '/api/v1/foods/recent' : null)
+  const recent = useApi<{ items: Food[]; recipes?: RecipeDto[] }>(ready ? '/api/v1/foods/recent' : null)
   const again = recent.data ? mergeRecent(recent.data.items, recent.data.recipes ?? []).slice(0, 4) : []
-  const saved = useApi<{ items: { id: string; name: string; items: unknown[]; totals: Totals }[] }>(open ? '/api/v1/saved-meals' : null)
+  const saved = useApi<{ items: { id: string; name: string; items: unknown[]; totals: Totals }[] }>(ready ? '/api/v1/saved-meals' : null)
   const prev = useApi<{ meals: { entries: unknown[] }[] }>(open ? `/api/v1/diary/${addDays(d, -1)}` : null)
   // copying the day before onto a day that has food would put breakfast there twice
   const day = useApi<{ meals: { entries: unknown[] }[] }>(open ? `/api/v1/diary/${d}` : null)
