@@ -187,6 +187,8 @@ describe('the diary in IndexedDB', () => {
     const good = disk
     room = 10_000_000
     await expect(pg.exec('insert into eaten values (2); checkpoint')).rejects.toThrow('no room')
+    // the answer can come before the rest is written
+    await new Promise((ok) => setTimeout(ok, 50))
     expect(disk).toBe(good)
     room = Infinity
     await pg.close().catch(() => {})
