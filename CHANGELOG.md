@@ -108,6 +108,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - The period picker in Stats stays at the top while you scroll. (#150 by @Borgna02, thanks!)
 
 **Fixed**
+- Android: on a busy phone one press of the back button could close a sheet and leave the page as well. Now it does one or the other.
 - What you drink with a meal counts toward your water goal in every language: Vollmilch, Orangensaft or thé vert were left out. Porridge, soup and tuna in water no longer count as a drink.
 - Importing a table from another app works with French, Italian, Spanish and Portuguese column names too, and its meals land in the right place. A "Petit déjeuner" used to end up in the snacks.
 - Android, on this phone only: after the phone went off without warning (empty battery, crash), the app could stay on "Opening your diary" and never open again. New files are now made safe first, and a diary stuck this way can open again after the update.
