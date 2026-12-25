@@ -272,13 +272,11 @@ export function readExport(text: string, fileName = ''): Parsed | null {
       const n = parseNumber(r[c.i] ?? '')
       if (n !== null && n >= 0) nutrients[c.code] = Math.round(n * c.factor * 100) / 100
     }
-    if (!d || nutrients.energy === undefined) {
-      skipped++
-      continue
-    }
     const mealName = meal >= 0 ? r[meal]?.trim() || null : null
-    // some exports add a per-day sum ("Total", "Daily Total") among the meals; importing it would count the day twice
-    if (TOTAL_ROW.test(norm(mealName ?? '')) || (name >= 0 && TOTAL_ROW.test(norm(r[name] ?? '')))) {
+    // some exports add a per-day sum ("Total", "Daily Total") among the meals; importing it would count the day twice.
+    // Nothing is missing without it, so it is not one of the rows that could not be read
+    if (TOTAL_ROW.test(norm(mealName ?? '')) || (name >= 0 && TOTAL_ROW.test(norm(r[name] ?? '')))) continue
+    if (!d || nutrients.energy === undefined) {
       skipped++
       continue
     }

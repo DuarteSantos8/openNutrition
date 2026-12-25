@@ -160,7 +160,11 @@ export async function planDay(
     return {
       plan: null,
       left,
-      reason: !slots.length ? ("no_meals" as const) : ("full" as const),
+      reason: slots.length
+        ? ("full" as const)
+        : waiting.some((w) => bySlot.has(w.slot)) && left.energy >= 150
+          ? ("planned" as const)
+          : ("no_meals" as const),
     };
 
   // keep the search small whatever the number of meals: at most about 4,000 days to score

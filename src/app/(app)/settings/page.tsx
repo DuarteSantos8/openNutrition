@@ -16,6 +16,7 @@ import { searchSettings } from './search'
 import { remindersOn } from './personal'
 import { accentId } from '@/lib/accent'
 import { IphoneSection } from './IphoneSection'
+import { settingsSaved } from './usePatchMe'
 import { IS_LOCAL } from '@/lib/client/local'
 import { ringColor, userRings } from '@/lib/client/rings'
 
@@ -29,6 +30,8 @@ export default function SettingsPage() {
   async function signOut() {
     const waiting = pendingOps().length
     if (waiting && !window.confirm(t('sync.logoutPending', { n: waiting }))) return
+    // a setting tapped a moment ago is saved first
+    await settingsSaved()
     await api('/api/v1/auth/logout', { method: 'POST' }).catch(() => {})
     // the next person on this phone must not see this account's days offline
     try {

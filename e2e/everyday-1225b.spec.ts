@@ -36,6 +36,15 @@ test('quick taps in Daily targets all count on a slow connection, and typing 250
   await expect.poll(async () => (await settings(page)).dayTargets.extraKcal).toBe(250)
   await expect(page.getByText('Something in the input is not right.')).toHaveCount(0)
   await expect(field).toHaveValue('250')
+  // emptied and left: the saved number is back, nothing is stored
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace')
+  await expect(field).toHaveValue('')
+  await field.blur()
+  await expect(field).toHaveValue('250')
+  // typed past the limit: the limit
+  await field.fill('1600')
+  await field.blur()
+  await expect.poll(async () => (await settings(page)).dayTargets.extraKcal).toBe(1000)
 })
 
 test('a product typed from a label comes back after Back, and a portion needs its size', async ({ page }) => {

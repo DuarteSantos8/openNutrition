@@ -56,9 +56,6 @@ function ProductForm({ path }: { path: string }) {
   // the size the numbers were last shown for, while the field is being emptied and typed anew
   const lastSize = useRef<number | null>(back?.servingSize ?? null)
   const [pkg, setPkg] = useState<number | null>(back?.pkg ?? null)
-  // something was typed or read from a photo: worth offering back when the page is left
-  const [touched, setTouched] = useState(!!back)
-  const unsaved = useUnsaved<Draft>(path, touched ? { name, brand, barcode, basis, per, vals, servingLabel, servingSize, pkg } : null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<SheetFood | null>(null)
@@ -69,6 +66,9 @@ function ProductForm({ path }: { path: string }) {
   const fromId = editId ?? copyId
   const existing = useApi<{ food: Food }>(fromId ? `/api/v1/foods/${fromId}` : null)
   const [filled, setFilled] = useState(!fromId || !!back)
+  // something was typed or read from a photo: worth offering back when the page is left
+  const [touched, setTouched] = useState(!!back)
+  const unsaved = useUnsaved<Draft>(path, touched && filled ? { name, brand, barcode, basis, per, vals, servingLabel, servingSize, pkg } : null)
   useEffect(() => {
     const f = existing.data?.food
     if (!f || filled) return
@@ -302,7 +302,7 @@ function ProductForm({ path }: { path: string }) {
         </div>
         {error && <div className="banner bad" role="alert"><Icon name="warning" /><span>{error}</span></div>}
         <p className="small muted mb-3">{t('contribute.review')}</p>
-        <button className="btn primary" disabled={busy || !name.trim() || vals.energy === null || vals.energy === undefined || (per === 'serving' && !servingSize) || !filled}>{busy ? t('common.loading') : t('contribute.submit')}</button>
+        <button className="btn primary" disabled={busy || !name.trim() || vals.energy === null || vals.energy === undefined || (per === 'serving' && !servingSize) || !filled || (!!fromId && !existing.data)}>{busy ? t('common.loading') : t('contribute.submit')}</button>
       </form>
       {editId && <button className="btn danger mt-2" onClick={remove} disabled={busy || !filled}><Icon name="trash" /> {t('common.delete')}</button>}
       <FoodSheet open={!!created} onClose={() => { setCreated(null); router.back() }} food={created} date={date} meal={meal} sourceKind={barcode ? 'barcode' : 'search'} />

@@ -86,9 +86,14 @@ describe('plan this day for me', () => {
     const meal = await save({ name: 'Oat bowl' })
     expect((await save({ name: 'Oat bowl' })).id).toBe(meal.id)
     expect((await save({ name: 'Oats', reuse: true })).id).toBe(meal.id)
+    // two entries without a name are the same words, not the same meal
+    const quick = async (energy: number) => (await call(add, 'POST', '/x', { cookie: kai.cookie, body: { date: day(-40), mealSlot: 'snacks', custom: { name: 'Quick entry', nutrients: { energy } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })).json.entry.id
+    const [a, b] = [await quick(500), await quick(900)]
+    const [m1, m2] = [await save({ name: 'Quick entry', reuse: true, entryIds: [a] }), await save({ name: 'Quick entry', reuse: true, entryIds: [b] })]
+    expect(m2.id).not.toBe(m1.id)
     // a name of its own is a meal of its own
     expect((await save({ name: 'Holiday oats' })).id).not.toBe(meal.id)
-    expect((await call(savedMeals, 'GET', '/x', { cookie: kai.cookie })).json.items).toHaveLength(2)
+    expect((await call(savedMeals, 'GET', '/x', { cookie: kai.cookie })).json.items).toHaveLength(4)
     const free = (await call(preview, 'GET', `/x?date=${D}`, { cookie: kai.cookie })).json
     await call(patchMe, 'PATCH', '/x', { cookie: kai.cookie, body: { settings: { mealPlan: [{ id: 'p1', mealId: meal.id, slot: 'breakfast', days: [0, 1, 2, 3, 4, 5, 6] }] } } })
     const r = (await call(preview, 'GET', `/x?date=${D}`, { cookie: kai.cookie })).json

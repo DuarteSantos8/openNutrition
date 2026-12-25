@@ -84,7 +84,7 @@ describe('day totals', () => {
     const p = readExport(csv, 'Nutrition-Summary.csv')!
     expect(p.foods.map((f) => f.meal)).toEqual(['Breakfast', 'Snacks', 'Lunch'])
     expect(p.foods.reduce((a, f) => a + (f.nutrients.energy ?? 0), 0)).toBe(2591)
-    expect(p.skipped).toBe(2)
+    expect(p.skipped).toBe(0)
   })
   it('also when the sum sits in the food name column', () => {
     const csv = `Day,Time,Group,Food Name,Amount,Energy (kcal),Protein (g)

@@ -203,7 +203,9 @@ export async function undoCheckIn(db: Db, user: User, today: string) {
     const { applied } = row
     // changed by hand since then: those targets are the person's, they stay
     if ((['energy', 'protein', 'carbohydrate', 'fat'] as const).some((c) => now?.[c] !== applied[c])) throw new HttpError(409, 'targets_changed', 'Your targets have changed since')
-    await setTargets(db, user.id, { effectiveFrom: today, targets: row.previous ?? {} })
+    // only what the check-in changed; water or fibre set since then stay
+    const { energy, protein, carbohydrate, fat } = row.previous ?? {}
+    await setTargets(db, user.id, { effectiveFrom: today, targets: { ...now, energy, protein, carbohydrate, fat } })
   }
   await db.delete(checkIns).where(eq(checkIns.id, row.id))
 }

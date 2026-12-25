@@ -93,9 +93,11 @@ describe('weekly check-in', () => {
     expect((await call(decide, 'POST', '/x', { cookie: alice.cookie, body: { action: 'accept', date: TODAY } })).status).toBe(409)
     // nor may a skip write over it
     expect((await call(decide, 'POST', '/x', { cookie: alice.cookie, body: { action: 'skip', date: TODAY } })).status).toBe(409)
+    // water changed after it: the undo leaves that alone
+    await call(putTargets, 'PUT', '/x', { cookie: alice.cookie, body: { effectiveFrom: TODAY, targets: { ...t.json.current, water: 3500 } } })
     // taken back: the targets from before, and it can be decided again
     expect((await call(undo, 'DELETE', `/x?date=${TODAY}`, { cookie: alice.cookie })).status).toBe(200)
-    expect((await call(getTargets, 'GET', `/x?date=${TODAY}`, { cookie: alice.cookie })).json.current).toMatchObject({ energy: 2000, protein: 170, fat: 70, carbohydrate: 180, water: 3000 })
+    expect((await call(getTargets, 'GET', `/x?date=${TODAY}`, { cookie: alice.cookie })).json.current).toMatchObject({ energy: 2000, protein: 170, fat: 70, carbohydrate: 180, water: 3500 })
     expect((await call(state, 'GET', `/x?date=${TODAY}`, { cookie: alice.cookie })).json).toMatchObject({ due: true, last: null })
     expect((await call(undo, 'DELETE', `/x?date=${TODAY}`, { cookie: alice.cookie })).status).toBe(404)
     // targets typed after it are the person's: undo leaves them alone
