@@ -204,7 +204,7 @@ const en = {
   'add.onlineResults': 'Online results',
   'add.contribute': 'Add a missing product',
   'add.noRecent': 'Foods you log show up here.',
-  'add.starters': "Banana, Egg, Bread, Rice, Milk, Yogurt, Chicken breast, Coffee",
+  'add.starters': "Banana, Egg, Oats, Milk, Yogurt, Apple, Rice, Chicken breast",
   'add.startersHint': "Try one of these, or type what you ate.",
   'add.noFavourites': 'Tap the star on a food to keep it here.',
   'add.recipesHint': 'A recipe works out the nutrients of your ingredients per portion. After that you log it in one tap.',

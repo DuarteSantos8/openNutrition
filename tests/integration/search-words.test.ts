@@ -10,6 +10,7 @@ const NAMES = [
   'Peanuts, raw', 'Peanut butter, smooth style', 'Milk, reduced fat, fluid, 2% milkfat', 'Hot chocolate, made with 2% milk', 'Shrimp, raw', 'Fried eggplant', 'Egg, whole, cooked, fried',
   'Mushrooms, white, raw', 'Watermelon, raw', 'Fast foods, beef sandwich, plain', 'Strawberries, raw', 'Pâté de foie, canned', 'Potato, raw', 'Apple, raw', 'Pasta, cooked',
   'Oats, whole grain, rolled', 'Oat milk, plain', 'Flour, oat, whole grain', 'Cheese, oaxaca, solid', 'Chicken, drumstick, meat only, cooked, braised', 'Tuna, meat only',
+  'Pan Dulce, no topping', 'Bread, whole wheat', 'Rice, black, unenriched, raw', 'Rice, white, long grain, raw',
 ]
 beforeAll(async () => {
   h = await freshDb()
@@ -33,6 +34,10 @@ describe('food search, the words people type', () => {
     ['melancias', 'pt', 'Watermelon, raw'],
     ['pomme de terre', 'fr', 'Potato, raw'],
     ['pomme', 'fr', 'Apple, raw'],
+    // one word means the food itself, not a dish that begins with it; two words are its name
+    ['pan', 'es', 'Bread, whole wheat'],
+    ['pan dulce', 'es', 'Pan Dulce, no topping'],
+    ['riso', 'it', 'Rice, white, long grain, raw'],
     // English keeps its own words: pâté is not French pasta
     ['pate', 'en', 'Pâté de foie, canned'],
     ['pâté', 'fr', 'Pâté de foie, canned'],

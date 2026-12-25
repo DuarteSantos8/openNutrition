@@ -205,7 +205,7 @@ const de: Record<MessageKey, string> = {
   'add.onlineResults': 'Online-Treffer',
   'add.contribute': 'Fehlendes Produkt hinzufügen',
   'add.noRecent': 'Was du einträgst, erscheint hier.',
-  'add.starters': "Banane, Ei, Brot, Reis, Milch, Joghurt, Pouletbrust, Kaffee",
+  'add.starters': "Banane, Ei, Haferflocken, Milch, Joghurt, Apfel, Reis, Pouletbrust",
   'add.startersHint': "Probier eins davon, oder tippe, was du gegessen hast.",
   'add.noFavourites': 'Tippe bei einem Lebensmittel auf den Stern, um es hier zu behalten.',
   'add.recipesHint': 'Ein Rezept rechnet die Nährwerte deiner Zutaten pro Portion aus. Danach trägst du es mit einem Tipp ein.',

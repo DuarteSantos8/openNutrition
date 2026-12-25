@@ -275,10 +275,13 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     const head = tokens.find((t) => !/^[\d%.,/]+$/.test(t) && !PREPARED.has(t)) ?? tokens[0]
     const first = whole[0] ?? englishFor(head, locale)[0] ?? head
     const unusual = UNUSUAL.filter((w) => !key.includes(w.slice(0, 5)))
-    const staple = [...STAPLE, ...(Object.hasOwn(STAPLE_FOR, head) ? STAPLE_FOR[head] : [])].filter((w) => !key.includes(w))
+    const staple = [...STAPLE, ...new Set([head, first].flatMap((w) => (Object.hasOwn(STAPLE_FOR, w) ? STAPLE_FOR[w] : [])))].filter((w) => !key.includes(w))
     // names compared without commas, word by word: "chicken breast" is the start of "Chicken, breast, raw",
     // and "salmon" is not the start of "Salmonberries"
     const plain = sql`regexp_replace(${foods.searchText}, ',', '', 'g')`
+    // the catalogue is named in English and German. Elsewhere one word that has a translation means the food
+    // itself: "pan" is bread, not "Pan dulce", and "huevo" an egg, not "Huevos rancheros"
+    const abroad = !!locale && locale !== 'en' && locale !== 'de' && words.length === 1 && en !== key
     const startsWith = (w: string) => sql`${plain} ~ ${'^' + reEscape(w) + '(s|es)?\\M'}`
     order = [
       sql`(case when ${allTokens} then 1 else 0 end) desc`,
@@ -292,7 +295,7 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
       ...(unusual.length ? [sql`(case when ${foods.searchText} ~ ${'\\m(' + unusual.join('|') + ')(s|es|d|ed)?\\M'} then 1 else 0 end) asc`] : []),
       // what was typed beats its translation: "Haferflocken" lists the Swiss record before "Oats";
       // in French "pomme" is the name of an apple, not the start of "Pommes frites"
-      sql`(case when ${locale && locale !== 'en' ? sql`lower(${locale === 'zh-Hant' ? sql`coalesce(${foods.names} ->> 'zh-Hant', ${foods.names} ->> 'zh-TW')` : sql`${foods.names} ->> ${locale}`}) ~ ${'^' + reEscape(input.q.trim().toLowerCase()) + '(s|es)?\\s*(,|\\(|$)'}` : sql`false`} then 3 when ${startsWith(key)} then 2 when ${startsWith(en)} then 1 else 0 end) desc`,
+      sql`(case when ${locale && locale !== 'en' ? sql`lower(${locale === 'zh-Hant' ? sql`coalesce(${foods.names} ->> 'zh-Hant', ${foods.names} ->> 'zh-TW')` : sql`${foods.names} ->> ${locale}`}) ~ ${'^' + reEscape(input.q.trim().toLowerCase()) + '(s|es)?\\s*(,|\\(|$)'}` : sql`false`} then 3 when ${startsWith(key)} then ${sql.raw(abroad ? '1' : '2')} when ${startsWith(en)} then 1 else 0 end) desc`,
       // "milk whole" should list milk before "yogurt, whole milk": the name starts with the first word
       sql`(case when ${startsWith(head)} or ${startsWith(first)} then 1 else 0 end) desc`,
       // the everyday form: "chicken" means a raw breast, "oats" rolled, "banana" ripe, not overripe

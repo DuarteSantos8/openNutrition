@@ -206,7 +206,7 @@ const zh: Record<MessageKey, string> = {
   'add.onlineResults': '在线结果',
   'add.contribute': '添加缺失的产品',
   'add.noRecent': '你记录的食物会显示在这里。',
-  'add.starters': "香蕉, 鸡蛋, 米饭, 牛奶, 酸奶, 鸡胸肉, 面包, 咖啡",
+  'add.starters': "香蕉, 鸡蛋, 燕麦, 牛奶, 酸奶, 苹果, 大米, 鸡胸肉",
   'add.startersHint': "点一个试试，或输入你吃了什么。",
   'add.noFavourites': '点按食物上的星标即可收藏到这里。',
   'add.recipesHint': '食谱会按份计算各配料的营养素。之后你只需一次点按即可记录。',

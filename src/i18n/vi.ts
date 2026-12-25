@@ -206,7 +206,7 @@ const vi: Record<MessageKey, string> = {
   'add.onlineResults': 'Kết quả trực tuyến',
   'add.contribute': 'Thêm sản phẩm còn thiếu',
   'add.noRecent': 'Thực phẩm bạn ghi sẽ hiện ở đây.',
-  'add.starters': "Chuối, Trứng, Cơm, Sữa, Ức gà, Cam, Cà phê",
+  'add.starters': "Chuối, Trứng, Gạo, Sữa, Ức gà, Cam, Táo",
   'add.startersHint': "Thử một món ở đây, hoặc gõ món bạn đã ăn.",
   'add.noFavourites': 'Chạm vào ngôi sao trên một thực phẩm để giữ nó ở đây.',
   'add.recipesHint': 'Công thức tính dưỡng chất của các nguyên liệu theo từng phần ăn. Sau đó bạn ghi chỉ với một chạm.',

@@ -205,7 +205,7 @@ const it: Record<MessageKey, string> = {
   'add.onlineResults': 'Risultati online',
   'add.contribute': 'Aggiungi un prodotto mancante',
   'add.noRecent': 'I cibi che registri appaiono qui.',
-  'add.starters': "Banana, Uovo, Pane, Riso, Latte, Yogurt, Petto di pollo, Caffè",
+  'add.starters': "Banana, Uovo, Fiocchi d’avena, Latte, Yogurt, Mela, Riso, Petto di pollo",
   'add.startersHint': "Prova uno di questi, o scrivi cosa hai mangiato.",
   'add.noFavourites': "Tocca la stella di un cibo per tenerlo qui.",
   'add.recipesHint': 'Una ricetta calcola i nutrienti degli ingredienti per porzione. Poi la registri con un tocco.',

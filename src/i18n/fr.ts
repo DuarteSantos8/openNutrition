@@ -205,7 +205,7 @@ const fr: Record<MessageKey, string> = {
   'add.onlineResults': 'Résultats en ligne',
   'add.contribute': 'Ajouter un produit manquant',
   'add.noRecent': "Les aliments que tu enregistres s'affichent ici.",
-  'add.starters': "Banane, Œuf, Pain, Riz, Lait, Yaourt, Blanc de poulet, Café",
+  'add.starters': "Banane, Œuf, Flocons d’avoine, Lait, Yaourt, Pomme, Riz, Blanc de poulet",
   'add.startersHint': "Essaie l'un d'eux, ou écris ce que tu as mangé.",
   'add.noFavourites': "Touche l'étoile d'un aliment pour le garder ici.",
   'add.recipesHint': 'Une recette calcule les nutriments de tes ingrédients par portion. Ensuite tu l’enregistres en un geste.',

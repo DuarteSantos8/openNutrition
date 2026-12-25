@@ -199,7 +199,7 @@ const zhHant: Record<MessageKey, string> = {
   'add.onlineResults': '線上結果',
   'add.contribute': '新增缺少的產品',
   'add.noRecent': '你記錄過的食物會顯示在這裡。',
-  'add.starters': "香蕉, 雞蛋, 白飯, 牛奶, 優格, 雞胸肉, 麵包, 咖啡",
+  'add.starters': "香蕉, 雞蛋, 燕麥, 牛奶, 優格, 蘋果, 白米, 雞胸肉",
   'add.startersHint': "點一個試試，或輸入你吃了什麼。",
   'add.noFavourites': '點食物上的星號，就會收藏在這裡。',
   'add.recipesHint': '食譜會幫你算出食材每份的營養素，之後一點就能記錄。',

@@ -205,7 +205,7 @@ const es: Record<MessageKey, string> = {
   'add.onlineResults': 'Resultados en línea',
   'add.contribute': 'Añadir un producto que falta',
   'add.noRecent': 'Los alimentos que registres aparecen aquí.',
-  'add.starters': "Plátano, Huevo, Pan, Arroz, Leche, Yogur, Pechuga de pollo, Café",
+  'add.starters': "Plátano, Huevo, Avena, Leche, Yogur, Manzana, Arroz, Pechuga de pollo",
   'add.startersHint': "Prueba uno de estos, o escribe lo que has comido.",
   'add.noFavourites': 'Toca la estrella de un alimento para guardarlo aquí.',
   'add.recipesHint': 'Una receta calcula los nutrientes de tus ingredientes por ración. Después la registras con un toque.',
