@@ -11,7 +11,7 @@ import { api, ApiError, askAhead, invalidate } from '@/lib/client/api'
 import { onOutbox, setOutboxUser } from '@/lib/client/outbox'
 import { toast } from './ui'
 import { setMealTimesUser } from '@/lib/client/mealTimes'
-import { localISO, makeFormat, setDayStart, type Fmt } from '@/lib/client/format'
+import { makeFormat, setDayStart, todayPaths, type Fmt } from '@/lib/client/format'
 import type { User } from '@/lib/client/types'
 import { browserLocale } from '@/i18n/locales'
 import { applyAccent } from '@/lib/accent'
@@ -52,8 +52,7 @@ function askForToday() {
   } catch {
     // private mode: the usual midnight
   }
-  const day = localISO()
-  askAhead(`/api/v1/diary/${day}`, `/api/v1/me/targets?date=${day}`)
+  askAhead(...todayPaths())
 }
 
 export function applyTheme(theme: string | undefined) {
