@@ -26,6 +26,9 @@ test('the + sheet: another meal, another day, no second breakfast', async ({ pag
   // the day has food now
   await expect(sheet.getByRole('button', { name: /Repeat yesterday/ })).toHaveCount(0)
   await sheet.getByLabel('Day', { exact: true }).fill(day(-1))
+  await expect(sheet.locator('.pill-date')).toContainText('Yesterday')
+  // the same food again within half a second counts as a double tap and is not logged twice
+  await page.waitForTimeout(700)
   await sheet.locator('.quick-add').first().click()
   await expect.poll(() => meals(-1)).toEqual({ breakfast: 1, snacks: 1 })
   // opened again it is about today and the meal of the hour, not about what was picked last time
