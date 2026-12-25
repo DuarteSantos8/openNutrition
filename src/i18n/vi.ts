@@ -401,6 +401,7 @@ const vi: Record<MessageKey, string> = {
   'fits.closes': 'bù {pct} % phần thiếu',
   'describe.title': 'Mô tả bữa ăn',
   'describe.short': 'Mô tả',
+  'describe.withAmounts': "Ghi kèm số lượng",
   'describe.placeholder': '2 quả trứng, 1 quả chuối và 200 g sữa chua',
   'describe.find': 'Tìm các món',
   'describe.speak': 'Nói',

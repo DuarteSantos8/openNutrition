@@ -403,6 +403,7 @@ const de: Record<MessageKey, string> = {
   'fits.closes': '{pct} % der Lücke',
   'describe.title': 'Mahlzeit beschreiben',
   'describe.short': 'Beschreiben',
+  'describe.withAmounts': "Mit den Mengen eintragen",
   'describe.placeholder': '2 Eier, eine Banane und 200 g Skyr',
   'describe.find': 'Lebensmittel finden',
   'describe.speak': 'Sprechen',

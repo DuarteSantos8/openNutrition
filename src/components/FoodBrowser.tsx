@@ -5,7 +5,7 @@
 // own products and the catalogue's categories.
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from './AppProvider'
 import { SwipeRow } from './SwipeRow'
 import { FoodRow } from './FoodRow'
@@ -16,6 +16,7 @@ import Icon from './Icon'
 import { OnlineSearch } from './OnlineSearch'
 import { foodChanged, undoToast, type Logged } from './undo'
 import { OwnResults, RecipeRow, Recipes, SavedMeals, useOwnHits, useOwnLists, type RecipeDto } from './OwnMeals'
+import { typedMeal } from '@/lib/describe'
 import { mergeRecent } from '@/lib/client/recent'
 import { Empty, ErrorBox, Segmented, Sheet, Skeleton, toast, errorText, Tip } from './ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
@@ -53,7 +54,8 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
   /** the quick entry is open, with this name to start from */
   const [quick, setQuick] = useState<string | null>(null)
   const [averaging, setAveraging] = useState(false)
-  const [describing, setDescribing] = useState(false)
+  /** the describe sheet is open, with these words to start from */
+  const [describing, setDescribing] = useState<string | null>(null)
   // several foods at once: tap to tick, then one Log button
   const [multi, setMulti] = useState(false)
   const [byProtein, setByProtein] = useState(false)
@@ -73,6 +75,8 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
   const favIds = new Set(favs.data?.items.map((f) => f.id))
   const dq = useDebounced(q.trim(), 220)
   const searching = dq.length >= 2 || !!category
+  // "2 eggs and toast", "200 g rice": more than a name, so it can be logged as it stands
+  const typed = useMemo(() => (mode === 'log' && !category ? typedMeal(dq, user.locale) : null), [mode, category, dq, user.locale])
   // asked for with the first letter, so one's own hits are there before the catalogue's
   useOwnLists(!!q.trim(), mode === 'log')
   const pick = (f: Food, kind: string) => {
@@ -136,7 +140,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
           {mode === 'log' ? (
             <>
               <Link href={`/photo${qs}`} className="fb-action"><span className="qa-i" style={{ '--tint': 'var(--purple)' } as React.CSSProperties}><Icon name="camera" /></span>{t('dash.quick.photo')}</Link>
-              <button onClick={() => setDescribing(true)} className="fb-action"><span className="qa-i" style={{ '--tint': 'var(--pink, #ff375f)' } as React.CSSProperties}><Icon name="mic" /></span>{t('describe.short')}</button>
+              <button onClick={() => setDescribing('')} className="fb-action"><span className="qa-i" style={{ '--tint': 'var(--pink, #ff375f)' } as React.CSSProperties}><Icon name="mic" /></span>{t('describe.short')}</button>
               <button onClick={() => setQuick('')} className="fb-action"><span className="qa-i" style={{ '--tint': 'var(--teal)' } as React.CSSProperties}><Icon name="bolt" /></span>{t('add.tab.quick')}</button>
               {meal !== 'drinks' && <button onClick={() => setAveraging(true)} className="fb-action"><span className="qa-i" style={{ '--tint': 'var(--indigo)' } as React.CSSProperties}><Icon name="clock" /></span>{t('avg.short')}</button>}
             </>
@@ -147,6 +151,14 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
             </>
           )}
         </div>
+      )}
+
+      {typed && !multi && (
+        <button type="button" className="sect-b mb-3 lrow tap w-full" onClick={() => setDescribing(dq)}>
+          <span className="lrow-i" style={{ '--tint': 'var(--pink, #ff375f)' } as React.CSSProperties}><Icon name="pencil" /></span>
+          <span className="lrow-m"><span className="lrow-t">{t('describe.withAmounts')}</span><span className="lrow-s">{typed.parts.join(' · ')}</span></span>
+          <span className="lrow-c"><Icon name="chevronRight" /></span>
+        </button>
       )}
 
       {searching && (
@@ -167,7 +179,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
       )}
 
       {searching ? (
-        <SearchResults q={dq} category={category} byProtein={byProtein} onPick={(f) => pick(f, 'search')} onQuick={(f) => { done.current = true; void logLast(f, date, meal, t, user.locale).catch((e) => toast(errorText(e, t), true)) }} pickedIds={pickedIds} mode={mode} date={date} meal={meal} onCalories={mode === 'log' && !multi ? setQuick : undefined} onRecipe={(food) => setSelected({ food, kind: 'recipe' })} />
+        <SearchResults q={typed?.search ?? dq} category={category} byProtein={byProtein} onPick={(f) => pick(f, 'search')} onQuick={(f) => { done.current = true; void logLast(f, date, meal, t, user.locale).catch((e) => toast(errorText(e, t), true)) }} pickedIds={pickedIds} mode={mode} date={date} meal={meal} onCalories={mode === 'log' && !multi ? setQuick : undefined} onRecipe={(food) => setSelected({ food, kind: 'recipe' })} />
       ) : (
         <>
           <div className="seg-range" data-tour="add-tabs">
@@ -229,7 +241,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
       />
       <QuickSheet open={quick !== null} onClose={() => setQuick(null)} onReopen={() => setQuick(quick ?? '')} date={date} meal={meal} name={quick ?? ''} />
       <AverageSheet open={averaging} onClose={() => setAveraging(false)} date={date} meal={meal} />
-      <DescribeSheet open={describing} onClose={() => setDescribing(false)} onReopen={() => setDescribing(true)} date={date} meal={meal} />
+      <DescribeSheet open={describing !== null} typed={describing || undefined} onClose={() => setDescribing(null)} onReopen={() => setDescribing(describing ?? '')} date={date} meal={meal} />
       {multi && picked.length > 0 && <MultiBar picked={picked} date={date} meal={meal} onDone={() => { setPicked([]); setMulti(false) }} onSome={(done) => setPicked((p) => p.filter((f) => !done.has(f.id)))} />}
     </>
   )

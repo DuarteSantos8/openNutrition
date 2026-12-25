@@ -8,6 +8,7 @@ that section. Written for the people using the app: what changed for them, short
 The bugs you reported first, then the things you asked for most: your own recipes in the search, a proper fasting page, goals for vitamins and minerals, and meal photos you can talk to. Thank you!
 
 **New**
+- Type "2 eggs and toast" or "200 g rice" into the food search: it understands the amounts and the slices, and one tap brings you to the finished list to check and log. No AI needed.
 - Your own recipes and saved meals show up when you search for a food, above the catalogue. It works offline and finds a recipe by its ingredients too. Long lists have their own search field. (#133, thanks @yanxunluzhu)
 - Tags for recipes and saved meals, to filter the lists. Saved meals can be renamed now. (#130, thanks @traxxo)
 - Fasting has its own page: past fasts with their average and longest, start or end at another time, any goal from 1 to 168 hours or none, a note, and an optional mode that starts by itself from what you log. The settings moved out of Drinks into Settings, Fasting. Your fasts so far are kept. (#129, thanks @Gitoffomalawn, and semag_99 and seals187 on Discord)

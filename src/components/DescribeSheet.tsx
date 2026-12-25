@@ -5,7 +5,7 @@
 // logged with the model's own estimate. Without one it is plain search: instant, on any server.
 import { uuid } from '@/lib/client/uuid'
 import { useRouter } from 'next/navigation'
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 import { useApp } from './AppProvider'
 import { FoodPicker } from './FoodPicker'
 import { OwnFoodsSwitch } from './OwnFoodsSwitch'
@@ -49,24 +49,24 @@ const speechCtor = (): (new () => Recognition) | null => {
 
 interface DescribeDraft { date: string; meal: string; text: string; items: Item[] | null; byAi: boolean; ownOnly: boolean }
 
-export function DescribeSheet({ open, onClose, onReopen, date, meal }: { open: boolean; onClose: () => void; /** opens this sheet again, for "Keep editing" */ onReopen: () => void; date: string; meal: string }) {
+export function DescribeSheet({ open, onClose, onReopen, date, meal, typed }: { /** already written in the search field: looked up at once */ typed?: string; open: boolean; onClose: () => void; /** opens this sheet again, for "Keep editing" */ onReopen: () => void; date: string; meal: string }) {
   const { t } = useApp()
   const draft = useSheetDraft<DescribeDraft>(onReopen)
   return (
     <Sheet open={open} onClose={() => { draft.offer(); onClose() }} title={t('describe.title')}>
-      {open && <DescribeBody key={draft.again} onClose={onClose} date={date} meal={meal} draft={draft} />}
+      {open && <DescribeBody key={draft.again} onClose={onClose} date={date} meal={meal} draft={draft} typed={typed} />}
     </Sheet>
   )
 }
 
-function DescribeBody({ onClose, date: day, meal: slot, draft }: { onClose: () => void; date: string; meal: string; draft: SheetDraft<DescribeDraft> }) {
+function DescribeBody({ onClose, date: day, meal: slot, draft, typed }: { onClose: () => void; date: string; meal: string; draft: SheetDraft<DescribeDraft>; typed?: string }) {
   const { t, fmt, user } = useApp()
   const router = useRouter()
   const imperial = user.unitSystem === 'imperial'
   const [back] = useState(draft.start)
   // taken up again, it goes where it was opened, whatever the page behind shows by now
   const { date, meal } = back ?? { date: day, meal: slot }
-  const [text, setText] = useState(back?.text ?? '')
+  const [text, setText] = useState(back?.text ?? typed ?? '')
   const [items, setItems] = useState<Item[] | null>(back?.items ?? null)
   const [busy, setBusy] = useState(false)
   const [listening, setListening] = useState<Recognition | null>(null)
@@ -126,6 +126,16 @@ function DescribeBody({ onClose, date: day, meal: slot, draft }: { onClose: () =
     }
   }
 
+  // from the search field the words are written already; whether the AI may read them has to be known first
+  const asked = useRef(!!back || !typed)
+  const known = !!status.data || !!status.error
+  const findNow = useEffectEvent(() => void find())
+  useEffect(() => {
+    if (asked.current || !known) return
+    asked.current = true
+    findNow()
+  }, [known])
+
   const energyOf = (i: Item) => {
     if (!i.food) return i.estimate?.nutrients
     if (!i.amount) return undefined
@@ -181,7 +191,7 @@ function DescribeBody({ onClose, date: day, meal: slot, draft }: { onClose: () =
   return (
     <>
       <div className="relative">
-        <textarea className="field on2 desc-in" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={t('describe.placeholder')} aria-label={t('describe.title')} />
+        <textarea className="field on2 desc-in" autoFocus={!typed} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('describe.placeholder')} aria-label={t('describe.title')} />
       </div>
       <div className="flex gap-2 mt-2">
         {canSpeak && (
@@ -191,7 +201,7 @@ function DescribeBody({ onClose, date: day, meal: slot, draft }: { onClose: () =
         )}
         <button className="btn tinted" disabled={busy || text.trim().length < 2} onClick={() => void find()}>{busy && !items ? t(aiOn ? 'describe.thinking' : 'common.loading') : t(aiOn ? 'describe.findAi' : 'describe.find')}</button>
       </div>
-      <p className="small muted mt-2">{t(aiOn ? 'describe.hintAi' : 'describe.hint')}</p>
+      {!items && <p className="small muted mt-2">{t(aiOn ? 'describe.hintAi' : 'describe.hint')}</p>}
       {aiOn && <div className="sect-b !bg-surface mt-2"><OwnFoodsSwitch /></div>}
       {!items && (
         <div className="flex items-center gap-2 mt-2">

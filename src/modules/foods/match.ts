@@ -3,7 +3,7 @@
 // the same search people use, so results are as good (and as fast) as typing it in.
 import type { Db } from '@/db'
 import { nutrientsFor } from '@/lib/nutrients/calc'
-import { parseIngredientLine } from '@/lib/import/recipe'
+import { isSlice, parseIngredientLine } from '@/lib/import/recipe'
 import { basisFromSnapshot, snapshotFromFood } from '../diary/snapshot'
 import { foodDto, searchFoods, type Food, type SearchInput } from './service'
 import { englishFor } from './terms'
@@ -34,10 +34,10 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
       }
     }
     // "3 eggs": a count means the food's own piece, if it has one that is not a generic portion
-    const piece = hit.servings.find((s) => !/reference serving/i.test(s.label))
+    const piece = hit.servings.find((s) => (p.slices ? isSlice(s.label) : !/reference serving/i.test(s.label)))
     if (p.unit && fits(p.unit, p.amount)) [amount, unit] = [p.amount, p.unit]
     else if (!p.unit && piece && fits(`serving:${piece.id}`, p.amount)) [amount, unit] = [p.amount, `serving:${piece.id}`]
-    else if (!p.unit && hit.basisUnit === 'serving' && hit.servings[0]) [amount, unit] = [p.amount, `serving:${hit.servings[0].id}`]
+    else if (!p.unit && !p.slices && hit.basisUnit === 'serving' && hit.servings[0]) [amount, unit] = [p.amount, `serving:${hit.servings[0].id}`]
   }
   return { line, query: p.food, food: hit ? foodDto(hit) : null, amount, unit }
 }
@@ -55,33 +55,4 @@ function reliable(hit: Food, query: string): boolean {
   const words = new Set(hit.searchText.replace(/,/g, ' ').split(' ').flatMap((w) => [w, one(w)]))
   const has = (w: string) => words.has(w) || words.has(one(w))
   return englishFor(query, 'zh').some((en) => en.split(' ').every(has))
-}
-
-/** "2 eggs, a banana and 200 g skyr" -> ["2 eggs", "a banana", "200 g skyr"] (and the same words in the other app languages). */
-// "com" is Portuguese for "with" but also unaccented Vietnamese "cơm" (rice), so Vietnamese gets its own list
-const SEPARATOR = /\n|;|,(?!\d)|\s+(?:and|und|with|mit|plus|et|avec|e|con|y|com|và|với|\+|&)\s+/i
-const SEPARATOR_VI = /\n|;|,(?!\d)|\s+(?:and|with|plus|và|với|\+|&)\s+/i
-// Chinese puts no spaces around a word, so the fullwidth marks carry the break. 和 / 与 / 跟 are
-// conjunctions too, but 和牛 (wagyu), 和面 (dough) and 和风 (Japanese style) keep theirs; splitMeal
-// protects those words before splitting and restores them. One character is a whole food ("鱼", "蛋").
-const SEPARATOR_ZH = /\n|;|；|,(?!\d)|，|、|。|以及|还有|還有|外加|[和与與跟]|\s+(?:and|und|with|mit|plus|et|avec|e|con|y|com|và|với|\+|&)\s+/i
-// "鸡蛋和牛奶" is two foods, not 和牛 + 奶: only protect 和牛 when 奶 does not follow.
-// The same in Traditional characters: 和麵 (dough) and 和風.
-const ZH_KEEP = /和牛(?!奶)|和面(?!包|粉|团|条|筋|饼|食|糊|酱)|和麵(?!包|粉|團|條|筋|餅|食|糊|醬)|和[风風]/g
-const isChinese = (locale?: string) => !!locale && /^zh(-|$)/i.test(locale)
-export function splitMeal(text: string, locale?: string): string[] {
-  if (isChinese(locale)) {
-    const keep: string[] = []
-    const marked = text.replace(ZH_KEEP, (m) => `\u0000${keep.push(m) - 1}\u0000`)
-    return marked
-      .split(SEPARATOR_ZH)
-      .map((s) => s.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[Number(i)]).trim())
-      .filter((s) => s.length >= 1)
-      .slice(0, 20)
-  }
-  return text
-    .split(locale === 'vi' ? SEPARATOR_VI : SEPARATOR)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 2)
-    .slice(0, 20)
 }

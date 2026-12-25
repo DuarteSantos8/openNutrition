@@ -403,6 +403,7 @@ const fr: Record<MessageKey, string> = {
   'fits.closes': '{pct} % du manque',
   'describe.title': 'Décris ton repas',
   'describe.short': 'Décrire',
+  'describe.withAmounts': "Ajouter avec les quantités",
   'describe.placeholder': '2 œufs, une banane et 200 g de skyr',
   'describe.find': 'Trouver les aliments',
   'describe.speak': 'Le dire',

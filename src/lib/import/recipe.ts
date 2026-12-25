@@ -54,6 +54,8 @@ export interface ParsedLine {
   unit: string | null
   /** what to search for */
   food: string
+  /** counted in slices ("3 slices of bread"): only a portion of the food that is a slice fits */
+  slices?: boolean
 }
 
 const FRACTIONS: Record<string, number> = { '½': 0.5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 0.25, '¾': 0.75, '⅛': 0.125 }
@@ -138,6 +140,10 @@ export function readUnit(word: string): { unit: string; factor: number } | null 
   for (const [re, unit, factor] of UNITS) if (re.test(w)) return { unit, factor }
   return null
 }
+// "3 slices of bread", "2 Scheiben Brot": what is counted, not part of the food's name. Only after a number.
+const PIECE = /^(?:(slices?|scheiben?|tranches?|fett[ae]|rebanadas?|fatias?)|pieces?|st(?:ü|ue)cke?|morceaux?|pezz[oi]|piezas?|trozos?|peda(?:ç|c)os?)\s+(?:(?:of|von|de|di|du)\s+|d['’]\s*)?(?=\S)/i
+/** Whether a portion's name says it is a slice, in any of the languages a catalogue comes in. */
+export const isSlice = (label: string) => /\b(slices?|scheiben?|tranches?|fett[ae]|rebanadas?|fatias?)\b|lát|片/i.test(label)
 const NOISE = /\b(to taste|nach belieben|optional|for serving|zum servieren|finely|fein|chopped|gehackt|diced|gewürfelt|sliced|geschnitten|minced|fresh|frisch|large|gross|small|klein|medium|mittel|about|etwa|ca\.?|of)\b/gi
 
 export function parseIngredientLine(line: string): ParsedLine {
@@ -226,6 +232,8 @@ export function parseIngredientLine(line: string): ParsedLine {
     amount *= hit[2]
     s = glued![3]
   }
+  const piece = amount !== null && !unit ? PIECE.exec(s) : null
+  if (piece) s = s.slice(piece[0].length)
   const food = s.replace(NOISE, ' ').replace(ZH_NOISE, ' ').replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim()
-  return { line, amount: amount === null ? null : Math.round(amount * 100) / 100, unit, food }
+  return { line, amount: amount === null ? null : Math.round(amount * 100) / 100, unit, food, ...(piece?.[1] ? { slices: true } : {}) }
 }

@@ -961,6 +961,7 @@ body:has(.multi-bar) .app-stack > .page { padding-bottom: calc(170px + var(--sab
 
 /* describe your meal */
 .desc-in { width: 100%; min-height: 84px; resize: vertical; }
+input[type='checkbox'] { accent-color: var(--acc); }
 .desc-row { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; padding: 10px 14px; border-bottom: 0.5px solid var(--sep-op); }
 .desc-row:last-child { border-bottom: 0; }
 .desc-amt { grid-column: 2; display: flex; gap: 8px; align-items: center; }
