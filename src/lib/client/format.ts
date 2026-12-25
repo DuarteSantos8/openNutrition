@@ -22,6 +22,18 @@ function numberFormat(locale: string, max: number, min = 0) {
   return f
 }
 
+// building one takes far longer than using it: a year of days in Statistics built 370 of them
+const df = new Map<string, Intl.DateTimeFormat>()
+function dateFormat(locale: string, opts: Intl.DateTimeFormatOptions) {
+  const key = locale + JSON.stringify(opts)
+  let f = df.get(key)
+  if (!f) {
+    f = new Intl.DateTimeFormat(intlLocale(locale), { ...opts, timeZone: 'UTC' })
+    df.set(key, f)
+  }
+  return f
+}
+
 /** Sensible precision by magnitude: 1234, 56, 7.8, 0.45, 0.012 */
 export function smartDigits(v: number): number {
   const a = Math.abs(v)
@@ -77,7 +89,8 @@ export function makeFormat(p: Prefs) {
     weightValue: (kg: number) => (p.unitSystem === 'imperial' ? kgToLb(kg) : kg),
     weightUnit: p.unitSystem === 'imperial' ? 'lb' : 'kg',
     date: (iso: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) =>
-      new Intl.DateTimeFormat(intlLocale(p.locale), { ...opts, timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z')),
+      dateFormat(p.locale, opts).format(new Date(iso + 'T00:00:00Z')),
+    // built anew each time: a kept one would stay in the time zone the trip started in
     time: (d: Date | string) => new Intl.DateTimeFormat(intlLocale(p.locale), { hour: '2-digit', minute: '2-digit' }).format(new Date(d)),
   }
 }

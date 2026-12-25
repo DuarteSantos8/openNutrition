@@ -129,9 +129,11 @@ function Form({ mode, onClose, onStart, onEnd, onDelete, onSaved }: Props & { mo
             method: 'PATCH',
             body: { goalHours: goal, note, ...(start !== start0 ? { startedAt: s.toISOString() } : {}), ...(withEnd && end !== end0 ? { endedAt: e.toISOString() } : {}) },
           })
+        // it is saved: close first, whatever happens to the rest
+        onClose()
         invalidate('/api/v1/fasts')
         onSaved?.()
-        toast(t('common.saved'))
+        return toast(t('common.saved'))
       }
       onClose()
     } catch (err) {

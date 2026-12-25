@@ -83,14 +83,16 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
     headers['content-type'] = 'application/json'
   }
   let res: Response
+  let text: string
   try {
     res = await apiFetch(path, { method: opts.method ?? (body ? 'POST' : 'GET'), headers, body, credentials: 'same-origin', signal: opts.timeout ? AbortSignal.any([AbortSignal.timeout(opts.timeout), ...(opts.signal ? [opts.signal] : [])]) : opts.signal })
+    // read in here as well: the connection can also go while the answer is on its way
+    text = await res.text()
   } catch (e) {
     // the caller cancelled; anything else (no network, our own timeout) counts as offline
     if (opts.signal?.aborted) throw e
     throw new ApiError(0, 'offline', 'offline')
   }
-  const text = await res.text()
   let data: unknown = null
   try {
     data = text ? JSON.parse(text) : null
@@ -158,6 +160,27 @@ function fetchPath(path: string, fresh = false): Promise<void> {
   return p
 }
 
+// A screen asks for everything at once, its cards before itself, and a browser sends only six at a time:
+// the diary of the day came seventh. So what one screen asks for is collected, and the day goes first, with its
+// goals: they decide what stands above the food, which would move down under the finger if they came later.
+const asked = new Set<string>()
+const FIRST = /^\/api\/v1\/(diary\/\d{4}-\d\d-\d\d$|me\/targets\?)/
+const HEAD_START_MS = 120
+function ask(path: string) {
+  asked.add(path)
+  if (asked.size > 1) return
+  queueMicrotask(() => {
+    const all = [...asked]
+    asked.clear()
+    const first = all.filter((p) => FIRST.test(p))
+    const send = () => all.forEach((p) => !first.includes(p) && mounted.get(p) && void fetchPath(p))
+    const answered = Promise.all(first.map((p) => fetchPath(p)))
+    // the cards share one database with it: they wait for the day to be there, but never long
+    if (first.every((p) => entries.get(p)?.data !== undefined)) send()
+    else void Promise.race([answered, new Promise((r) => setTimeout(r, HEAD_START_MS))]).then(send)
+  })
+}
+
 // the outbox changed: show waiting writes in every cached answer they belong to
 if (typeof window !== 'undefined')
   subscribeOutbox(() => {
@@ -203,7 +226,7 @@ export function useApi<T>(path: string | null): ApiState<T> {
   useEffect(() => {
     if (!path) return
     mounted.set(path, (mounted.get(path) ?? 0) + 1)
-    void fetchPath(path)
+    ask(path)
     return () => {
       mounted.set(path, (mounted.get(path) ?? 1) - 1)
     }
@@ -220,6 +243,24 @@ export function useApi<T>(path: string | null): ApiState<T> {
   )
   const data = entry.data as T | undefined
   return { data, error: entry.error, loading: !!path && data === undefined && !entry.error, reload, setData }
+}
+
+/** Does something on screen that asks for one of these (by the start of the path) still have no answer at all? And did one fail? */
+export function useFirstAnswers(...starts: string[]): 'waiting' | 'failed' | 'there' {
+  return useSyncExternalStore(
+    subscribe,
+    () => {
+      let failed = false
+      for (const [path, n] of mounted) {
+        if (n < 1 || !starts.some((s) => path.startsWith(s))) continue
+        const e = entries.get(path)
+        if (!e) return 'waiting'
+        failed ||= !!e.error
+      }
+      return failed ? 'failed' : 'there'
+    },
+    () => 'there',
+  )
 }
 
 // ----------------------------------------------------------------- online --

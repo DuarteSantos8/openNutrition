@@ -30,7 +30,7 @@ import { GettingStarted } from '@/components/GettingStarted'
 import { NutrientRows } from '@/components/NutrientRows'
 import { SwipeRow } from '@/components/SwipeRow'
 import { Bar, Empty, ErrorBox, Segmented, Sheet, Skeleton, toast, errorText, Tip } from '@/components/ui'
-import { ApiError, api, invalidate, useApi } from '@/lib/client/api'
+import { ApiError, api, invalidate, useApi, useFirstAnswers } from '@/lib/client/api'
 import { shortName } from '@/lib/client/foodName'
 import { foodWaiting } from '@/lib/client/outbox'
 import { addDays, localISO, PLAN_DAYS } from '@/lib/client/format'
@@ -252,7 +252,7 @@ export default function TodayPage() {
           </h2>
           {!totals ? <Skeleton h={232} /> : <Overview totals={totals} targets={tg} doses={doses} water={day.data?.drinks.ml ?? 0} />}
           {day.data && !hiddenToday.has('pmeals') && <ProteinMeals day={day.data} weightKg={lastKg} target={tg?.protein} date={date} />}
-          {!tg && totals && (
+          {!tg && totals && !targets.loading && (
             <Link href="/settings/targets" className="btn tinted sm mt-3">
               <Icon name="target" /> {t('dash.setGoals')}
             </Link>
@@ -447,6 +447,7 @@ export default function TodayPage() {
         </div>
       </header>
 
+      <TopRoom keep={date === today}>
       {date === today && <CheckInPill today={today} />}
       {/* one wrapping row of day chips instead of a stack of rows (design-taste app-screens §12) */}
       <div className="train-chips">
@@ -457,6 +458,7 @@ export default function TodayPage() {
         {date === today && <WeekPill today={today} />}
         {targets.data?.day && (targets.data.day.delta !== 0 || targets.data.day.swapped) && <DayKindChip date={date} day={targets.data.day} />}
       </div>
+      </TopRoom>
       <PlanDaySheet key={date} open={planOpen} onClose={() => setPlanOpen(false)} date={date} />
       {todayVisible(user.settings.today).map((id) => (
         <Fragment key={id}>{blocks[id]}</Fragment>
@@ -1116,6 +1118,49 @@ function WhatFits({ totals, targets, date }: { totals: Totals; targets: Targets;
       </div>
     </section>
   )
+}
+
+/** How high the hints above the food were last time, for this account and this width and text size. */
+const topRoom = {
+  key: (user: string) => `${user}:${window.innerWidth}:${getComputedStyle(document.documentElement).fontSize}:`,
+  read(user: string) {
+    try {
+      const v = localStorage.getItem('on.topRoom') ?? ''
+      return v.startsWith(this.key(user)) ? Number(v.slice(this.key(user).length)) || 0 : 0
+    } catch {
+      return 0
+    }
+  },
+  write(user: string, px: number) {
+    try {
+      localStorage.setItem('on.topRoom', this.key(user) + Math.round(px))
+    } catch {
+      // storage blocked or full: the food moves once, as it did before
+    }
+  },
+}
+/** only for the first Today after the app opened: later on the answers are known at once */
+let opened = false
+
+/**
+ * The hints above the food. Their answers come after it, so the room they took last time is held free
+ * until they are there: nothing moves down under a finger that is about to tap.
+ */
+function TopRoom({ keep, children }: { keep: boolean; children: React.ReactNode }) {
+  const { user } = useApp()
+  const hints = useFirstAnswers('/api/v1/checkin?', '/api/v1/me/targets?', '/api/v1/integration/opengym/training', '/api/v1/analytics/history?')
+  const [room, setRoom] = useState(() => (keep && !opened ? topRoom.read(user.id) : 0))
+  const inner = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (hints === 'waiting') return
+    const id = setTimeout(() => {
+      opened = true
+      setRoom(0)
+      if (keep && hints === 'there' && inner.current) topRoom.write(user.id, inner.current.offsetHeight)
+    }, 100)
+    return () => clearTimeout(id)
+  }, [hints, keep, user.id])
+  return <div style={room && keep ? { minHeight: room } : undefined}><div ref={inner} className="flow-root">{children}</div></div>
 }
 
 /** A nudge on Today when the weekly check-in is due; nothing otherwise. */
