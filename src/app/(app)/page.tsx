@@ -30,7 +30,7 @@ import { GettingStarted } from '@/components/GettingStarted'
 import { NutrientRows } from '@/components/NutrientRows'
 import { SwipeRow } from '@/components/SwipeRow'
 import { Bar, Empty, ErrorBox, Segmented, Sheet, Skeleton, toast, errorText, Tip } from '@/components/ui'
-import { ApiError, api, invalidate, useApi } from '@/lib/client/api'
+import { ApiError, api, invalidate, useApi, useAsking } from '@/lib/client/api'
 import { shortName } from '@/lib/client/foodName'
 import { foodWaiting } from '@/lib/client/outbox'
 import { addDays, localISO, PLAN_DAYS } from '@/lib/client/format'
@@ -252,7 +252,7 @@ export default function TodayPage() {
           </h2>
           {!totals ? <Skeleton h={232} /> : <Overview totals={totals} targets={tg} doses={doses} water={day.data?.drinks.ml ?? 0} />}
           {day.data && !hiddenToday.has('pmeals') && <ProteinMeals day={day.data} weightKg={lastKg} target={tg?.protein} date={date} />}
-          {!tg && totals && (
+          {!tg && totals && !targets.loading && (
             <Link href="/settings/targets" className="btn tinted sm mt-3">
               <Icon name="target" /> {t('dash.setGoals')}
             </Link>
@@ -447,6 +447,7 @@ export default function TodayPage() {
         </div>
       </header>
 
+      <TopRoom keep={date === today}>
       {date === today && <CheckInPill today={today} />}
       {/* one wrapping row of day chips instead of a stack of rows (design-taste app-screens §12) */}
       <div className="train-chips">
@@ -457,6 +458,7 @@ export default function TodayPage() {
         {date === today && <WeekPill today={today} />}
         {targets.data?.day && (targets.data.day.delta !== 0 || targets.data.day.swapped) && <DayKindChip date={date} day={targets.data.day} />}
       </div>
+      </TopRoom>
       <PlanDaySheet key={date} open={planOpen} onClose={() => setPlanOpen(false)} date={date} />
       {todayVisible(user.settings.today).map((id) => (
         <Fragment key={id}>{blocks[id]}</Fragment>
@@ -1116,6 +1118,27 @@ function WhatFits({ totals, targets, date }: { totals: Totals; targets: Targets;
       </div>
     </section>
   )
+}
+
+/**
+ * The hints above the food. Their answers come after it, so the room they took last time is held free
+ * until they are there: nothing moves down under a finger that is about to tap.
+ */
+function TopRoom({ keep, children }: { keep: boolean; children: React.ReactNode }) {
+  const asking = useAsking()
+  const [room, setRoom] = useState(() => (keep && Number(localStorage.getItem('on.topRoom'))) || 0)
+  const inner = useRef<HTMLDivElement>(null)
+  const asked = useRef(false)
+  useEffect(() => {
+    if (asking) asked.current = true
+    if (asking || !asked.current) return
+    const id = setTimeout(() => {
+      if (keep && inner.current) localStorage.setItem('on.topRoom', String(Math.round(inner.current.offsetHeight)))
+      setRoom(0)
+    }, 150)
+    return () => clearTimeout(id)
+  }, [asking, keep])
+  return <div style={room ? { minHeight: room } : undefined}><div ref={inner} className="flow-root">{children}</div></div>
 }
 
 /** A nudge on Today when the weekly check-in is due; nothing otherwise. */

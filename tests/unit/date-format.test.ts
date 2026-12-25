@@ -1,11 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { inOrder } from '@/lib/client/api'
 import { makeFormat } from '@/lib/client/format'
-
-it('the diary of the day is asked for before the cards around it', () => {
-  const cards = ['/api/v1/checkin?date=2026-12-25', '/api/v1/analytics/rings?from=a&to=b', '/api/v1/diary/2026-12-25', '/api/v1/diary/companions?date=2026-12-25', '/api/v1/stack?date=2026-12-25']
-  expect(inOrder(cards)).toEqual([cards[2], cards[0], cards[1], cards[3], cards[4]])
-})
 
 it('a year of dates builds one formatter, and language or form still make a difference', () => {
   const made = vi.spyOn(Intl, 'DateTimeFormat')

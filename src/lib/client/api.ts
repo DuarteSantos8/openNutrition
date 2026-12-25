@@ -159,21 +159,28 @@ function fetchPath(path: string, fresh = false): Promise<void> {
 }
 
 // A screen asks for everything at once, its cards before itself, and a browser sends only six at a time:
-// the diary of the day came seventh. So what one screen asks for is collected, and the day goes first.
+// the diary of the day came seventh. So what one screen asks for is collected, and the day goes first, with its
+// goals: they decide what stands above the food, which would move down under the finger if they came later.
 const asked = new Set<string>()
-const FIRST = /^\/api\/v1\/diary\/\d{4}-\d\d-\d\d$/
+const FIRST = /^\/api\/v1\/(diary\/\d{4}-\d\d-\d\d$|me\/targets\?)/
 const HEAD_START_MS = 120
-export const inOrder = (paths: Iterable<string>) => [...paths].sort((a, b) => +FIRST.test(b) - +FIRST.test(a))
+let held = 0
 function ask(path: string) {
   asked.add(path)
   if (asked.size > 1) return
   queueMicrotask(() => {
-    const [day, ...rest] = inOrder(asked)
+    const all = [...asked]
     asked.clear()
-    const answered = fetchPath(day)
-    const send = () => rest.forEach((p) => mounted.get(p) && void fetchPath(p))
+    const first = all.filter((p) => FIRST.test(p))
+    held++
+    const send = () => {
+      held--
+      all.forEach((p) => !first.includes(p) && mounted.get(p) && void fetchPath(p))
+      notify()
+    }
+    const answered = Promise.all(first.map((p) => fetchPath(p)))
     // the cards share one database with it: they wait for the day to be there, but never long
-    if (!FIRST.test(day) || entries.get(day)?.data !== undefined) send()
+    if (first.every((p) => entries.get(p)?.data !== undefined)) send()
     else void Promise.race([answered, new Promise((r) => setTimeout(r, HEAD_START_MS))]).then(send)
   })
 }
@@ -240,6 +247,11 @@ export function useApi<T>(path: string | null): ApiState<T> {
   )
   const data = entry.data as T | undefined
   return { data, error: entry.error, loading: !!path && data === undefined && !entry.error, reload, setData }
+}
+
+/** Is an answer still on its way (or a question about to be asked)? */
+export function useAsking(): boolean {
+  return useSyncExternalStore(subscribe, () => asked.size + held + inflight.size > 0, () => false)
 }
 
 // ----------------------------------------------------------------- online --
