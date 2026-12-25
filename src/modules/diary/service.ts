@@ -549,7 +549,7 @@ export const savedMealSchema = z.object({
 export const savedMealPatchSchema = savedMealSchema.pick({ name: true, tags: true }).partial().refine((p) => p.name !== undefined || p.tags !== undefined, 'Nothing to change')
 
 export async function createSavedMeal(db: Db, userId: string, input: z.infer<typeof savedMealSchema>) {
-  const entries = await db.select().from(diaryEntries).where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.id, input.entryIds)))
+  const entries = await db.select().from(diaryEntries).where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.id, input.entryIds))).orderBy(diaryEntries.position, diaryEntries.createdAt)
   if (entries.length !== new Set(input.entryIds).size) throw notFound('entry')
   const items: SavedMealItem[] = entries.map((e) => ({ foodId: e.foodId, recipeId: e.recipeId, name: e.name, amount: e.amount, unit: e.unit, snapshot: e.snapshot }))
   // saved before with the same foods, amounts and numbers: that one, not a second copy. The numbers count: every
