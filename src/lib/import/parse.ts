@@ -129,8 +129,8 @@ const norm = (h: string) => h.toLowerCase().replaceAll('ß', 'ss').normalize('NF
 
 // header (normalised) -> nutrient and the factor from the column's unit to our canonical unit
 const NUTRIENT_HEADERS: [RegExp, NutrientCode, number][] = [
-  [/^(calories|calories cal|energy kcal|energy|kcal|kalorien|kalorien kcal|energie kcal|calories kcal|calorie|calorie kcal|energia kcal|calorias|calorias kcal)$/, 'energy', 1],
-  [/^(energy kj|energie kj|energia kj|kj|kilojoules)$/, 'energy', 1 / 4.184],
+  [/^(calories|calories cal|energy kcal|energy cal|energy|kcal|brennwert kcal|kalorien|kalorien kcal|energie kcal|calories kcal|calorie|calorie kcal|energia kcal|calorias|calorias kcal)$/, 'energy', 1],
+  [/^(energy kj|brennwert kj|energie kj|energia kj|kj|kilojoules)$/, 'energy', 1 / 4.184],
   [/^(protein|protein g|proteins|eiweiss|eiweiss g|proteine|proteine g|proteines|proteines g|proteinas|proteinas g|proteina|proteina g)$/, 'protein', 1],
   [/^(carbohydrates|carbohydrates g|carbs|carbs g|carbohydrate|kohlenhydrate|kohlenhydrate g|net carbs g|glucides|glucides g|carboidrati|carboidrati g|carbohidratos|carbohidratos g|hidratos de carbono|hidratos de carbono g|carboidratos|carboidratos g)$/, 'carbohydrate', 1],
   [/^(fat|fats|fat g|total fat|fett|fett g|lipides|lipides g|matieres grasses|matieres grasses g|grassi|grassi g|grasas|grasas g|grasa|grasa g|gorduras|gorduras g|lipidos|lipidos g)$/, 'fat', 1],
@@ -197,6 +197,13 @@ export function parseNumber(v: string): number | null {
   else s = s.replace(/,/g, '')
   const n = Number(s)
   return Number.isFinite(n) ? n : null
+}
+
+/** What the headings of a table lack to be read as a diary. */
+export function diaryLacks(headings: string[]): { date: boolean; energy: boolean } {
+  const head = headings.map(norm)
+  const known = (h: string) => NUTRIENT_HEADERS.find(([re]) => re.test(h))?.[1]
+  return { date: !head.some((h) => DATE_HEADERS.test(h)), energy: !head.some((h) => known(h) === 'energy') }
 }
 
 /** Reads one export file. Returns null when it has no date column or nothing we understand. */

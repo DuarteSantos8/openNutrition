@@ -132,7 +132,8 @@ export function LibraryPreview({ plan, fileKey, unreadable, extra, busy, onImpor
   // the way out of the questions: the recipe they are about can come with its totals instead
   const instead = again || !ask ? undefined : ask.kind === 'amount' ? (ask.recipe.whole ? ask.recipe : undefined) : ask.kind === 'item' ? states.find((s) => s.state === 'open' && s.recipe.whole && s.recipe.lines.some((l) => l.item === ask.item))?.recipe : undefined
   const detail = states.find((s) => s.recipe.key === recipe)
-  const nothing = ready || waiting || plan.recipes.length ? null : plan.unread.some((u) => u.reason === 'noRows') ? t('lib.why.noRows') : plan.unread.some((u) => u.reason === 'diary') ? t('lib.why.diary') : plan.unread.length ? t('lib.nothing') : t('import.nothingNew')
+  const diary = plan.unread.find((u) => u.reason.startsWith('diary'))
+  const nothing = ready || waiting || plan.recipes.length ? null : plan.unread.some((u) => u.reason === 'noRows') ? t('lib.why.noRows') : diary ? t(`lib.why.${diary.reason}` as MessageKey, { name: diary.name }) : plan.unread.length ? t('lib.nothing') : t('import.nothingNew')
 
   return (
     <section ref={card} className="card scroll-mt-4" aria-labelledby="lib-h">
@@ -202,7 +203,7 @@ export function LibraryPreview({ plan, fileKey, unreadable, extra, busy, onImpor
 
       <Sheet open={open === 'out'} onClose={() => setOpen(null)} title={t('lib.staysOut')} full>
         <section className="sect-b">
-          {plan.unread.map((u, i) => <Row key={`u${i}`} title={u.name || t('lib.row', { n: u.row })} subtitle={`${t(`lib.why.${u.reason}` as MessageKey, { cell: u.cell ?? '' })}${u.name ? ` · ${t('lib.row', { n: u.row })}` : ''}`} />)}
+          {plan.unread.map((u, i) => <Row key={`u${i}`} title={u.name || t('lib.row', { n: u.row })} subtitle={`${t(`lib.why.${u.reason}` as MessageKey, { cell: u.cell ?? '', name: u.name })}${u.name ? ` · ${t('lib.row', { n: u.row })}` : ''}`} />)}
           {plan.lookalikes.map((n) => <Row key={`l${n}`} title={n} subtitle={t('lib.lookalike')} />)}
           {plan.have.map((n, i) => <Row key={`h${i}`} title={n} subtitle={t('lib.have')} />)}
         </section>

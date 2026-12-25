@@ -155,9 +155,15 @@ describe('files that try it', () => {
   })
   it('a diary with a date header nobody knows is not a list of own foods', () => {
     const diary = { foods: [], unread: [{ row: 1, reason: 'diary' }] }
-    expect(readLibrary('Tag der Mahlzeit,Name,Calories\n2026-09-03,Toast,200\n2026-09-04,Soup,300\n')).toMatchObject({ ...diary, unread: [{ name: 'Tag der Mahlzeit', reason: 'diary' }] })
+    expect(readLibrary('Tag der Mahlzeit,Name,Calories\n2026-09-03,Toast,200\n2026-09-04,Soup,300\n')).toMatchObject({ ...diary, unread: [{ name: 'Tag der Mahlzeit', reason: 'diaryDate' }] })
     expect(readLibrary('fecha,nombre,calorias\n2026-09-03,Toast,200\n')).toMatchObject(diary)
-    expect(readLibrary('Wann,Name,Calories\n2026-09-03,Toast,200\n2026-09-04,Toast,200\n')).toMatchObject(diary)
+    // the hint names the one column that needs another name
+    const why = (head: string) => readLibrary(`${head}\n2026-09-03,Toast,200\n2026-09-04,Toast,200\n`)?.unread.map((u) => [u.name, u.reason])
+    expect(why('Wann,Name,Calories')).toEqual([['Wann', 'diaryDate']])
+    expect(why('Date,Name,Brennwert')).toEqual([['Brennwert', 'diaryEnergy']])
+    expect(why('Wann,Name,Brennwert')).toEqual([['Wann', 'diary']])
+    // per 100 g is not what was eaten: never "rename it to Calories"
+    expect(why('Date,Name,Kcal per 100g')).toEqual([['Date', 'diary']])
     // a list of foods that also says since when
     for (const h of ['created_at', 'Date added', 'Purchased']) expect(readLibrary(`${h},name,calories\n2026-09-03,Toast,200\n2026-09-04,Soup,300\n`)).toMatchObject({ foods: [{ name: 'Toast' }, { name: 'Soup' }], ignored: [h], unread: [] })
   })

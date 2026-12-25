@@ -7,7 +7,7 @@ import { NUTRIENT_BY_CODE, type NutrientCode, type NutrientFlags, type NutrientM
 import { convertNutrientMass, isMassUnit, isVolumeUnit, KJ_PER_KCAL, MASS_UNITS, SODIUM_TO_SALT, VOLUME_UNITS } from '@/lib/nutrients/units'
 import { nutrientField } from '@/modules/sources/csv'
 import { MANY, type LibraryFood, type LibraryLine, type LibraryRecipe, type UnreadReason, type UnreadRow } from './library-plan'
-import { parseDate, parseRows } from './parse'
+import { diaryLacks, parseDate, parseRows } from './parse'
 import { readUnit } from './recipe'
 
 export const MAX_RECIPE_LINES = 200
@@ -322,8 +322,15 @@ export function readLibrary(text: string, file = 0): Library | null {
   if (cols.recipe === undefined)
     for (const i of unused) {
       const seen = body.slice(0, 50).map((r) => (r[i] ?? '').trim()).filter(Boolean)
-      if (seen.length && seen.filter((v) => parseDate(v, true) ?? parseDate(v, false)).length > seen.length / 2 && (DIARY_HEADER.test(slug(head[i])) || repeats(body, cols.name, i)))
-        return { recipes: [], foods: [], bases: {}, given: {}, lineEnergy: {}, ignored: [], unread: [{ row: at[0], name: cut(head[i].trim(), 60), reason: 'diary' }] }
+      if (seen.length && seen.filter((v) => parseDate(v, true) ?? parseDate(v, false)).length > seen.length / 2 && (DIARY_HEADER.test(slug(head[i])) || repeats(body, cols.name, i))) {
+        // say which column needs another name, and what it is called now
+        const lacks = diaryLacks(head)
+        const energy = nutrients.find((c) => c.what === 'energy')
+        // energy per 100 g is not what was eaten: renaming that column would bring in wrong numbers
+        const only: UnreadReason = lacks.date === lacks.energy || !energy || (lacks.energy && energy.per) ? 'diary' : lacks.date ? 'diaryDate' : 'diaryEnergy'
+        const column = only === 'diaryEnergy' && energy ? energy.i : i
+        return { recipes: [], foods: [], bases: {}, given: {}, lineEnergy: {}, ignored: [], unread: [{ row: at[0], name: cut(head[column].trim(), 60), reason: only }] }
+      }
     }
   const ignored = unused.map((i) => cut(head[i].trim(), 60))
   if (!body.length) return { recipes: [], foods: [], bases: {}, given: {}, lineEnergy: {}, ignored, unread: [{ row: at[0], name: '', reason: 'noRows' }] }
