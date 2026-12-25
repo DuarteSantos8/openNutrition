@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { call, freshDb, signUp } from '../helpers'
 import { GET as companions } from '@/app/api/v1/diary/companions/route'
+import { DELETE as remove } from '@/app/api/v1/diary/entries/[id]/route'
 import { POST as add } from '@/app/api/v1/diary/entries/route'
 import { upsertFoods } from '@/modules/foods/service'
 import type { NormalizedFood } from '@/modules/sources/types'
@@ -32,6 +33,12 @@ describe('usually with', () => {
     const r = await call(companions, 'GET', `/x?date=${TODAY}`, { cookie: tim.cookie })
     expect(r.status).toBe(200)
     expect(r.json.meals.breakfast).toEqual([{ foodId: ids.butter, name: 'Butter', amount: 12, unit: 'g', energy: 12, nutrients: expect.any(Object), with: 'Toast' }])
+  })
+  it('does not offer what was eaten in another meal today', async () => {
+    const r = await call(add, 'POST', '/x', { cookie: tim.cookie, body: { date: TODAY, mealSlot: 'snacks', foodId: ids.butter, amount: 10, unit: 'g' } })
+    expect((await call(companions, 'GET', `/x?date=${TODAY}`, { cookie: tim.cookie })).json.meals.breakfast).toBeUndefined()
+    await call(remove, 'DELETE', '/x', { cookie: tim.cookie, params: { id: r.json.entry.id } })
+    expect((await call(companions, 'GET', `/x?date=${TODAY}`, { cookie: tim.cookie })).json.meals.breakfast).toHaveLength(1)
   })
   it('stops offering it once it is in the meal', async () => {
     await call(add, 'POST', '/x', { cookie: tim.cookie, body: { date: TODAY, mealSlot: 'breakfast', foodId: ids.butter, amount: 10, unit: 'g' } })

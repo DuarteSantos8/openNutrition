@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { enqueue, entryPreview, overlay, pendingOps, queueable, setOutboxUser, type Op } from '@/lib/client/outbox'
+import { enqueue, entryPreview, foodWaiting, overlay, pendingOps, queueable, setOutboxUser, type Op } from '@/lib/client/outbox'
 import type { Day } from '@/lib/client/types'
 
 const totals = (energy: number) => ({ totals: { energy }, flags: {}, missing: {}, count: energy ? 1 : 0 })
@@ -20,6 +20,17 @@ let n = 0
 beforeEach(() => setOutboxUser(`u${++n}`)) // a fresh, empty queue per test
 
 describe('offline outbox', () => {
+  it('knows that food waits for a day, so a copy that cannot be shown yet is not offered twice', () => {
+    expect(foodWaiting('2026-05-01')).toBe(false)
+    const water = { date: '2026-05-01', mealSlot: 'drinks', amount: 250, unit: 'ml', snapshot: { name: 'Wasser', basisUnit: 'ml', nutrients: { energy: 0 } } }
+    enqueue(op({ body: water, preview: entryPreview(water) }))
+    expect(foodWaiting('2026-05-01')).toBe(false)
+    enqueue(op({ path: '/api/v1/diary/copy', body: { fromDate: '2026-04-30', toDate: '2026-05-01', fromMeal: 'lunch', toMeal: 'dinner' } }))
+    expect([foodWaiting('2026-05-01'), foodWaiting('2026-05-01', 'dinner'), foodWaiting('2026-05-01', 'lunch'), foodWaiting('2026-05-02')]).toEqual([true, true, false, false])
+    enqueue(op({ path: '/api/v1/diary/copy', body: { fromDate: '2026-04-30', toDate: '2026-05-01' } }))
+    expect(foodWaiting('2026-05-01', 'lunch')).toBe(true)
+  })
+
   it('shows a queued entry in its day with the totals updated, supplements kept on top', () => {
     const body = { date: '2026-05-01', mealSlot: 'drinks', amount: 250, unit: 'ml', snapshot: { name: 'Wasser', basisUnit: 'ml', nutrients: { energy: 0 } } }
     const r = enqueue(op({ body, preview: entryPreview(body) })) as { queued: boolean; entry: { id: string } }

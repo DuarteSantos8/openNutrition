@@ -15,13 +15,19 @@ export const TODAY_ALWAYS: readonly TodayCard[] = ['overview', 'meals']
 export const TODAY_EXTRAS = ['training', 'pmeals', 'companions'] as const
 export type TodayExtra = (typeof TODAY_EXTRAS)[number]
 export type TodayId = TodayCard | TodayExtra
-export type TodayConf = LayoutConf
+export type TodayConf = LayoutConf & { v?: number }
+
+/** Switching off one card saves the whole order. An order saved while "what fits" stood above the meals, and never
+ *  changed, is therefore no choice: it follows the new default. `v` marks what was saved since. */
+const BEFORE = 'week overview fits drinks fasting meals supplements note'
+const V = 2
+const now = (conf?: Partial<TodayConf> | null) => (conf && !conf.v && Array.isArray(conf.order) && conf.order.join(' ') === BEFORE ? { ...conf, order: [] } : conf)
 
 const L = makeLayout<TodayCard, TodayExtra>(TODAY_CARDS, TODAY_ALWAYS, TODAY_EXTRAS)
 
-export const todayOrder = L.order
+export const todayOrder = (conf?: Partial<TodayConf> | null) => L.order(now(conf))
 export const todayHidden = L.hidden
-export const todayVisible = L.visible
+export const todayVisible = (conf?: Partial<TodayConf> | null) => L.visible(now(conf))
 export const moveCard = L.move
-export const cleanToday = L.clean
-export const isDefaultToday = L.isDefault
+export const cleanToday = (conf?: Partial<TodayConf> | null): TodayConf => ({ ...L.clean(now(conf)), v: V })
+export const isDefaultToday = (conf?: Partial<TodayConf> | null) => L.isDefault(now(conf))

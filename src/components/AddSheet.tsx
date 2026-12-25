@@ -8,10 +8,11 @@ import Icon from './Icon'
 import { undoToast, type Logged } from './undo'
 import { useApp } from './AppProvider'
 import { DrinkSheet, quickWater } from './DrinkSheet'
-import { FoodSheet, logLast, sheetFoodFromFood, type SheetFood } from './FoodSheet'
+import { FoodSheet, logLast, onceAtATime, sheetFoodFromFood, type SheetFood } from './FoodSheet'
 import { FoodRow } from './FoodRow'
 import { DatePill, NumberInput, onEnter, Sheet, toast, errorText } from './ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
+import { foodWaiting } from '@/lib/client/outbox'
 import { addDays, localISO, PLAN_DAYS, relDay } from '@/lib/client/format'
 import { mealIcon } from '@/lib/client/icons'
 import type { Food, StackItem, Totals } from '@/lib/client/types'
@@ -58,8 +59,12 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
   const prev = useApi<{ meals: { entries: unknown[] }[] }>(open ? `/api/v1/diary/${addDays(d, -1)}` : null)
   // copying the day before onto a day that has food would put breakfast there twice
   const day = useApi<{ meals: { entries: unknown[] }[] }>(open ? `/api/v1/diary/${d}` : null)
-  const nothingYet = !!day.data && day.data.meals.every((x) => !x.entries.length)
-  const weights = useApi<{ items: { date: string; weightKg: number }[] }>(open ? `/api/v1/body-weights?from=${addDays(d, -90)}&to=${d}` : null)
+  // (without a connection a day that was never opened has no answer: nothing was logged on this device then)
+  const nothingYet = (day.data ? day.data.meals.every((x) => !x.entries.length) : !!day.error?.offline) && !foodWaiting(d)
+  const today = localISO()
+  // nobody weighs themselves tomorrow
+  const weighDay = d < today ? d : today
+  const weights = useApi<{ items: { date: string; weightKg: number }[] }>(open ? `/api/v1/body-weights?from=${addDays(weighDay, -90)}&to=${weighDay}` : null)
   const last = weights.data?.items.at(-1)
   const prevCount = !nothingYet ? 0 : prev.data?.meals.reduce((a, x) => a + x.entries.length, 0) ?? 0
   async function logMeal({ id, name, totals }: { id: string; name: string; totals: Totals }) {
@@ -71,7 +76,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
       toast(errorText(e, t), true)
     }
   }
-  async function repeatYesterday() {
+  const repeatYesterday = () => onceAtATime(`copy ${d} `, async () => {
     try {
       const r = await api<Logged>('/api/v1/diary/copy', { body: { fromDate: addDays(d, -1), toDate: d } })
       invalidate('/api/v1/diary/', '/api/v1/analytics/')
@@ -80,7 +85,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
     } catch (e) {
       toast(errorText(e, t), true)
     }
-  }
+  })
   const go = (path: string) => {
     onClose()
     router.push(path)
@@ -115,7 +120,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
   async function saveWeight() {
     if (!weight) return
     try {
-      await api('/api/v1/body-weights', { body: { date: d, weightKg: user.unitSystem === 'imperial' ? weight / 2.2046226218 : weight } })
+      await api('/api/v1/body-weights', { body: { date: weighDay, weightKg: user.unitSystem === 'imperial' ? weight / 2.2046226218 : weight } })
       invalidate('/api/v1/analytics/', '/api/v1/body-weights')
       setWeight(null)
       toast(t('common.saved'))
@@ -189,7 +194,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
               {prevCount > 0 && (
                 <button className="lrow tap" onClick={repeatYesterday}>
                   <span className="lrow-i" style={{ '--tint': 'var(--indigo)' } as React.CSSProperties}><Icon name="repeat" /></span>
-                  <span className="lrow-m"><span className="lrow-t">{t('meal.repeatYesterday')}</span><span className="lrow-s">{t('track.entries', { n: prevCount })}</span></span>
+                  <span className="lrow-m"><span className="lrow-t">{t(d === today ? 'meal.repeatYesterday' : 'meal.likeDayBefore')}</span><span className="lrow-s">{t('track.entries', { n: prevCount })}</span></span>
                 </button>
               )}
               {saved.data?.items.slice(0, 3).map((x) => (
@@ -212,7 +217,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
 
         <div className="sec-t !mt-0"><span className="h-ic"><Icon name="scale" />{t('insights.weight')}</span>{last && <span className="small muted num">{relDay(last.date, t, fmt.date)}: {fmt.weight(last.weightKg)}</span>}</div>
         <div className="flex gap-2 mb-2" onKeyDown={onEnter(saveWeight, !!weight)}>
-          <NumberInput className="field on2" value={weight} onChange={setWeight} placeholder={`${t('track.weightToday')} (${fmt.weightUnit})`} ariaLabel={t('insights.weight')} />
+          <NumberInput className="field on2" value={weight} onChange={setWeight} placeholder={`${t(weighDay === today ? 'track.weightToday' : 'insights.weight')} (${fmt.weightUnit})`} ariaLabel={t('insights.weight')} />
           <button className="btn tinted sm" onClick={saveWeight} disabled={!weight}>{t('common.save')}</button>
         </div>
       </Sheet>

@@ -107,6 +107,17 @@ export function setOutboxUser(id: string | null) {
 }
 export const outboxReady = () => user !== null
 export const pendingOps = () => ops
+/** Whether food for this day (and meal) waits to be sent. A copied day or meal cannot be shown before it has arrived,
+ *  so the day still looks empty and would offer the same copy again. */
+export const foodWaiting = (date: string, meal?: string) =>
+  ops.some((o) => {
+    if (o.path === '/api/v1/diary/copy') {
+      const b = o.body as { toDate: string; fromMeal?: string; toMeal?: string }
+      const to = b.toMeal ?? b.fromMeal
+      return b.toDate === date && (!meal || !to || to === meal)
+    }
+    return o.preview?.kind === 'entry' && o.preview.date === date && o.preview.mealSlot !== 'drinks' && (!meal || o.preview.mealSlot === meal)
+  })
 
 /** The id of a still-waiting entry in a path like /diary/entries/pending:abc, or null. */
 function pendingTarget(path: string): string | null {

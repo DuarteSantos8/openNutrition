@@ -17,6 +17,11 @@ export function DrinkSheet({ open, onClose, date }: { open: boolean; onClose: ()
   const [ml, setMl] = useState<number | null>(250)
   // an amount someone chose stays with the next drink when it has it too; else each starts at its own usual size
   const [chosen, setChosen] = useState(false)
+  const [was, setWas] = useState(open)
+  if (open !== was) {
+    setWas(open)
+    setChosen(false)
+  }
   const [busy, setBusy] = useState(false)
   const name = (d: DrinkKind) => t(`drinks.kind.${d.id}` as MessageKey)
   const per = (c: 'energy' | 'sugars' | 'alcohol' | 'caffeine') => (kind.per100[c] !== undefined && ml ? (kind.per100[c]! * ml) / 100 : undefined)

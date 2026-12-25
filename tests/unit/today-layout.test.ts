@@ -62,7 +62,16 @@ describe('Today order and hidden cards', () => {
   })
 
   it('cleans a value for saving', () => {
-    expect(cleanToday({ order: ['note', 'meals', 'x'], hidden: ['overview', 'note', 'y'] })).toEqual({ order: ['week', 'overview', 'drinks', 'fasting', 'note', 'meals', 'fits', 'supplements'], hidden: ['note'] })
-    expect(cleanToday(null)).toEqual({ order: [...TODAY_CARDS], hidden: [] })
+    expect(cleanToday({ order: ['note', 'meals', 'x'], hidden: ['overview', 'note', 'y'] })).toEqual({ order: ['week', 'overview', 'drinks', 'fasting', 'note', 'meals', 'fits', 'supplements'], hidden: ['note'], v: 2 })
+    expect(cleanToday(null)).toEqual({ order: [...TODAY_CARDS], hidden: [], v: 2 })
+  })
+
+  it('an old default order saved along with a hidden card follows the new default, a chosen one stays', () => {
+    const old = ['week', 'overview', 'fits', 'drinks', 'fasting', 'meals', 'supplements', 'note']
+    expect(todayOrder({ order: old, hidden: ['note'] })).toEqual([...TODAY_CARDS])
+    expect(isDefaultToday({ order: old })).toBe(true)
+    // moved up there since, on purpose
+    expect(todayOrder({ order: old, hidden: [], v: 2 })).toEqual(old)
+    expect(cleanToday(cleanToday({ order: old, hidden: [], v: 2 })).order).toEqual(old)
   })
 })
