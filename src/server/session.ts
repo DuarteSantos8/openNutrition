@@ -93,7 +93,7 @@ export async function authenticate(db: Db, req: Request): Promise<AuthContext | 
   // LOGIN_REQUIRED=false: nobody signs in, so whoever reaches the server is its one local user
   if (!config().LOGIN_REQUIRED) {
     const { localUser } = await import('@/modules/account/local')
-    return { user: await localUser(db), via: 'session', scopes: null }
+    return { user: await localUser(db, req.headers.get('accept-language')), via: 'session', scopes: null }
   }
   return null
 }
