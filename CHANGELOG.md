@@ -106,8 +106,14 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Meal photos split a mixed dish into its ingredients, and plain foods come first when matching. (#103 and #104 by @jeroenwjb, thanks!)
 - "Describe a meal" works out calories and macros step by step before it answers.
 - The period picker in Stats stays at the top while you scroll. (#150 by @Borgna02, thanks!)
+- "Eat again" starts with what you usually have at that meal, and puts what you already had today last.
+- Tap a saved meal to see what is in it, then log it from there.
+- Moving an entry says where it went, with Undo. Messages use the short name of a food.
+- Amounts say what they weigh together: "2 × egg (101 g)".
+- A food you just deleted is not suggested again right away. Your own foods say they are yours.
 
 **Fixed**
+- A setting you change right before leaving the page is kept, and "Keep editing" always brings back the right form.
 - A saved meal can be logged again after one of its foods or recipes was deleted. Its numbers were still there all along.
 - The tutorials wait until you really logged, saved or added something, and end where you find it. The app tour is shorter.
 - Android: on a busy phone one press of the back button could close a sheet and leave the page as well. Now it does one or the other.

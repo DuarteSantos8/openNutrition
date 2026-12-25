@@ -18,3 +18,15 @@ export function mergeRecent<F extends Dated, R extends Dated>(foods: F[], recipe
   }
   return [...out, ...rest.map((recipe) => ({ recipe }))]
 }
+
+/**
+ * "Eat again" for one meal: what was last eaten at that meal first, then the rest, and what was
+ * already eaten today last. Within each, the last eaten stays first.
+ */
+export function forMeal<X extends { food?: Dated & { last?: { mealSlot?: string } }; recipe?: Dated & { last?: { mealSlot?: string } } }>(list: X[], meal: string, today: (ms: number) => boolean): X[] {
+  const rank = (x: X) => {
+    const f = (x.food ?? x.recipe)!
+    return f.lastAt !== undefined && today(f.lastAt) ? 2 : f.last?.mealSlot === meal ? 0 : 1
+  }
+  return list.map((x) => ({ x, r: rank(x) })).sort((a, b) => a.r - b.r).map((a) => a.x)
+}

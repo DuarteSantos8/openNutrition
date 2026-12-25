@@ -14,6 +14,8 @@ import { foodChanged, undoToast, type Logged } from './undo'
 import { keepTab } from '@/lib/client/addTab'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { localISO } from '@/lib/client/format'
+import { basisFromSnapshot } from '@/modules/diary/snapshot'
+import type { FoodSnapshot } from '@/db/schema'
 import { searchOwn } from '@/lib/ownSearch'
 import { addTags, hasTag, tagKey, tagsIn } from '@/lib/tags'
 import type { Food, Totals } from '@/lib/client/types'
@@ -26,7 +28,7 @@ export interface RecipeDto {
   tags?: string[]
   ingredients?: { name: string }[]
   /** how much was logged last time; an older server does not say */
-  last?: { amount: number; unit: string }
+  last?: { amount: number; unit: string; mealSlot?: string }
   /** when that was (ms) */
   lastAt?: number
   nutrition: { perServing: Food['nutrients']; weightG: number | null; flags: Food['nutrientFlags'] }
@@ -35,7 +37,7 @@ interface SavedMealDto {
   id: string
   name: string
   tags?: string[]
-  items: unknown[]
+  items: { name: string; amount: number; unit: string; snapshot: FoodSnapshot }[]
   totals: Totals
 }
 
@@ -99,11 +101,12 @@ export function RecipeRow({ r, date, meal, onPick, recent }: { r: RecipeDto; dat
   )
 }
 
-function MealRow({ m, date, meal, onEdit }: { m: SavedMealDto; date: string; meal: string; onEdit: () => void }) {
-  const { t, fmt } = useApp()
+/** Logs a saved meal and goes to the day it is on. */
+function useLogMeal(date: string, meal: string) {
+  const { t } = useApp()
   const router = useRouter()
   const [busy, setBusy] = useState(false)
-  const log = () => onceAtATime(m.id, async () => {
+  const log = (m: SavedMealDto) => onceAtATime(m.id, async () => {
     setBusy(true)
     try {
       const r = await api<Logged>(`/api/v1/saved-meals/${m.id}/log`, { hint: { name: m.name, nutrients: m.totals.totals }, body: { date, mealSlot: meal } })
@@ -116,29 +119,71 @@ function MealRow({ m, date, meal, onEdit }: { m: SavedMealDto; date: string; mea
       setBusy(false)
     }
   })
+  return { log, busy }
+}
+
+function MealRow({ m, date, meal, onOpen }: { m: SavedMealDto; date: string; meal: string; onOpen: () => void }) {
+  const { t, fmt } = useApp()
+  const { log, busy } = useLogMeal(date, meal)
   return (
     <div className="lrow-quick">
-      <button className="lrow tap" onClick={onEdit}>
+      <button className="lrow tap" onClick={onOpen}>
         <span className="lrow-m">
           <span className="lrow-t">{m.name}</span>
           <Macros n={m.totals.totals} of={m.totals} lead={m.totals.totals.energy !== undefined ? fmt.energy(m.totals.totals.energy) : '?'} after={m.items.length > 1 && t('dash.entries', { n: m.items.length })} />
         </span>
       </button>
-      <button className="quick-add" disabled={busy} onClick={() => void log()} aria-label={t('add.logName', { name: m.name, amount: t('dash.entries', { n: m.items.length }) })}><Icon name="plus" /></button>
+      <button className="quick-add" disabled={busy} onClick={() => void log(m)} aria-label={t('add.logName', { name: m.name, amount: t('dash.entries', { n: m.items.length }) })}><Icon name="plus" /></button>
     </div>
   )
 }
 
-/** Rename a saved meal, tag it or delete it. Its id stays, so the meal plan and the diary keep pointing at it. */
-function MealSheet({ meal, onClose }: { meal: SavedMealDto | null; onClose: () => void }) {
+/** What is in a saved meal, with the way to log it; name, tags and deleting are one tap further. */
+function MealSheet({ meal, date, slot, onClose }: { meal: SavedMealDto | null; date: string; slot: string; onClose: () => void }) {
   const { t } = useApp()
+  const [editing, setEditing] = useState<string | null>(null)
+  const edit = !!meal && editing === meal.id
+  const close = () => {
+    setEditing(null)
+    onClose()
+  }
   return (
-    <Sheet open={!!meal} onClose={onClose} title={t('meals.edit')}>
-      {meal && <MealForm key={meal.id} meal={meal} onClose={onClose} />}
+    <Sheet open={!!meal} onClose={close} title={edit ? t('meals.edit') : meal?.name}>
+      {meal && (edit ? <MealForm key={meal.id} meal={meal} onClose={close} /> : <MealFoods key={meal.id} meal={meal} date={date} slot={slot} onEdit={() => setEditing(meal.id)} />)}
     </Sheet>
   )
 }
 
+function MealFoods({ meal, date, slot, onEdit }: { meal: SavedMealDto; date: string; slot: string; onEdit: () => void }) {
+  const { t, fmt, user } = useApp()
+  const { log, busy } = useLogMeal(date, slot)
+  const n = meal.totals.totals
+  return (
+    <>
+      <div className="mb-3"><Macros n={n} of={meal.totals} lead={n.energy !== undefined ? fmt.energy(n.energy) : '?'} /></div>
+      <section className="sect-b mb-3">
+        {meal.items.map((i, k) => {
+          const p = portionOf(basisFromSnapshot(i.snapshot), i, t, user.unitSystem === 'imperial')
+          return (
+            <div key={k} className="lrow">
+              <span className="lrow-m">
+                <span className="lrow-t clamp2">{i.name}</span>
+                {i.snapshot.source !== 'custom' && <span className="lrow-s">{p.label}</span>}
+              </span>
+              <span className="lrow-v num">{p.nutrients.energy !== undefined ? fmt.energyNum(p.nutrients.energy) : <span className="miss">?</span>}</span>
+            </div>
+          )
+        })}
+      </section>
+      <button className="btn plain" onClick={onEdit}><Icon name="pencil" /> {t('meals.edit')}</button>
+      <div className="sheet-foot">
+        <button className="btn primary" disabled={busy} onClick={() => void log(meal)}>{t('meals.logIt', { meal: user.settings.mealSlots.find((x) => x.id === slot)?.name ?? slot })}</button>
+      </div>
+    </>
+  )
+}
+
+/** Rename a saved meal, tag it or delete it. Its id stays, so the meal plan and the diary keep pointing at it. */
 function MealForm({ meal, onClose }: { meal: SavedMealDto; onClose: () => void }) {
   const { t } = useApp()
   const known = useKnownTags()
@@ -231,8 +276,8 @@ export function SavedMeals({ date, meal }: { date: string; meal: string }) {
     <>
       {r.data.items.length === 0 && <Empty icon="bookmark" title={t('add.noMeals')}>{t('foods.mealsHint')}</Empty>}
       {controls}
-      {shown.length > 0 && <section className="sect-b">{shown.map((m) => <MealRow key={m.id} m={m} date={date} meal={meal} onEdit={() => setEditing(m)} />)}</section>}
-      <MealSheet meal={editing} onClose={() => setEditing(null)} />
+      {shown.length > 0 && <section className="sect-b">{shown.map((m) => <MealRow key={m.id} m={m} date={date} meal={meal} onOpen={() => setEditing(m)} />)}</section>}
+      <MealSheet meal={editing} date={date} slot={meal} onClose={() => setEditing(null)} />
     </>
   )
 }
@@ -274,7 +319,7 @@ export function OwnResults({ q, hits, date, meal, onPick }: { q: string; hits: O
         <>
           <div className="sec-t !mt-0"><span>{title}</span></div>
           <section className="sect-b mb-3" aria-label={title}>
-            {(all ? rows : rows.slice(0, FIRST_HITS)).map((x) => (x.r ? <RecipeRow key={x.r.id} r={x.r} date={date} meal={meal} onPick={onPick} /> : <MealRow key={x.m.id} m={x.m} date={date} meal={meal} onEdit={() => setEditing(x.m)} />))}
+            {(all ? rows : rows.slice(0, FIRST_HITS)).map((x) => (x.r ? <RecipeRow key={x.r.id} r={x.r} date={date} meal={meal} onPick={onPick} /> : <MealRow key={x.m.id} m={x.m} date={date} meal={meal} onOpen={() => setEditing(x.m)} />))}
             {!all && rows.length > FIRST_HITS && (
               <button className="lrow tap acc justify-center" onClick={() => setAll(true)}>
                 <span className="lrow-t">{t('foods.more')} ({rows.length - FIRST_HITS})</span>
@@ -283,7 +328,7 @@ export function OwnResults({ q, hits, date, meal, onPick }: { q: string; hits: O
           </section>
         </>
       )}
-      <MealSheet meal={editing} onClose={() => setEditing(null)} />
+      <MealSheet meal={editing} date={date} slot={meal} onClose={() => setEditing(null)} />
     </>
   )
 }

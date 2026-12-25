@@ -18,7 +18,7 @@ export function FoodRow({ food, onClick, onQuick, checked, showDensity }: { food
   const e = n.energy
   // where the numbers come from is on the food's own sheet; here only what tells two foods apart
   const from = food.brand || (last || food.source === 'user' ? null : food.source === 'csv' && food.attribution ? food.attribution.split(': ')[0] : t(`source.${food.source}` as MessageKey))
-  const per = last ? last.label : food.basisUnit === 'g' ? '100 g' : food.basisUnit === 'ml' ? '100 ml' : t('common.serving')
+  const per = last ? last.short : food.basisUnit === 'g' ? '100 g' : food.basisUnit === 'ml' ? '100 ml' : t('common.serving')
   const dense = showDensity && food.nutrients.protein !== undefined && (food.nutrients.energy ?? 0) >= 10 && t('add.densityValue', { g: fmt.num((food.nutrients.protein / food.nutrients.energy!) * 100, 1) })
   const main = (
     <button className={'lrow tap' + (checked ? ' picked' : '')} onClick={onClick} aria-pressed={checked === undefined ? undefined : checked}>

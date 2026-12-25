@@ -377,7 +377,7 @@ textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 @media (max-width: 350px) { .seg > button { padding-inline: 5px; font-size: 0.8125rem; } }
 /* five tabs next to each other on a phone: tighter, before one falls into a second row */
 @media (max-width: 420px) { .seg:has(> button:nth-child(5)) > button { padding-inline: 2px; letter-spacing: -0.02em; } .seg:has(> button:nth-child(5)) span { font-size: 0.75rem; } }
-.seg > button.on { background: var(--surface); box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 1px 1px rgba(0,0,0,.06); }
+.seg > button.on { background: #636366; box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 1px 1px rgba(0,0,0,.06); }
 :root[data-theme="light"] .seg > button.on { background: #fff; }
 .seg > button:not(.on) { color: var(--label-2); font-weight: 400; }
 
@@ -491,7 +491,7 @@ textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 
 /* ================================================================= today == */
 .overview { will-change: transform; user-select: none; -webkit-user-select: none; }
-.ov-big { font-size: 2.125rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+.ov-big { font-size: min(2.125rem, 10.5vw); font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
 .ov-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 8px; margin-top: 16px; }
 .ov-stat { min-width: 0; }
 .ov-stat dt { display: flex; align-items: center; gap: 5px; color: var(--label-2); font-size: 0.8125rem; white-space: nowrap; overflow: hidden; letter-spacing: -0.01em; }

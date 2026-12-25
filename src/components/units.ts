@@ -10,6 +10,7 @@ export interface UnitOption {
 // USDA and Open Food Facts describe portions in English ("1 cup", "1 reference serving"); in any
 // other language these words read as noise. Whole words only, so brand names stay as they are.
 const DE_WORDS: [RegExp, string][] = [
+  [/\bwithout shell\b/gi, 'ohne Schale'],
   [/\breference serving\b/gi, 'Referenzportion'], [/\bservings?\b|\bportions?\b/gi, 'Portion'], [/\bcups?\b/gi, 'Tasse'], [/\btbsp\b|\btablespoons?\b/gi, 'EL'],
   [/\btsp\b|\bteaspoons?\b/gi, 'TL'], [/\bfl oz\b/gi, 'fl oz'], [/\bslices?\b/gi, 'Scheibe'], [/\bpieces?\b|\bpcs?\b/gi, 'Stück'], [/\bextra large\b/gi, 'sehr gross'], [/\blarge\b/gi, 'gross'],
   [/\bmedium\b/gi, 'mittel'], [/\bsmall\b/gi, 'klein'], [/\bwhole\b/gi, 'ganz'], [/\bcontainer\b/gi, 'Becher'], [/\bpackage\b|\bpackets?\b/gi, 'Packung'],
@@ -50,6 +51,7 @@ const WORDS: [RegExp, ...string[]][] = [
   [/\b(leaf|leaves)\b/gi, 'feuille', 'foglia', 'hoja', 'folha', 'lá', '片叶', '片葉'],
   [/\bstalks?\b/gi, 'branche', 'gambo', 'tallo', 'talo', 'cọng', '根', '根'],
   [/\bfruit\b/gi, 'fruit', 'frutto', 'fruta', 'fruta', 'quả', '个', '個'],
+  [/\bwithout shell\b/gi, 'sans coquille', 'senza guscio', 'sin cáscara', 'sem casca', 'không vỏ', '去壳', '去殼'],
   [/\bwhole\b/gi, 'entier', 'intero', 'entero', 'inteiro', 'nguyên', '整', '整'],
   [/\beggs?\b/gi, 'œuf', 'uovo', 'huevo', 'ovo', 'trứng', '蛋', '蛋'],
   [/\bcooked\b/gi, 'cuit', 'cotto', 'cocido', 'cozido', 'đã nấu', '熟', '熟'],
@@ -63,6 +65,11 @@ export function unitWord(label: string, t: T): string {
   const i = WORD_LANGS.indexOf(lang)
   if (i >= 0) for (const [re, ...words] of WORDS) out = out.replace(re, words[i])
   return out
+}
+
+/** Some of a portion, with what they weigh together: "2 × egg (101 g)", not "2 × 1 egg (50.3 g)". */
+export function countOf(n: string, label: string, total?: string): string {
+  return `${n} × ${label.replace(/^1\s+(?=\S)/, '')}${total ? ` (${total})` : ''}`
 }
 
 export function unitOptions(b: NutritionBasis, t: T, imperial: boolean): UnitOption[] {

@@ -19,7 +19,7 @@ import Icon from './Icon'
 import { NutrientRows } from './NutrientRows'
 import { DatePill, onEnter, Sheet, Stepper, Switch, toast, errorText } from './ui'
 import { addDays, localISO, PLAN_DAYS, relDay } from '@/lib/client/format'
-import { convertAmount, defaultAmount, quickAmounts, stepFor, unitOptions } from './units'
+import { convertAmount, countOf, defaultAmount, quickAmounts, stepFor, unitOptions, unitWord } from './units'
 
 export interface SheetFood {
   foodId: string | null
@@ -76,22 +76,30 @@ export function sheetFoodFromFood(f: Food): SheetFood {
 }
 
 /** The last portion of a recent food, as "120 g" or "1 × slice", with its energy. */
-export function lastPortion(f: Food, t: T, imperial: boolean): { label: string; nutrients: NutrientMap } | null {
+export function lastPortion(f: Food, t: T, imperial: boolean): { label: string; short: string; nutrients: NutrientMap } | null {
   return f.last ? portionOf(sheetFoodFromFood(f).basis, f.last, t, imperial) : null
 }
 
 /** An amount of a food or recipe as a label, with what is in it. */
-export function portionOf(b: NutritionBasis, last: { amount: number; unit: string }, t: T, imperial: boolean): { label: string; nutrients: NutrientMap } {
+export function portionOf(b: NutritionBasis, last: { amount: number; unit: string }, t: T, imperial: boolean): { label: string; short: string; nutrients: NutrientMap } {
   const opt = unitOptions(b, t, imperial).find((o) => o.value === last.unit)
   const n = Math.round(last.amount * 100) / 100
-  const label = last.unit.startsWith('serving') ? `${n} × ${opt?.label ?? t('common.serving')}` : `${n} ${opt?.label ?? last.unit}`
+  const s = last.unit.startsWith('serving:') && last.unit !== 'serving:entry' ? b.servings?.find((x) => `serving:${x.id}` === last.unit) : undefined
+  const grams = s && s.unit !== 'serving' ? s.quantity * last.amount : null
+  const total = grams === null ? undefined : `${grams < 10 ? Math.round(grams * 10) / 10 : Math.round(grams)} ${s!.unit}`
+  const label = s
+    ? countOf(String(n), unitWord(s.label, t), total)
+    : last.unit.startsWith('serving') ? `${n} × ${opt?.label ?? t('common.serving')}` : `${n} ${opt?.label ?? last.unit}`
+  // in a narrow column a long portion name says less than what it weighs
+  const count = s ? countOf(String(n), unitWord(s.label, t)) : label
+  const short = total && count.length > 14 ? total : count
   let nutrients: NutrientMap = {}
   try {
     nutrients = nutrientsFor(b, last).nutrients
   } catch {
     // a portion that is gone from the food: its name still helps
   }
-  return { label, nutrients }
+  return { label, short, nutrients }
 }
 
 /** foods and recipes being logged right now: a double tap on + is one portion */
@@ -370,7 +378,7 @@ function FoodForm({ onClose, leave, food, date, meal, entry, sourceKind = 'searc
         )}
         <div className="min-w-0 flex-1">
           <h3 className="!mb-0.5 leading-tight">{localName(food.names, user.locale) ?? food.name}</h3>
-          <div className="small muted truncate">{[food.brand, food.source === 'csv' && food.attribution ? food.attribution.split(': ')[0] : (t(`source.${food.source}` as MessageKey) ?? food.source)].filter(Boolean).join(' · ')}</div>
+          <div className="small muted truncate">{[food.brand, ownFood ? t('food.yours') : food.source === 'user' && !food.createdBy ? null : food.source === 'csv' && food.attribution ? food.attribution.split(': ')[0] : (t(`source.${food.source}` as MessageKey) ?? food.source), food.status === 'pending' && t('food.pending')].filter(Boolean).join(' · ')}</div>
           {avoid.length > 0 && (
             <div className="banner bad mt-1.5 !mb-0" role="alert"><Icon name="warning" /><span>{t('allergen.warn', { list: avoid.map((a) => t(`allergen.${a}` as MessageKey)).join(', ') })}</span></div>
           )}
@@ -398,7 +406,6 @@ function FoodForm({ onClose, leave, food, date, meal, entry, sourceKind = 'searc
         )}
       </div>
 
-      {food.status === 'pending' && <div className="banner info"><Icon name="info" /><span>{t('food.pending')}</span></div>}
       {noData && <div className="banner"><Icon name="warning" /><span>{t('food.noNutrition')}</span></div>}
       {food.qualityFlags?.includes('energy_inconsistent') && <div className="banner"><Icon name="warning" /><span>{t('food.energyInconsistent')}</span></div>}
       {food.qualityFlags?.includes('implausible') && <div className="banner"><Icon name="warning" /><span>{t('food.implausible')}</span></div>}

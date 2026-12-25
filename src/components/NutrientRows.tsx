@@ -45,7 +45,8 @@ export function NutrientRows({ nutrients, flags = {}, codes, showMissing = true 
     <div>
       <dl className="text-[0.9375rem]">
         {known.map((c) => {
-          const flag = flagLabel(t, flags[c])
+          // worked out from the ingredients is how every recipe and every total comes about: no news
+          const flag = flags[c] === 'calculated' ? null : flagLabel(t, flags[c])
           return (
             <div key={c} className="flex justify-between gap-3 py-[7px] hair">
               <dt className={INDENT.has(c) ? 'ps-3 muted' : ''}>{t(`nutrient.${c}` as MessageKey)}</dt>

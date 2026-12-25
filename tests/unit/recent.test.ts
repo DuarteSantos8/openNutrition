@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { mergeRecent } from '@/lib/client/recent'
+import { forMeal, mergeRecent } from '@/lib/client/recent'
 
 const f = (n: string, lastAt?: number) => ({ n, lastAt })
 const names = (x: ReturnType<typeof mergeRecent<{ n: string; lastAt?: number }, { n: string; lastAt?: number }>>) => x.map((r) => (r.food ?? r.recipe)!.n).join(' ')
@@ -14,4 +14,12 @@ it('a recipe older than the last of twenty foods has no place', () => {
 })
 it('an older server without dates leaves the foods as they are', () => {
   expect(names(mergeRecent([f('oats'), f('milk')], []))).toBe('oats milk')
+})
+it('for a meal: what is eaten there first, what was already eaten today last', () => {
+  const at = (n: string, mealSlot: string, lastAt?: number) => ({ food: { n, lastAt, last: { mealSlot } } })
+  const list = [at('rice', 'lunch', 90), at('toast', 'breakfast', 80), at('steak', 'dinner', 40), at('oats', 'breakfast', 30), at('soup', 'dinner', 20)]
+  const order = (meal: string, from: number) => forMeal(list, meal, (ms) => ms >= from).map((x) => x.food.n).join(' ')
+  expect(order('breakfast', 85)).toBe('toast oats steak soup rice')
+  expect(order('breakfast', 75)).toBe('oats steak soup rice toast')
+  expect(order('snack', 999)).toBe('rice toast steak oats soup')
 })
