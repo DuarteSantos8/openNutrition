@@ -158,6 +158,21 @@ function fetchPath(path: string, fresh = false): Promise<void> {
   return p
 }
 
+// A screen asks for everything at once, its cards before itself, and a browser sends only six at a time:
+// the diary of the day came seventh. So what one screen asks for is collected, and the day goes first.
+const asked = new Set<string>()
+const FIRST = /^\/api\/v1\/diary\/\d{4}-\d\d-\d\d$/
+export const inOrder = (paths: Iterable<string>) => [...paths].sort((a, b) => +FIRST.test(b) - +FIRST.test(a))
+function ask(path: string) {
+  asked.add(path)
+  if (asked.size > 1) return
+  queueMicrotask(() => {
+    const now = inOrder(asked)
+    asked.clear()
+    for (const p of now) void fetchPath(p)
+  })
+}
+
 // the outbox changed: show waiting writes in every cached answer they belong to
 if (typeof window !== 'undefined')
   subscribeOutbox(() => {
@@ -203,7 +218,7 @@ export function useApi<T>(path: string | null): ApiState<T> {
   useEffect(() => {
     if (!path) return
     mounted.set(path, (mounted.get(path) ?? 0) + 1)
-    void fetchPath(path)
+    ask(path)
     return () => {
       mounted.set(path, (mounted.get(path) ?? 1) - 1)
     }
