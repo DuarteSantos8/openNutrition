@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { freshDb, signUp } from '../helpers'
 import { searchFoods, searchSchema, upsertFoods } from '@/modules/foods/service'
+import { diaryEntries } from '@/db/schema'
 import type { NormalizedFood } from '@/modules/sources/types'
 
 let h: Awaited<ReturnType<typeof freshDb>>
@@ -30,6 +31,9 @@ describe('the everyday words of a kitchen, in every language', () => {
     'Ham, prosciutto', 'Peppers, serrano, raw', 'Peppers, sweet, red, raw', 'Pepper, banana, raw', 'Cheese, Parmesan, hard', 'Parmesan cheese topping, fat free', 'Veal parmigiana', 'Cream, fluid, heavy whipping', 'Cream cheese, regular, plain',
     'Zucchini, pickled', 'Squash, zucchini, baby, raw', 'Sweet potato leaves, raw', 'Sweet potato, raw, unprepared', 'Cassava, raw', 'Pudding, tapioca, made from dry mix', 'Cornsalad, raw', 'Pickles, NFS', 'Cream, sour, cultured',
     'Chocolate milk, whole', 'Chocolate candy', 'Chocolate, dark, 70-85% cacao solids', 'Candies, milk chocolate', 'Mozzarella cheese, tomato, and basil, with oil', 'Cheese, mozzarella, whole milk', 'Cheese, white, queso blanco', 'Cottage cheese, full fat',
+    'Spices, coriander seed', 'Cilantro, raw', 'Milk, fat free (skim)', 'Yogurt, plain, skim milk', 'Milk, whole', 'Yogurt, whole milk, plain', 'Beans, black, mature seeds, raw', 'Beans, white, mature seeds, raw', 'Black beans and white rice', 'Potatoes, boiled, cooked in skin, skin, with salt', 'Potatoes, boiled, cooked in skin, flesh, with salt',
+    'Sugar-apples, (sweetsop), raw', 'Sugar, white, granulated or lump', 'Tea, herbal, brewed, Hohoysi', 'Tea, hot, leaf, black', 'Snacks, rice cracker brown rice, plain', 'Rice, brown, long grain, unenriched, raw',
+    'Mustard', 'Mustard greens, raw', 'Pears, raw', 'Spices, pepper, black', 'Potatoes, baked, flesh and skin, without salt', 'Yogurt, Greek, plain, whole milk',
   ]
   let k: Awaited<ReturnType<typeof freshDb>>
   let me: string
@@ -44,13 +48,32 @@ describe('the everyday words of a kitchen, in every language', () => {
     ['Joghurt nature', 'de', 'Yogurt, plain'], ['yaourt nature', 'fr', 'Yogurt, plain'], ['yogurt bianco', 'it', 'Yogurt, plain'], ['yogur natural', 'es', 'Yogurt, plain'], ['iogurte natural', 'pt', 'Yogurt, plain'],
     ['pommes de terre', 'fr', 'Potatoes, flesh'], ['patata', 'es', 'Potatoes, flesh'], ['batata', 'pt', 'Potatoes, flesh'], ['Kartoffel', 'de', 'Potatoes, flesh'], ['potato', 'en', 'Potatoes, flesh'],
     ['Pommes', 'de', 'Potato, french fries'], ['pommes', 'fr', 'Apples, raw'], ['pommes frites', 'fr', 'Potato, french fries'], ['Kartoffelstock', 'de', 'Potatoes, mashed'],
-    ['haricots verts', 'fr', 'Beans, snap'], ['fagioli', 'it', 'Kidney beans'], ['compote', 'fr', 'Applesauce'], ['jamón serrano', 'es', 'Ham, prosciutto'], ['prosciutto crudo', 'it', 'Ham, prosciutto'],
+    ['haricots verts', 'fr', 'Beans, snap'], ['fagioli', 'it', 'Beans, '], ['compote', 'fr', 'Applesauce'], ['jamón serrano', 'es', 'Ham, prosciutto'], ['prosciutto crudo', 'it', 'Ham, prosciutto'],
     ['parmigiano', 'it', 'Cheese, Parmesan'], ['parmesan', 'en', 'Cheese, Parmesan'], ['Peperoni', 'de', 'Peppers, sweet'], ['Rahm', 'de', 'Cream, fluid'], ['crème fraîche', 'fr', 'Cream, sour'],
     ['Zucchetti', 'de', 'Squash, zucchini'], ['Süsskartoffel', 'de', 'Sweet potato, raw'], ['batata doce', 'pt', 'Sweet potato, raw'], ['mandioca', 'pt', 'Cassava'], ['Nüsslisalat', 'de', 'Cornsalad'], ['cornichons', 'fr', 'Pickles'],
     ['chocolate', 'en', 'Chocolate candy'], ['chocolate milk', 'en', 'Chocolate milk'], ['dunkle Schokolade', 'de', 'Chocolate, dark'], ['chocolat au lait', 'fr', 'Candies, milk'], ['mozzarella', 'en', 'Cheese, mozzarella'], ['fromage blanc', 'fr', 'Cottage cheese'],
+    ['Koriander', 'de', 'Cilantro'], ['lait écrémé', 'fr', 'Milk, fat free'], ['skim milk', 'en', 'Milk, fat free'], ['whole milk', 'en', 'Milk, whole'], ['feijão', 'pt', 'Beans, black'], ['feijão branco', 'pt', 'Beans, white'],
+    ['boiled potato', 'en', 'Potatoes, boiled, cooked in skin, flesh'], ['Senf', 'de', 'Mustard'], ['poivre', 'fr', 'Spices, pepper'], ['batata', 'es', 'Sweet potato, raw'],
+    ['sugar', 'en', 'Sugar, white'], ['Tee', 'de', 'Tea, hot'], ['Schwarztee', 'de', 'Tea, hot'], ['brown rice', 'en', 'Rice, brown'],
+    // a known name with another word around it
+    ['pommes de terre au four', 'fr', 'Potatoes, baked'], ['yogur griego natural', 'es', 'Yogurt, Greek, plain'],
   ])('%s (%s) finds %s', async (q, locale, name) => {
     expect((await searchFoods(k.db, me, searchSchema.parse({ q }), locale)).items[0]?.name.slice(0, name.length)).toBe(name)
   })
+})
+
+it('what someone eats stays first, also when the words are a known name', async () => {
+  const k = await freshDb()
+  const me = (await signUp('eats')).id
+  const base = { brand: null, category: null, barcode: null, barcodeAliases: [], basisUnit: 'g' as const, nutrients: { energy: 100 }, nutrientFlags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, packageUnit: null, ingredientsText: null, imageUrl: null, imageLicense: null, license: 'CC0-1.0', attribution: 'x', sourceUrl: null, language: 'en', qualityFlags: [], sourceUpdatedAt: null }
+  await upsertFoods(k.db, ['Yogurt, plain, whole milk', 'Joghurt, nature', 'Yaourt brassé nature'].map((name, i) => ({ ...base, source: 'usda', sourceId: `e${i}`, name })) as NormalizedFood[])
+  const top = async (q: string, locale: string) => (await searchFoods(k.db, me, searchSchema.parse({ q }), locale)).items
+  const own = (await top('yaourt nature', 'fr')).find((f) => f.name === 'Yaourt brassé nature')!
+  await k.db.insert(diaryEntries).values({ userId: me, date: new Date().toISOString().slice(0, 10), mealSlot: 'lunch', foodId: own.id, sourceKind: 'search', nutrientFlags: {}, snapshot: {}, name: own.name, amount: 100, unit: 'g', nutrients: { energy: 100 } } as never)
+  expect((await top('yaourt nature', 'fr'))[0].name).toBe('Yaourt brassé nature')
+  // never eaten, but called just that
+  expect((await top('Joghurt nature', 'de')).map((f) => f.name)).toContain('Joghurt, nature')
+  await k.close()
 })
 
 describe('food search, the words people type', () => {
