@@ -34,6 +34,17 @@ describe('translations', () => {
     expect(translator('fr')('add.logged', { name: 'Avoine' })).toBe('Avoine enregistré')
     expect(translator('xx')('common.save')).toBe('Save')
   })
+  it('says one entry and two entries, in every language', () => {
+    const say = (l: string, n: number | string) => translator(l)('dash.entries', { n })
+    expect([say('en', 1), say('en', 2), say('en', 0), say('de', 1), say('de', '1'), say('de', 21), say('fr', 1), say('zh-Hans', 1)]).toEqual(['1 entry', '2 entries', '0 entries', '1 Eintrag', '1 Eintrag', '21 Einträge', '1 entrée', '1 个记录项'])
+    expect(translator('de')('import.summary', { n: 1, days: 1, w: 0, from: 'a', to: 'b' })).toBe('1 Eintrag an 1 Tag und 0 Wägungen, a bis b.')
+    // every choice is complete and picks by a value the text also shows
+    for (const [lang, pack] of Object.entries({ en, ...PACKS }))
+      for (const [k, v] of Object.entries(pack)) {
+        for (const m of v.matchAll(/\{(\w+)\|/g)) expect(v, `${lang} ${k}`).toContain(`{${m[1]}}`)
+        expect(v.replace(/\{(\w+)\|[^|{}]+\|[^|{}]+\}/g, '').includes('|'), `${lang} ${k}`).toBe(false)
+      }
+  })
   it('uses no em dashes in UI copy', () => {
     for (const pack of [en, ...Object.values(PACKS)]) for (const [k, v] of Object.entries(pack)) expect(v.includes('—'), k).toBe(false)
   })
