@@ -3,7 +3,7 @@
 // the same search people use, so results are as good (and as fast) as typing it in.
 import type { Db } from '@/db'
 import { nutrientsFor } from '@/lib/nutrients/calc'
-import { isSlice, parseIngredientLine } from '@/lib/import/recipe'
+import { parseIngredientLine, slicesIn } from '@/lib/import/recipe'
 import { basisFromSnapshot, snapshotFromFood } from '../diary/snapshot'
 import { foodDto, searchFoods, type Food, type SearchInput } from './service'
 import { englishFor } from './terms'
@@ -19,7 +19,9 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
   // ones searchKey keeps, so a character it would fold away cannot trigger a one-character search.
   const find = async (q: string) => (q.length >= 2 || /[々㐀-䶿一-鿿豈-﫿]/.test(q) ? (await searchFoods(db, userId, { q, page: 1, pageSize: 1, complete: false, mine: opts.mine } as SearchInput, opts.locale)).items[0] : undefined)
   const cookedFirst = opts.plate && EATEN_COOKED.test(p.food) && !SAYS_RAW.test(line)
-  const found = (cookedFirst ? await find(`${p.food} cooked`) : undefined) ?? (await find(p.food))
+  const cooked = cookedFirst ? await find(`${p.food} cooked`) : undefined
+  // without cooked rice in the catalogue, that finds a cooked steak
+  const found = (cooked && isMainly(cooked, p.food, opts.locale) ? cooked : undefined) ?? (await find(p.food))
   const hit = found && reliable(found, p.food) ? found : undefined
   let amount: number | null = null
   let unit = 'g'
@@ -34,12 +36,21 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
       }
     }
     // "3 eggs": a count means the food's own piece, if it has one that is not a generic portion
-    const piece = hit.servings.find((s) => (p.slices ? isSlice(s.label) : !/reference serving/i.test(s.label)))
+    const piece = hit.servings.find((s) => (p.slices ? slicesIn(s.label) : !/reference serving/i.test(s.label)))
+    const count = p.slices && piece ? Math.round((p.amount / slicesIn(piece.label)!) * 100) / 100 : p.amount
     if (p.unit && fits(p.unit, p.amount)) [amount, unit] = [p.amount, p.unit]
-    else if (!p.unit && piece && fits(`serving:${piece.id}`, p.amount)) [amount, unit] = [p.amount, `serving:${piece.id}`]
+    else if (!p.unit && piece && fits(`serving:${piece.id}`, count)) [amount, unit] = [count, `serving:${piece.id}`]
     else if (!p.unit && !p.slices && hit.basisUnit === 'serving' && hit.servings[0]) [amount, unit] = [p.amount, `serving:${hit.servings[0].id}`]
   }
   return { line, query: p.food, food: hit ? foodDto(hit) : null, amount, unit }
+}
+
+/** Whether the food itself is what was typed, not something that goes with it: what stands before the first comma. */
+function isMainly(hit: Food, query: string, locale?: string): boolean {
+  const one = (w: string) => w.replace(/(es|s|n)$/, '')
+  const words = (s: string) => s.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean).map(one)
+  const first = new Set(words(hit.name.split(',')[0]))
+  return words(query).some((w) => first.has(w)) || query.toLowerCase().split(/\s+/).some((w) => englishFor(w, locale).some((en) => words(en).every((x) => first.has(x))))
 }
 
 const ONE_HAN = /^[々㐀-䶿一-鿿豈-﫿]$/

@@ -14,8 +14,6 @@ test.use({ viewport: { width: 360, height: 740 } })
 
 test('a whole meal typed into the search is one tap from the list to check', async ({ page }) => {
   await account(page)
-  // the test server's AI always answers the same: this is the plain search
-  await page.route('**/api/v1/ai/status', (r) => r.fulfill({ json: { enabled: false, available: false, consentRequired: false } }))
   await page.goto('/add?meal=breakfast')
   const search = page.getByRole('searchbox')
   await search.fill('zegg')
@@ -27,7 +25,8 @@ test('a whole meal typed into the search is one tap from the list to check', asy
   await page.screenshot({ path: 'e2e/.tmp/shots/typed-row.png' })
   await offer(page).click()
   const sheet = page.getByRole('dialog', { name: 'Describe your meal' })
-  // looked up at once, nothing to press first
+  // looked up at once, nothing to press first; the AI is there, but nobody asked it
+  await expect(sheet.getByRole('button', { name: 'Work it out' })).toBeVisible()
   await expect(sheet.getByText('Typed zegg')).toBeVisible()
   await expect(sheet.getByText('Typed zbread')).toBeVisible()
   await page.screenshot({ path: 'e2e/.tmp/shots/typed-meal.png' })
@@ -43,4 +42,45 @@ test('an amount before the food does not get in the way of finding it', async ({
   await page.goto('/add?meal=lunch')
   await page.getByRole('searchbox').fill('200 g zbread')
   await expect(page.locator('.swrow, .lrow', { hasText: 'Typed zbread' }).first()).toBeVisible()
+})
+
+test('looking at the list and closing it again loses nothing, so nothing is offered back', async ({ page }) => {
+  await account(page)
+  await page.goto('/add?meal=lunch')
+  await page.getByRole('searchbox').fill('200 g zbread')
+  await offer(page).click()
+  const sheet = page.getByRole('dialog', { name: 'Describe your meal' })
+  await expect(sheet.getByText('Typed zbread')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Keep editing' })).toHaveCount(0)
+  // changed, it is
+  await offer(page).click()
+  await sheet.getByLabel('Amount').fill('150')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(sheet.getByLabel('Amount')).toHaveValue('150')
+})
+
+test('an answer that comes after the words were changed is left out', async ({ page }) => {
+  await account(page)
+  let first = true
+  await page.route('**/api/v1/foods/describe', async (r) => {
+    if (first) {
+      first = false
+      await new Promise((ok) => setTimeout(ok, 3000))
+    }
+    await r.continue()
+  })
+  await page.route('**/api/v1/ai/status', (r) => r.fulfill({ json: { enabled: false, available: false, consentRequired: false } }))
+  await page.goto('/add?meal=lunch')
+  await page.getByRole('searchbox').fill('200 g zbread')
+  await offer(page).click()
+  const sheet = page.getByRole('dialog', { name: 'Describe your meal' })
+  await sheet.getByRole('textbox').fill('3 zegg')
+  await sheet.getByRole('button', { name: 'Find the foods' }).click()
+  await expect(sheet.getByText('Typed zegg')).toBeVisible()
+  await page.waitForTimeout(3500)
+  await expect(sheet.getByText('Typed zegg')).toBeVisible()
+  await expect(sheet.getByText('Typed zbread')).toHaveCount(0)
 })

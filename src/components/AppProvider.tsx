@@ -104,6 +104,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // offline writes belong to one account; sent once it is known, refreshed when they are in
   const userId = user?.id ?? null
   const locale = user?.locale ?? 'en'
+  const ready = useLocaleReady(locale)
   useEffect(() => {
     setOutboxUser(userId)
     const t = translator(locale)
@@ -111,7 +112,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       () => invalidate('/api/v1/diary/', '/api/v1/analytics/', '/api/v1/stack', '/api/v1/intakes', '/api/v1/body-weights', '/api/v1/foods/recent', '/api/v1/foods/frequent', '/api/v1/recipes'),
       (label, message) => toast(t('sync.failed', { name: label || t('sync.change'), message }), true),
     )
-  }, [userId, locale])
+  }, [userId, locale, ready])
 
   useEffect(() => {
     if (!user) return
@@ -126,7 +127,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // the screens wait for the person's language (one small chunk, usually already on its way)
   // (after a switch in Settings the old language stays on screen until the new one is there)
-  const ready = useLocaleReady(locale)
   const [shown, setShown] = useState<string | null>(null)
   // (before the account is there, `locale` is only a guess and counts for nothing)
   if (user && ready && shown !== locale) setShown(locale)

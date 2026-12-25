@@ -32,6 +32,20 @@ beforeAll(async () => {
 afterAll(() => h.close())
 
 describe('describe your meal', () => {
+  it('never takes something cooked for the food itself, and counts slices only where a portion is one', async () => {
+    await upsertFoods(h.db, [
+      base({ sourceId: 'q1', name: 'Quinoa, dry', nutrients: { energy: 368 } }),
+      base({ sourceId: 'q2', name: 'Beef, steak, with quinoa, cooked, grilled', nutrients: { energy: 219 } }),
+      base({ sourceId: 'p1', name: 'Peaches, raw', nutrients: { energy: 42 }, servings: [{ id: 'p5', label: '1 cup slices', quantity: 154, unit: 'g' }] }),
+      base({ sourceId: 'z1', name: 'Zopf', nutrients: { energy: 300 }, servings: [{ id: 'p6', label: '1 loaf', quantity: 500, unit: 'g' }, { id: 'p7', label: '2 slices', quantity: 60, unit: 'g' }] }),
+    ])
+    const one = async (text: string) => (await call(describeMeal, 'POST', '/api/v1/foods/describe', { cookie: alice.cookie, body: { text } })).json.items[0]
+    expect((await one('200 g quinoa')).food.name).toBe('Quinoa, dry')
+    expect(await one('2 slices peaches')).toMatchObject({ food: { name: 'Peaches, raw' }, amount: null })
+    // three slices of a portion that is two of them
+    expect(await one('3 slices zopf')).toMatchObject({ amount: 1.5, unit: 'serving:p7' })
+    expect(await one('3 Stück Zopf')).toMatchObject({ amount: 3 })
+  })
   it('splits a sentence into foods, in English and German', () => {
     expect(splitMeal('2 eggs, a banana and 200 g greek yogurt')).toEqual(['2 eggs', 'a banana', '200 g greek yogurt'])
     expect(splitMeal('zwei Eier mit Toast\n1,5 dl Milch')).toEqual(['zwei Eier', 'Toast', '1,5 dl Milch'])

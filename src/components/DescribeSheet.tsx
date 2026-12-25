@@ -35,6 +35,8 @@ interface Item {
   on: boolean
   /** the AI's own numbers for the whole amount, for a food the catalogue does not have */
   estimate?: { name: string; grams: number | null; nutrients: Record<string, number> } | null
+  /** no amount was given, or none this food understands: the usual one stands in */
+  assumed?: boolean
   /** from an answer pasted out of the person's own AI chat */
   pasted?: boolean
 }
@@ -69,13 +71,15 @@ function DescribeBody({ onClose, date: day, meal: slot, draft, typed }: { onClos
   const [text, setText] = useState(back?.text ?? typed ?? '')
   const [items, setItems] = useState<Item[] | null>(back?.items ?? null)
   const [busy, setBusy] = useState(false)
+  // straight from the search field nothing is lost yet: the words are still there
+  const [touched, setTouched] = useState(!!back || !typed)
   const [listening, setListening] = useState<Recognition | null>(null)
   const [placing, setPlacing] = useState<Item | null>(null)
   // was the list in front of the person worked out by the AI? Then every amount is a guess.
   const [byAi, setByAi] = useState(back?.byAi ?? false)
   // was that list matched with the person's own foods only?
   const [ownOnly, setOwnOnly] = useState(back?.ownOnly ?? false)
-  const form = useKeep(null, text, text.trim() || items ? { date, meal, text, items, byAi, ownOnly } : null, draft)
+  const form = useKeep(null, text, touched && (text.trim() || items) ? { date, meal, text, items, byAi, ownOnly } : null, draft)
   const status = useApi<{ enabled: boolean; available: boolean; consentRequired: boolean }>('/api/v1/ai/status')
   const aiOn = !!status.data?.enabled && status.data.available && !status.data.consentRequired
   const canSpeak = useSyncExternalStore(() => () => {}, () => !!speechCtor(), () => false)
@@ -103,7 +107,17 @@ function DescribeBody({ onClose, date: day, meal: slot, draft, typed }: { onClos
     }
   }
 
-  async function find() {
+  // the latest lookup counts: an answer that comes after the words were changed is about something else
+  const lookup = useRef(0)
+  const looking = useRef(false)
+  // only the lookup: while the foods are being logged, the button stays off
+  const dropLookup = () => {
+    lookup.current++
+    if (looking.current) setBusy(false)
+    looking.current = false
+  }
+  async function find(withAi = aiOn) {
+    const mine = ++lookup.current
     // an answer pasted from the person's own AI chat: its numbers as they are, no search, no AI here
     const pasted = parsePasted(text)
     if (pasted) {
@@ -112,29 +126,34 @@ function DescribeBody({ onClose, date: day, meal: slot, draft, typed }: { onClos
       return
     }
     setBusy(true)
-    const own = aiOn && !!user.settings.aiOwnFoodsOnly
+    looking.current = true
+    const own = withAi && !!user.settings.aiOwnFoodsOnly
     try {
-      const r = await api<{ items: Omit<Item, 'key' | 'on'>[]; ai?: boolean; aiError?: string | null }>('/api/v1/foods/describe', { body: { text, ai: aiOn, ownOnly: own } })
+      const r = await api<{ items: Omit<Item, 'key' | 'on'>[]; ai?: boolean; aiError?: string | null }>('/api/v1/foods/describe', { body: { text, ai: withAi, ownOnly: own } })
+      if (mine !== lookup.current) return
       setByAi(!!r.ai)
       setOwnOnly(own)
-      if (aiOn && !r.ai) toast(t('describe.aiFailed'), true)
-      setItems(r.items.map((i) => ({ ...i, key: uuid(), on: !!i.food || !!i.estimate, amount: i.amount ?? (i.food ? defaultAmount(sheetFoodFromFood(i.food).basis, imperial).amount : null), unit: i.food && i.amount === null ? defaultAmount(sheetFoodFromFood(i.food).basis, imperial).unit : i.unit })))
+      if (withAi && !r.ai) toast(t('describe.aiFailed'), true)
+      setItems(r.items.map((i) => ({ ...i, key: uuid(), assumed: !!i.food && i.amount === null, on: !!i.food || !!i.estimate, amount: i.amount ?? (i.food ? defaultAmount(sheetFoodFromFood(i.food).basis, imperial).amount : null), unit: i.food && i.amount === null ? defaultAmount(sheetFoodFromFood(i.food).basis, imperial).unit : i.unit })))
     } catch (e) {
-      toast(errorText(e, t), true)
+      if (mine === lookup.current) toast(errorText(e, t), true)
     } finally {
-      setBusy(false)
+      if (mine === lookup.current) {
+        looking.current = false
+        setBusy(false)
+      }
     }
   }
 
-  // from the search field the words are written already; whether the AI may read them has to be known first
+  // from the search field the words are written already, with their amounts: the plain search reads those best,
+  // and the AI only gets to see them when asked to
+  const findNow = useEffectEvent(() => void find(false))
   const asked = useRef(!!back || !typed)
-  const known = !!status.data || !!status.error
-  const findNow = useEffectEvent(() => void find())
   useEffect(() => {
-    if (asked.current || !known) return
+    if (asked.current) return
     asked.current = true
     findNow()
-  }, [known])
+  }, [])
 
   const energyOf = (i: Item) => {
     if (!i.food) return i.estimate?.nutrients
@@ -186,12 +205,19 @@ function DescribeBody({ onClose, date: day, meal: slot, draft, typed }: { onClos
     const ok = await copyText(aiPrompt(language))
     toast(ok ? t('describe.promptCopied') : t('common.copyFailed'), !ok)
   }
-  const set = (key: string, patch: Partial<Item>) => setItems((s) => s?.map((x) => (x.key === key ? { ...x, ...patch } : x)) ?? s)
+  const set = (key: string, patch: Partial<Item>) => {
+    setTouched(true)
+    setItems((s) => s?.map((x) => (x.key === key ? { ...x, ...patch } : x)) ?? s)
+  }
 
   return (
     <>
       <div className="relative">
-        <textarea className="field on2 desc-in" autoFocus={!typed} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('describe.placeholder')} aria-label={t('describe.title')} />
+        <textarea className="field on2 desc-in" autoFocus={!typed} value={text} onChange={(e) => {
+          setText(e.target.value)
+          setTouched(true)
+          dropLookup()
+        }} placeholder={t('describe.placeholder')} aria-label={t('describe.title')} />
       </div>
       <div className="flex gap-2 mt-2">
         {canSpeak && (
@@ -199,7 +225,7 @@ function DescribeBody({ onClose, date: day, meal: slot, draft, typed }: { onClos
             <Icon name="mic" />
           </button>
         )}
-        <button className="btn tinted" disabled={busy || text.trim().length < 2} onClick={() => void find()}>{busy && !items ? t(aiOn ? 'describe.thinking' : 'common.loading') : t(aiOn ? 'describe.findAi' : 'describe.find')}</button>
+        <button className="btn tinted" disabled={busy || text.trim().length < 2} onClick={() => { setTouched(true); void find() }}>{busy && !items ? t(aiOn ? 'describe.thinking' : 'common.loading') : t(aiOn ? 'describe.findAi' : 'describe.find')}</button>
       </div>
       {!items && <p className="small muted mt-2">{t(aiOn ? 'describe.hintAi' : 'describe.hint')}</p>}
       {aiOn && <div className="sect-b !bg-surface mt-2"><OwnFoodsSwitch /></div>}
@@ -220,10 +246,11 @@ function DescribeBody({ onClose, date: day, meal: slot, draft, typed }: { onClos
                   <span className="min-w-0">
                     <span className="block truncate">{foodName(i.food, user.locale)}</span>
                     <span className="block small muted truncate">“{i.line}”</span>
+                    {i.assumed && <span className="block small miss">{t('describe.assumed')}</span>}
                   </span>
                   <span className="desc-amt">
-                    <NumberInput className="field on2 !w-24" value={i.amount} onChange={(v) => set(i.key, { amount: v })} ariaLabel={t('food.amount')} />
-                    <select className="field on2 flex-1 min-w-0" value={i.unit} onChange={(e) => set(i.key, { unit: e.target.value })} aria-label={t('food.unit')}>
+                    <NumberInput className="field on2 !w-24" value={i.amount} onChange={(v) => set(i.key, { amount: v, assumed: false })} ariaLabel={t('food.amount')} />
+                    <select className="field on2 flex-1 min-w-0" value={i.unit} onChange={(e) => set(i.key, { unit: e.target.value, assumed: false })} aria-label={t('food.unit')}>
                       {unitOptions(sheetFoodFromFood(i.food).basis, t, imperial).map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
                     </select>
                     <span className="num small muted whitespace-nowrap">{energyOf(i)?.energy !== undefined ? fmt.energyNum(energyOf(i)!.energy!) : '?'}</span>
@@ -245,7 +272,7 @@ function DescribeBody({ onClose, date: day, meal: slot, draft, typed }: { onClos
                 <>
                   <Icon name="magnifier" />
                   <span className="flex items-center gap-2 min-w-0">
-                    <span className="flex-1 truncate miss">{t('describe.notFound', { line: i.line })}</span>
+                    <span className="flex-1 miss min-w-0 break-words">{t('describe.notFound', { line: i.line })}</span>
                     <button className="btn tinted xs" onClick={() => setPlacing(i)}>{t('recipe.find')}</button>
                   </span>
                 </>

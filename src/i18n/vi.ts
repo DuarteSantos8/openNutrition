@@ -402,6 +402,7 @@ const vi: Record<MessageKey, string> = {
   'describe.title': 'Mô tả bữa ăn',
   'describe.short': 'Mô tả',
   'describe.withAmounts': "Ghi kèm số lượng",
+  'describe.assumed': "Số lượng ước chừng, hãy kiểm tra",
   'describe.placeholder': '2 quả trứng, 1 quả chuối và 200 g sữa chua',
   'describe.find': 'Tìm các món',
   'describe.speak': 'Nói',

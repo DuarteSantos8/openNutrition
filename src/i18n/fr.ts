@@ -404,6 +404,7 @@ const fr: Record<MessageKey, string> = {
   'describe.title': 'Décris ton repas',
   'describe.short': 'Décrire',
   'describe.withAmounts': "Ajouter avec les quantités",
+  'describe.assumed': "Quantité supposée, à vérifier",
   'describe.placeholder': '2 œufs, une banane et 200 g de skyr',
   'describe.find': 'Trouver les aliments',
   'describe.speak': 'Le dire',

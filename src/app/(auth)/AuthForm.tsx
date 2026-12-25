@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useState, useSyncExternalStore } from 'react'
-import { useT } from '@/i18n/client'
+import { useLocaleLost, useLocaleReady, useT } from '@/i18n/client'
 import { api, ApiError, useApi } from '@/lib/client/api'
 import { passkeyCancelled, passkeysSupported, signInWithPasskey, signUpWithPasskey } from '@/lib/client/passkey'
 import { Mark } from '@/components/Logo'
@@ -19,6 +19,8 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     () => 'en',
   )
   const t = useT(locale)
+  const ready = useLocaleReady(locale)
+  const lost = useLocaleLost(locale)
   const router = useRouter()
   const params = useSearchParams()
   const [email, setEmail] = useState('')
@@ -118,7 +120,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   }
 
   return (
-    <main className="app" style={{ maxWidth: 420, paddingTop: 'calc(var(--sat) + 10vh)' }}>
+    <main className="app" style={{ visibility: ready || lost ? undefined : 'hidden', maxWidth: 420, paddingTop: 'calc(var(--sat) + 10vh)' }}>
       <div className="flex flex-col items-center text-center mb-8">
         <Mark size={64} />
         <h1 className="mt-4 text-[1.75rem] font-bold tracking-tight">{mode === 'login' ? t('auth.welcome') : t('auth.create')}</h1>

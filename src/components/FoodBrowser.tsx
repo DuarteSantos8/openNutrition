@@ -153,7 +153,7 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
         </div>
       )}
 
-      {typed && !multi && (
+      {typed?.parts && !multi && (
         <button type="button" className="sect-b mb-3 lrow tap w-full" onClick={() => setDescribing(dq)}>
           <span className="lrow-i" style={{ '--tint': 'var(--pink, #ff375f)' } as React.CSSProperties}><Icon name="pencil" /></span>
           <span className="lrow-m"><span className="lrow-t">{t('describe.withAmounts')}</span><span className="lrow-s">{typed.parts.join(' · ')}</span></span>

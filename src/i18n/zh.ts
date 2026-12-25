@@ -406,6 +406,7 @@ const zh: Record<MessageKey, string> = {
   'describe.title': '描述你的一餐',
   'describe.short': '描述',
   'describe.withAmounts': "连同份量一起记录",
+  'describe.assumed': "份量为默认值，请核对",
   'describe.placeholder': '2 个鸡蛋、1 根香蕉和 200 g skyr',
   'describe.find': '找到这些食物',
   'describe.speak': '说出来',

@@ -1,6 +1,6 @@
 // What someone typed about a meal, taken apart without a search and without AI. Used by the server and by the
 // search field, which offers to log "2 eggs and toast" as what it is.
-import { parseIngredientLine } from './import/recipe'
+import { onlyAmount, parseIngredientLine } from './import/recipe'
 
 /** "2 eggs, a banana and 200 g skyr" -> ["2 eggs", "a banana", "200 g skyr"] (and the same words in the other app languages). */
 // "com" is Portuguese for "with" but also unaccented Vietnamese "cơm" (rice), so Vietnamese gets its own list
@@ -14,6 +14,12 @@ const SEPARATOR_ZH = /\n|;|；|,(?!\d)|，|、|。|以及|还有|還有|外加|[
 // The same in Traditional characters: 和麵 (dough) and 和風.
 const ZH_KEEP = /和牛(?!奶)|和面(?!包|粉|团|条|筋|饼|食|糊|酱)|和麵(?!包|粉|團|條|筋|餅|食|糊|醬)|和[风風]/g
 const isChinese = (locale?: string) => !!locale && /^zh(-|$)/i.test(locale)
+/** "milk, 1 cup" is one food with its amount behind it. */
+function amountAfter(parts: string[], part: string): string[] {
+  const last = parts.at(-1)
+  if (last && onlyAmount(parseIngredientLine(part)) && parseIngredientLine(last).amount === null) return [...parts.slice(0, -1), `${part} ${last}`]
+  return [...parts, part]
+}
 export function splitMeal(text: string, locale?: string): string[] {
   if (isChinese(locale)) {
     const keep: string[] = []
@@ -22,29 +28,38 @@ export function splitMeal(text: string, locale?: string): string[] {
       .split(SEPARATOR_ZH)
       .map((s) => s.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[Number(i)]).trim())
       .filter((s) => s.length >= 1)
+      .reduce(amountAfter, [])
       .slice(0, 20)
   }
   return text
     .split(locale === 'vi' ? SEPARATOR_VI : SEPARATOR)
     .map((s) => s.trim())
     .filter((s) => s.length >= 2)
+    .reduce(amountAfter, [])
     .slice(0, 20)
 }
 
-/** A search that says more than a food's name: its foods, and the plain name to search for. */
 export interface TypedMeal {
-  parts: string[]
-  /** "200 g rice" is a search for rice. Not for a bare number: "7 up" is a name. */
+  /** its foods, to log as they stand; null when it is not clear enough for that */
+  parts: string[] | null
+  /** the plain name to search for: "200 g rice" is a search for rice */
   search: string
 }
+
+// names that begin with a number or with something that looks like an amount
+const NAME = /^\s*(?:\d+(?:[.,]\d+)?\s*%|\d+\s*(?:up|in|grains?|korn|seeds?|guys|musketeers|layer|minute|cheese|formaggi|fromages|quesos|queijos)\b|\d+\s*(?:cup|minute|pot)\s+(?:noodles?|ramen|soup)\b)/i
+const HAS_NUMBER = /\d|[½⅓⅔¼¾⅛]|[一二两兩三四五六七八九十半]/
 
 /** "2 eggs and toast", "200 g rice": something with an amount in it, or null for an ordinary search. */
 export function typedMeal(text: string, locale?: string): TypedMeal | null {
   const parts = splitMeal(text, locale)
   const read = parts.map(parseIngredientLine)
-  // "2% milk" is a kind of milk; "7 up" and a number still being typed are not amounts of something either
-  const counted = read.some((p) => p.amount !== null && p.amount > 0 && p.food.length >= (/[㐀-鿿豈-﫿]/.test(p.food) ? 1 : 3) && !/^\s*\d+(?:[.,]\d+)?\s*%/.test(p.line))
-  if (!counted) return null
-  const one = read.length === 1 ? read[0] : null
-  return { parts, search: one && (one.unit || one.slices) ? one.food : text }
+  const counted = (p: (typeof read)[number]) => p.amount !== null && p.amount > 0 && !onlyAmount(p) && p.food.length >= (/[㐀-鿿豈-﫿]/.test(p.food) ? 1 : 2) && !NAME.test(p.line)
+  // a number word alone is no sign of an amount: "one pot pasta", "half fat milk", "media luna", "un café con leche"
+  if (!read.some((p) => counted(p) && HAS_NUMBER.test(p.line))) return null
+  if (read.length === 1) return { parts, search: read[0].unit || read[0].slices ? read[0].food : text }
+  // "200 g mac and cheese", "200 g arroz con pollo": one dish or two foods, nobody can tell from here. The plain search it is
+  const whole = parseIngredientLine(text)
+  if (read.slice(1).every((p) => p.amount === null) && read[0].unit && !/[,;，；、\n]/.test(text)) return { parts: null, search: whole.food || text }
+  return { parts, search: text }
 }
