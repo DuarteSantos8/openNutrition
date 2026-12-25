@@ -178,8 +178,8 @@ export function enqueue(op: Op): unknown {
 function synthetic(op: Op) {
   const p = op.preview
   if (p?.kind === 'entry') return { queued: true, entry: pendingEntry(op.id, p) }
-  // enough for Undo
-  if (p?.kind === 'duplicate') return { queued: true, entry: { id: PENDING + op.id } }
+  // enough for Undo, also of a copied day or meal: once it has arrived, that takes back each of its entries
+  if (p?.kind === 'duplicate' || op.path === '/api/v1/diary/copy') return { queued: true, entry: { id: PENDING + op.id } }
   return { queued: true }
 }
 

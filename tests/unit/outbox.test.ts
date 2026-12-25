@@ -207,3 +207,38 @@ describe('the answer got lost on the way', () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe('a day or meal copied offline', () => {
+  const copy = () => enqueue(op({ path: '/api/v1/diary/copy', body: { fromDate: '2026-04-30', toDate: '2026-05-01' } })) as { queued: boolean; entry: { id: string } }
+  const undo = (id: string) => enqueue(op({ method: 'DELETE', path: `/api/v1/diary/entries/${encodeURIComponent(id)}` }))
+
+  it('Undo while it waits: it is never sent', () => {
+    const a = copy()
+    const b = copy()
+    undo(a.entry.id)
+    expect(pendingOps().map((o) => `pending:${o.id}`)).toEqual([b.entry.id])
+  })
+
+  it('Undo after it has arrived takes back all of it, and nothing when there was nothing to copy', async () => {
+    const { flush } = await import('@/lib/client/outbox')
+    const calls: string[] = []
+    let entries = [{ id: 'srv-1' }, { id: 'srv-2' }, { id: 'srv-3' }]
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      const path = String(url).replace(/^https?:\/\/[^/]+/, '')
+      calls.push(`${init.method} ${path.replace('/api/v1/diary/', '')}`)
+      return new Response(JSON.stringify(path.endsWith('/copy') ? { entries } : { ok: true }), { status: path.endsWith('/copy') ? 201 : 200 })
+    }))
+    const a = copy()
+    await flush(true)
+    undo(a.entry.id)
+    await flush(true)
+    expect(calls).toEqual(['POST copy', 'DELETE entries/srv-1', 'DELETE entries/srv-2', 'DELETE entries/srv-3'])
+    entries = []
+    const b = copy()
+    await flush(true)
+    undo(b.entry.id)
+    await flush(true)
+    expect(calls).toHaveLength(5)
+    expect(pendingOps()).toHaveLength(0)
+  })
+})
