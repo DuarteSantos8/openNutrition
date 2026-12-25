@@ -114,6 +114,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - The diary on an Android phone opens faster.
 
 **Fixed**
+- On a slow connection the app no longer starts in English for a moment when yours is another language, and it changes over by itself when the language could not be loaded at first.
 - A setting you change right before leaving the page is kept, and "Keep editing" always brings back the right form.
 - A saved meal can be logged again after one of its foods or recipes was deleted. Its numbers were still there all along.
 - The tutorials wait until you really logged, saved or added something, and end where you find it. The app tour is shorter.

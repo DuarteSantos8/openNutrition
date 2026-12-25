@@ -6,7 +6,7 @@ import { DiaryNotOpen } from './RestoreBackup'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { loadLocale, translator, type T } from '@/i18n'
-import { useLocaleReady } from '@/i18n/client'
+import { useLocaleLost, useLocaleReady } from '@/i18n/client'
 import { api, ApiError, askAhead, invalidate } from '@/lib/client/api'
 import { onOutbox, setOutboxUser } from '@/lib/client/outbox'
 import { toast } from './ui'
@@ -128,8 +128,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // (after a switch in Settings the old language stays on screen until the new one is there)
   const ready = useLocaleReady(locale)
   const [shown, setShown] = useState<string | null>(null)
-  if (ready && shown !== locale) setShown(locale)
-  const tLocale = ready ? locale : shown
+  // (before the account is there, `locale` is only a guess and counts for nothing)
+  if (user && ready && shown !== locale) setShown(locale)
+  // (and when it cannot be fetched at all, the app opens in English instead of not at all)
+  const lost = useLocaleLost(locale)
+  const tLocale = ready ? locale : (shown ?? (lost ? 'en' : null))
   const value = useMemo(() => {
     if (!user || !tLocale) return null
     return { user, setUser, t: translator(tLocale), fmt: makeFormat({ locale: user.locale, energyUnit: user.energyUnit, unitSystem: user.unitSystem }) }
