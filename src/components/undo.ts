@@ -7,7 +7,7 @@ import { errorText, toast } from './ui'
 export type Logged = { entry?: { id: string; recipeId?: string | null }; entries?: { id: string }[]; queued?: boolean }
 
 /** Food went into the diary or out of it: the day, the lists, and the last portion the search shows. */
-export const foodChanged = () => invalidate('/api/v1/diary/', '/api/v1/foods/recent', '/api/v1/foods/frequent', '/api/v1/foods?', '/api/v1/favourites', '/api/v1/analytics/')
+export const foodChanged = () => invalidate('/api/v1/diary/', '/api/v1/foods/recent', '/api/v1/foods/frequent', '/api/v1/foods?', '/api/v1/favourites', '/api/v1/recipes', '/api/v1/analytics/')
 
 /** After anything that puts food into the diary: a tap by accident goes away again with one tap on Undo. */
 export function undoToast(answers: Logged[], text: string, t: T) {

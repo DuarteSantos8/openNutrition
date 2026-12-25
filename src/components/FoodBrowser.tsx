@@ -15,7 +15,7 @@ import { FoodSheet, logLast, sheetFoodFromFood, type SheetFood } from './FoodShe
 import Icon from './Icon'
 import { OnlineSearch } from './OnlineSearch'
 import { foodChanged, undoToast, type Logged } from './undo'
-import { OwnResults, RecipeRow, Recipes, SavedMeals, useOwnHits, useOwnLists, useRecentRecipes } from './OwnMeals'
+import { OwnResults, RecipeRow, Recipes, SavedMeals, useOwnHits, useOwnLists, type RecipeDto } from './OwnMeals'
 import { mergeRecent } from '@/lib/client/recent'
 import { Empty, ErrorBox, Segmented, Sheet, Skeleton, toast, errorText, Tip } from './ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
@@ -58,10 +58,9 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
   }
   const done = useRef(false)
   const favs = useApi<{ items: Food[] }>('/api/v1/favourites')
-  // nothing eaten yet: no list to sort or pick from, so the foods to start with move up instead
-  const recent = useApi<{ items: Food[] }>(view === 'recent' ? '/api/v1/foods/recent' : null)
-  const cooked = useRecentRecipes(mode === 'log' && view === 'recent')
-  const nothingYet = recent.data?.items.length === 0 && !cooked.loading && !cooked.recipes.length
+  // no food eaten yet: nothing to sort or pick from, so what is there (or the foods to start with) moves up
+  const recent = useApi<{ items: Food[]; recipes?: RecipeDto[] }>(view === 'recent' ? '/api/v1/foods/recent' : null)
+  const nothingYet = recent.data?.items.length === 0
   const often = oftenKept && !nothingYet
   const favIds = new Set(favs.data?.items.map((f) => f.id))
   const dq = useDebounced(q.trim(), 220)
@@ -182,7 +181,6 @@ export function FoodBrowser({ mode, date, meal }: { mode: 'log' | 'browse'; date
               key={often ? 'often' : 'latest'}
               path={often ? `/api/v1/foods/frequent?today=${localISO()}${mode === 'log' && meal !== 'drinks' ? `&meal=${meal}` : ''}` : '/api/v1/foods/recent'}
               favIds={favIds}
-              cooked={often ? undefined : cooked}
               recipeRow={(r) => <RecipeRow key={r.id} r={r} date={date} meal={meal} recent onPick={(food) => setSelected({ food, kind: 'recipe' })} />}
               tip={<Tip id="swipe-food" icon="plus">{t('tip.swipeFood')}</Tip>}
               action={
@@ -380,7 +378,7 @@ function MoreFoods({ path, last, onMore, onPick, onQuick, pickedIds, showDensity
   )
 }
 
-function FoodList({ path, empty, icon, onPick, onQuick, action, tip, favIds, pickedIds, cooked, recipeRow }: { path: string; cooked?: ReturnType<typeof useRecentRecipes>; recipeRow?: (r: ReturnType<typeof useRecentRecipes>['recipes'][number]) => React.ReactNode; tip?: React.ReactNode; empty: string; icon: string; onPick: (f: Food) => void; onQuick?: (f: Food) => void; action?: React.ReactNode; favIds?: Set<string>; pickedIds?: Set<string> | null }) {
+function FoodList({ path, empty, icon, onPick, onQuick, action, tip, favIds, pickedIds, recipeRow }: { path: string; recipeRow?: (r: RecipeDto) => React.ReactNode; tip?: React.ReactNode; empty: string; icon: string; onPick: (f: Food) => void; onQuick?: (f: Food) => void; action?: React.ReactNode; favIds?: Set<string>; pickedIds?: Set<string> | null }) {
   const { t } = useApp()
   async function toggleFav(f: Food) {
     const on = !favIds?.has(f.id)
@@ -392,20 +390,21 @@ function FoodList({ path, empty, icon, onPick, onQuick, action, tip, favIds, pic
       toast(errorText(e, t), true)
     }
   }
-  const r = useApi<{ items: Food[] }>(path)
+  const r = useApi<{ items: Food[]; recipes?: RecipeDto[] }>(path)
   if (r.error) return <ErrorBox error={r.error} onRetry={r.reload} t={t} />
-  if (!r.data || cooked?.loading) return <><Skeleton h={56} /><Skeleton h={56} /></>
+  if (!r.data) return <><Skeleton h={56} /><Skeleton h={56} /></>
   // several are ticked at once: that is for foods
-  const rows = mergeRecent(r.data.items, pickedIds ? [] : (cooked?.recipes ?? []))
+  const rows = mergeRecent(r.data.items, pickedIds || !recipeRow ? [] : (r.data.recipes ?? []))
+  const firstFood = rows.findIndex((x) => x.food)
   if (!rows.length) return <Empty icon={icon} title={empty} action={action} />
   // swipe: toward the end logs it again (recent foods), toward the start (un)marks a favourite
   return (
     <>
     <section className="sect-b">
-      {rows.map(({ food: f, recipe }, idx) => recipe ? recipeRow?.(recipe) : (
+      {rows.map(({ food: f, recipe }, idx) => recipe ? recipeRow!(recipe) : (
         <SwipeRow
           key={f.id}
-          peek={idx === 0 && onQuick ? 'food' : undefined}
+          peek={idx === firstFood && onQuick ? 'food' : undefined}
           onCopy={onQuick && f.last ? () => onQuick(f) : undefined}
           copyIcon="plus"
           copyLabel={t('add.logShort')}
@@ -419,7 +418,7 @@ function FoodList({ path, empty, icon, onPick, onQuick, action, tip, favIds, pic
       ))}
     </section>
     {/* under the foods: they are what this screen is opened for */}
-    {tip && <div className="mt-3">{tip}</div>}
+    {tip && firstFood >= 0 && <div className="mt-3">{tip}</div>}
     </>
   )
 }

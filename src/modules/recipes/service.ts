@@ -1,6 +1,6 @@
 // Recipes: nutrition calculated from ingredients, never typed in.
 
-import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, max } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
 import { diaryEntries, recipeIngredients, recipes, type FoodSnapshot } from '@/db/schema'
@@ -109,8 +109,21 @@ export async function getOwnRecipe(db: Db, userId: string, id: string): Promise<
   return { recipe, ingredients }
 }
 
-export async function listRecipes(db: Db, userId: string) {
-  const rs = await db.select().from(recipes).where(eq(recipes.userId, userId)).orderBy(desc(recipes.updatedAt))
+/** The recipes eaten lately, as many at most as there are recent foods: they stand in the same list. */
+export async function recentRecipes(db: Db, userId: string, limit = 20) {
+  const ids = await db
+    .select({ id: diaryEntries.recipeId })
+    .from(diaryEntries)
+    .where(and(eq(diaryEntries.userId, userId), isNotNull(diaryEntries.recipeId)))
+    .groupBy(diaryEntries.recipeId)
+    .orderBy(desc(max(diaryEntries.createdAt)))
+    .limit(limit)
+  return ids.length ? listRecipes(db, userId, ids.map((r) => r.id!)) : []
+}
+
+/** For lists: the ingredients by name. What each is made of comes with the recipe itself (a hundred recipes were 600 kB with it). */
+export async function listRecipes(db: Db, userId: string, ids?: string[]) {
+  const rs = await db.select().from(recipes).where(and(eq(recipes.userId, userId), ids && inArray(recipes.id, ids))).orderBy(desc(recipes.updatedAt))
   if (!rs.length) return []
   const ings = await db.select().from(recipeIngredients).where(inArray(recipeIngredients.recipeId, rs.map((r) => r.id)))
   // how much of each was logged last, so half a portion again is one tap
@@ -124,7 +137,8 @@ export async function listRecipes(db: Db, userId: string) {
     const own = ings.filter((i) => i.recipeId === r.id).sort((a, b) => a.position - b.position)
     const l = lastOf.get(r.id)
     const last = l && { amount: l.amount, unit: l.unit }
-    return { ...recipeDto(r, own), ...(last && canLog(r, own, last) ? { last } : {}), ...(l ? { lastAt: l.createdAt.getTime() } : {}) }
+    const { ingredients, ...dto } = recipeDto(r, own)
+    return { ...dto, ingredients: ingredients.map(({ snapshot: _s, ...i }) => i), ...(last && canLog(r, own, last) ? { last } : {}), ...(l ? { lastAt: l.createdAt.getTime() } : {}) }
   })
 }
 

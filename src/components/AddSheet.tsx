@@ -5,12 +5,12 @@ import { unitWord } from '@/components/units'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
 import Icon from './Icon'
-import { undoToast, type Logged } from './undo'
+import { foodChanged, undoToast, type Logged } from './undo'
 import { useApp } from './AppProvider'
 import { DrinkSheet, quickWater } from './DrinkSheet'
 import { FoodSheet, logLast, onceAtATime, sheetFoodFromFood, type SheetFood } from './FoodSheet'
 import { FoodRow } from './FoodRow'
-import { RecipeRow, useRecentRecipes } from './OwnMeals'
+import { RecipeRow, type RecipeDto } from './OwnMeals'
 import { DatePill, NumberInput, onEnter, Sheet, toast, errorText } from './ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { foodWaiting } from '@/lib/client/outbox'
@@ -56,9 +56,8 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
     }
   }
   const stack = useApi<{ items: StackItem[] }>(open ? `/api/v1/stack?date=${d}` : null)
-  const recent = useApi<{ items: Food[] }>(open ? '/api/v1/foods/recent' : null)
-  const cooked = useRecentRecipes(open)
-  const again = recent.data && !cooked.loading ? mergeRecent(recent.data.items, cooked.recipes).slice(0, 4) : []
+  const recent = useApi<{ items: Food[]; recipes?: RecipeDto[] }>(open ? '/api/v1/foods/recent' : null)
+  const again = recent.data ? mergeRecent(recent.data.items, recent.data.recipes ?? []).slice(0, 4) : []
   const saved = useApi<{ items: { id: string; name: string; items: unknown[]; totals: Totals }[] }>(open ? '/api/v1/saved-meals' : null)
   const prev = useApi<{ meals: { entries: unknown[] }[] }>(open ? `/api/v1/diary/${addDays(d, -1)}` : null)
   // copying the day before onto a day that has food would put breakfast there twice
@@ -74,7 +73,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
   async function logMeal({ id, name, totals }: { id: string; name: string; totals: Totals }) {
     try {
       const r = await api<Logged>(`/api/v1/saved-meals/${id}/log`, { hint: { name, nutrients: totals.totals }, body: { date: d, mealSlot: m } })
-      invalidate('/api/v1/diary/', '/api/v1/analytics/', '/api/v1/foods/recent', '/api/v1/foods/frequent')
+      foodChanged()
       undoToast([r], t('add.logged', { name }), t)
     } catch (e) {
       toast(errorText(e, t), true)
@@ -83,7 +82,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
   const repeatYesterday = () => onceAtATime(`copy ${d} `, async () => {
     try {
       const r = await api<Logged>('/api/v1/diary/copy', { body: { fromDate: addDays(d, -1), toDate: d } })
-      invalidate('/api/v1/diary/', '/api/v1/analytics/')
+      foodChanged()
       onClose()
       undoToast([r], r.queued ? t('sync.pending') : t('meal.copied', { n: r.entries?.length ?? 0 }), t)
     } catch (e) {

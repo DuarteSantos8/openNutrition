@@ -38,6 +38,7 @@ describe('translations', () => {
     const say = (l: string, n: number | string) => translator(l)('dash.entries', { n })
     expect([say('en', 1), say('en', 2), say('en', 0), say('de', 1), say('de', '1'), say('de', 21), say('fr', 1), say('zh-Hans', 1)]).toEqual(['1 entry', '2 entries', '0 entries', '1 Eintrag', '1 Eintrag', '21 Einträge', '1 entrée', '1 个记录项'])
     expect(translator('de')('import.summary', { n: 1, days: 1, w: 0, from: 'a', to: 'b' })).toBe('1 Eintrag an 1 Tag und 0 Wägungen, a bis b.')
+    expect([translator('fr')('dash.entries', { n: 0 }), translator('es')('dash.entries', { n: 0 })]).toEqual(['0 entrée', '0 entradas'])
     // every choice is complete and picks by a value the text also shows
     for (const [lang, pack] of Object.entries({ en, ...PACKS }))
       for (const [k, v] of Object.entries(pack)) {

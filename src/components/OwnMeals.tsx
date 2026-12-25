@@ -10,14 +10,14 @@ import Icon from './Icon'
 import { Macros } from './Macros'
 import { TagField, useKnownTags } from './TagField'
 import { Empty, ErrorBox, Sheet, Skeleton, toast, errorText } from './ui'
-import { undoToast, type Logged } from './undo'
+import { foodChanged, undoToast, type Logged } from './undo'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { localISO } from '@/lib/client/format'
 import { searchOwn } from '@/lib/ownSearch'
 import { addTags, hasTag, tagKey, tagsIn } from '@/lib/tags'
 import type { Food, Totals } from '@/lib/client/types'
 
-interface RecipeDto {
+export interface RecipeDto {
   id: string
   name: string
   servings: number
@@ -70,7 +70,8 @@ export function RecipeRow({ r, date, meal, onPick, recent }: { r: RecipeDto; dat
   const log = () => onceAtATime(r.id, async () => {
     try {
       const made = await api<Logged>('/api/v1/diary/entries', { hint: { name: r.name, nutrients: p.nutrients }, body: { date, mealSlot: meal, recipeId: r.id, ...again, sourceKind: 'recipe' } })
-      invalidate('/api/v1/diary/', '/api/v1/analytics/', '/api/v1/recipes')
+      foodChanged()
+      invalidate('/api/v1/recipes')
       undoToast([made], t('add.logged', { name: r.name }), t)
     } catch (e) {
       toast(errorText(e, t), true)
@@ -87,7 +88,7 @@ export function RecipeRow({ r, date, meal, onPick, recent }: { r: RecipeDto; dat
         {recent && (
           <span className="lrow-v num text-[0.9375rem]">
             {energy !== undefined ? fmt.energyNum(energy) : <span className="miss">?</span>}
-            <span className="block small dim truncate max-w-[110px]">{label}</span>
+            <span className="block small dim truncate max-w-[min(110px,26vw)]">{label}</span>
           </span>
         )}
       </button>
@@ -105,7 +106,7 @@ function MealRow({ m, date, meal, onEdit }: { m: SavedMealDto; date: string; mea
     setBusy(true)
     try {
       const r = await api<Logged>(`/api/v1/saved-meals/${m.id}/log`, { hint: { name: m.name, nutrients: m.totals.totals }, body: { date, mealSlot: meal } })
-      invalidate('/api/v1/diary/', '/api/v1/analytics/', '/api/v1/foods/recent', '/api/v1/foods/frequent')
+      foodChanged()
       undoToast([r], t('add.logged', { name: m.name }), t)
       router.push(date === localISO() ? '/' : `/?date=${date}`)
     } catch (e) {
@@ -233,12 +234,6 @@ export function SavedMeals({ date, meal }: { date: string; meal: string }) {
       <MealSheet meal={editing} onClose={() => setEditing(null)} />
     </>
   )
-}
-
-/** Recipes eaten before. `loading` until the device knows, so a list does not jump when they arrive. */
-export function useRecentRecipes(on: boolean) {
-  const r = useApi<{ items: RecipeDto[] }>(on ? '/api/v1/recipes' : null)
-  return { recipes: r.data?.items.filter((x) => x.lastAt) ?? [], loading: on && r.loading }
 }
 
 export interface OwnHits {

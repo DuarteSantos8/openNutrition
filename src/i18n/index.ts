@@ -68,7 +68,8 @@ export function translator(locale: string): T {
   return (key, vars) => {
     let s = d[key] ?? en[key] ?? key
     // {n|entry|entries}: the first word for exactly one, else the second
-    if (vars) s = s.replace(/\{(\w+)\|([^|{}]*)\|([^|{}]*)\}/g, (_, k: string, one: string, many: string) => (String(vars[k]) === '1' ? one : many))
+    // (French counts nothing as one, too)
+    if (vars) s = s.replace(/\{(\w+)\|([^|{}]*)\|([^|{}]*)\}/g, (_, k: string, one: string, many: string) => (String(vars[k]) === '1' || (locale === 'fr' && String(vars[k]) === '0') ? one : many))
     if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v))
     return s
   }

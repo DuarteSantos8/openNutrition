@@ -33,7 +33,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - "Usually with" no longer offers what you already had today in another meal.
 - A recipe remembers how much of it you logged last: half a portion again is one tap on +.
 - One entry is "1 entry", no longer "1 entries", in every language that makes a difference.
-- Recipes you ate lately stand among your recent foods, also in the + sheet.
+- When you add food, recipes you ate lately stand among the recent foods, also in the + sheet.
 - Latte is one of the drinks now, and every drink starts at its own usual size.
 - A saved meal suggests a name from what is in it, and the message says where to find it.
 - Foods by category: one short list in your language, and inside each one what you eat comes first, then everyday foods. Fruit starts with apples and bananas now.
