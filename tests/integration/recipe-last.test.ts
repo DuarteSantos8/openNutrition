@@ -31,14 +31,14 @@ it('the last amount logged, gone with its entry, and never one the recipe cannot
   }
   expect(await last()).toBeUndefined()
   await log(0.5, 'serving:portion')
-  expect(await last()).toEqual({ amount: 0.5, unit: 'serving:portion' })
+  expect(await last()).toEqual({ amount: 0.5, unit: 'serving:portion', mealSlot: 'lunch' })
   const grams = await log(300, 'g')
-  expect(await last()).toEqual({ amount: 300, unit: 'g' })
+  expect(await last()).toEqual({ amount: 300, unit: 'g', mealSlot: 'lunch' })
   // an ingredient without a weight: the recipe has none either, and grams of it cannot be logged
   await call(putRecipe, 'PUT', `/api/v1/recipes/${id}`, { cookie: alice.cookie, params: { id }, body: { ...body, ingredients: [...body.ingredients, { foodId: broth, amount: 200, unit: 'ml' }] } })
   expect(await last()).toBeUndefined()
   await call(remove, 'DELETE', `/api/v1/diary/entries/${grams}`, { cookie: alice.cookie, params: { id: grams } })
-  expect(await last()).toEqual({ amount: 0.5, unit: 'serving:portion' })
+  expect(await last()).toEqual({ amount: 0.5, unit: 'serving:portion', mealSlot: 'lunch' })
   // foods and recipes say when, in the same clock, so one list can show both in order
   const now = Date.now()
   const lunch = await call(addEntry, 'POST', '/api/v1/diary/entries', { cookie: alice.cookie, body: { date: '2026-12-02', mealSlot: 'lunch', sourceKind: 'search', foodId: f, amount: 80, unit: 'g' } })
