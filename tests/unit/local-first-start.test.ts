@@ -33,7 +33,10 @@ vi.mock('../../local/shims/fs', () => ({
 vi.mock('@electric-sql/pglite/opfs-ahp', () => ({ OpfsAhpFS: class { constructor(public name: string, public o: { maintainedPoolSize: number }) {} closeFs = async () => {} } }))
 // what it does has its own tests (local-pool-files)
 vi.mock('../../local/shims/poolFs', async (real) => ({ ...(await real<object>()), mend: async () => {} }))
+// these run on the private file system; IndexedDB has its own tests (idb-files)
 vi.mock('@electric-sql/pglite', () => ({
+  IdbFs: class {},
+  protocol: {},
   PGlite: class {
     waitReady: Promise<void>
     name = ''
