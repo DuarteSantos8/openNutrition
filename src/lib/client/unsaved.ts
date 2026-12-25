@@ -59,7 +59,7 @@ export function useUnsaved<T>(path: string, value: T | null) {
       window.setTimeout(() => {
         const d = leave.current
         if (here.current || done.current || !d) return
-        const offer = () => toast(t('recipe.notSaved'), false, { label: t('recipe.keepEditing'), run: () => resumeDraft(d, router.push), ms: 10_000 })
+        const offer = () => toast(t('recipe.notSaved'), false, { label: t('recipe.keepEditing'), run: () => resumeDraft(d, router.push), ms: 10_000, waits: true })
         if (saving.current) late.current = offer
         else offer()
       })
@@ -77,96 +77,130 @@ export function useUnsaved<T>(path: string, value: T | null) {
   }
 }
 
-/** One form in a sheet: `id` says what it is about, so an offer for one entry never touches another. */
-interface Sheeted<D> { id: string; value: D; job: Job<D> }
+/** Which form came first: an older one never clears away what a newer one offers. */
+let tick = 0
+/**
+ * What a sheet offers back. `id` is the thing it is about (an entry, a plan), null for something new; `born`
+ * is the form it was typed in. The message waits while a sheet is open, see Toaster.
+ */
+interface Offer { id: string | null; owner: unknown; born: number; value?: unknown; toast: number }
+let offers: Offer[] = []
+const drop = (which: (o: Offer) => boolean) => {
+  const out = offers.filter(which)
+  offers = offers.filter((o) => !out.includes(o))
+  out.forEach((o) => dismissToast(o.toast))
+}
+/** Deleted, or saved some other way: nothing is left to go back to. `born`: only what is no newer than that form. */
+export const forgetDrafts = (id: string, born = Infinity) => drop((o) => o.id === id && o.born <= born)
+
+/** One message per thing: a newer form about the same replaces the older, never the other way round. */
+export function offerBack(o: Omit<Offer, 'toast'>, text: string, label: string, run: () => void) {
+  if (o.id !== null) {
+    const same = offers.filter((x) => x.id === o.id && x.owner === o.owner)
+    if (same.some((x) => x.born > o.born)) return
+    drop((x) => same.includes(x))
+  }
+  const mine: Offer = { ...o, toast: 0 }
+  mine.toast = toast(text, false, { label, ms: 10_000, waits: true, run: () => {
+    offers = offers.filter((x) => x !== mine)
+    run()
+  } })
+  offers.push(mine)
+}
+export const formBorn = () => ++tick
+/** "Rice · Not saved yet": with more than one thing open it has to say which. */
+export const unsavedText = (name: string | undefined, text: string) => {
+  const n = name?.trim().replace(/\s+/g, ' ')
+  return n ? `${n.length > 28 ? n.slice(0, 27).trimEnd() + '…' : n} · ${text}` : text
+}
+
+interface Sheeted<D> { id: string | null; name?: string; value: D; job: Job<D> }
 /** `late`: closed while its save was still on the way; what to offer if that save fails */
-interface Job<D> { saving: boolean; late: ((d?: D) => void) | null }
+interface Job<D> { born: number; saving: D | true | null; late: ((d?: D) => void) | null }
 
 /**
- * The same for a sheet: closed beside it, by a swipe or the back button, what was typed is offered back.
+ * The same for a sheet: closed beside it, by a swipe or Android's back button, what was typed is offered back.
  * The form inside hands over what would be lost (`useKeep`) and starts with `start`; `again` belongs into
  * its key. The offer goes away once that very thing was saved or deleted, and with the page.
  */
 export function useSheetDraft<D>(reopen?: () => void) {
   const { t } = useApp()
   const live = useRef<Sheeted<D> | null>(null)
-  const offered = useRef<{ id: string; toast: number } | null>(null)
-  const closing = useRef(false)
   const here = useRef(false)
+  const [owner] = useState(() => ({}))
   const [start, setStart] = useState<D | null>(null)
   const [again, setAgain] = useState(0)
-  const forget = useCallback((id?: string) => {
-    if (!offered.current || (id !== undefined && offered.current.id !== id)) return
-    dismissToast(offered.current.toast)
-    offered.current = null
-  }, [])
   useEffect(() => {
     here.current = true
     return () => {
       here.current = false
-      forget()
+      drop((o) => o.owner === owner)
     }
-  }, [forget])
+  }, [owner])
   const keep = useCallback((d: Sheeted<D> | null) => void (live.current = d), [])
-  /** the form is gone: by `offer`, or because its thing was saved, deleted or corrected elsewhere */
-  const gone = useCallback((id: string, job: Job<D>) => {
-    if (!closing.current) forget(id)
-    closing.current = false
+  const gone = useCallback((job: Job<D>) => {
     // the next form may have moved in already
     if (live.current?.job === job) live.current = null
     setStart(null)
-  }, [forget])
+  }, [])
+  /** saved: what an older form had left over about the same is out of date, or was typed once more */
+  const saved = useCallback((id: string | null, job: Job<D>) => {
+    const text = JSON.stringify(job.saving)
+    drop((o) => o.owner === owner && o.id === id && o.born < job.born && (id !== null || JSON.stringify(o.value) === text))
+  }, [owner])
   function offer() {
     const d = live.current
-    closing.current = true
     live.current = null
     if (!d || !reopen) return
     const show = (value: D = d.value) => {
       if (!here.current) return
-      forget()
-      const run = () => {
-        offered.current = null
+      offerBack({ id: d.id, owner, born: d.job.born, value }, unsavedText(d.name, t('recipe.notSaved')), t('recipe.keepEditing'), () => {
         setStart(value)
         setAgain((n) => n + 1)
         reopen()
-      }
-      offered.current = { id: d.id, toast: toast(t('recipe.notSaved'), false, { label: t('recipe.keepEditing'), run, ms: 10_000 }) }
+      })
     }
     if (d.job.saving) d.job.late = show
     else show()
   }
-  return { start, again, keep, gone, forget, offer }
+  return { start, again, keep, gone, saved, offer }
 }
 export type SheetDraft<D> = ReturnType<typeof useSheetDraft<D>>
 
-/** In the form inside: `value` is what would be lost right now, null when nothing would. */
-export function useKeep<D>(id: string, value: D | null, { keep, gone, forget }: SheetDraft<D>) {
-  const job = useRef<Job<D>>({ saving: false, late: null })
+/** In the form inside: `value` is what would be lost right now, null when nothing would; `id` null for something new. */
+export function useKeep<D>(id: string | null, name: string | undefined, value: D | null, { keep, gone, saved }: SheetDraft<D>) {
+  const job = useRef<Job<D>>({ born: 0, saving: null, late: null })
+  const now = useRef(value)
   const here = useRef(false)
-  useEffect(() => keep(value === null ? null : { id, value, job: job.current }))
+  useEffect(() => {
+    now.current = value
+    keep(value === null ? null : { id, name, value, job: job.current })
+  })
   useEffect(() => {
     here.current = true
     const mine = job.current
+    mine.born ||= formBorn()
     return () => {
       here.current = false
       // a moment later: the development build takes every form out and in again once
       window.setTimeout(() => {
-        if (!here.current) gone(id, mine)
+        if (!here.current) gone(mine)
       })
     }
-  }, [gone, id])
+  }, [gone])
+  const end = () => void Object.assign(job.current, { saving: null, late: null })
   return {
     /** the form is still the one on screen: a save that took long must not close the next one */
     here: () => here.current,
-    start: () => void (job.current.saving = true),
+    start: () => void (job.current.saving = now.current ?? true),
     saved: () => {
-      Object.assign(job.current, { saving: false, late: null })
-      forget(id)
+      saved(id, job.current)
+      end()
     },
     /** `left`: what is still not saved, when a part of it was */
     failed: (left?: D) => {
       const { late } = job.current
-      Object.assign(job.current, { saving: false, late: null })
+      end()
       late?.(left)
     },
   }

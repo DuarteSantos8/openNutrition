@@ -8,7 +8,8 @@ import { DELETE as remove } from '@/app/api/v1/diary/entries/[id]/route'
 import { GET as day } from '@/app/api/v1/diary/[date]/route'
 import { POST as saveMeal } from '@/app/api/v1/saved-meals/route'
 import { POST as logMeal } from '@/app/api/v1/saved-meals/[id]/log/route'
-import { diaryEntries, foods } from '@/db/schema'
+import { POST as makeRecipe } from '@/app/api/v1/recipes/route'
+import { diaryEntries, foods, recipes } from '@/db/schema'
 import { againBody } from '@/components/undo'
 import type { Entry } from '@/lib/client/types'
 
@@ -66,6 +67,20 @@ describe('undo of a deleted entry', () => {
     // somebody else's saved meal is not linked
     const other = (await post(addEntry, '/api/v1/diary/entries', { ...againBody(planned), foodId: null }, bob)).entry
     expect(other.savedMealId).toBeNull()
+  })
+  it('a saved meal is logged with its numbers, also when a food or a recipe in it is gone', async () => {
+    const date = '2026-12-14'
+    const oats = await food('Gone oats')
+    const milk = await food('Kept milk')
+    const { recipe } = await post(makeRecipe as never, '/api/v1/recipes', { name: 'Gone soup', servings: 1, ingredients: [{ foodId: milk.id, amount: 100, unit: 'g' }] })
+    const made = [await log({ date, foodId: oats.id, amount: 50, unit: 'g' }), await log({ date, foodId: milk.id, amount: 200, unit: 'g' }), await log({ date, recipeId: recipe.id, amount: 1, unit: 'serving' })]
+    const { meal } = await post(saveMeal as never, '/api/v1/saved-meals', { name: 'Gone breakfast', entryIds: made.map((e) => e.id) })
+    await h.db.delete(foods).where(eq(foods.id, oats.id))
+    await h.db.delete(recipes).where(eq(recipes.id, recipe.id))
+    await post(logMeal as never, `/api/v1/saved-meals/${meal.id}/log`, { date: '2026-12-15', mealSlot: 'lunch' }, alice, { id: meal.id })
+    const again = await lunch('2026-12-15')
+    expect(again.map((e) => [e.name, e.amount, e.nutrients])).toEqual(made.map((e) => [e.name, e.amount, e.nutrients]))
+    expect(again.map((e) => [e.foodId, e.recipeId])).toEqual([[null, null], [milk.id, null], [null, null]])
   })
   it('comes back when the food is gone, and typed by hand or measured in ml', async () => {
     const date = '2026-12-12'

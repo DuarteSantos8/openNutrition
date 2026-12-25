@@ -140,6 +140,7 @@ test('the recipe tutorial waits for amounts and more ingredients, and goes back'
   const card = page.locator('.tour-card')
   for (const id of ['r-intro', 'r-name', 'r-servings', 'r-link']) {
     await step(id)
+    if (id === 'r-name') await page.locator('#r-name').fill('Tutorial rice')
     await card.getByRole('button', { name: 'Next' }).click()
   }
   await step('r-add')
@@ -241,8 +242,10 @@ test('an offer goes to the meal it came from, and is gone once that entry was sa
   await row('Rice cooked').click()
   await amount.fill('100')
   await page.keyboard.press('Escape')
-  // opened again by hand while the offer is there: the offer still brings the change
+  // opened again by hand meanwhile: the offer waits behind the sheet, and still brings the change
   await row('Rice cooked').click()
+  await expect(keep).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await keep.click()
   await expect(amount).toHaveValue('100')
   await page.keyboard.press('Escape')

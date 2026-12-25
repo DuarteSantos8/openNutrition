@@ -4,7 +4,9 @@
 import { takenUp, useResumed, useUnsaved } from '@/lib/client/unsaved'
 import { uuid } from '@/lib/client/uuid'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import { tourOpen } from '@/lib/client/tour'
+import { reducedMotion } from '@/lib/client/display'
 import { useApp } from '@/components/AppProvider'
 import { FoodPicker } from '@/components/FoodPicker'
 import { TagField, useKnownTags } from '@/components/TagField'
@@ -116,6 +118,11 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   const [tagDraft, setTagDraft] = useState(back?.tagDraft ?? '')
   const knownTags = useKnownTags()
   const [picking, setPicking] = useState(false)
+  // the ingredient just picked comes into view with its amount and the button for the next one
+  const [fresh, setFresh] = useState('')
+  const show = useCallback((el: HTMLElement | null) => {
+    if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' }))
+  }, [])
   const [busy, setBusy] = useState(false)
   // a recipe link: lines we could not match wait here until a food is picked for them
   const [link, setLink] = useState(back?.link ?? '')
@@ -183,7 +190,9 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
     let q: { amount: number | null; unit: string } = { amount: d.unit.startsWith('serving') ? 1 : d.amount, unit: d.unit }
     // the replacement takes the old quantity; if it has no such unit, the amount is asked for rather than guessed
     if (placing?.amount) q = sameQuantity(placing, basis) ?? { amount: null, unit: d.unit }
-    setIngs((s) => [...s, { key: uuid(), foodId: f.id, name: f.name, brand: f.brand, basis, ...q, line: placing?.line }])
+    const key = uuid()
+    setFresh(key)
+    setIngs((s) => [...s, { key, foodId: f.id, name: f.name, brand: f.brand, basis, ...q, line: placing?.line }])
     if (placing) setUnplaced((u) => u.filter((x) => x !== placing))
     setPicking(false)
     setPlacing(null)
@@ -209,7 +218,8 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
       invalidate('/api/v1/recipes')
       if (swap.length) invalidate('/api/v1/diary', '/api/v1/analytics/')
       toast(swap.length ? t('recipe.fromMealDone', { meal: meal!.name }) : t('common.saved'))
-      if (unsaved.here()) router.back()
+      // its tutorial has one more card, and goes on to the list from there
+      if (unsaved.here() && !tourOpen()) router.back()
     } catch (e) {
       toast(errorText(e, t), true)
       unsaved.failed()
@@ -282,7 +292,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
         {ings.map((i) => {
           const part = partOf(i)
           return (
-          <div key={i.key} className="lrow flex-wrap">
+          <div key={i.key} className="lrow flex-wrap" data-tour="recipe-ing" ref={i.key === fresh ? show : undefined}>
             <span className="lrow-m basis-full">
               <span className="lrow-t clamp2">{i.name}</span>
               {(i.brand || i.line) && <span className="lrow-s truncate">{[i.line ? `“${i.line}”` : null, i.brand].filter(Boolean).join(' · ')}</span>}

@@ -377,8 +377,9 @@ textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 @media (max-width: 350px) { .seg > button { padding-inline: 5px; font-size: 0.8125rem; } }
 /* five tabs next to each other on a phone: tighter, before one falls into a second row */
 @media (max-width: 420px) { .seg:has(> button:nth-child(5)) > button { padding-inline: 2px; letter-spacing: -0.02em; } .seg:has(> button:nth-child(5)) span { font-size: 0.75rem; } }
-.seg > button.on { background: var(--surface); box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 1px 1px rgba(0,0,0,.06); }
+.seg > button.on { background: #636366; box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 1px 1px rgba(0,0,0,.06); }
 :root[data-theme="light"] .seg > button.on { background: #fff; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .seg { background: rgba(118, 118, 128, 0.12); } :root:not([data-theme="dark"]) .seg > button.on { background: #fff; } }
 .seg > button:not(.on) { color: var(--label-2); font-weight: 400; }
 
 .switch { width: 51px; height: 31px; border-radius: 99px; background: var(--surface-3); position: relative; flex: none; transition: background var(--med) var(--ease); cursor: pointer; }
@@ -419,9 +420,10 @@ textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + var(--sab)); z-index: 80; background: color-mix(in srgb, var(--surface-2) 88%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); color: var(--label); padding: 11px 18px; border-radius: var(--r-xl); font-size: 0.9375rem; font-weight: 500; box-shadow: 0 10px 30px -6px rgba(0,0,0,.5); display: flex; gap: 8px; align-items: center; animation: toastin var(--med) var(--ease); width: max-content; max-width: 88vw; }
 @keyframes toastin { from { opacity: 0; transform: translateX(-50%) translateY(6px); } to { opacity: 1; transform: translateX(-50%); } }
 .toast > .icn { flex: none; font-size: 1.125rem; }
-.toast-msg { min-width: 0; }
-.toast.has-action { padding: 4px 6px; }
-.toast.has-action .toast-msg { flex: 1; padding: 7px 0; }
+.toast-msg { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+/* with very large text the action goes under the message rather than squeezing it */
+.toast.has-action { padding: 4px 6px; flex-wrap: wrap; justify-content: flex-end; }
+.toast.has-action .toast-msg { flex: 1; min-width: 7rem; margin: 7px 0; }
 .toast .toast-x { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--label-2); cursor: pointer; }
 .toast .toast-x .icn { font-size: 0.9375rem; }
 .toast .toast-x:active, .toast .toast-act:active { background: color-mix(in srgb, var(--label) 10%, transparent); }
@@ -490,7 +492,7 @@ textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 
 /* ================================================================= today == */
 .overview { will-change: transform; user-select: none; -webkit-user-select: none; }
-.ov-big { font-size: 2.125rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+.ov-big { font-size: min(2.125rem, 10.5vw); font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
 .ov-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 8px; margin-top: 16px; }
 .ov-stat { min-width: 0; }
 .ov-stat dt { display: flex; align-items: center; gap: 5px; color: var(--label-2); font-size: 0.8125rem; white-space: nowrap; overflow: hidden; letter-spacing: -0.01em; }

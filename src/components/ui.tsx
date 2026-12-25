@@ -246,6 +246,16 @@ export function Sheet({ open, onClose, title, children, labelledBy, full }: { op
 
   useEffect(() => {
     if (!open) return
+    openSheets++
+    emitToasts()
+    return () => {
+      openSheets--
+      emitToasts()
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
     // Escape closes and Tab stays inside, but only for the sheet on top: a drink sheet opened from
     // Track closes alone, and the keyboard cannot wander into the page behind the scrim
     const onKey = (e: KeyboardEvent) => {
@@ -465,11 +475,17 @@ export function Bar({ value, max, color, label, over: isOver }: { value: number 
 
 // -------------------------------------------------------------------- toast --
 
-type ToastMsg = { id: number; text: string; bad?: boolean; action?: { label: string; run: () => void } }
+type ToastMsg = { id: number; text: string; bad?: boolean; action?: { label: string; run: () => void; waits?: boolean } }
 let toasts: ToastMsg[] = []
 const toastSubs = new Set<() => void>()
 const toastTimers = new Map<number, { timer: number | undefined; ms: number }>()
 let tid = 0
+/** how many sheets are open: an offer is not laid over their buttons */
+let openSheets = 0
+const subToasts = (cb: () => void) => {
+  toastSubs.add(cb)
+  return () => void toastSubs.delete(cb)
+}
 const emitToasts = () => toastSubs.forEach((f) => f())
 const removeToast = (id: number) => {
   window.clearTimeout(toastTimers.get(id)?.timer)
@@ -484,11 +500,12 @@ const armToast = (id: number) => {
   t.timer = window.setTimeout(() => removeToast(id), t.ms)
 }
 /** A short message at the bottom; with `action`, a button (Undo) and a little more time. */
-export function toast(text: string, bad = false, action?: { label: string; run: () => void; ms?: number }): number {
+export function toast(text: string, bad = false, action?: { label: string; run: () => void; ms?: number; /** an offer to come back to something: it waits until no sheet and no other message is in the way */ waits?: boolean }): number {
   const t = { id: ++tid, text, bad, action }
   toasts = [...toasts, t]
   toastTimers.set(t.id, { timer: undefined, ms: action ? (action.ms ?? 5000) : 2600 })
-  armToast(t.id)
+  // one that waits runs from when it shows
+  if (!action?.waits) armToast(t.id)
   emitToasts()
   return t.id
 }
@@ -501,14 +518,18 @@ export const dismissToast = (id: number) => removeToast(id)
  */
 export function Toaster() {
   const list = useSyncExternalStore(
-    (cb) => {
-      toastSubs.add(cb)
-      return () => toastSubs.delete(cb)
-    },
+    subToasts,
     () => toasts,
     () => toasts,
   )
-  const last = list.at(-1)
+  const covered = useSyncExternalStore(subToasts, () => openSheets > 0, () => false)
+  const last = list.findLast((x) => !x.action?.waits) ?? (covered ? undefined : list.at(-1))
+  const waiting = last?.action?.waits ? last.id : 0
+  useEffect(() => {
+    if (!waiting) return
+    armToast(waiting)
+    return () => window.clearTimeout(toastTimers.get(waiting)?.timer)
+  }, [waiting])
   if (!last) return null
   const live = !!last.action
   const hold = () => window.clearTimeout(toastTimers.get(last.id)?.timer)
@@ -523,6 +544,8 @@ export function Toaster() {
       onPointerDown={live ? hold : undefined}
       onPointerLeave={live ? resume : undefined}
       onPointerCancel={live ? resume : undefined}
+      onFocus={live ? hold : undefined}
+      onBlur={live ? resume : undefined}
       onPointerUp={live ? (e) => e.pointerType !== 'mouse' && resume() : undefined}
     >
       {live ? (

@@ -1,5 +1,5 @@
 'use client'
-import { unitWord } from '@/components/units'
+import { countOf, unitWord } from '@/components/units'
 // Today: energy and macros against the user's own targets, the meal timeline, quick actions
 // and today's supplements. Tracked, estimated and missing values are always told apart.
 import Link from 'next/link'
@@ -31,6 +31,7 @@ import { NutrientRows } from '@/components/NutrientRows'
 import { SwipeRow } from '@/components/SwipeRow'
 import { Bar, Empty, ErrorBox, Segmented, Sheet, Skeleton, toast, errorText, Tip } from '@/components/ui'
 import { ApiError, api, invalidate, useApi, useFirstAnswers } from '@/lib/client/api'
+import { forgetDrafts } from '@/lib/client/unsaved'
 import { shortName } from '@/lib/client/foodName'
 import { foodWaiting } from '@/lib/client/outbox'
 import { addDays, localISO, PLAN_DAYS } from '@/lib/client/format'
@@ -186,11 +187,17 @@ export default function TodayPage() {
     }
   }
 
+  /** what often goes with a meal, without what was just deleted from this day */
+  const mayFollow = (meal: string) => (comp.data?.meals[meal] ?? []).filter((c) => !dropped.has(`${date} ${c.foodId}`))
+  /** catalogue names run to five lines in a message; what somebody typed is said in full */
+  const said = (e: Entry) => (e.foodId ? shortName(e.name) : e.name)
   async function removeEntry(e: Entry) {
     try {
       await api(`/api/v1/diary/entries/${e.id}`, { method: 'DELETE' })
+      forgetDrafts(e.id)
+      if (e.foodId) dropped.add(`${date} ${e.foodId}`)
       // an entry that never reached the server is simply gone (its placeholder cannot be re-logged)
-      toast(t('dash.gone', { name: e.name }), false, e.pending ? undefined : { label: t('common.undo'), run: () => void restoreEntry(e) })
+      toast(t('dash.gone', { name: said(e) }), false, e.pending ? undefined : { label: t('common.undo'), run: () => void restoreEntry(e) })
       foodChanged()
     } catch (err) {
       toast(errorText(err, t), true)
@@ -207,7 +214,7 @@ export default function TodayPage() {
     try {
       const made = await api<Logged>(`/api/v1/diary/entries/${e.id}/duplicate`, { body: {} })
       foodChanged()
-      undoToast([made], t('add.logged', { name: e.name }), t)
+      undoToast([made], t('add.logged', { name: said(e) }), t)
     } catch (err) {
       toast(errorText(err, t), true)
     }
@@ -223,6 +230,10 @@ export default function TodayPage() {
     }
   })
 
+  // the two marks are explained on days that show them
+  const anyEstimated = !!day.data && (totals?.flags.energy === 'estimated' || [...day.data.meals.flatMap((m) => m.entries), ...day.data.drinks.entries].some((e) => e.estimated))
+  const anyLeast = !!day.data && (['energy', 'protein', 'carbohydrate', 'fat', 'fibre', 'sugars', 'sodium'] as const).some((c) => (totals && isPartial(totals, c)) || day.data!.meals.some((m) => isPartial(m.subtotal, c)))
+
   // Today's cards by id, drawn in the person's own order (Settings, Look & Today; lib/todayLayout.ts).
   // The default order is the one this screen always had. Getting started and What's new are not
   // cards of their own: they stay right under the overview.
@@ -235,7 +246,7 @@ export default function TodayPage() {
     ),
     overview: (
       <>
-        {!hasBars(user.settings.overview) && <Tip id="swipe-day" icon="sparkles">{t('tip.swipeDay')}</Tip>}
+        {!hasBars(user.settings.overview) && ((day.data?.totals.food.count ?? 0) > 0 || progress.data?.logged) && <Tip id="swipe-day" icon="sparkles">{t('tip.swipeDay')}</Tip>}
 
         {day.error && <ErrorBox error={day.error} onRetry={day.reload} t={t} stale={!!day.data} />}
 
@@ -318,7 +329,7 @@ export default function TodayPage() {
         {day.data?.meals.map((m) => {
           // an empty meal with nothing to offer is one quiet row; neighbouring ones group into one list
           const plan = openPlan(m.id)
-          const bare = !m.entries.length && !plan.length && !prev.data?.meals.find((x) => x.id === m.id)?.entries.length && !comp.data?.meals[m.id]?.length
+          const bare = !m.entries.length && !plan.length && !prev.data?.meals.find((x) => x.id === m.id)?.entries.length && !mayFollow(m.id).length
           return (
           <section key={m.id} className={'card !p-0 overflow-hidden' + (m.entries.length ? '' : ' meal-empty') + (bare ? ' meal-bare' : '')} aria-label={m.name}>
             <div className={'meal-h ' + (m.entries.length ? 'pt-3 pb-2' : 'py-2.5')}>
@@ -388,7 +399,7 @@ export default function TodayPage() {
               </button>
               </SwipeRow>
             ))}
-            {comp.data?.meals[m.id]?.map((c) => (
+            {mayFollow(m.id).map((c) => (
               <button key={c.foodId} className="lrow tap meal-again" onClick={() => void onceAtATime(`${m.id} ${c.foodId}`, () => addCompanion(m.id, c))}>
                 <span className="meal-again-i" aria-hidden="true"><Icon name="plus" /></span>
                 <span className="lrow-m">
@@ -470,10 +481,12 @@ export default function TodayPage() {
         <Fragment key={id}>{blocks[id]}</Fragment>
       ))}
 
-      <p className="small dim mt-4 flex flex-wrap gap-x-4 gap-y-1">
-        <span><span className="est">●</span> {t('dash.legend.estimated')}</span>
-        <span><span className="miss">≥</span> {t('dash.legend.missing')}</span>
-      </p>
+      {(anyEstimated || anyLeast) && (
+        <p className="small dim mt-4 flex flex-wrap gap-x-4 gap-y-1">
+          {anyEstimated && <span><span className="est">●</span> {t('dash.legend.estimated')}</span>}
+          {anyLeast && <span><span className="miss">≥</span> {t('dash.legend.missing')}</span>}
+        </p>
+      )}
       {day.data && (day.data.meals.some((m) => m.entries.length) || day.data.drinks.entries.length > 0) && (
         <button type="button" className="btn plain dim small !w-auto mt-2 inline-flex items-center gap-1.5" onClick={() => void copyDay()}>
           <Icon name="copy" /> {t('day.copyText')}
@@ -489,17 +502,17 @@ export default function TodayPage() {
         entry={editing ?? undefined}
         date={date}
         meal={editing?.mealSlot ?? 'breakfast'}
-        footer={
+        footer={(leave) =>
           editing && (
             <div className="grid grid-cols-2 gap-2 mt-2">
               {canCorrect(editing) && (
-                <button className="btn col-span-2" onClick={() => { setCorrecting(editing); setEditing(null) }}><Icon name="pencil" /> {t('entry.correct')}</button>
+                <button className="btn col-span-2" onClick={() => { setCorrecting(editing); leave() }}><Icon name="pencil" /> {t('entry.correct')}</button>
               )}
               <button
                 className="btn"
                 onClick={() => {
                   void onceAtATime(editing.id, () => duplicateEntry(editing))
-                  setEditing(null)
+                  leave()
                 }}
               >
                 <Icon name="copy" /> {t('common.duplicate')}
@@ -535,13 +548,16 @@ export default function TodayPage() {
   )
 }
 
+/** `date foodId` of entries deleted here: not wanted, so not suggested a moment later */
+const dropped = new Set<string>()
+
 function formatAmount(e: Entry, fmt: ReturnType<typeof useApp>['fmt'], t: ReturnType<typeof useApp>['t']): string {
   if (e.snapshot.source === 'custom') return t('source.custom')
   if (e.unit.startsWith('serving')) {
     const s = e.snapshot.servings.find((x) => `serving:${x.id}` === e.unit) ?? e.snapshot.servings.find((x) => x.id === e.snapshot.defaultServingId)
     const what = s ? unitWord(s.label, t) : t('common.serving')
-    const eq = e.equivalentQuantity && e.equivalentUnit ? ` (${fmt.grams(e.equivalentQuantity, e.equivalentUnit)})` : ''
-    return `${fmt.num(e.amount)} × ${what}${eq}`
+    const eq = e.equivalentQuantity && e.equivalentUnit ? fmt.grams(e.equivalentQuantity, e.equivalentUnit) : undefined
+    return countOf(fmt.num(e.amount), what, eq)
   }
   if (e.unit === 'g' || e.unit === 'ml') return fmt.grams(e.amount, e.unit)
   return `${fmt.num(e.amount)} ${e.unit.replace('_', ' ')}`
@@ -1022,6 +1038,7 @@ function WaterCard({ day, goal, date, onEdit }: { day?: Day; goal?: number; date
   const undo = async (e: Entry) => {
     try {
       await api(`/api/v1/diary/entries/${e.id}`, { method: 'DELETE' })
+      forgetDrafts(e.id)
       toast(t('common.deleted'), false, e.pending ? undefined : { label: t('common.undo'), run: () => void logAgain(e).catch((err) => toast(errorText(err, t), true)) })
       invalidate('/api/v1/diary/', '/api/v1/analytics/')
     } catch (e) {

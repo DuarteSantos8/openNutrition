@@ -57,7 +57,7 @@ function QuickForm({ onClose, date: day, meal: slot, entry, typed, draft }: { on
   /** typed or corrected since: no answer changes these again */
   const [mine, setMine] = useState<Partial<Record<Field | 'name', boolean>>>(back?.mine ?? (typed ? { name: true } : {}))
   const changed = name.trim() !== (entry?.name ?? typed ?? '').trim() || !!answer?.trim() || FIELDS.some((k) => vals[k] !== first[k])
-  const form = useKeep(entry?.id ?? 'new', changed ? { date, meal, name, vals, answer, read, more, before, mine } : null, draft)
+  const form = useKeep(entry?.id ?? null, name, changed ? { date, meal, name, vals, answer, read, more, before, mine } : null, draft)
   // 4 kcal per g protein and carbs, 9 per g fat, when the energy was left empty
   // only with all three: a missing one is unknown, not zero
   const fromMacros = vals.energy === null && vals.protein !== null && vals.carbohydrate !== null && vals.fat !== null ? Math.round(vals.protein * 4 + vals.carbohydrate * 4 + vals.fat * 9 + (more.alcohol ?? 0) * 7) : null

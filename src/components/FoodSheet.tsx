@@ -9,7 +9,7 @@ import { ConversionError } from '@/lib/nutrients/units'
 import type { MessageKey, T } from '@/i18n'
 import { localName } from '@/i18n/locales'
 import type { Entry, Food } from '@/lib/client/types'
-import { foodName } from '@/lib/client/foodName'
+import { foodName, shortName } from '@/lib/client/foodName'
 import { foodChanged, splitRecipe, undoToast, type Logged } from './undo'
 import { useKeep, useSheetDraft, type SheetDraft } from '@/lib/client/unsaved'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
@@ -19,7 +19,7 @@ import Icon from './Icon'
 import { NutrientRows } from './NutrientRows'
 import { DatePill, onEnter, Sheet, Stepper, Switch, toast, errorText } from './ui'
 import { addDays, localISO, PLAN_DAYS, relDay } from '@/lib/client/format'
-import { convertAmount, defaultAmount, quickAmounts, stepFor, unitOptions } from './units'
+import { convertAmount, countOf, defaultAmount, quickAmounts, stepFor, unitOptions, unitWord } from './units'
 
 export interface SheetFood {
   foodId: string | null
@@ -76,22 +76,30 @@ export function sheetFoodFromFood(f: Food): SheetFood {
 }
 
 /** The last portion of a recent food, as "120 g" or "1 × slice", with its energy. */
-export function lastPortion(f: Food, t: T, imperial: boolean): { label: string; nutrients: NutrientMap } | null {
+export function lastPortion(f: Food, t: T, imperial: boolean): { label: string; short: string; nutrients: NutrientMap } | null {
   return f.last ? portionOf(sheetFoodFromFood(f).basis, f.last, t, imperial) : null
 }
 
 /** An amount of a food or recipe as a label, with what is in it. */
-export function portionOf(b: NutritionBasis, last: { amount: number; unit: string }, t: T, imperial: boolean): { label: string; nutrients: NutrientMap } {
+export function portionOf(b: NutritionBasis, last: { amount: number; unit: string }, t: T, imperial: boolean): { label: string; short: string; nutrients: NutrientMap } {
   const opt = unitOptions(b, t, imperial).find((o) => o.value === last.unit)
   const n = Math.round(last.amount * 100) / 100
-  const label = last.unit.startsWith('serving') ? `${n} × ${opt?.label ?? t('common.serving')}` : `${n} ${opt?.label ?? last.unit}`
+  const s = last.unit.startsWith('serving:') && last.unit !== 'serving:entry' ? b.servings?.find((x) => `serving:${x.id}` === last.unit) : undefined
+  const grams = s && s.unit !== 'serving' ? s.quantity * last.amount : null
+  const total = grams === null ? undefined : `${grams < 10 ? Math.round(grams * 10) / 10 : Math.round(grams)} ${s!.unit}`
+  const label = s
+    ? countOf(String(n), unitWord(s.label, t), total)
+    : last.unit.startsWith('serving') ? `${n} × ${opt?.label ?? t('common.serving')}` : `${n} ${opt?.label ?? last.unit}`
+  // in a narrow column a long portion name says less than what it weighs
+  const count = s ? countOf(String(n), unitWord(s.label, t)) : label
+  const short = total && count.length > 14 ? total : count
   let nutrients: NutrientMap = {}
   try {
     nutrients = nutrientsFor(b, last).nutrients
   } catch {
     // a portion that is gone from the food: its name still helps
   }
-  return { label, nutrients }
+  return { label, short, nutrients }
 }
 
 /** foods and recipes being logged right now: a double tap on + is one portion */
@@ -120,7 +128,7 @@ async function logAsLast(f: Food, date: string, mealSlot: string, t: T, locale: 
   }
   const r = await api<Logged>('/api/v1/diary/entries', { hint: { name: f.name, nutrients }, body: { date, mealSlot, foodId: f.id, amount: f.last.amount, unit: f.last.unit, sourceKind: 'recent' } })
   foodChanged()
-  undoToast([r], t('add.logged', { name: foodName(f, locale) }), t)
+  undoToast([r], t('add.logged', { name: shortName(foodName(f, locale)) }), t)
 }
 
 export function sheetFoodFromEntry(e: Entry): SheetFood {
@@ -150,7 +158,8 @@ export interface FoodSheetProps {
   sourceKind?: string
   favourite?: boolean
   onLogged?: () => void
-  footer?: ReactNode
+  /** `leave` closes the sheet as a tap beside it does: a change not saved yet is offered back */
+  footer?: (leave: () => void) => ReactNode
 }
 
 interface EntryDraft { id: string; amount: number | null; unit: string; mealSlot: string; day: string; estimated: boolean }
@@ -162,14 +171,18 @@ export function FoodSheet(props: FoodSheetProps) {
   const [updated, setUpdated] = useState<SheetFood | null>(null)
   const isUpdated = !!updated && !!props.food && updated.foodId === props.food.foodId
   const food = isUpdated ? { ...updated, last: props.food!.last } : props.food
+  const leave = () => {
+    draft.offer()
+    onClose()
+  }
   return (
-    <Sheet open={open} onClose={() => { draft.offer(); onClose() }}>
-      {food && <FoodForm key={`${entry?.id ?? ''}|${food.foodId ?? food.recipeId ?? food.name}|${date}|${meal}|${isUpdated}|${entry ? draft.again : ''}`} {...props} food={food} onUpdated={setUpdated} draft={draft} />}
+    <Sheet open={open} onClose={leave}>
+      {food && <FoodForm key={`${entry?.id ?? ''}|${food.foodId ?? food.recipeId ?? food.name}|${date}|${meal}|${isUpdated}|${entry ? draft.again : ''}`} {...props} leave={leave} food={food} onUpdated={setUpdated} draft={draft} />}
     </Sheet>
   )
 }
 
-function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', favourite, onLogged, footer, onUpdated, draft }: FoodSheetProps & { food: SheetFood; onUpdated: (f: SheetFood) => void; draft: SheetDraft<EntryDraft> }) {
+function FoodForm({ onClose, leave, food, date, meal, entry, sourceKind = 'search', favourite, onLogged, footer, onUpdated, draft }: FoodSheetProps & { leave: () => void; food: SheetFood; onUpdated: (f: SheetFood) => void; draft: SheetDraft<EntryDraft> }) {
   const { t, fmt, user } = useApp()
   const imperial = user.unitSystem === 'imperial'
   // the allergens this person avoids, as the label declares them
@@ -194,7 +207,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
   const [day, setDay] = useState(back?.day ?? entry?.date ?? date)
   const [estimated, setEstimated] = useState(back?.estimated ?? entry?.estimated ?? false)
   const changed = entry && (amount !== entry.amount || unit !== entry.unit || mealSlot !== entry.mealSlot || day !== entry.date || estimated !== entry.estimated)
-  const form = useKeep(entry?.id ?? '', changed ? { id: entry.id, amount, unit, mealSlot, day, estimated } : null, draft)
+  const form = useKeep(entry?.id ?? null, localName(food.names, user.locale) ?? food.name, changed ? { id: entry.id, amount, unit, mealSlot, day, estimated } : null, draft)
   const [fav, setFav] = useState(!!favourite)
   const [busy, setBusy] = useState(false)
 
@@ -257,9 +270,11 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
     form.start()
     try {
       let made: Logged | null = null
+      let later = false
       const foodTitle = localName(food.names, user.locale) ?? food.name
+      const said = food.foodId ? shortName(foodTitle) : foodTitle
       if (entry) {
-        await api(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: { amount, unit, mealSlot, date: day, estimated } })
+        later = !!(await api<Logged>(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: { amount, unit, mealSlot, date: day, estimated } })).queued
       } else {
         made = await api<Logged>('/api/v1/diary/entries', {
           hint: { name: food.name, nutrients: result.r.nutrients },
@@ -277,8 +292,23 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
       foodChanged()
       form.saved()
       if (food.recipeId) invalidate('/api/v1/recipes')
-      if (made) undoToast([made], t('add.logged', { name: foodTitle }), t)
-      else toast(entry && entry.mealSlot !== mealSlot ? `${foodTitle}: ${user.settings.mealSlots.find((s) => s.id === mealSlot)?.name ?? t('drinks.title')}` : t('common.saved'))
+      if (made) undoToast([made], t('add.logged', { name: said }), t)
+      else if (entry && later && entry.date !== day) toast(t('sync.pending'))
+      else if (entry && (entry.mealSlot !== mealSlot || entry.date !== day)) {
+        const meal = (id: string) => (id === 'drinks' ? t('drinks.title') : user.settings.mealSlots.find((s) => s.id === id)?.name)
+        // all of this save, not only the meal
+        const was = { mealSlot: entry.mealSlot, date: entry.date, ...(amount !== entry.amount || unit !== entry.unit ? { amount: entry.amount, unit: entry.unit } : {}), ...(estimated !== entry.estimated ? { estimated: entry.estimated } : {}) }
+        const back = async () => {
+          try {
+            await api(`/api/v1/diary/entries/${entry.id}`, { method: 'PATCH', body: was })
+            foodChanged()
+          } catch (e) {
+            toast(errorText(e, t), true)
+          }
+        }
+        // a meal that is no longer in the settings takes nothing back
+        toast(t('entry.moved', { name: said, meal: meal(mealSlot) ?? mealSlot }) + (entry.date !== day ? ` · ${relDay(day, t, fmt.date)}` : ''), false, meal(entry.mealSlot) ? { label: t('common.undo'), run: () => void back() } : undefined)
+      } else toast(t('common.saved'))
       onLogged?.()
       if (form.here()) onClose()
     } catch (e) {
@@ -354,7 +384,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
         )}
         <div className="min-w-0 flex-1">
           <h3 className="!mb-0.5 leading-tight">{localName(food.names, user.locale) ?? food.name}</h3>
-          <div className="small muted truncate">{[food.brand, food.source === 'csv' && food.attribution ? food.attribution.split(': ')[0] : (t(`source.${food.source}` as MessageKey) ?? food.source)].filter(Boolean).join(' · ')}</div>
+          <div className="small muted truncate">{[food.brand, ownFood ? t('food.yours') : food.source === 'user' && !food.createdBy ? null : food.source === 'csv' && food.attribution ? food.attribution.split(': ')[0] : (t(`source.${food.source}` as MessageKey) ?? food.source), food.status === 'pending' && t('food.pending')].filter(Boolean).join(' · ')}</div>
           {avoid.length > 0 && (
             <div className="banner bad mt-1.5 !mb-0" role="alert"><Icon name="warning" /><span>{t('allergen.warn', { list: avoid.map((a) => t(`allergen.${a}` as MessageKey)).join(', ') })}</span></div>
           )}
@@ -382,7 +412,6 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
         )}
       </div>
 
-      {food.status === 'pending' && <div className="banner info"><Icon name="info" /><span>{t('food.pending')}</span></div>}
       {noData && <div className="banner"><Icon name="warning" /><span>{t('food.noNutrition')}</span></div>}
       {food.qualityFlags?.includes('energy_inconsistent') && <div className="banner"><Icon name="warning" /><span>{t('food.energyInconsistent')}</span></div>}
       {food.qualityFlags?.includes('implausible') && <div className="banner"><Icon name="warning" /><span>{t('food.implausible')}</span></div>}
@@ -508,7 +537,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
           )}
         </div>
       </details>
-      {footer}
+      {footer?.(leave)}
 
       <div className="sheet-foot">
         <button className="btn primary" data-tour="food-log" onClick={submit} disabled={busy || !amount || !result?.ok}>

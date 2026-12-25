@@ -41,7 +41,7 @@ if (typeof window !== 'undefined' && !IS_LOCAL)
 /** Resolves to true once it is saved, to false when it was not (the message is already on screen then). */
 export function usePatchMe() {
   const { user, setUser, t } = useApp()
-  const send = async (change: Change) => (await api<{ user: User }>('/api/v1/me', { method: 'PATCH', body: change, timeout: TIMEOUT_MS })).user
+  const send = async (change: Change) => (await api<{ user: User }>('/api/v1/me', { method: 'PATCH', body: change, timeout: TIMEOUT_MS, keepalive: !IS_LOCAL && JSON.stringify(change).length < 15_000 })).user
   /** what the server has: a change that fails goes back to it */
   const run = async (stored: User) => {
     while (waiting.length) {

@@ -15,7 +15,7 @@
 .tour-wide { width: min(380px, calc(100vw - 32px)); }
 .tour-card h2 { margin: 2px 0 6px; font-size: 1.125rem; font-weight: 700; letter-spacing: -0.02em; color: var(--label); overflow-wrap: anywhere; }
 .tour-card p { margin: 0 0 12px; font-size: 0.9375rem; line-height: 1.45; color: var(--label-2, var(--label)); overflow-wrap: anywhere; }
-.tour-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
+.tour-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
 .tour-count { font-size: 0.75rem; font-weight: 600; color: var(--label-2, var(--label)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tour-skip { background: none; border: 0; padding: 6px 0; font: inherit; font-size: 0.8125rem; font-weight: 500; color: var(--acc-ink); cursor: pointer; text-align: end; }
 .tour-acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
@@ -45,6 +45,10 @@
 .tour-bar { top: calc(var(--sat, 0px) + 10px); left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); padding: 10px 14px;
   box-shadow: 0 10px 32px -8px rgba(0, 0, 0, 0.6); border: 1px solid var(--sep, transparent); }
 .tour-bar.at-bottom { top: auto; bottom: calc(var(--sab, 0px) + 84px); }
+.tour-bar.at-bottom.on-sheet { bottom: calc(var(--sab, 0px) + 10px); }
+:root.tour-room .sheet[role=dialog]::after { content: ''; display: block; flex: none; height: var(--tour-room, 0px); }
+/* a tutorial ends right after "Logged … Undo": the last card leaves the message its place */
+@media (max-height: 680px) { .tour-end.tour-center { top: calc(var(--sat, 0px) + 16px); transform: translateX(-50%); } }
 .tour-bar h2 { font-size: 1rem; margin: 0 0 2px; }
 .tour-bar p { font-size: 0.875rem; margin: 0 0 8px; }
 @keyframes tourfade { from { opacity: 0; } }

@@ -75,7 +75,7 @@ function DescribeBody({ onClose, date: day, meal: slot, draft }: { onClose: () =
   const [byAi, setByAi] = useState(back?.byAi ?? false)
   // was that list matched with the person's own foods only?
   const [ownOnly, setOwnOnly] = useState(back?.ownOnly ?? false)
-  const form = useKeep('describe', text.trim() || items ? { date, meal, text, items, byAi, ownOnly } : null, draft)
+  const form = useKeep(null, text, text.trim() || items ? { date, meal, text, items, byAi, ownOnly } : null, draft)
   const status = useApi<{ enabled: boolean; available: boolean; consentRequired: boolean }>('/api/v1/ai/status')
   const aiOn = !!status.data?.enabled && status.data.available && !status.data.consentRequired
   const canSpeak = useSyncExternalStore(() => () => {}, () => !!speechCtor(), () => false)

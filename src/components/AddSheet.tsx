@@ -15,8 +15,8 @@ import { doseText, takeDoses } from './doses'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { foodWaiting } from '@/lib/client/outbox'
 import { usualMeal } from '@/lib/client/mealTimes'
-import { mergeRecent } from '@/lib/client/recent'
-import { addDays, localISO, PLAN_DAYS, relDay } from '@/lib/client/format'
+import { forMeal, mergeRecent } from '@/lib/client/recent'
+import { addDays, dayOf, localISO, PLAN_DAYS, relDay } from '@/lib/client/format'
 import { mealIcon } from '@/lib/client/icons'
 import type { Food, StackItem, Totals } from '@/lib/client/types'
 
@@ -68,7 +68,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
   const ready = open || soon
   const stack = useApi<{ items: StackItem[] }>(open ? `/api/v1/stack?date=${d}` : null)
   const recent = useApi<{ items: Food[]; recipes?: RecipeDto[] }>(ready ? '/api/v1/foods/recent' : null)
-  const again = recent.data ? mergeRecent(recent.data.items, recent.data.recipes ?? []).slice(0, 4) : []
+  const again = recent.data ? forMeal(mergeRecent(recent.data.items, recent.data.recipes ?? []), m, (ms) => d === localISO() && dayOf(new Date(ms)) === d).slice(0, 4) : []
   const saved = useApi<{ items: { id: string; name: string; items: unknown[]; totals: Totals }[] }>(ready ? '/api/v1/saved-meals' : null)
   const prev = useApi<{ meals: { entries: unknown[] }[] }>(open ? `/api/v1/diary/${addDays(d, -1)}` : null)
   // copying the day before onto a day that has food would put breakfast there twice
@@ -148,7 +148,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
               </span>
               {/* "Supplement" and "Integratore" are wider than a quarter of a 320 px phone; four tiles in a row
                   also cannot take Text size "Largest", so these labels stop growing at 13 px and may break */}
-              <span className="text-[min(0.8125rem,13px)] max-[380px]:text-[min(0.75rem,12px)] max-[380px]:tracking-[-0.02em] max-[359px]:text-[min(0.6875rem,12px)] max-[359px]:tracking-[-0.02em] leading-tight text-center max-w-full [overflow-wrap:anywhere]">{i.label}</span>
+              <span className="text-[min(0.8125rem,13px)] max-[380px]:text-[min(0.75rem,12px)] max-[380px]:tracking-[-0.02em] max-[359px]:text-[11px] max-[359px]:tracking-[-0.02em] leading-tight text-center max-w-full [overflow-wrap:anywhere]">{i.label}</span>
             </button>
           ))}
         </div>

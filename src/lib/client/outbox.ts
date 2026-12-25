@@ -324,8 +324,14 @@ function overlayDay(src: Day): Day {
         const f = p.amount && (p.unit ?? e.unit) === e.unit ? p.amount / e.amount : 1
         const next = { ...e, amount: p.amount ?? e.amount, nutrients: p.custom ? scale(p.custom.nutrients, p.amount ?? e.amount) : scale(e.nutrients, f), ...(p.custom ? { name: p.custom.name, snapshot: { ...e.snapshot, name: p.custom.name, nutrients: p.custom.nutrients } } : {}), pending: true } as Entry & { ml?: number }
         if ('ml' in e) next.ml = (e as { ml: number }).ml * f
-        for (const m of meals) m.entries = m.entries.map((x) => (x.id === e.id ? next : x))
-        drinks = drinks.map((x) => (x.id === e.id ? (next as typeof x) : x))
+        if (p.mealSlot && p.mealSlot !== e.mealSlot) {
+          for (const m of meals) m.entries = m.entries.filter((x) => x.id !== e.id)
+          drinks = drinks.filter((x) => x.id !== e.id)
+          put({ ...next, mealSlot: p.mealSlot })
+        } else {
+          for (const m of meals) m.entries = m.entries.map((x) => (x.id === e.id ? next : x))
+          drinks = drinks.map((x) => (x.id === e.id ? (next as typeof x) : x))
+        }
         changed = true
       }
     }
