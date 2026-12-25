@@ -14,7 +14,7 @@ import { LICENSES } from '../sources/licenses'
 import { config } from '@/server/config'
 import { barcodeProviders, searchProvider } from '../sources/registry'
 import { ProviderError, type NormalizedFood } from '../sources/types'
-import { englishFor, vietnameseTokens } from './terms'
+import { englishFor, respell, vietnameseTokens } from './terms'
 import { dedupeKey, searchKey, outsideSearchKey } from './text'
 
 export type Food = typeof foods.$inferSelect
@@ -253,6 +253,15 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     )
   }
   if (input.mine) where.push(eq(foods.createdBy, userId))
+
+  // one letter off, and nothing here is called what was typed: "aple" means apple, not maple. In English a food has to
+  // have a word that starts like it; elsewhere words are joined ("nuss" in "Haselnuss"), so anywhere will do
+  const fixes = new Map(key.split(' ').flatMap((w) => { const r = respell(w, locale); return r ? [[w, r] as const] : [] }))
+  for (const w of fixes.keys()) {
+    const named = !locale || locale === 'en' ? sql`${foods.searchText} ~ ${'\\m' + w}` : sql`${foods.searchText} like ${'%' + w + '%'}`
+    if ((await db.select({ id: foods.id }).from(foods).where(and(...where, named)).limit(1)).length) fixes.delete(w)
+  }
+  if (fixes.size) return searchFoods(db, userId, { ...input, q: key.split(' ').map((w) => fixes.get(w) ?? w).join(' ') }, locale)
 
   // protein per kcal; rows with almost no energy (broken records, water) do not get to win
   const energyCol = sql`(${foods.nutrients} ->> 'energy')::float`

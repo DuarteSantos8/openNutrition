@@ -30,6 +30,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Foods by category: one short list in your language, and inside each one what you eat comes first, then everyday foods. Fruit starts with apples and bananas now.
 - Copied a day or a meal without a connection by accident? Undo is there now as well.
 - Your very first food: common foods to tap are right on the screen, without buttons for a list that is still empty, and each of them is found on every server.
+- One letter off is fine now, also in short words: "aple" finds apples, "bred" bread, "tomto" tomatoes.
 - Food search in other languages puts the plain food first: "pan" finds bread before sweet pastries, "riso" white rice before black.
 - Protein, carbs and fat next to the calories in every food list, on your recipes, saved meals and the meals on Today. (idea from Discord, thanks!)
 - One tap less: the + for "same portion again" is on search results you have eaten before, on recipes (one portion) and on saved meals. Tap a saved meal to rename or tag it.

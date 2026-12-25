@@ -129,7 +129,7 @@ const norm = (h: string) => h.toLowerCase().replaceAll('ß', 'ss').normalize('NF
 
 // header (normalised) -> nutrient and the factor from the column's unit to our canonical unit
 const NUTRIENT_HEADERS: [RegExp, NutrientCode, number][] = [
-  [/^(calories|energy kcal|energy|kcal|kalorien|kalorien kcal|energie kcal|calories kcal|calorie|calorie kcal|energia kcal|calorias|calorias kcal)$/, 'energy', 1],
+  [/^(calories|calories cal|energy kcal|energy|kcal|kalorien|kalorien kcal|energie kcal|calories kcal|calorie|calorie kcal|energia kcal|calorias|calorias kcal)$/, 'energy', 1],
   [/^(energy kj|energie kj|energia kj|kj|kilojoules)$/, 'energy', 1 / 4.184],
   [/^(protein|protein g|proteins|eiweiss|eiweiss g|proteine|proteine g|proteines|proteines g|proteinas|proteinas g|proteina|proteina g)$/, 'protein', 1],
   [/^(carbohydrates|carbohydrates g|carbs|carbs g|carbohydrate|kohlenhydrate|kohlenhydrate g|net carbs g|glucides|glucides g|carboidrati|carboidrati g|carbohidratos|carbohidratos g|hidratos de carbono|hidratos de carbono g|carboidratos|carboidratos g)$/, 'carbohydrate', 1],

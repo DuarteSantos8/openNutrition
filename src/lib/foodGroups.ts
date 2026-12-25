@@ -14,7 +14,7 @@ const S_MEAT = 'Fleisch und Innereien'
  */
 const GROUPS: { name: string; also?: string[]; swiss?: string; everyday?: string }[] = [
   { name: 'Fruits and Fruit Juices', swiss: '^Früchte',
-    everyday: 'apples?|bananas?|oranges?|strawberries|blueberries|raspberries|grapes|pears?|kiwifruit|kiwi|mangos?|pineapple|watermelon|peaches|avocados?|lemons?|apfel|banane|orange|erdbeere|heidelbeere|himbeere|traube|birne|ananas|wassermelone|pfirsich|avocado|zitrone' },
+    everyday: 'apples?|bananas?|oranges?(?! peel)|strawberries|blueberries|raspberries|grapes|pears?|kiwifruit|kiwi|mangos?|pineapple|watermelon|peaches|avocados?|lemons?(?! peel)|apfel|banane|orange|erdbeere|heidelbeere|himbeere|traube|birne|ananas|wassermelone|pfirsich|avocado|zitrone' },
   { name: 'Vegetables and Vegetable Products', swiss: `^(Gemüse(?!/Kräuter)|${S_GRAIN}/Kartoffeln)`,
     everyday: 'carrots?|tomato(es)?|cucumber|broccoli|lettuce|spinach|onions?|peppers?, (sweet|bell)|potato(es)?(?! flour)|sweet potato(es)?|mushrooms?, white|zucchini|squash, summer, zucchini|cauliflower|karotte|tomate|gurke|kopfsalat|eisbergsalat|spinat|zwiebel|peperoni|kartoffel|champignon|zucchetti|blumenkohl' },
   { name: 'Baked Products', swiss: `^${S_BREAD}/(Brote|Knäckebrote)`,
