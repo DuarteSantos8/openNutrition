@@ -293,7 +293,7 @@ test('13. offline: water logged without a connection shows at once, survives a r
   await card.getByRole('button', { name: '+500 ml' }).click()
   await expect(page.locator('.sync-pill')).toContainText('2 waiting')
   await expect(card.locator('.drink-chip', { hasText: 'Water' })).toContainText('3×')
-  await card.locator('.drink-chip', { hasText: 'Water' }).getByRole('button').click()
+  await card.locator('.drink-chip', { hasText: 'Water' }).getByRole('button', { name: 'Remove the last Water' }).click()
   await expect(page.locator('.sync-pill')).toContainText('1 waiting')
   // still there after reopening the app offline
   await page.reload()

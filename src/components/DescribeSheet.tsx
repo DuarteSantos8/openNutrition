@@ -12,7 +12,7 @@ import { OwnFoodsSwitch } from './OwnFoodsSwitch'
 import { sheetFoodFromFood } from './FoodSheet'
 import Icon from './Icon'
 import { NumberInput, Sheet, toast, errorText } from './ui'
-import { useKeep, useSheetDraft } from '@/lib/client/unsaved'
+import { useKeep, useSheetDraft, type SheetDraft } from '@/lib/client/unsaved'
 import { defaultAmount, unitOptions } from './units'
 import { foodChanged, undoToast, type Logged } from './undo'
 import { api, useApi } from '@/lib/client/api'
@@ -47,23 +47,25 @@ const speechCtor = (): (new () => Recognition) | null => {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
 }
 
-interface DescribeDraft { text: string; items: Item[] | null; byAi: boolean; ownOnly: boolean }
+interface DescribeDraft { date: string; meal: string; text: string; items: Item[] | null; byAi: boolean; ownOnly: boolean }
 
 export function DescribeSheet({ open, onClose, onReopen, date, meal }: { open: boolean; onClose: () => void; /** opens this sheet again, for "Keep editing" */ onReopen: () => void; date: string; meal: string }) {
   const { t } = useApp()
   const draft = useSheetDraft<DescribeDraft>(onReopen)
   return (
     <Sheet open={open} onClose={() => { draft.offer(); onClose() }} title={t('describe.title')}>
-      {open && <DescribeBody onClose={onClose} date={date} meal={meal} draft={draft} />}
+      {open && <DescribeBody key={draft.again} onClose={onClose} date={date} meal={meal} draft={draft} />}
     </Sheet>
   )
 }
 
-function DescribeBody({ onClose, date, meal, draft }: { onClose: () => void; date: string; meal: string; draft: ReturnType<typeof useSheetDraft<DescribeDraft>> }) {
+function DescribeBody({ onClose, date: day, meal: slot, draft }: { onClose: () => void; date: string; meal: string; draft: SheetDraft<DescribeDraft> }) {
   const { t, fmt, user } = useApp()
   const router = useRouter()
   const imperial = user.unitSystem === 'imperial'
   const [back] = useState(draft.start)
+  // taken up again, it goes where it was opened, whatever the page behind shows by now
+  const { date, meal } = back ?? { date: day, meal: slot }
   const [text, setText] = useState(back?.text ?? '')
   const [items, setItems] = useState<Item[] | null>(back?.items ?? null)
   const [busy, setBusy] = useState(false)
@@ -73,7 +75,7 @@ function DescribeBody({ onClose, date, meal, draft }: { onClose: () => void; dat
   const [byAi, setByAi] = useState(back?.byAi ?? false)
   // was that list matched with the person's own foods only?
   const [ownOnly, setOwnOnly] = useState(back?.ownOnly ?? false)
-  useKeep(text.trim() || items ? { text, items, byAi, ownOnly } : null, draft)
+  const form = useKeep('describe', text.trim() || items ? { date, meal, text, items, byAi, ownOnly } : null, draft)
   const status = useApi<{ enabled: boolean; available: boolean; consentRequired: boolean }>('/api/v1/ai/status')
   const aiOn = !!status.data?.enabled && status.data.available && !status.data.consentRequired
   const canSpeak = useSyncExternalStore(() => () => {}, () => !!speechCtor(), () => false)
@@ -138,6 +140,7 @@ function DescribeBody({ onClose, date, meal, draft }: { onClose: () => void; dat
 
   async function logAll() {
     setBusy(true)
+    form.start()
     const made: Logged[] = []
     try {
       for (const i of chosen) {
@@ -146,15 +149,21 @@ function DescribeBody({ onClose, date, meal, draft }: { onClose: () => void; dat
         else made.push(await api<Logged>('/api/v1/diary/entries', { hint: { name: i.estimate!.name, nutrients: i.estimate!.nutrients }, body: { date, mealSlot: meal, custom: { name: i.estimate!.name, nutrients: i.estimate!.nutrients }, amount: 1, unit: 'serving', sourceKind: 'custom', estimated: true } }))
       }
       foodChanged()
+      form.saved()
       undoToast(made, t('add.multiLogged', { n: chosen.length }), t)
+      if (!form.here()) return
       onClose()
       router.push(date === localISO() ? '/' : `/?date=${date}`)
     } catch (e) {
-      if (!made.length) return toast(errorText(e, t), true)
+      if (!made.length) {
+        toast(errorText(e, t), true)
+        return form.failed()
+      }
       foodChanged()
       const done = new Set(chosen.slice(0, made.length).map((x) => x.key))
       setItems((s) => s?.filter((x) => !done.has(x.key)) ?? s)
       undoToast(made, `${t('add.multiLogged', { n: made.length })} ${errorText(e, t)}`, t)
+      form.failed({ date, meal, text, items: (items ?? []).filter((x) => !done.has(x.key)), byAi, ownOnly })
     } finally {
       setBusy(false)
     }

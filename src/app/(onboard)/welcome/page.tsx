@@ -95,6 +95,8 @@ export default function WelcomePage() {
     return ids.length ? ids : ['breakfast', 'lunch', 'dinner', 'snacks']
   })
   const [supps, setSupps] = useState<Partial<Record<SuppId, { when: When; productId: string | null }>>>({})
+  // "Skip the targets" was tapped: whatever else is known, none are set
+  const [noTargets, setNoTargets] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const weightKg = weight === null ? null : imperial ? weight / 2.2046226218 : weight
@@ -117,6 +119,7 @@ export default function WelcomePage() {
   const go = (to: Step, d: 1 | -1) => {
     setDir(d)
     setStep(to)
+    if (to === 'result') setNoTargets(false)
     window.scrollTo({ top: 0 })
   }
   const next = () => idx < visible.length - 1 && go(visible[idx + 1], 1)
@@ -190,7 +193,7 @@ export default function WelcomePage() {
   async function finish() {
     setBusy(true)
     try {
-      const profile = suggestion ? await saveTargets() : undefined
+      const profile = suggestion ? await (noTargets ? saveBody() : saveTargets()) : undefined
       const existing = new Map(user.settings.mealSlots.map((s) => [s.id, s.name]))
       const custom = user.settings.mealSlots.filter((s) => !(MEAL_OPTIONS as readonly string[]).includes(s.id))
       const mealSlots = !meals.length ? user.settings.mealSlots : [...MEAL_OPTIONS.filter((m) => meals.includes(m)).map((id) => ({ id, name: existing.get(id) ?? t(`welcome.meal.${id}` as MessageKey) })), ...custom].slice(0, 10)
@@ -489,8 +492,8 @@ export default function WelcomePage() {
             <h1 className="wz-h">{t('welcome.done.title')}</h1>
             <p className="wz-p">{t('welcome.done.sub')}</p>
             <ul className="wz-sum">
-              {final && <li className="stagger" style={{ '--i': 0 } as React.CSSProperties}><Icon name="target" /> {t('welcome.done.targets', { kcal: fmt.energy(final.energy ?? 0), p: fmt.num(final.protein ?? 0, 0) })}</li>}
-              <li className="stagger" style={{ '--i': 1 } as React.CSSProperties}><Icon name="utensils" /> {t('welcome.done.meals', { n: meals.length })}</li>
+              {final && !noTargets && <li className="stagger" style={{ '--i': 0 } as React.CSSProperties}><Icon name="target" /> {t('welcome.done.targets', { kcal: fmt.energy(final.energy ?? 0), p: fmt.num(final.protein ?? 0, 0) })}</li>}
+              <li className="stagger" style={{ '--i': 1 } as React.CSSProperties}><Icon name="utensils" /> {t('welcome.done.meals', { n: meals.length || user.settings.mealSlots.length })}</li>
               {Object.keys(supps).length > 0 && <li className="stagger" style={{ '--i': 2 } as React.CSSProperties}><Icon name="pill" /> {t('welcome.done.supps', { n: Object.keys(supps).length })}</li>}
             </ul>
           </div>
@@ -522,7 +525,7 @@ export default function WelcomePage() {
             </button>
             {(step === 'body' || step === 'activity') && steps === FULL && (
               <div className="text-center mt-1">
-                <button className="btn plain sm" onClick={() => go('meals', 1)}>
+                <button className="btn plain sm" onClick={() => { setNoTargets(true); go('meals', 1) }}>
                   {t('welcome.noTargets')}
                 </button>
               </div>

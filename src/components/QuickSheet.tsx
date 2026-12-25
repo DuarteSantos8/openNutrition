@@ -6,7 +6,7 @@ import { undoToast, type Logged } from './undo'
 import Icon from './Icon'
 import { errorText, NumberInput, Sheet, toast } from './ui'
 import { mealPrompt, NO_NAME, parsePasted, sumPasted, type PastedItem } from '@/lib/aiText'
-import { useKeep, useSheetDraft } from '@/lib/client/unsaved'
+import { useKeep, useSheetDraft, type SheetDraft } from '@/lib/client/unsaved'
 import { api, invalidate } from '@/lib/client/api'
 import { copyText } from '@/lib/client/clipboard'
 import { localISO } from '@/lib/client/format'
@@ -28,19 +28,21 @@ export function QuickSheet({ open, onClose, onReopen, date, meal, entry, name }:
   const draft = useSheetDraft<QuickDraft>(onReopen)
   return (
     <Sheet open={open} onClose={() => { draft.offer(); onClose() }} title={t(entry ? 'entry.correct' : 'add.quickTitle')}>
-      {open && <QuickForm key={entry?.id ?? 'new'} onClose={onClose} date={date} meal={meal} entry={entry} typed={name} draft={draft} />}
+      {open && <QuickForm key={`${entry?.id ?? 'new'}|${draft.again}`} onClose={onClose} date={date} meal={meal} entry={entry} typed={name} draft={draft} />}
     </Sheet>
   )
 }
 
-interface QuickDraft { name: string; vals: Values; answer: string | null; read: PastedItem[] | null; more: Record<string, number>; before: Values; mine: Partial<Record<Field | 'name', boolean>> }
+interface QuickDraft { date: string; meal: string; name: string; vals: Values; answer: string | null; read: PastedItem[] | null; more: Record<string, number>; before: Values; mine: Partial<Record<Field | 'name', boolean>> }
 
-function QuickForm({ onClose, date, meal, entry, typed, draft }: { onClose: () => void; date: string; meal: string; entry?: Entry; typed?: string; draft: ReturnType<typeof useSheetDraft<QuickDraft>> }) {
+function QuickForm({ onClose, date: day, meal: slot, entry, typed, draft }: { onClose: () => void; date: string; meal: string; entry?: Entry; typed?: string; draft: SheetDraft<QuickDraft> }) {
   const { t, fmt, user } = useApp()
   const router = useRouter()
   const kj = user.energyUnit === 'kj'
   const had = entry?.snapshot.nutrients ?? {}
   const [back] = useState(draft.start)
+  // taken up again, it goes where it was opened, whatever the page behind shows by now
+  const { date, meal } = back ?? { date: day, meal: slot }
   const [name, setName] = useState(back?.name ?? entry?.name ?? typed ?? '')
   const [first] = useState<Values>(() => Object.fromEntries(FIELDS.map((k) => [k, had[k] === undefined ? null : Math.round(had[k]! * (k === 'energy' && kj ? 4.184 : 1) * 10) / 10])) as Values)
   const [vals, setVals] = useState<Values>(back?.vals ?? first)
@@ -55,7 +57,7 @@ function QuickForm({ onClose, date, meal, entry, typed, draft }: { onClose: () =
   /** typed or corrected since: no answer changes these again */
   const [mine, setMine] = useState<Partial<Record<Field | 'name', boolean>>>(back?.mine ?? (typed ? { name: true } : {}))
   const changed = name.trim() !== (entry?.name ?? typed ?? '').trim() || !!answer?.trim() || FIELDS.some((k) => vals[k] !== first[k])
-  useKeep(changed ? { name, vals, answer, read, more, before, mine } : null, draft)
+  const form = useKeep(entry?.id ?? 'new', changed ? { date, meal, name, vals, answer, read, more, before, mine } : null, draft)
   // 4 kcal per g protein and carbs, 9 per g fat, when the energy was left empty
   // only with all three: a missing one is unknown, not zero
   const fromMacros = vals.energy === null && vals.protein !== null && vals.carbohydrate !== null && vals.fat !== null ? Math.round(vals.protein * 4 + vals.carbohydrate * 4 + vals.fat * 9 + (more.alcohol ?? 0) * 7) : null
@@ -72,23 +74,28 @@ function QuickForm({ onClose, date, meal, entry, typed, draft }: { onClose: () =
     // only macros off a label or a menu: the energy follows from them
     if (nutrients.energy === undefined && fromMacros !== null) nutrients.energy = fromMacros
     setBusy(true)
+    form.start()
     try {
       // no name needed: "Quick entry" is a fine label for a number off a menu
       const label = name.trim() || t('add.quickTitle')
       if (entry) {
         await api(`/api/v1/diary/entries/${encodeURIComponent(entry.id)}`, { method: 'PATCH', body: { custom: { name: label, nutrients } } })
         invalidate('/api/v1/diary/', '/api/v1/analytics/')
+        form.saved()
         toast(t('common.saved'))
-        onClose()
+        if (form.here()) onClose()
         return
       }
       const made = await api<Logged>('/api/v1/diary/entries', { body: { date, mealSlot: meal, custom: { name: label, nutrients }, amount: 1, unit: 'serving', sourceKind: 'custom', estimated: true } })
       invalidate('/api/v1/diary/', '/api/v1/analytics/')
+      form.saved()
       undoToast([made], t('add.logged', { name: label }), t)
+      if (!form.here()) return
       onClose()
       router.push(date === localISO() ? '/' : `/?date=${date}`)
     } catch (e) {
       toast(errorText(e, t), true)
+      form.failed()
     } finally {
       setBusy(false)
     }

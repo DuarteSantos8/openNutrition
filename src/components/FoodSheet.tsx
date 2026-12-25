@@ -11,7 +11,7 @@ import { localName } from '@/i18n/locales'
 import type { Entry, Food } from '@/lib/client/types'
 import { foodName } from '@/lib/client/foodName'
 import { foodChanged, splitRecipe, undoToast, type Logged } from './undo'
-import { useKeep, useSheetDraft } from '@/lib/client/unsaved'
+import { useKeep, useSheetDraft, type SheetDraft } from '@/lib/client/unsaved'
 import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
 import { useApp } from './AppProvider'
 import { mealIcon } from '@/lib/client/icons'
@@ -164,12 +164,12 @@ export function FoodSheet(props: FoodSheetProps) {
   const food = isUpdated ? { ...updated, last: props.food!.last } : props.food
   return (
     <Sheet open={open} onClose={() => { draft.offer(); onClose() }}>
-      {food && <FoodForm key={`${entry?.id ?? ''}|${food.foodId ?? food.recipeId ?? food.name}|${date}|${meal}|${isUpdated}`} {...props} food={food} onUpdated={setUpdated} draft={draft} />}
+      {food && <FoodForm key={`${entry?.id ?? ''}|${food.foodId ?? food.recipeId ?? food.name}|${date}|${meal}|${isUpdated}|${entry ? draft.again : ''}`} {...props} food={food} onUpdated={setUpdated} draft={draft} />}
     </Sheet>
   )
 }
 
-function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', favourite, onLogged, footer, onUpdated, draft }: FoodSheetProps & { food: SheetFood; onUpdated: (f: SheetFood) => void; draft: ReturnType<typeof useSheetDraft<EntryDraft>> }) {
+function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', favourite, onLogged, footer, onUpdated, draft }: FoodSheetProps & { food: SheetFood; onUpdated: (f: SheetFood) => void; draft: SheetDraft<EntryDraft> }) {
   const { t, fmt, user } = useApp()
   const imperial = user.unitSystem === 'imperial'
   // the allergens this person avoids, as the label declares them
@@ -194,7 +194,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
   const [day, setDay] = useState(back?.day ?? entry?.date ?? date)
   const [estimated, setEstimated] = useState(back?.estimated ?? entry?.estimated ?? false)
   const changed = entry && (amount !== entry.amount || unit !== entry.unit || mealSlot !== entry.mealSlot || day !== entry.date || estimated !== entry.estimated)
-  useKeep(changed ? { id: entry.id, amount, unit, mealSlot, day, estimated } : null, draft)
+  const form = useKeep(entry?.id ?? '', changed ? { id: entry.id, amount, unit, mealSlot, day, estimated } : null, draft)
   const [fav, setFav] = useState(!!favourite)
   const [busy, setBusy] = useState(false)
 
@@ -254,6 +254,7 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
   async function submit() {
     if (!amount || !result?.ok) return
     setBusy(true)
+    form.start()
     try {
       let made: Logged | null = null
       const foodTitle = localName(food.names, user.locale) ?? food.name
@@ -274,13 +275,15 @@ function FoodForm({ onClose, food, date, meal, entry, sourceKind = 'search', fav
         })
       }
       foodChanged()
+      form.saved()
       if (food.recipeId) invalidate('/api/v1/recipes')
       if (made) undoToast([made], t('add.logged', { name: foodTitle }), t)
       else toast(entry && entry.mealSlot !== mealSlot ? `${foodTitle}: ${user.settings.mealSlots.find((s) => s.id === mealSlot)?.name ?? t('drinks.title')}` : t('common.saved'))
       onLogged?.()
-      onClose()
+      if (form.here()) onClose()
     } catch (e) {
       toast(errorText(e, t), true)
+      form.failed()
     } finally {
       setBusy(false)
     }

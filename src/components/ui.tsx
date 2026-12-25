@@ -484,13 +484,16 @@ const armToast = (id: number) => {
   t.timer = window.setTimeout(() => removeToast(id), t.ms)
 }
 /** A short message at the bottom; with `action`, a button (Undo) and a little more time. */
-export function toast(text: string, bad = false, action?: { label: string; run: () => void; ms?: number }) {
+export function toast(text: string, bad = false, action?: { label: string; run: () => void; ms?: number }): number {
   const t = { id: ++tid, text, bad, action }
   toasts = [...toasts, t]
   toastTimers.set(t.id, { timer: undefined, ms: action ? (action.ms ?? 5000) : 2600 })
   armToast(t.id)
   emitToasts()
+  return t.id
 }
+/** Takes a message back whose offer no longer makes sense. */
+export const dismissToast = (id: number) => removeToast(id)
 /**
  * The one toast, as openGym draws it. With an action (Undo) it takes taps, holds still while a
  * finger or the mouse rests on it, and has a × at the far end from the action, so a thumb aiming

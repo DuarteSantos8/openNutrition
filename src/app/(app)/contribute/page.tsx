@@ -211,7 +211,7 @@ function ProductForm({ path }: { path: string }) {
       } else setCreated(sheetFoodFromFood(r.food))
     } catch (err) {
       const ae = err as ApiError
-      setError(ae.code === 'barcode_exists' ? t('contribute.exists') : ae.offline ? t('common.offline') : errorText(ae, t, user.locale))
+      setError(ae.code === 'barcode_exists' ? t('contribute.exists') : ae.code === 'invalid_barcode' ? t('scan.invalid') : ae.offline ? t('common.offline') : errorText(ae, t, user.locale))
       unsaved.failed()
     } finally {
       unsaved.end()
