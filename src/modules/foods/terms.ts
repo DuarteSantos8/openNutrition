@@ -227,7 +227,7 @@ const ZH: Record<string, string[]> = {
   米: ['rice'], 大米: ['rice'], 米饭: ['rice cooked'], 糙米: ['rice brown'], 糯米: ['rice glutinous'], 粥: ['rice porridge'], 白粥: ['rice porridge'],
   面条: ['noodles'], 面: ['noodles', 'flour'], 挂面: ['noodles'], 拉面: ['noodles'], 米粉: ['rice noodles'], 米线: ['rice noodles'], 河粉: ['rice noodles'], 粉丝: ['vermicelli'],
   意面: ['pasta'], 意大利面: ['pasta'], 通心粉: ['pasta'], 面包: ['bread'], 吐司: ['bread white', 'toast'], 全麦面包: ['bread whole wheat'],
-  馒头: ['steamed bun'], 包子: ['steamed bun'], 小笼包: ['steamed bun'], 饺子: ['dumplings'], 馄饨: ['wonton'], 烧麦: ['dumplings'], 春卷: ['spring roll'], 油条: ['fried dough'], 年糕: ['rice cake'], 汤圆: ['rice balls'],
+  馒头: ['steamed bun'], 包子: ['steamed bun'], 小笼包: ['steamed bun'], 饺子: ['dumplings'], 水饺: ['dumplings'], 红豆: ['beans adzuki'], 绿豆: ['beans mung'], 生米: ['rice'], 馄饨: ['wonton'], 烧麦: ['dumplings'], 春卷: ['spring roll'], 油条: ['fried dough'], 年糕: ['rice cake'], 汤圆: ['rice balls'],
   燕麦: ['oats'], 麦片: ['cereal flakes', 'oats'], 玉米: ['corn'], 小米: ['millet'], 大麦: ['barley'], 荞麦: ['buckwheat'], 面粉: ['flour'], 全麦面粉: ['flour whole wheat'],
   土豆: ['potato'], 马铃薯: ['potato'], 红薯: ['sweet potato'], 山药: ['yam'], 芋头: ['taro'],
   // meat, fish, eggs, tofu
@@ -313,7 +313,7 @@ const BRITISH: Record<string, string[]> = {
   lager: ['beer'], ale: ['beer'], stout: ['beer'], ipa: ['beer'], pilsner: ['beer'], flour: ['flour wheat all purpose'], cherry: ['cherries'], strawberry: ['strawberries'], raspberry: ['raspberries'], blueberry: ['blueberries'], blackberry: ['blackberries'], pbj: ['peanut butter and jelly'],
   prawn: ['shrimp'], prawns: ['shrimp'], mince: ['ground'], minced: ['ground'], rocket: ['arugula'], coriander: ['coriander', 'cilantro'], beetroot: ['beets'], porridge: ['oatmeal', 'oats'], swede: ['rutabaga'],
   sultanas: ['raisins'], crisps: ['potato chips'], gherkin: ['pickles'], gherkins: ['pickles'], capsicum: ['peppers sweet'], wholemeal: ['whole wheat'], eggs: ['egg'], sausages: ['sausage'], burritos: ['burrito'], thighs: ['thigh'], drinks: ['drink'], donut: ['doughnut'], donuts: ['doughnut'], skimmed: ['skim'], mayo: ['mayonnaise'], tinned: ['canned'], cornflour: ['cornstarch'],
-  gammon: ['ham'], coke: ['soft drink cola'], yolks: ['yolk'], mangetout: ['peas edible-podded', 'snow peas'], houmous: ['hummus'], yoghurt: ['yogurt'], yoghurts: ['yogurt'], sweetcorn: ['corn sweet'], treacle: ['molasses'],
+  gammon: ['ham'], coke: ['soft drink cola'], pepsi: ['soft drink cola'], rhum: ['rum'], ron: ['rum'], most: ['apple juice'], yolks: ['yolk'], mangetout: ['peas edible-podded', 'snow peas'], houmous: ['hummus'], yoghurt: ['yogurt'], yoghurts: ['yogurt'], sweetcorn: ['corn sweet'], treacle: ['molasses'],
 }
 // the single words of these lists, by language, for a word that is one letter off (before they are merged below)
 const singles = (words: string[]) => words.map((w) => w.replace(/_$/, '')).filter((w) => /^[a-z]{4,}$/.test(w))
@@ -343,6 +343,7 @@ const ENGLISH: Record<string, string[]> = {
   ...Object.fromEntries(['strawberry', 'raspberry', 'blueberry', 'blackberry', 'cherry', 'plum', 'peach', 'fig'].map((f) => [`${f} jam`, ['jam']])),
   'spaghetti bolognese': ['spaghetti with meat sauce'], 'spag bol': ['spaghetti with meat sauce'],
   'coke zero': ['soft drink cola diet'], 'diet coke': ['soft drink cola diet'], 'coke light': ['soft drink cola diet'], 'diet pepsi': ['soft drink cola diet'], 'pepsi max': ['soft drink cola diet'], 'diet cola': ['soft drink cola diet'],
+  'unsweetened coconut': ['coconut meat dried desiccated not sweetened'], 'desiccated coconut': ['coconut meat dried desiccated not sweetened'],
   'pepperoni pizza': ['pizza with pepperoni'],
   'pb&j': ['peanut butter and jelly'], 'pb j': ['peanut butter and jelly'], 'overnight oats': ['oatmeal'], 'cherry tomatoes': ['tomatoes red ripe raw'], 'cherry tomato': ['tomatoes red ripe raw'],
   'sparkling water': ['water carbonated'], 'fizzy water': ['water carbonated'], 'soda water': ['water carbonated', 'club soda'], 'gummy bears': ['candy gummy'], 'white toast': ['bread white toasted'], 'side salad': ['mixed salad greens', 'side salad'],
@@ -352,7 +353,8 @@ const ENGLISH: Record<string, string[]> = {
  * someone drinks every day has to stay in the list. Keys are what was typed or its English word, values how the name of the food starts, without commas. */
 const BEST: Record<string, string> = {
   // on a German menu it is the sweet one; syrup without a word more is none of the kinds
-  eistee: 'tea iced instant black pre sweetened with sugar', syrup: 'syrup nfs', sirup: 'syrup nfs',
+  ...Object.fromEntries(['eistee', 'the glace', 'te freddo', 'te helado', 'cha gelado'].map((k) => [k, 'tea iced instant black pre sweetened with sugar'])),
+  syrup: 'syrup nfs', sirup: 'syrup nfs',
   rose: 'wine rose', beer: 'beer', lager: 'beer', ale: 'beer', 'ginger ale': 'beverages carbonated ginger ale', 'half and half': 'cream half and half', stout: 'beer', ipa: 'beer', berliner: 'doughnut jelly', krapfen: 'doughnut jelly', pizza: 'pizza cheese from restaurant or fast food ns', 'pizza cheese': 'pizza cheese from restaurant or fast food ns', flour: 'wheat flour white all purpose', 'bread flour': 'wheat flour white bread', 'french bread': 'bread french or vienna includes', 'pizza with pepperoni': 'pizza with pepperoni from restaurant or fast food ns', 'ham sandwich': 'ham sandwich on white',
   'spaghetti with meat sauce': 'restaurant italian spaghetti with meat sauce', 'pasta whole grain': 'pasta whole grain cooked', pasta: 'pasta cooked', noodles: 'noodles cooked', nudeln: 'pasta cooked', macaroni: 'pasta cooked', spaghetti: 'pasta cooked',
   cherry: 'cherries raw', strawberry: 'strawberries raw', raspberry: 'raspberries raw', blueberry: 'blueberries raw', blackberry: 'blackberries raw', cherries: 'cherries raw', kirsche: 'cherries raw', kirschen: 'cherries raw',

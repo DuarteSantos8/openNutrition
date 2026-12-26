@@ -14,7 +14,7 @@ import { searchKey } from './text'
 // On a plate these are cooked; "150 g rice" in a described meal is never 150 g of dry rice.
 const EATEN_COOKED = /\b(rice|reis|pasta|spaghetti|noodles?|nudeln|teigwaren|quinoa|couscous|bulgur|lentils?|linsen|beans|bohnen|potato(es)?|kartoffeln?|barley|millet|chickpeas?|kichererbsen)\b/i
 const NOT_BOILED = /\b(fries|chips|flour|bread|salad|mashed|brown|omelet|pudding|scalloped|soup|stew|dumpling)\b/i
-const SAYS_RAW = /(?<!\p{L})(raw|dry|dried|uncooked|roh|rohe|trocken|trockene|ungekocht|ungekochte|cru|crue?s|crus|crudo|crudi|cruda|crudos|crudas|crua|sec|secs|secos?|secas?|secchi|secco)(?!\p{L})/iu
+const SAYS_RAW = /(?<!\p{L})(raw|dry|dried|uncooked|roh|rohe|trocken|trockene|ungekocht|ungekochte|cru|crue?s|crus|crudo|crudi|cruda|crudos|crudas|crua|sec|secs|secos?|secas?|secch[ie]|secc[oa]|s[eè]ches?)(?!\p{L})|生米|(?<!\p{L})gạo(?!\p{L})/iu
 /** The same in every language: "150 g feijão" are cooked beans as well. */
 const eatenCooked = (food: string, locale?: string) => {
   if (EATEN_COOKED.test(food)) return true
@@ -52,16 +52,21 @@ function weighed(food: Food, amount: number, unit: string): number | null {
 
 const SAYS_COOKED = /(?<!\p{L})(?:(?:pre-?)?cooked|boiled|leftover|(?:vor)?gekochte?[nrsm]?|cuite?s?|cott[aoie]|cocid[ao]s?|cozid[ao]s?)(?!\p{L})|熟|煮好/iu
 const SAYS_FRESH = /(?<!\p{L})(?:fresh|frische?[nrsm]?|fra[iî]che?s?|fresc[aohi]e?s?)(?!\p{L})|新鲜|新鮮/iu
-const NOT_COOKED = new RegExp(`(?<!\\p{L})(?:not|nicht|noch nicht|non|pas|no|sin|não|nao|sem)\\s+(?:yet\\s+|precooked\\s+)?${SAYS_COOKED.source.split('|熟')[0]}|未煮|没煮|沒煮|未熟`, 'iu')
+const NOT_COOKED = new RegExp(`(?<!\\p{L})(?:not|nicht|noch nicht|non|pas|no|sin|não|nao|sem)\\s+(?:yet\\s+|precooked\\s+)?${SAYS_COOKED.source.split('|熟')[0]}|(?<!\\p{L})(?:sin (?:cocer|cocinar)|sem cozinhar|zum kochen)(?!\\p{L})|未煮|没煮|沒煮|未熟`, 'iu')
 // how to cook it, not that it is: "8 oz spaghetti, cooked according to package directions"
 const TO_COOK = /according|as directed|per (?:the )?(?:package|packet|box)|package (?:directions|instructions)|(?:nach|laut) (?:packung|anleitung)|al dente|bissfest|selon|secondo|según|conforme/iu
+const AND = new RegExp(`\\s(?:with|mit|avec|con|com|(?:and|und|et|e|y)(?!\\s+(?:${SAYS_COOKED.source.split('|熟')[0]})\\s*(?:,|$)))\\s`, 'iu')
 /** What the line says about this food: up to "with", and behind a comma only what is no second food with its own amount. */
 function aboutIt(line: string): string[] {
-  const [first, ...more] = line.replace(/(\d),(\d)/g, '$1.$2').split(/\s(?:with|and|mit|und|avec|et|con|com|e|y)\s/iu)[0].split(',')
-  return [first, ...more.filter((x) => !/\d/.test(x))]
+  // "drained and cooked" is still the pasta, "and cooked ham" is not
+  const [first, ...more] = line.replace(/(\d),(\d)/g, '$1.$2').split(AND)[0].split(',')
+  return [first, ...more.filter((x) => !/^\s*\d/.test(x))]
 }
 function saysCooked(line: string): boolean {
-  const it = aboutIt(line).join(',')
+  // what stands in brackets is the other weight ("300 g cooked pasta (4 oz dry)"), and only asked when nothing else says it
+  const bare = line.replace(/\([^)]*\)/g, ' ')
+  const said = (s: string) => SAYS_COOKED.test(s) || SAYS_RAW.test(s)
+  const it = aboutIt(said(bare) ? bare : line.replace(/\([^)]*\d[^)]*\)/g, ' ')).join(',')
   return SAYS_COOKED.test(it) && !SAYS_RAW.test(it) && !NOT_COOKED.test(it) && !TO_COOK.test(line)
 }
 /** "500 g frische Tagliatelle", "500 g tagliatelle, fresh", but not "200 g pasta, fresh basil" or "fresh or dried pasta". */
@@ -69,39 +74,67 @@ function saysFresh(line: string): boolean {
   const [first, ...more] = aboutIt(line)
   return !SAYS_RAW.test(line) && (SAYS_FRESH.test(first) || more.some((x) => SAYS_FRESH.test(x) && !x.replace(SAYS_FRESH, '').trim()))
 }
+const COOKED_FIRST = new RegExp(`^${SAYS_COOKED.source.split('|熟')[0]}`, 'iu')
 /** Pasta and pudding rice by weight are dry in a recipe, unless its line says something else ("250 g Nudeln, gekocht"). */
 function recipeWord(food: string, line: string, locale?: string): string {
   if (/^milchreis(?!\p{L})/iu.test(food)) return saysCooked(line) ? food : 'Reis'
   const bare = searchKey(food.replace(SAYS_FRESH, ' ').replace(NOT_COOKED, ' ').replace(SAYS_COOKED, ' ').replace(SAYS_RAW, ' ').replace(/(?<!\p{L})(?:or|oder|ou|al dente|bissfest)(?!\p{L})/giu, ' ')).replace(/^(?:de|di|d) /, '').trim()
   const pasta = /^pasta( whole grain)?$/.exec(englishFor(bare, locale)[0] ?? bare)
   if (!pasta) return food
-  if (saysCooked(line)) return `${pasta[0]} cooked`
+  // "cooked spaghetti, al dente" is cooked, "spaghetti, cooked al dente" is how to do it
+  if (saysCooked(line) || (COOKED_FIRST.test(food) && !SAYS_RAW.test(food))) return `${pasta[0]} cooked`
   if (pasta[1]) return 'pasta whole grain dry'
   return saysFresh(line) ? 'pasta fresh-refrigerated plain as purchased' : 'pasta dry enriched'
 }
 
-/** A food the person made that only goes with what was typed: "Müesli ohne Zucker" is no sugar, "Poulet mit Reis" no rice. */
-function onlyWith(food: Food, name: string): boolean {
-  const key = ` ${searchKey(food.name)} `
+const JOINED = 'with|and|mit|und|avec|et|con|e|y|com|an|n|a|al|alla|allo|ai|agli|ao|aos|au|aux'
+const ONLY_BEFORE = new RegExp(` (?:${JOINED}|without|no|ohne|sans|senza|sin|sem|di|in|kein|keine)(?: |$)`)
+const ONLY_AFTER = new RegExp(`^(?:${JOINED}) `)
+/** A food the person made that only goes with what was typed: "Müesli ohne Zucker" is no sugar, "Poulet mit Reis" neither rice nor just the chicken. */
+function onlyWith(food: Food, name: string, locale?: string): boolean {
+  // "&", "+" and "/" are gone from a key. "Brot, Käse" is no cheese, but "Käse, mild" is
+  const key = ` ${searchKey(food.name.replace(/[&+/]/g, ' and ').replace(/[,(](?=(.*))/g, (_m, rest: string) => (` ${searchKey(rest)} `.includes(` ${name} `) ? ' and ' : ' ')))} `
   const at = key.indexOf(` ${name} `)
-  return at > 0 && / (?:with|without|no|and|mit|ohne|und|avec|sans|et|con|senza|e|sin|y|com|sem|di|kein|keine)(?: |$)/.test(key.slice(0, at))
+  // there the dish comes first: "Omelette fromage", "Ensalada de queso"
+  if (at > 0 && /^(?:fr|it|es|pt|vi)$/.test(locale ?? '')) return true
+  return at >= 0 && (ONLY_BEFORE.test(key.slice(0, at + 1)) || ONLY_AFTER.test(key.slice(at + name.length + 2)))
 }
+
+const SUGAR_FREE = /(?<!\p{L})(?:unsweetened|sugar[- ]?free|(?:without|no|zero) (?:added )?sugar|ungesüsst(?:e[nrsm]?)?|ungesüßt(?:e[nrsm]?)?|zuckerfrei(?:e[nrsm]?)?|ohne zucker|(?:sans|non) sucr(?:e|é|ée)s?(?: ajoutés?)?|senza zuccher[oi]|non zuccherat[oa]|sin az[uú]car|sem a[çc][uú]car|không đường)(?!\p{L})|无糖|無糖/iu
+/** Without the "no sugar", which is never the food: coffee and tea have none anyway, a cola is the diet one. */
+function sugarFree(food: string, locale?: string): string {
+  const rest = food.replace(SUGAR_FREE, ' ').replace(/\s+/g, ' ').trim()
+  if (!rest || rest === food) return food
+  const en = englishFor(searchKey(rest), locale)[0] ?? searchKey(rest)
+  if (/\bcola\b/.test(en)) return 'soft drink cola diet'
+  return /^(?:coffee|tea|yogurt)\b/.test(en) ? rest : food
+}
+
+const GLASS = /(?<!\p{L})(?:glass(?:es)?|gl(?:a|ä)s(?:er)?|verres?|bicchier[ei]|vasos?|copos?|cốc|ly)(?!\p{L})|杯/iu
+const UNKNOWN_PACK = /(?<!\p{L})(?:loaf|loaves|laibe?|tüten?)(?!\p{L})/iu
+const PART_OF = /(?<!\p{L})(?:slices?|balls?|cupcakes?|wedges?|pieces?)(?!\p{L})/iu
+// a box of mix, milk powder or dry beans: nobody eats a portion of that
+const UNPREPARED = /(?<!trail )\bmix\b|\b(?:uncooked|unprepared|powder|powdered)\b|\bdry\b(?! roast)|\b(?:beans|lentils|peas|rice)\b.*\braw\b/i
 
 /** `plate`: the line describes food as eaten (describe your meal), not a recipe ingredient. `mine`: only the person's own foods. */
 export async function matchLine(db: Db, userId: string, line: string, opts: { plate?: boolean; locale?: string; mine?: boolean } = {}) {
   const p = parseIngredientLine(line, opts.locale)
   const asked = p.food
+  // "200 g de riz" is what the person calls "Riz"
+  p.food = p.food.replace(/^(?:de|di|du|d)\s+(?=\S)/i, '')
   const name = searchKey(p.food)
   // a food the person made and called this is what they mean, however it is cooked
   const mine = name.length > 1 ? (await searchFoods(db, userId, { q: p.food, page: 1, pageSize: 10, complete: false, mine: true } as SearchInput, opts.locale)).items : []
   const own = mine.find((f) => searchKey(f.name) === name)
-  if (!opts.plate && !own) p.food = recipeWord(p.food, line, opts.locale)
+  if (!own) p.food = sugarFree(p.food.replace(NOT_COOKED, ' ').trim() || p.food, opts.locale)
+  const raw = SAYS_RAW.test(line) || NOT_COOKED.test(line)
+  if (!own && (!opts.plate || raw)) p.food = recipeWord(p.food, line, opts.locale)
   // one Chinese character is a whole word (蛋, 饭, 茶); one Latin letter is not. The ranges are the
   // ones searchKey keeps, so a character it would fold away cannot trigger a one-character search.
-  const find = async (q: string) => (q.length >= 2 || /[々㐀-䶿一-鿿豈-﫿]/.test(q) ? (await searchFoods(db, userId, { q, page: 1, pageSize: opts.mine ? 1 : 10, complete: false, mine: opts.mine } as SearchInput, opts.locale)).items.find((f) => opts.mine || !f.createdBy || !onlyWith(f, name)) : undefined)
+  const find = async (q: string) => (q.length >= 2 || /[々㐀-䶿一-鿿豈-﫿]/.test(q) ? (await searchFoods(db, userId, { q, page: 1, pageSize: opts.mine ? 1 : 10, complete: false, mine: opts.mine } as SearchInput, opts.locale)).items.find((f) => opts.mine || !f.createdBy || !onlyWith(f, name, opts.locale)) : undefined)
   // the spirit, which the catalogue does not have, is no cherry
   if ((!own && /^kirsch$/i.test(p.food)) || onlyAmount(p)) return { line, query: asked, food: null, amount: null, unit: 'g' }
-  const cookedFirst = !own && opts.plate && eatenCooked(p.food, opts.locale) && !SAYS_RAW.test(line)
+  const cookedFirst = !own && (opts.plate ? !raw : saysCooked(line)) && eatenCooked(p.food, opts.locale) && !/ cooked$/.test(p.food)
   const cooked = cookedFirst ? await find(`${p.food} cooked`) : undefined
   // without cooked rice in the catalogue, that finds a cooked steak
   let found = own ?? (cooked && isMainly(cooked, p.food, opts.locale) ? cooked : undefined)
@@ -111,6 +144,16 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
     if (!found || (plain && isMainly(plain, p.food, opts.locale) && pieceOf(plain, line, p.slices))) found = plain
   }
   let hit = found && reliable(found, p.food) ? found : undefined
+  // "300毫升无糖豆浆": found by its "unsweetened" alone, that is an iced tea
+  if (hit && SUGAR_FREE.test(p.food) && !own) {
+    const rest = searchKey(p.food.replace(SUGAR_FREE, ' '))
+    const en = englishFor(rest, opts.locale)[0] ?? rest
+    const about = (f: Food) => en.split(' ').some((w) => searchKey(f.name).includes(w))
+    if (!about(hit)) {
+      const other = await find(`${en} unsweetened`)
+      hit = other && about(other) && SUGAR_FREE.test(other.name) ? other : undefined
+    }
+  }
   // out of a tin: the canned one, if there is one. Dried pulses weigh a third of what is in it, so then the person is asked
   let dry = false
   if (hit && p.tin && !hit.createdBy && !/\bcanned\b/i.test(hit.name)) {
@@ -131,11 +174,14 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
   let like: Food | undefined
   if (own && hit === own && p.unit && isVolumeUnit(p.unit) && own.basisUnit === 'g' && !own.density && weighed(own, 1, p.unit) === null) {
     const kcal = own.nutrients.energy ?? 0
-    const more = (await searchFoods(db, userId, { q: asked, page: 1, pageSize: 40, complete: false } as SearchInput, opts.locale)).items
-    like = more.find((f) => !f.createdBy && weighed(f, 1, p.unit!) !== null && sameKind(f, asked, opts.locale) && Math.abs((f.nutrients.energy ?? 0) - kcal) <= Math.max(5, kcal * 0.1))
+    const more = (await searchFoods(db, userId, { q: p.food, page: 1, pageSize: 40, complete: false } as SearchInput, opts.locale)).items
+    like = more.find((f) => !f.createdBy && weighed(f, 1, p.unit!) !== null && sameKind(f, p.food, opts.locale) && Math.abs((f.nutrients.energy ?? 0) - kcal) <= Math.max(5, kcal * 0.1))
   }
   // two decilitres of syrup in a glass are mostly water, and the catalogue only has it undiluted
-  if (opts.plate && hit && !hit.createdBy && /^syrups?\b/i.test(hit.name) && p.amount && p.unit && isVolumeUnit(p.unit) && p.amount * VOLUME_UNITS[p.unit] >= 50) hit = undefined
+  if (opts.plate && hit && p.amount && (/^(?:sweetener, )?syrups?\b/i.test(hit.name) || /^syrups?\b/.test(englishFor(name, opts.locale)[0] ?? name))) {
+    const ml = p.unit && isVolumeUnit(p.unit) ? p.amount * VOLUME_UNITS[p.unit] : 0
+    if (ml >= 50 || (!p.unit && GLASS.test(line))) [like, hit] = [undefined, hit.createdBy ? hit : undefined]
+  }
   let amount: number | null = null
   let unit = 'g'
   if (hit && p.amount !== null && !dry) {
@@ -149,7 +195,9 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
       }
     }
     // "3 eggs": a count means the food's own piece, if it has one
-    const piece = p.unit ? null : pieceOf(hit, line, p.slices)
+    let piece = p.unit ? null : pieceOf(hit, line, p.slices)
+    // half a loaf, half a cake or a bag of crisps is no half slice, no half cupcake and not one crisp
+    if (piece && !p.slices && hit.source === 'usda' && (UNKNOWN_PACK.test(line) || (p.amount < 1 && PART_OF.test(piece.serving.label)))) piece = null
     const count = piece ? Math.round((p.amount / piece.per) * 100) / 100 : p.amount
     // "1 cup of milk" where a cup is one of its portions
     const cup = p.unit === 'cup' && !/^(?:candies|candy|chocolate candy)\b/i.test(hit.name) ? (hit.servings.find((s) => /^\s*1 cup\s*(, cooked|\(.*\))?$/i.test(s.label)) ?? null) : null
@@ -165,14 +213,19 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
   // nobody knows what is on a plate: a cup of it for each to begin with, and the person is told it is assumed
   let assume: { amount: number; unit: string } | null = null
   const many = p.amount ?? 1
-  if (hit && opts.plate && amount === null && !p.unit && many <= 10 && hit.basisUnit !== 'serving') {
-    const plate = PORTION.test(line) || BOWL.test(line) || /[碗盘盤碟份]|(?<!\p{L})(?:bát|chén|tô|đĩa|phần|suất)(?!\p{L})/iu.test(line)
+  if (hit && opts.plate && amount === null && !p.unit && many <= 10 && hit.basisUnit !== 'serving' && !UNPREPARED.test(hit.name)) {
+    const bowl = BOWL.test(line) || /碗|(?<!\p{L})(?:bát|chén|tô)(?!\p{L})/iu.test(line)
+    const plate = bowl || PORTION.test(line) || /[盘盤碟份]|(?<!\p{L})(?:đĩa|phần|suất)(?!\p{L})/iu.test(line)
     const cup = plate ? hit.servings.find((s) => /^\s*1 cup\s*(?:,\s*(?:cooked|nfs|hot)|\([^)]*\))?\s*$/i.test(s.label)) : undefined
     const per100 = hit.nutrients.energy ?? 0
     // nobody has a cup of butter, honey or almonds: a spoon of what is spread or poured, a handful of the rest
-    const rich = plate && hit.basisUnit === 'g' && per100 >= 300 && (!cup || (cup.quantity * per100) / 100 > 500)
-    const spoon = rich ? hit.servings.find((s) => /^\s*1 (?:tbsp|tablespoon)\s*$/i.test(s.label)) : undefined
-    if (cup && !rich) assume = { amount: many, unit: `serving:${cup.id}` }
+    const tooMuch = !!cup && (cup.quantity * per100) / 100 > 500
+    const rich = plate && hit.basisUnit === 'g' && per100 >= 300 && (!cup || tooMuch)
+    // cake, pie and quiche come by the slice, and theirs is known
+    const slice = plate && hit.basisUnit === 'g' && (rich || tooMuch) ? hit.servings.find((s) => /^\s*1 (?:regular |medium )?(?:piece|slice)(?!\p{L})(?!.*(?:thin|small|large|bite|mini))/iu.test(s.label) && s.quantity >= 20 && (s.quantity * per100) / 100 <= 800) : undefined
+    const spoon = rich && !bowl ? hit.servings.find((s) => /^\s*1 (?:tbsp|tablespoon)\s*$/i.test(s.label)) : undefined
+    if (slice) assume = { amount: many, unit: `serving:${slice.id}` }
+    else if (cup && !rich) assume = { amount: many, unit: `serving:${cup.id}` }
     else if (spoon) assume = { amount: many, unit: `serving:${spoon.id}` }
     else if ((rich && cup) || (HANDFUL.test(line) && hit.basisUnit === 'g')) assume = { amount: Math.round(many * 30), unit: 'g' }
   }

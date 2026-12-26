@@ -63,17 +63,20 @@ export interface ParsedLine {
 const FRACTIONS: Record<string, number> = { '½': 0.5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 0.25, '¾': 0.75, '⅛': 0.125 }
 const UNITS: [RegExp, string, number][] = [
   [/^(g|gr|grams?|gramm)$/i, 'g', 1],
-  [/^(kg|kilograms?|kilogramm)$/i, 'g', 1000],
+  [/^(kg|kilograms?|kilogramm|kilos?)$/i, 'g', 1000],
+  [/^(pfund|pfd|livres?)$/i, 'g', 500],
   [/^(mg)$/i, 'g', 0.001],
   [/^(ml|milliliters?|millilitres?)$/i, 'ml', 1],
   [/^(cl)$/i, 'ml', 10],
   [/^(dl)$/i, 'ml', 100],
-  [/^(l|liters?|litres?|liter)$/i, 'ml', 1000],
+  [/^(l|liters?|litres?|litr[io]|litros?)$/i, 'ml', 1000],
   [/^(cups?|tassen?|c)$/i, 'cup', 1],
   [/^(tbsp|tbs|tablespoons?|el|essl(ö|oe)ffel?)\.?$/i, 'tbsp', 1],
   [/^(tsp|teaspoons?|tl|teel(ö|oe)ffel?)\.?$/i, 'tsp', 1],
   [/^(oz|ounces?)$/i, 'oz', 1],
   [/^pints?$/i, 'ml', 473],
+  [/^quarts?$/i, 'ml', 946],
+  [/^gallons?$/i, 'ml', 3785],
   [/^(lbs?|pounds?)$/i, 'lb', 1],
 ]
 // Vietnamese: units are often two words ("thìa canh") and a count takes a classifier ("2 quả trứng",
@@ -185,11 +188,13 @@ const OF = "(?:\\s+(?:of|von|de|di|du)\\s+|\\s+d['’]\\s*)"
 const PIECE = new RegExp(`^(?:(?:${HOW}\\s+)?(slices?|scheiben?|tranches?|rebanadas?|fatias?|fett[ae](?!\\s+biscottat))(?:\\s+${HOW}${OF}|${OF}|\\s+)|(?:pieces?|st(?:ü|ue)cke?|morceaux?|pezz[oi]|piezas?|trozos?|peda(?:ç|c)os?|parts?(?=\\s+(?:de\\s|d['’])))(?:${OF}|\\s+))(?=\\S)`, 'i')
 // "a bottle of beer", "1 Glas Wein", "un verre de vin": what it comes in is not its name either. "glass noodles" are, so
 // English needs its "of"
-const VESSEL = /^(?:(?:glass(?:es)?|bottles?|cans?|bowls?|mugs?|handfuls?|heads?|bunch(?:es)?|scoops?|cloves?|bars?|packets?|bags?)\s+of\s+|(?:gl(?:a|ä)s(?:er)?|flaschen?|dosen?|schalen?|schüsseln?|becher|handvoll|kugeln?|riegel|zehen?|tafeln?)\s+|(?:tablettes?|tavolett[ae]|tabletas?|tabletes?|verres?|bouteilles?|canettes?|boîtes?|bols?|poignées?|boules?|gousses?|bicchier[ei]|bottigli[ae]|lattin[ae]|ciotol[ae]|manciat[ae]|pallin[ae]|spicchi?o?|vasos?|copas?|botellas?|latas?|cuenco|puñados?|dientes?|copos?|garrafas?|tigelas?|punhados?|dentes?|taças?)(?:\s+(?:de|di|du)\s+|\s+d['’]\s*))(?=\S)/iu
+const VESSEL = /^(?:(?:glass(?:es)?|bottles?|cans?|bowls?|mugs?|handfuls?|heads?|bunch(?:es)?|scoops?|cloves?|bars?|packets?|bags?|loaf|loaves)\s+of\s+|(?:tüten?|laibe?|gl(?:a|ä)s(?:er)?|flaschen?|dosen?|schalen?|schüsseln?|becher|handvoll|kugeln?|riegel|zehen?|tafeln?)\s+|(?:tablettes?|tavolett[ae]|tabletas?|tabletes?|verres?|bouteilles?|canettes?|boîtes?|bols?|poignées?|boules?|gousses?|bicchier[ei]|bottigli[ae]|lattin[ae]|ciotol[ae]|manciat[ae]|pallin[ae]|spicchi?o?|vasos?|copas?|botellas?|latas?|cuenco|puñados?|dientes?|copos?|garrafas?|tigelas?|punhados?|dentes?|taças?)(?:\s+(?:de|di|du)\s+|\s+d['’]\s*))(?=\S)/iu
 // "1 Portion Gulasch", "una ración de paella", "a plate of pasta": neither is that
 const PORTION = new RegExp(`^(?:${HOW}\\s+)?(?:(?:servings?|portions?|plates?|helpings?)\\s+of\\s+|(?:portion(?:en)?|teller)\\s+(?!(?:of|de|di|du)\\s|d['’])|(?:portions?|assiettes?|porzion[ei]|piatt[oi]|raci(?:ó|o)n(?:es)?|porci(?:ó|o)n(?:es)?|platos?|por(?:ç|c)(?:ão|ao|ões|oes)|pratos?)${OF})(?=\\S)`, 'iu')
 // "a small bowl of rice", "ein grosser Teller Suppe": the size is the bowl's, not the food's
 const SIZED = /^(?:large|small|big|little|gro(?:ss|ß)e?[nrsm]?|kleine?[nrsm]?|grande?s?|petite?s?|piccol[aoei]|grandi|pequeñ[ao]s?|pequen[ao]s?)\s+(?=(?:bowls?|plates?|portions?|servings?|helpings?|glass(?:es)?|mugs?|handfuls?|teller|portion(?:en)?|schüsseln?|schalen?|gl(?:a|ä)s(?:er)?|becher|tassen?|handvoll|assiettes?|bols?|verres?|tasses?|poignées?|piatt[oi]|porzion[ei]|ciotol[ae]|bicchier[ei]|tazz[ae]|platos?|raci(?:ó|o)n(?:es)?|porci(?:ó|o)n(?:es)?|cuencos?|vasos?|tazas?|pratos?|por(?:ç|c)(?:ão|ao|ões|oes)|tigelas?|copos?)\s)/iu
+// "un plato pequeño de arroz", "un copo grande de leite"
+const SIZED_AFTER = /^(assiettes?|bols?|verres?|tasses?|piatt[oi]|porzion[ei]|ciotol[ae]|bicchier[ei]|tazz[ae]|platos?|raci(?:ó|o)n(?:es)?|cuencos?|vasos?|tazas?|pratos?|por(?:ç|c)(?:ão|ao|ões|oes)|tigelas?|copos?)\s+(?:grande?s?|grandi|piccol[aoei]|pequeñ[ao]s?|pequen[ao]s?)(?=\s+(?:de|di)\s)/iu
 /** The same where the count takes a word anyway: "3 lát bánh mì", "3片面包", but 片 can also start a name. */
 const SLICE_CLASSIFIER = /^(?:lát\s+|片\s*(?=\S))/i
 const ONLY_COUNTED = /^(?:slices?|scheiben?|tranches?|fett[ae]|rebanadas?|fatias?|pieces?|st(?:ü|ue)cke?|morceaux?|pezz[oi]|piezas?|trozos?|peda(?:ç|c)os?|servings?|portion(?:en|s)?|helpings?|plates?|teller|assiettes?|porzion[ei]|piatt[oi]|raci[óo]n(?:es)?|porci[óo]n(?:es)?|platos?|por[çc](?:ão|ao|ões|oes)|pratos?|lát|miếng|片|个|個|块|塊)$/i
@@ -244,7 +249,7 @@ export function parseIngredientLine(line: string, locale?: string): ParsedLine {
     return times ? `${times * 12} ` : all
   })
   // "eine halbe Avocado", "half a bowl of rice", "une demi-assiette de riz"; half and half is cream
-  s = s.replace(/^(?:(?:an?|eine?[nr]?|une?|una|uma)\s+)?(?:(?:half|halbe?[nrsm]?|demie?|mezz[ao]|medi[ao]|mei[ao])\s+(?!and\s)(?:of\s+)?(?:an?\s+)?|demi-(?=(?:assiette|portion|tasse|verre|bol|litre|baguette|avocat|pomme|banane)))(?=\p{L})/iu, '0.5 ')
+  s = s.replace(/^(?:(?:an?|eine?[nr]?|une?|una|uma)\s+)?(?:(?:half|halbe?[nrsm]?|demie?|mezz[ao]|medi[ao]|mei[ao])\s+(?!and\s)(?:of\s+)?(?:an?\s+)?|demi-(?!(?:sel|(?:é|e)cr(?:é|e)m(?:é|e)e?|glace|sec)(?!\p{L})))(?=\p{L})/iu, '0.5 ')
   // "a banana", "two eggs", "zwei Eier": number words count too
   const words = /^(a|an|one|ein|eine|einen|two|zwei|three|drei|four|vier|five|fünf|half(?! and )|halbe?n?|un|une|deux|trois|uno|una|due|tre|dos|tres|três|um|uma|dois|duas|mezzo|mezza|medio|media|meio|meia|demi|demie|một|hai|nửa|(?:ba|bốn|năm)(?=\s+(?:quả|trái|cái|lát|miếng|chén|bát|ly|cốc|hộp|lon)\s))\s+/i.exec(s)
   if (words) {
@@ -351,7 +356,7 @@ export function parseIngredientLine(line: string, locale?: string): ParsedLine {
   if (tin) s = unit ? s.slice(tin[0].length) : s
   // a word behind the unit too: "400 g can chickpeas"
   if (amount !== null) s = s.replace(unit ? /^(?:cans?|tins?|jars?)\s+(?:of\s+)?(?=\S)/i : BOUGHT, '')
-  if (amount !== null && !unit) s = s.replace(SIZED, '').replace(PORTION, '').replace(VESSEL, '')
+  if (amount !== null && !unit) s = s.replace(SIZED, '').replace(SIZED_AFTER, '$1').replace(PORTION, '').replace(VESSEL, '')
   const piece = amount !== null && !unit ? PIECE.exec(s) : null
   if (piece) s = s.slice(piece[0].length)
   if (piece?.[1]) slices = true

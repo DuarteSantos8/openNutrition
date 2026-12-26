@@ -25,7 +25,7 @@ export const ZH_HANT: Record<string, string[]> = {
   青椒: ['pepper sweet green'], 辣椒: ['pepper hot chili'], 花椰菜: ['broccoli', 'cauliflower'], 青花菜: ['broccoli'], 綠花椰: ['broccoli'], 白花椰: ['cauliflower'], 菠菜: ['spinach'],
   高麗菜: ['cabbage'], 白菜: ['cabbage chinese'], 地瓜葉: ['sweet potato leaves'], 空心菜: ['water spinach'], 櫛瓜: ['zucchini'], 茄子: ['eggplant'], 菇: ['mushrooms'], 香菇: ['mushrooms shiitake'],
   金針菇: ['mushrooms enoki'], 杏鮑菇: ['mushrooms oyster'], 蘆筍: ['asparagus'], 秋葵: ['okra'], 豌豆: ['peas'], 四季豆: ['beans snap green'], 豆芽: ['bean sprouts'], 芹菜: ['celery'], 酪梨: ['avocado'],
-  海帶: ['seaweed kelp'], 海苔: ['seaweed laver'], 紅豆: ['beans adzuki'], 綠豆: ['beans mung'], 黑豆: ['beans black'], 黃豆: ['soybeans'], 鷹嘴豆: ['chickpeas'], 扁豆: ['lentils'],
+  海帶: ['seaweed kelp'], 海苔: ['seaweed laver'], 水餃: ['dumplings'], 餃子: ['dumplings'], 紅豆: ['beans adzuki'], 綠豆: ['beans mung'], 黑豆: ['beans black'], 黃豆: ['soybeans'], 鷹嘴豆: ['chickpeas'], 扁豆: ['lentils'],
   // fruit
   水果: ['fruit'], 蘋果: ['apple'], 香蕉: ['banana'], 芭樂: ['guava'], 番石榴: ['guava'], 橘子: ['tangerine', 'mandarin'], 柳丁: ['orange'], 柳橙: ['orange'], 檸檬: ['lemon'],
   葡萄: ['grapes'], 草莓: ['strawberries'], 藍莓: ['blueberries'], 奇異果: ['kiwifruit'], 芒果: ['mango'], 鳳梨: ['pineapple'], 木瓜: ['papaya'], 西瓜: ['watermelon'], 哈密瓜: ['melon cantaloupe'],
@@ -37,7 +37,7 @@ export const ZH_HANT: Record<string, string[]> = {
   // sweets, drinks, seasoning
   糖: ['sugar'], 蜂蜜: ['honey'], 果醬: ['jam'], 巧克力: ['chocolate'], 可可: ['cocoa'], 冰淇淋: ['ice cream'], 蛋糕: ['cake'], 餅乾: ['cookies'], 洋芋片: ['potato chips'], 爆米花: ['popcorn'],
   水: ['water'], 咖啡: ['coffee'], 茶: ['tea'], 綠茶: ['tea green'], 紅茶: ['tea black'], 果汁: ['juice'], 柳橙汁: ['orange juice'], 啤酒: ['beer'], 紅酒: ['wine red'], 白酒: ['wine white'],
-  可樂: ['cola'], 汽水: ['soft drink'], 燕麥奶: ['oat milk', 'oat beverage'], 杏仁奶: ['almond milk', 'almond beverage'], 鹽: ['salt'], 醬油: ['soy sauce'], 番茄醬: ['catsup', 'ketchup'],
+  可樂: ['soft drink cola', 'carbonated cola'], 汽水: ['soft drink'], 燕麥奶: ['oat milk', 'oat beverage'], 杏仁奶: ['almond milk', 'almond beverage'], 鹽: ['salt'], 醬油: ['soy sauce'], 番茄醬: ['catsup', 'ketchup'],
   // preparation words
   煮: ['cooked', 'boiled'], 水煮: ['boiled'], 生: ['raw'], 炒: ['stir fried', 'fried'], 炸: ['fried'], 烤: ['roasted', 'grilled'], 蒸: ['steamed'], 乾: ['dried'], 無糖: ['unsweetened'], 原味: ['plain'],
 }
