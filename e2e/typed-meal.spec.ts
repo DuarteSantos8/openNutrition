@@ -104,3 +104,21 @@ test('closed while it is still being logged, what did not get saved is offered b
   await expect(sheet.getByText('Typed zbread')).toBeVisible()
   await expect(sheet.getByText('Typed zegg')).toHaveCount(0)
 })
+
+test('a plate without a weight begins with a cup of it for each, and a handful says it is assumed', async ({ page }) => {
+  await account(page)
+  await page.request.post('/api/v1/foods', { data: { name: 'Typed zpasta', basisUnit: 'g', nutrients: { energy: 150 }, servings: [{ label: '1 cup, cooked', quantity: 140, unit: 'g' }] } })
+  await page.goto('/add?meal=dinner')
+  await page.getByRole('searchbox').fill('2 plates of zpasta and a handful of zbread')
+  await offer(page).click()
+  const sheet = page.getByRole('dialog', { name: 'Describe your meal' })
+  await expect(sheet.getByText('Typed zpasta')).toBeVisible()
+  await page.screenshot({ path: 'e2e/.tmp/shots/typed-plate.png' })
+  // the food the person made says itself what one is, the handful is a guess
+  await expect(sheet.getByText('Amount assumed, please check')).toHaveCount(1)
+  await sheet.getByRole('button', { name: /^Log 2/ }).click()
+  await expect(page).toHaveURL(/\/$/)
+  const day = await (await page.request.get(`/api/v1/diary/${new Date().toLocaleDateString('sv')}`)).json()
+  const logged = day.meals.find((m: { id: string }) => m.id === 'dinner').entries.map((e: { name: string; nutrients: { energy: number } }) => [e.name, Math.round(e.nutrients.energy)])
+  expect(logged.sort()).toEqual([['Typed zbread', 60], ['Typed zpasta', 420]])
+})

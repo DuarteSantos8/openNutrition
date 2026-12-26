@@ -134,12 +134,15 @@ function DescribeBody({ onClose, date: day, meal: slot, draft, typed }: { onClos
     looking.current = true
     const own = withAi && !!user.settings.aiOwnFoodsOnly
     try {
-      const r = await api<{ items: Omit<Item, 'key' | 'on'>[]; ai?: boolean; aiError?: string | null }>('/api/v1/foods/describe', { body: { text, ai: withAi, ownOnly: own } })
+      const r = await api<{ items: (Omit<Item, 'key' | 'on'> & { assume?: { amount: number; unit: string } })[]; ai?: boolean; aiError?: string | null }>('/api/v1/foods/describe', { body: { text, ai: withAi, ownOnly: own } })
       if (mine !== lookup.current) return
       setByAi(!!r.ai)
       setOwnOnly(own)
       if (withAi && !r.ai) toast(t('describe.aiFailed'), true)
-      setItems(r.items.map((i) => ({ ...i, key: uuid(), assumed: !!i.food && i.amount === null, on: !!i.food || !!i.estimate, amount: i.amount ?? (i.food ? defaultAmount(sheetFoodFromFood(i.food).basis, imperial).amount : null), unit: i.food && i.amount === null ? defaultAmount(sheetFoodFromFood(i.food).basis, imperial).unit : i.unit })))
+      setItems(r.items.map(({ assume, ...i }) => {
+        const start = i.food && i.amount === null ? (assume ?? defaultAmount(sheetFoodFromFood(i.food).basis, imperial)) : i
+        return { ...i, key: uuid(), assumed: !!i.food && i.amount === null, on: !!i.food || !!i.estimate, amount: start.amount, unit: start.unit }
+      }))
     } catch (e) {
       if (mine === lookup.current) toast(errorText(e, t), true)
     } finally {
