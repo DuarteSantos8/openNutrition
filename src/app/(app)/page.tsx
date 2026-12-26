@@ -231,7 +231,7 @@ export default function TodayPage() {
     try {
       const r = await api<Logged>('/api/v1/diary/copy', { body: { fromDate, toDate: date, fromMeal, toMeal, missing } })
       foodChanged()
-      undoToast([r], r.queued ? t('sync.pending') : r.entries?.length === 0 ? t(missing ? 'meal.alreadyThere' : 'meal.nothingToCopy') : t('meal.copied', { n: r.entries?.length ?? 0 }), t)
+      undoToast([r], r.queued ? t('sync.pending') : r.entries?.length === 0 ? t(missing ? 'meal.nothingNew' : 'meal.nothingToCopy') : t('meal.copied', { n: r.entries?.length ?? 0 }), t)
     } catch (e) {
       toast(errorText(e, t), true)
     }
@@ -315,7 +315,7 @@ export default function TodayPage() {
         {/* meals */}
         <div className="sec-t">
           <span className="h-ic"><Icon name="utensils" />{t('dash.meals')}</span>
-          {day.data && day.data.meals.every((m) => m.entries.length === 0) && prevMeals > 0 && !foodWaiting(date) && (
+          {day.data && day.data.meals.every((m) => m.entries.length === 0) && prevMeals > 0 && !foodWaiting(date) && !day.data.meals.some((m) => openPlan(m.id).length) && (
             <button className="btn plain xs" onClick={() => !foodWaiting(date) && copyFrom(addDays(date, -1), undefined, undefined, true)}>
               <Icon name="repeat" /> {t(date === today ? 'meal.repeatYesterday' : 'meal.likeDayBefore')}
             </button>
@@ -895,6 +895,9 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
   const [planDays, setPlanDays] = useState<number[]>(() => [weekdayOf(date)])
   const [planning, setPlanning] = useState(false)
   const [copying, setCopying] = useState(false)
+  // copying to days, over several tries: what is copied so far, and the days whose answer never came or was a no
+  const copied = useRef<Logged[]>([])
+  const failed = useRef(new Set<string>())
   // meal prep: the same meal on the next days (up to the end of the planning window)
   const lastDay = addDays(localISO(), PLAN_DAYS)
   const nextDays = Array.from({ length: 7 }, (_, i) => addDays(date, i + 1)).filter((d) => d <= lastDay)
@@ -968,15 +971,19 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
               disabled={copying}
               onClick={async () => {
                 setCopying(true)
-                const done: Logged[] = []
+                const done = copied.current
                 try {
                   for (const d of targets) {
-                    done.push(await api<Logged>('/api/v1/diary/copy', { body: { fromDate: date, toDate: d, fromMeal: meal.id, toMeal: meal.id } }))
+                    // the failed one may have arrived all the same: a second try adds only what is missing there
+                    const missing = failed.current.has(d) || undefined
+                    failed.current.add(d)
+                    done.push(await api<Logged>('/api/v1/diary/copy', { body: { fromDate: date, toDate: d, fromMeal: meal.id, toMeal: meal.id, missing } }))
+                    failed.current.delete(d)
                     // done is done: a second try after an error is for the other days only
                     setTargets((s) => s.filter((x) => x !== d))
                   }
                   invalidate('/api/v1/diary/', '/api/v1/analytics/')
-                  undoToast(done, done.some((r) => r.queued) ? t('sync.pending') : t('meal.copiedTo', { n: targets.length }), t)
+                  undoToast(done, done.some((r) => r.queued) ? t('sync.pending') : t('meal.copiedTo', { n: done.length }), t)
                   onClose()
                 } catch (e) {
                   if (done.length) invalidate('/api/v1/diary/', '/api/v1/analytics/')

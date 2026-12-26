@@ -188,7 +188,7 @@ const de: Record<MessageKey, string> = {
   'meal.repeatYesterday': 'Gestern wiederholen',
   'meal.copied': '{n} {n|Eintrag|Einträge} kopiert',
   'meal.nothingToCopy': "Dort war nichts eingetragen",
-  'meal.alreadyThere': "Das steht schon in deinem Tagebuch",
+  'meal.nothingNew': "Nichts Neues zum Hinzufügen",
   'meal.copyTo': 'Gleiche Mahlzeit an anderen Tagen',
   'meal.copyToGo': 'Auf {n} {n|Tag|Tage} kopieren',
   'meal.copiedTo': 'Auf {n} {n|Tag|Tage} kopiert. Meal Prep erledigt.',

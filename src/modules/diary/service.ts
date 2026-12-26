@@ -368,8 +368,9 @@ export async function copyEntries(db: Db, user: User, input: z.infer<typeof copy
   // one at a time per person: two of the same copy at once would both find the meal empty
   return db.transaction(async (tx) => {
     await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for('update')
-    const same = (e: DiaryEntry, slot: string) => JSON.stringify([slot, e.foodId ?? e.recipeId ?? e.name, e.amount, e.unit])
-    const there = (await tx.select().from(diaryEntries).where(and(eq(diaryEntries.userId, user.id), eq(diaryEntries.date, input.toDate)))).map((e) => same(e, e.mealSlot))
+    // two entries typed by hand can share a name ("Quick entry") and be different food: their energy tells them apart
+    const same = (e: DiaryEntry, slot: string) => JSON.stringify([slot, e.foodId ?? e.recipeId ?? [e.name, e.nutrients.energy ?? null], e.amount, e.unit])
+    const there = (await tx.select().from(diaryEntries).where(and(eq(diaryEntries.userId, user.id), eq(diaryEntries.date, input.toDate)))).map((e) => same(e, keptSlot(user, e.mealSlot)))
     const missing = src.filter((e) => {
       const i = there.indexOf(same(e, input.toMeal ?? keptSlot(user, e.mealSlot)))
       if (i >= 0) there.splice(i, 1)
