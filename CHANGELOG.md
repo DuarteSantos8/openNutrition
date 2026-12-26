@@ -34,6 +34,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - The summary API has the water of each day, so your own dashboard can read it. (#183, thanks @johnLee1501)
 - The welcome shows each meal with the icon it has in the app, and meals around training have a dumbbell in every language.
 - French: question marks and colons stay on the line of their word.
+- The title of a tab follows the screen every time. Now and then it stayed at "openNutrition".
 - A recipe tells you which ingredients still need a food or an amount and takes you there. Before, they were left out on save without a word. The arrows next to an ingredient swap the food and keep its place and amount.
 - A recipe says what a portion has right at the top, and Save is in reach as soon as you change something.
 - Settings, Account: this device comes first, older ones are one tap away, and signing out the others asks before it does.

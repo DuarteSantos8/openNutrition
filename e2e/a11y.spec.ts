@@ -14,6 +14,11 @@ test('every screen has its own title, and the 404 has a heading and a main landm
   await page.goto('/stats')
   await page.getByRole('navigation').getByRole('link', { name: 'Foods' }).click()
   await expect(page).toHaveTitle('Foods · openNutrition')
+  // also when Next writes its own title once nothing on the screen moves any more
+  await page.waitForLoadState('networkidle')
+  await page.waitForTimeout(1000)
+  await page.evaluate(() => { document.querySelector('title')!.textContent = 'openNutrition' })
+  await expect(page).toHaveTitle('Foods · openNutrition')
 
   await page.goto('/no-such-screen')
   await expect(page.getByRole('main')).toBeVisible()

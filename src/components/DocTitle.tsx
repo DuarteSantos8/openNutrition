@@ -18,6 +18,8 @@ export function DocTitle() {
     set()
     const mo = new MutationObserver(set)
     mo.observe(document.body, { childList: true, subtree: true, characterData: true })
+    // after a navigation Next puts the app's own title back, sometimes only once the screen stands
+    mo.observe(document.head, { childList: true, subtree: true, characterData: true })
     return () => mo.disconnect()
   }, [])
   return null
