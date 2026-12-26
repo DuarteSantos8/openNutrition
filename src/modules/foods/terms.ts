@@ -12,6 +12,7 @@ const DE: Record<string, string[]> = {
   spaghettini: ['pasta'], penne: ['pasta'], linguine: ['pasta'], fusilli: ['pasta'], farfalle: ['pasta'], rigatoni: ['pasta'], tagliatelle: ['pasta'], fettuccine: ['pasta'], pappardelle: ['pasta'], bucatini: ['pasta'], cavatappi: ['pasta'], makkaroni: ['pasta'], maccheroni: ['pasta'], macaroni: ['pasta'], hornli: ['pasta'], tortiglioni: ['pasta'], conchiglie: ['pasta'], orecchiette: ['pasta'], espaguetis: ['pasta'], espagueti: ['pasta'], espaguete: ['pasta'], esparguete: ['pasta'], spaguetti: ['pasta'], spaghettis: ['pasta'], tallarines: ['pasta'], macarrones: ['pasta'], coquillettes: ['pasta'],
   vollkornnudeln: ['pasta whole grain'], vollkornpasta: ['pasta whole grain'], vollkornteigwaren: ['pasta whole grain'], vollkornspaghetti: ['pasta whole grain'],
   // dishes and snacks of every day
+  speckwurfel: ['bacon'], schmelzkase: ['cheese processed'], muesliriegel: ['cereal or granola bar nfs'], musliriegel: ['cereal or granola bar nfs'], berliner: ['doughnut jelly'], krapfen: ['doughnut jelly'],
   gulasch: ['stew beef'], linseneintopf: ['soup lentil'], erbseneintopf: ['soup pea'], hackbraten: ['meat loaf made with beef', 'meat loaf'], fischstabchen: ['fish sticks'], milchreis: ['pudding rice'], griessbrei: ['cream of wheat'], knodel: ['dumpling'], semmelknodel: ['dumpling'], kartoffelknodel: ['dumpling potato', 'dumpling'], salzstangen: ['pretzels hard'],
   studentenfutter: ['trail mix'], birchermusli: ['muesli', 'granola'], doner: ['gyro sandwich'], currywurst: ['bratwurst'], burli: ['roll'], hefezopf: ['bread egg'],
   // grains, bread, pasta
@@ -62,6 +63,9 @@ const DE: Record<string, string[]> = {
 // search keys too (accents removed: "pâtes" -> "pates", "maçã" -> "maca").
 const ROMANCE: Record<string, string[]> = {
   // dishes of every day
+  vin_rouge: ['wine red'], vino_rosso: ['wine red'], vino_tinto: ['wine red'], vinho_tinto: ['wine red'], vin_blanc: ['wine white'], vino_bianco: ['wine white'], vino_blanco: ['wine white'], vinho_branco: ['wine white'], vin_rose: ['wine rose'], vino_rosato: ['wine rose'], vino_rosado: ['wine rose'], vinho_rose: ['wine rose'], rosewein: ['wine rose'],
+  cola_zero: ['soft drink cola diet'], cola_light: ['soft drink cola diet'], coca_zero: ['soft drink cola diet'], coca_light: ['soft drink cola diet'], coca_cola_zero: ['soft drink cola diet'], coca_cola_light: ['soft drink cola diet'], coke_zero: ['soft drink cola diet'], diet_coke: ['soft drink cola diet'], cola_zero_zucker: ['soft drink cola diet'],
+  fromage_rape: ['cheese nfs'], tarte: ['pie nfs'], tarte_aux_pommes: ['pie apple'], crostata: ['pie nfs'], lardons: ['bacon'],
   pizza_margherita: ['pizza cheese'], pelati: ['tomatoes canned'], pomodori_pelati: ['tomatoes canned'], bocadillo_de_jamon: ['ham sandwich'], pao_frances: ['roll french'], pizza_salami: ['pizza with pepperoni'], pizza_al_salame: ['pizza with pepperoni'],
   spaghetti_bolognese: ['spaghetti with meat sauce'], spaghetti_alla_bolognese: ['spaghetti with meat sauce'], spaghettis_bolognaise: ['spaghetti with meat sauce'], spaghetti_bolognaise: ['spaghetti with meat sauce'], espaguetis_a_la_bolonesa: ['spaghetti with meat sauce'],
   confiture_de_fraises: ['jam'], confiture_de_framboises: ['jam'], pain_au_chocolat: ['croissant chocolate'], gratin_dauphinois: ['potato scalloped'], riz_au_lait: ['pudding rice'], steak_hache: ['ground beef', 'beef ground'], saucisson: ['salami'],
@@ -69,6 +73,7 @@ const ROMANCE: Record<string, string[]> = {
   tortilla_de_patatas: ['egg omelet potatoes'], tortilla_de_patata: ['egg omelet potatoes'], tortilla_espanola: ['egg omelet potatoes'], merluza: ['whiting'], arroz_con_leche: ['pudding rice'],
   ovo_mexido: ['egg scrambled'], torrada: ['bread toasted'], torradas: ['bread toasted'], geleia: ['jam'], salada_mista: ['mixed salad greens'], arroz_doce: ['pudding rice'],
   // drinks and dishes whose own word finds something else
+  ei_gekocht: ['egg whole cooked hard boiled'], eier_gekocht: ['egg whole cooked hard boiled'], oeuf_dur: ['egg whole cooked hard boiled'], oeufs_durs: ['egg whole cooked hard boiled'], huevo_duro: ['egg whole cooked hard boiled'], huevos_duros: ['egg whole cooked hard boiled'], ovo_cozido: ['egg whole cooked hard boiled'], ovos_cozidos: ['egg whole cooked hard boiled'],
   gehacktes_rindfleisch: ['beef ground raw'], gekochtes_ei: ['egg whole cooked hard boiled'], gekochte_eier: ['egg whole cooked hard boiled'], hartgekochtes_ei: ['egg whole cooked hard boiled'], polpette: ['meatballs'], albondigas: ['meatballs'], almondegas: ['meatballs'], bistecca: ['beef steak', 'steak'], bife: ['beef steak', 'steak'], bistec: ['beef steak', 'steak'], acqua_minerale: ['water carbonated plain'], acqua_frizzante: ['water carbonated plain'], eau_gazeuse: ['water carbonated plain'], eau_petillante: ['water carbonated plain'], agua_con_gas: ['water carbonated plain'], agua_com_gas: ['water carbonated plain'], agua_mineral: ['water bottled plain'], eau_minerale: ['water bottled plain'],
   // what a recipe asks for besides the food itself
   lait_en_poudre: ['milk dry whole'], latte_in_polvere: ['milk dry whole'], leche_en_polvo: ['milk dry whole'], leite_em_po: ['milk dry whole'],
@@ -332,6 +337,7 @@ const ENGLISH: Record<string, string[]> = {
   // the records have one jam for all fruit
   ...Object.fromEntries(['strawberry', 'raspberry', 'blueberry', 'blackberry', 'cherry', 'plum', 'peach', 'fig'].map((f) => [`${f} jam`, ['jam']])),
   'spaghetti bolognese': ['spaghetti with meat sauce'], 'spag bol': ['spaghetti with meat sauce'],
+  'coke zero': ['soft drink cola diet'], 'diet coke': ['soft drink cola diet'], 'coke light': ['soft drink cola diet'], 'diet pepsi': ['soft drink cola diet'], 'pepsi max': ['soft drink cola diet'], 'diet cola': ['soft drink cola diet'],
   'pepperoni pizza': ['pizza with pepperoni'],
   'pb&j': ['peanut butter and jelly'], 'pb j': ['peanut butter and jelly'], 'overnight oats': ['oatmeal'], 'cherry tomatoes': ['tomatoes red ripe raw'], 'cherry tomato': ['tomatoes red ripe raw'],
   'sparkling water': ['water carbonated'], 'fizzy water': ['water carbonated'], 'soda water': ['water carbonated', 'club soda'], 'gummy bears': ['candy gummy'], 'white toast': ['bread white toasted'], 'side salad': ['mixed salad greens', 'side salad'],
@@ -340,7 +346,7 @@ const ENGLISH: Record<string, string[]> = {
 /** What a word means when it is all that was typed. It only decides what stands first, never what is found: a lemonade
  * someone drinks every day has to stay in the list. Keys are what was typed or its English word, values how the name of the food starts, without commas. */
 const BEST: Record<string, string> = {
-  pizza: 'pizza cheese from restaurant or fast food', 'pizza cheese': 'pizza cheese from restaurant or fast food', flour: 'wheat flour white all purpose', 'bread flour': 'wheat flour white bread', 'french bread': 'bread french or vienna includes', 'pizza with pepperoni': 'pizza with pepperoni from restaurant or fast food', 'ham sandwich': 'ham sandwich on white',
+  rose: 'wine rose', berliner: 'doughnut jelly', krapfen: 'doughnut jelly', pizza: 'pizza cheese from restaurant or fast food', 'pizza cheese': 'pizza cheese from restaurant or fast food', flour: 'wheat flour white all purpose', 'bread flour': 'wheat flour white bread', 'french bread': 'bread french or vienna includes', 'pizza with pepperoni': 'pizza with pepperoni from restaurant or fast food', 'ham sandwich': 'ham sandwich on white',
   'spaghetti with meat sauce': 'restaurant italian spaghetti with meat sauce', 'pasta whole grain': 'pasta whole grain cooked', pasta: 'pasta cooked', noodles: 'noodles cooked', nudeln: 'pasta cooked', macaroni: 'pasta cooked', spaghetti: 'pasta cooked',
   cherry: 'cherries raw', strawberry: 'strawberries raw', raspberry: 'raspberries raw', blueberry: 'blueberries raw', blackberry: 'blackberries raw', cherries: 'cherries raw', kirsche: 'cherries raw', kirschen: 'cherries raw',
   lemonade: 'lemonade fruit juice drink', limonade: 'soft drink nfs', limonada: 'lemonade fruit juice drink', oil: 'vegetable oil nfs', butter: 'butter nfs', cookie: 'cookie nfs', cookies: 'cookie nfs', cake: 'cake or cupcake nfs', popcorn: 'popcorn nfs', pretzels: 'pretzels nfs', fries: 'potato french fries nfs', 'french fries': 'potato french fries nfs',

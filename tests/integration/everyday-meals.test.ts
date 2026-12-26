@@ -10,6 +10,8 @@ import type { NormalizedFood } from '@/modules/sources/types'
 const FOODS: [string, number, { id: string; label: string; quantity: number; unit: string }[]?][] = [
   ['Pasta, cooked', 157], ['Pasta, dry, enriched', 371], ['Pasta, whole grain, cooked', 148], ['Spaghetti squash, cooked', 49], ['Spaghetti, spinach, dry', 372], ['Spices, pepper, red or cayenne', 318],
   ['Rice, white, medium-grain, raw, enriched', 360], ['Rice, cooked, NFS', 129], ['Pudding, rice', 108], ['Stew, beef', 95], ['Cherries, raw', 63],
+  ['Wine, red', 85, [{ id: 'glass', label: '1 glass', quantity: 148, unit: 'g' }]], ['Doughnut, jelly', 390, [{ id: 'one', label: '1 doughnut', quantity: 80, unit: 'g' }]], ['Sausage, Berliner, pork, beef', 230],
+  ['Egg, whole, cooked, hard-boiled', 155, [{ id: 'large', label: '1 large', quantity: 50, unit: 'g' }]], ['Egg, whole, cooked, omelet', 154, [{ id: 'large', label: '1 large', quantity: 61, unit: 'g' }]], ['Beer', 43, [{ id: 'cup', label: '1 cup', quantity: 240, unit: 'g' }]],
   ['Leeks, (bulb and lower leaf-portion), raw', 61, [{ id: 'leek', label: '1 leek', quantity: 89, unit: 'g' }]],
   ['Fish, fish sticks, frozen, prepared', 277, [{ id: 'stick', label: '1 stick (4" x 1" x 1/2")', quantity: 57, unit: 'g' }]],
   ['Dumpling, no meat', 125, [{ id: 'dumpling', label: '1 dumpling', quantity: 25, unit: 'g' }]],
@@ -35,6 +37,7 @@ describe('lines of every day', () => {
     ['1 Portion Gulasch', 'de', true, 'Stew, beef', null], ['1 Teller Spaghetti', 'de', true, 'Pasta, cooked', null], ['une portion de riz', 'fr', true, 'Rice, cooked', null], ['a serving of rice', 'en', true, 'Rice, cooked', null], ['una ración de arroz', 'es', true, 'Rice, cooked', null],
     // one in the records is not the size people have
     ['5 Fischstäbchen', 'de', true, 'Fish, fish sticks', null], ['2 Knödel', 'de', true, 'Dumpling', null], ['1 tortilla española', 'es', true, 'Egg omelet', null], ['3 fish sticks', 'en', true, 'Fish, fish sticks', 3],
+    ['un verre de vin rouge', 'fr', true, 'Wine, red', 1], ['1 Berliner', 'de', true, 'Doughnut', 1], ['1 Ei gekocht', 'de', true, 'Egg, whole, cooked, hard', 1], ['a pint of beer', 'en', true, 'Beer', 480],
   ] as const)('%s (%s, plate: %s)', async (line, locale, plate, name, amount) => {
     const m = await matchLine(h.db, me, line, { locale, plate })
     expect(m.food?.name.slice(0, name.length)).toBe(name)

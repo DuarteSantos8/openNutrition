@@ -10,7 +10,7 @@ const word = (list: string) => new RegExp(`(?<!\\p{L})(?:${list})(?!\\p{L})`, 'i
 const LARGE = word('large|big|gro(?:ss|ß)(?:e[nrsm]?)?|grand(?:e?s?|i)|gros(?:se)?s?')
 const SMALL = word('small|little|klein(?:e[nrsm]?)?|petite?s?|piccol[aoei]|pequeñ[ao]s?|pequen[ao]s?')
 const EXTRA = word('extra|jumbo|sharing|king|family|thin|thick|giant')
-const MEDIUM = word('medium|regular|mittel(?:gross)?(?:e[nrs]?)?|mittlere[nrs]?|moyen(?:ne)?s?|median[oa]s?|médi[oa]s?')
+const MEDIUM = word('medium|regular|standard|mittel(?:gross)?(?:e[nrs]?)?|mittlere[nrs]?|moyen(?:ne)?s?|median[oa]s?|médi[oa]s?')
 const MEASURE = word('cups?|tbsp|tsp|tablespoons?|teaspoons?|fl\\.? oz|oz|ounces?|lbs?|pounds?|ml|quart|pint|gallon|inch|cubic|guideline|calorie|nlea|reference')
 // a bit of the food, or a size few people mean
 const BIT = word('strips?|rings?|sticks?|sections?|segments?|sprigs?|leaf|leaves|chunks?|flower(?:et)?s?|florets?|claws?|legs?|kernels?|spears?|stalks?|pats?|cubes?|wedges?|halves|half|quarter|mini(?:ature)?|bite[- ]size|fun size|silver dollar|snack[- ]size|single serving|packages?|packets?|pouch|pot|jar|recipe')
@@ -32,6 +32,7 @@ const NAMED: { said: RegExp; label: RegExp; soft?: boolean; vessel?: boolean }[]
   { said: word('glass(?:es)?|gl(?:a|ä)s(?:er)?|mugs?|verres?|bicchier[ei]|vasos?|copas?|copos?|taças?'), label: word('glass|glas|mugs?|cup|verre|bicchiere|vaso|copa|copo|taça'), soft: true, vessel: true },
   { said: word('becher|tubs?|punnets?|pots?|barquettes?|vasett[oi]'), label: word('becher|tubs?|pots?|containers?|cup'), soft: true, vessel: true },
   { said: PORTION, label: word('servings?|portions?|portionen') },
+  { said: word('tafeln?|tablettes?|tavolett[ae]|tabletas?|tabletes?'), label: word('tafel|tablette|tavoletta|tableta|tablete') },
   { said: word('squares?|carr(?:é|e)s?|quadratin[oi]|quadradinhos?'), label: word('squares?|carré|pieces?') },
   { said: word('bunch(?:es)?|bund|maços?|bottes?|mazz[oi]|manojos?'), label: word('bunch|bund') },
   { said: word('handfuls?|handvoll|poignées?|manciat[ae]|puñados?|punhados?'), label: word('handful|handvoll') },
@@ -76,7 +77,7 @@ export function pieceOf<P extends Portion>(food: { name: string; source: string;
   }
   const said = NAMED.find((n) => n.said.test(line))
   if (said) {
-    const hit = best((s) => (said.label.test(s.label) && !word('fun size|sharing|king|mini(?:ature)?|cooked').test(s.label) ? holds(s.label, true) === 1 ? (/nfs/i.test(s.label) || MEDIUM.test(s.label) ? 0 : 1) : 2 : 99))
+    const hit = best((s) => (said.label.test(s.label) && !word('fun size|sharing|king|mini(?:ature)?|cooked').test(s.label) ? holds(s.label, true) === 1 ? (LARGE.test(line) && LARGE.test(s.label)) || (SMALL.test(line) && SMALL.test(s.label)) ? -1 : (/nfs/i.test(s.label) || MEDIUM.test(s.label) ? 0 : LARGE.test(s.label) && !LARGE.test(line) ? 1.5 : 1) : 2 : 99))
     if (hit) return hit
     // "fish sticks", "a chocolate bar": there the word is the food's own name
     if (!said.soft && !said.said.test(food.name) && (said.said !== PORTION || food.source === 'usda')) return null
@@ -89,7 +90,8 @@ export function pieceOf<P extends Portion>(food: { name: string; source: string;
   // a drink comes by the cup, can or bottle
   if (all.some((s) => /^\s*1 fl\.? oz(?! of)/i.test(s.label))) {
     const size = wants && all.find((s) => wants.test(bare(s.label)) && !EXTRA.test(s.label) && !MEASURE.test(bare(s.label)) && !BIT.test(s.label))
-    const drink = size || all.find((s) => /^\s*1 (?:cup|mug|glass|can|bottle)(?!\p{L})(?! of)/iu.test(s.label))
+    // the small can is the usual one of that brand
+    const drink = size || (/red bull/i.test(food.name) && all.find((s) => /can.*\(8(?:\.\d+)? fl oz/i.test(s.label))) || all.find((s) => /^\s*1 (?:cup|mug|glass|can|bottle)(?!\p{L})(?! of)/iu.test(s.label))
     if (drink) return as(drink)
   }
   const own = new Set([...food.name.split(',')[0].split(/[^\p{L}]+/u), ...line.split(/[^\p{L}]+/u)].filter((w) => w.length > 2).map(single))
