@@ -69,7 +69,7 @@ test('repeat yesterday: ≤ 2 taps', async () => {
   for (const e of d.meals.flatMap((m) => m.entries)) await page.request.delete(`/api/v1/diary/entries/${e.id}`)
   await start()
   await tap(page.getByRole('button', { name: 'Track' }))
-  await tap(page.getByRole('dialog').getByRole('button', { name: /Repeat yesterday/ }))
+  await tap(page.getByRole('dialog').getByRole('button', { name: /Repeat yesterday|Same as yesterday/ }))
   await expect(page.getByRole('status').first()).toBeVisible()
   await expect(page.locator('section[aria-label="Breakfast"]').getByText('Porridge')).toBeVisible()
   expect(taps).toBeLessThanOrEqual(2)

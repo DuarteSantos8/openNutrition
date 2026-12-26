@@ -22,4 +22,7 @@ it('for a meal: what is eaten there first, what was already eaten today last', (
   expect(order('breakfast', 85)).toBe('toast oats steak soup rice')
   expect(order('breakfast', 75)).toBe('oats steak soup rice toast')
   expect(order('snack', 999)).toBe('rice toast steak oats soup')
+  // yesterday's lunch, typed in this morning, was not eaten today
+  const late = [{ food: { n: 'stew', lastAt: 95, lastDate: '2026-12-25', last: { mealSlot: 'lunch' } } }, { food: { n: 'egg', lastAt: 90, lastDate: '2026-12-26', last: { mealSlot: 'lunch' } } }, { food: { n: 'jam', lastAt: 10, last: { mealSlot: 'breakfast' } } }]
+  expect(forMeal(late, 'lunch', (ms, date) => (date ? date === '2026-12-26' : ms >= 85)).map((x) => x.food.n).join(' ')).toBe('stew jam egg')
 })

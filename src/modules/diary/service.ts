@@ -433,7 +433,7 @@ export async function getDay(db: Db, user: User, date: string) {
 export async function recentFoods(db: Db, userId: string, limit = 20) {
   const last = (await db.execute(sql`
     select * from (
-      select distinct on (food_id) food_id, amount, unit, meal_slot, created_at, extract(epoch from created_at) * 1000 as at_ms
+      select distinct on (food_id) food_id, amount, unit, meal_slot, date::text as date, created_at, extract(epoch from created_at) * 1000 as at_ms
       from diary_entries where user_id = ${userId} and food_id is not null
       order by food_id, created_at desc
     ) t order by created_at desc limit ${limit}`)) as unknown as { rows?: LastRow[] } | LastRow[]
@@ -444,7 +444,7 @@ export async function recentFoods(db: Db, userId: string, limit = 20) {
   const byId = new Map(rows.map((f) => [f.id, f]))
   return withUsableLast(db, userId, recent.flatMap((r) => {
     const f = byId.get(r.food_id)
-    return f ? [{ ...foodDto(f), last: { amount: Number(r.amount), unit: r.unit, mealSlot: r.meal_slot }, lastAt: Math.round(Number(r.at_ms)) }] : []
+    return f ? [{ ...foodDto(f), last: { amount: Number(r.amount), unit: r.unit, mealSlot: r.meal_slot }, lastAt: Math.round(Number(r.at_ms)), lastDate: r.date }] : []
   }))
 }
 
@@ -513,6 +513,7 @@ interface FrequentRow extends LastRow {
   times: number | string
 }
 interface LastRow {
+  date?: string
   at_ms?: number | string
   food_id: string
   amount: number | string
