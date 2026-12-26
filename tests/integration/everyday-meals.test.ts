@@ -29,7 +29,7 @@ describe('lines of every day', () => {
 
   it.each([
     // on a plate it is cooked, in a recipe dry
-    ['200 g Spaghetti', 'de', true, 'Pasta, cooked', 200], ['200 g Spaghetti', 'de', false, 'Pasta, dry', 200], ['200 g Penne', 'de', true, 'Pasta, cooked', 200], ['400 g pâtes', 'fr', false, 'Pasta, dry', 400], ['250 g Vollkornnudeln', 'de', true, 'Pasta, whole grain', 250],
+    ['200 g Spaghetti', 'de', true, 'Pasta, cooked', 200], ['200 g Spaghetti', 'de', false, 'Pasta, dry', 200], ['200 g Penne', 'de', true, 'Pasta, cooked', 200], ['400 g pâtes', 'fr', false, 'Pasta, dry', 400], ['320 g di spaghetti', 'it', false, 'Pasta, dry', 320], ['250 g Vollkornnudeln', 'de', true, 'Pasta, whole grain', 250],
     ['200 g Milchreis', 'de', false, 'Rice, white', 200], ['200 g Milchreis', 'de', true, 'Pudding, rice', 200],
     // a plate or a portion is not part of the name, and nobody knows what it weighs
     ['1 Portion Gulasch', 'de', true, 'Stew, beef', null], ['1 Teller Spaghetti', 'de', true, 'Pasta, cooked', null], ['une portion de riz', 'fr', true, 'Rice, cooked', null], ['a serving of rice', 'en', true, 'Rice, cooked', null], ['una ración de arroz', 'es', true, 'Rice, cooked', null],

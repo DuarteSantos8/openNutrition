@@ -62,6 +62,7 @@ const DE: Record<string, string[]> = {
 // search keys too (accents removed: "pâtes" -> "pates", "maçã" -> "maca").
 const ROMANCE: Record<string, string[]> = {
   // dishes of every day
+  pizza_margherita: ['pizza cheese'], pelati: ['tomatoes canned'], pomodori_pelati: ['tomatoes canned'], bocadillo_de_jamon: ['ham sandwich'], pao_frances: ['roll french'], pizza_salami: ['pizza with pepperoni'], pizza_al_salame: ['pizza with pepperoni'],
   spaghetti_bolognese: ['spaghetti with meat sauce'], spaghetti_alla_bolognese: ['spaghetti with meat sauce'], spaghettis_bolognaise: ['spaghetti with meat sauce'], spaghetti_bolognaise: ['spaghetti with meat sauce'], espaguetis_a_la_bolonesa: ['spaghetti with meat sauce'],
   confiture_de_fraises: ['jam'], confiture_de_framboises: ['jam'], pain_au_chocolat: ['croissant chocolate'], gratin_dauphinois: ['potato scalloped'], riz_au_lait: ['pudding rice'], steak_hache: ['ground beef', 'beef ground'], saucisson: ['salami'],
   uovo_sodo: ['egg whole cooked hard boiled'], uova_sode: ['egg whole cooked hard boiled'], pollo_arrosto: ['chicken rotisserie'], fette_biscottate: ['zwieback toast', 'crackers rusk toast'], caffellatte: ['coffee latte'], insalata_mista: ['mixed salad greens'],
@@ -300,7 +301,7 @@ export function chineseFor(run: string): string[] {
 
 // British and Australian words for foods the records name in American English
 const BRITISH: Record<string, string[]> = {
-  cherry: ['cherries'], strawberry: ['strawberries'], raspberry: ['raspberries'], blueberry: ['blueberries'], blackberry: ['blackberries'], pbj: ['peanut butter and jelly'],
+  flour: ['flour wheat all purpose'], cherry: ['cherries'], strawberry: ['strawberries'], raspberry: ['raspberries'], blueberry: ['blueberries'], blackberry: ['blackberries'], pbj: ['peanut butter and jelly'],
   prawn: ['shrimp'], prawns: ['shrimp'], mince: ['ground'], minced: ['ground'], rocket: ['arugula'], coriander: ['coriander', 'cilantro'], beetroot: ['beets'], porridge: ['oatmeal', 'oats'], swede: ['rutabaga'],
   sultanas: ['raisins'], crisps: ['potato chips'], gherkin: ['pickles'], gherkins: ['pickles'], capsicum: ['peppers sweet'], wholemeal: ['whole wheat'], eggs: ['egg'], sausages: ['sausage'], burritos: ['burrito'], thighs: ['thigh'], drinks: ['drink'], donut: ['doughnut'], donuts: ['doughnut'], skimmed: ['skim'], mayo: ['mayonnaise'], tinned: ['canned'], cornflour: ['cornstarch'],
   gammon: ['ham'], coke: ['soft drink cola'], yolks: ['yolk'], mangetout: ['peas edible-podded', 'snow peas'], houmous: ['hummus'], yoghurt: ['yogurt'], yoghurts: ['yogurt'], sweetcorn: ['corn sweet'], treacle: ['molasses'],
@@ -331,6 +332,7 @@ const ENGLISH: Record<string, string[]> = {
   // the records have one jam for all fruit
   ...Object.fromEntries(['strawberry', 'raspberry', 'blueberry', 'blackberry', 'cherry', 'plum', 'peach', 'fig'].map((f) => [`${f} jam`, ['jam']])),
   'spaghetti bolognese': ['spaghetti with meat sauce'], 'spag bol': ['spaghetti with meat sauce'],
+  'pepperoni pizza': ['pizza with pepperoni'],
   'pb&j': ['peanut butter and jelly'], 'pb j': ['peanut butter and jelly'], 'overnight oats': ['oatmeal'], 'cherry tomatoes': ['tomatoes red ripe raw'], 'cherry tomato': ['tomatoes red ripe raw'],
   'sparkling water': ['water carbonated'], 'fizzy water': ['water carbonated'], 'soda water': ['water carbonated', 'club soda'], 'gummy bears': ['candy gummy'], 'white toast': ['bread white toasted'], 'side salad': ['mixed salad greens', 'side salad'],
   'cooking spray': ['oil pam'], 'pasta sauce': ['sauce pasta spaghetti marinara'], 'tomato sauce': ['tomato sauce for use'], 'chili flakes': ['spices pepper red'], 'chicken broth': ['soup chicken broth ready'], 'chicken stock': ['soup chicken broth ready'], 'beef broth': ['soup beef broth ready'], 'beef stock': ['soup beef broth ready'], 'vegetable broth': ['soup vegetable broth ready'], 'vegetable stock': ['soup vegetable broth ready'], 'unsalted butter': ['butter without salt'], 'butter unsalted': ['butter without salt'], 'brown rice flour': ['flour rice brown'], 'rice flour': ['flour rice white'], 'semi skimmed milk': ['milk reduced fat'], 'nonfat milk': ['milk fat free skim'], 'skim milk': ['milk fat free skim'], 'skimmed milk': ['milk fat free skim'], 'raw sugar': ['sugar turbinado', 'sugar brown'], 'mint tea': ['tea herbal'], 'herbal tea': ['tea herbal'],
@@ -338,6 +340,7 @@ const ENGLISH: Record<string, string[]> = {
 /** What a word means when it is all that was typed. It only decides what stands first, never what is found: a lemonade
  * someone drinks every day has to stay in the list. Keys are what was typed or its English word, values how the name of the food starts, without commas. */
 const BEST: Record<string, string> = {
+  pizza: 'pizza cheese from restaurant or fast food', 'pizza cheese': 'pizza cheese from restaurant or fast food', flour: 'wheat flour white all purpose', 'bread flour': 'wheat flour white bread', 'french bread': 'bread french or vienna includes', 'pizza with pepperoni': 'pizza with pepperoni from restaurant or fast food', 'ham sandwich': 'ham sandwich on white',
   'spaghetti with meat sauce': 'restaurant italian spaghetti with meat sauce', 'pasta whole grain': 'pasta whole grain cooked', pasta: 'pasta cooked', noodles: 'noodles cooked', nudeln: 'pasta cooked', macaroni: 'pasta cooked', spaghetti: 'pasta cooked',
   cherry: 'cherries raw', strawberry: 'strawberries raw', raspberry: 'raspberries raw', blueberry: 'blueberries raw', blackberry: 'blackberries raw', cherries: 'cherries raw', kirsche: 'cherries raw', kirschen: 'cherries raw',
   lemonade: 'lemonade fruit juice drink', limonade: 'soft drink nfs', limonada: 'lemonade fruit juice drink', oil: 'vegetable oil nfs', butter: 'butter nfs', cookie: 'cookie nfs', cookies: 'cookie nfs', cake: 'cake or cupcake nfs', popcorn: 'popcorn nfs', pretzels: 'pretzels nfs', fries: 'potato french fries nfs', 'french fries': 'potato french fries nfs',

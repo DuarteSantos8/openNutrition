@@ -60,7 +60,8 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
   // ones searchKey keeps, so a character it would fold away cannot trigger a one-character search.
   const find = async (q: string) => (q.length >= 2 || /[々㐀-䶿一-鿿豈-﫿]/.test(q) ? (await searchFoods(db, userId, { q, page: 1, pageSize: 1, complete: false, mine: opts.mine } as SearchInput, opts.locale)).items[0] : undefined)
   // what a recipe weighs is dry
-  const pasta = opts.plate ? null : /^pasta(?: whole grain)?$/.exec(englishFor(searchKey(p.food), opts.locale)[0] ?? searchKey(p.food))
+  const bare = searchKey(p.food).replace(/^(?:de|di|d) /, '')
+  const pasta = opts.plate ? null : /^pasta(?: whole grain)?$/.exec(englishFor(bare, opts.locale)[0] ?? bare)
   if (pasta) p.food = pasta[0] === 'pasta' ? 'pasta dry enriched' : 'pasta whole grain dry'
   // the spirit, which the catalogue does not have, is no cherry
   if (/^kirsch$/i.test(p.food) || onlyAmount(p)) return { line, query: asked, food: null, amount: null, unit: 'g' }
