@@ -8,9 +8,24 @@ export async function runMigration(db: Db, file: string) {
   for (const stmt of text.split('--> statement-breakpoint')) if (stmt.trim()) await db.execute(sql.raw(stmt))
 }
 
-/** Fresh in-memory PGlite with all migrations applied, installed as the process db. */
+let dbs = 0
+/** A new, empty database on the PostgreSQL server at TEST_PG_URL (postgres://user@host:port). */
+async function serverDb(server: string): Promise<string> {
+  const postgres = (await import('postgres')).default
+  const admin = postgres(`${server}/postgres`, { max: 1 })
+  const name = `on_test_${process.pid}_${Date.now()}_${++dbs}`
+  await admin.unsafe(`create database ${name}`)
+  await admin.end()
+  return `${server}/${name}`
+}
+
+/**
+ * Fresh database with all migrations applied, installed as the process db: PGlite in memory, or with TEST_PG_URL set a
+ * real PostgreSQL, as on a server.
+ */
 export async function freshDb(): Promise<{ db: Db; close: () => Promise<void> }> {
-  const h = await createDb('pglite:memory', { migrate: true })
+  const server = process.env.TEST_PG_URL
+  const h = await createDb(server ? await serverDb(server) : 'pglite:memory', { migrate: true })
   setDbForTests(h)
   return {
     db: h.db,
