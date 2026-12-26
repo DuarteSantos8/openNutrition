@@ -80,6 +80,17 @@ const VI_UNITS: [RegExp, string][] = [
   [/^(?:thìa|muỗng)\s+(?:cà\s+phê|nhỏ|cafe)\s+/i, 'tsp'],
   [/^(?:cốc|ly)\s+/i, 'cup'],
 ]
+// Spoons and cups that take more than one word, or a "de" behind them: "2 cuillères à soupe d'huile", "1 colher (sopa) de óleo"
+const OF_UNIT = "(?:\\s+(?:de|di|du|of)\\s+|\\s+d['’]\\s*|\\s+)(?=\\S)"
+const SPOONS: [RegExp, string][] = [
+  [new RegExp(`^(?:cuill(?:è|e)res?\\s+(?:à|a)\\s+(?:caf(?:é|e)|th(?:é|e))|c\\.?\\s*(?:à|a)\\.?\\s*c(?:af(?:é|e))?\\.?|cac|cc|cucchiain[oi]|cucharaditas?|cdtas?\\.?|colher(?:es|inhas?)?\\s*(?:\\(|de\\s+)?ch(?:á|a)\\)?)${OF_UNIT}`, 'i'), 'tsp'],
+  [new RegExp(`^(?:cuill(?:è|e)res?(?:\\s+(?:à|a)\\s+soupe)?|c\\.?\\s*(?:à|a)\\.?\\s*s(?:oupe)?\\.?|cas|cs|cucchiai[o]?|cucharadas?|cdas?\\.?|colher(?:es)?(?:\\s*(?:\\(|de\\s+)?sopa\\)?)?)${OF_UNIT}`, 'i'), 'tbsp'],
+  [new RegExp(`^(?:tasses?|tazz[ae]|tazas?|x(?:í|i)caras?(?:\\s*(?:\\(|de\\s+)?ch(?:á|a)\\)?)?)${OF_UNIT}`, 'i'), 'cup'],
+]
+/** A pinch is a sixteenth of a teaspoon. */
+const PINCH = new RegExp(`^(?:pinch(?:es)?|dash(?:es)?|prisen?|messerspitzen?|msp\\.?|pinc(?:é|e)es?|pizzic(?:o|hi)|pizcas?|pitadas?)${OF_UNIT}`, 'i')
+/** What a recipe counts or buys it in. After a number only: "1 can chickpeas", "1 Pck. Backpulver", "3 stalks celery". */
+const BOUGHT = new RegExp(`^(?:cans?|tins?|jars?|heads?|stalks?|ribs?|sprigs?|bunch(?:es)?|cloves?|packets?|packages?|pck\\.?|pkg\\.?|päckchen|packung(?:en)?|pack|beutel|würfel|bund|stängel|stangen?|zweige?|blatt|blätter|sachets?|bottes?|branches?|brins?|cubes?|bustin[ae]|mazz[oi]|ramett[oi]|cubett[oi]|sobres?|manojos?|ramitas?|pacotes?|maços?|ramos?|envelopes?)${OF_UNIT}`, 'iu')
 // Only after a count, and not where the word starts a food's own name ("trái cây" fruit, "củ cải" radish,
 // "củ sen" lotus root): "2 kg trái cây" keeps "trái cây", "2 quả trứng" becomes "trứng".
 const VI_CLASSIFIER = /^(?:quả|trái(?!\s+cây)|cái|con|miếng|lát|củ(?!\s+(?:cải|sen|đậu|kiệu|hành|dền|năng|từ))|hộp|gói|lon|chai|tô|bát|chén|đĩa|suất|phần|cuốn|ổ|viên|bịch|nắm|khúc)\s+/i
@@ -167,12 +178,19 @@ export function slicesIn(label: string): number | null {
   return n > 0 ? n : null
 }
 const DOZENS = [/^(an?|one|eine?|une|una|uma)$/, /^(two|zwei|deux|due|dos|duas)$/, /^(three|drei|trois|tre|tres|três)$/, /^(four|vier|quatre|quattro|cuatro|quatro)$/]
-const NOISE = /\b(to taste|nach belieben|optional|for serving|zum servieren|finely|fein|chopped|gehackt|diced|gewürfelt|sliced|geschnitten|minced|fresh|frisch|large|gross(?:e[nrs]?)?|small|klein(?:e[nrs]?)?|medium|mittel(?:gross(?:e[nrs]?)?)?|mittlere[nrs]?|gro(?:ß|ss)e[mnrs]?|median[oa]s?|moyen(?:ne)?s?|médi[oa]s?|extra[- ](?:large|small)|jumbo|grand(?:e?s?|i)(?! marnier)|gros(?:ses?)?|petite?s?(?! (?:pois|pains?|beurres?|suisses?|d[ée]jeuner|[ée]peautre|sal[ée]))|piccol[aoei]|peque[ñn][ao]s?|about|etwa|of)\b|\bca\./gi
+const NOISE = /\b(to taste|softened|melted|(?:finely |freshly )?(?:grated|shredded|crushed)|gehackte[mnrs]?|geriebene[mnrs]?|weiche[mnrs]?|gemahlene[mnrs]?|geschmolzene[mnrs]?|hach(?:é|e)e?s?|r(?:â|a)p(?:é|e)e?s?|tritat[oaei]|grattugiat[oaei]|picad[oa]s?|rallad[oa]s?|ralad[oa]s?|nach belieben|optional|for serving|zum servieren|finely|fein|chopped|gehackt|diced|gewürfelt|sliced|geschnitten|minced|fresh|frisch|large|gross(?:e[nrs]?)?|small|klein(?:e[nrs]?)?|medium|mittel(?:gross(?:e[nrs]?)?)?|mittlere[nrs]?|gro(?:ß|ss)e[mnrs]?|median[oa]s?|moyen(?:ne)?s?|médi[oa]s?|extra[- ](?:large|small)|jumbo|grand(?:e?s?|i)(?! marnier)|gros(?:ses?)?|petite?s?(?! (?:pois|pains?|beurres?|suisses?|d[ée]jeuner|[ée]peautre|sal[ée]))|piccol[aoei]|peque[ñn][ao]s?|about|etwa|of)\b|\bca\./gi
 
 export function parseIngredientLine(line: string): ParsedLine {
   // whitespace folded first: a long run of it cannot make the patterns below backtrack for long
   let s = line
     .replace(/\s+/g, ' ')
+    // "salt and pepper to taste": the salt
+    .replace(/^\s*(salt|salz|sel|sale|sal)\s+(?:and|&|und|et|e|y)\s+(?:\p{L}+\s+)?(?:pepper|pfeffer|poivre|pepe|pimienta|pimenta)(?!\p{L}).*$/iu, '$1')
+    // "1 colher (chá) de sal" is a teaspoon, and brackets are dropped further down
+    .replace(/(colher(?:es)?)\s*\(\s*(?:de\s+)?(sopa|ch[áa])\s*\)/giu, '$1 de $2')
+    .replace(/\bunsalted butter\b/i, 'butter')
+    // "1 (14 oz) can chickpeas", "2 Dosen (à 400 g) Tomaten"
+    .replace(/^\s*(\d+)\s+(?:\p{L}+\.?\s+)?\(\s*(?:à|je|ca\.?|about|de)?\s*(\d+(?:[.,]\d+)?)[\s-]*(g|ml|oz)\s*\)\s*/iu, '$1 x $2 $3 ')
     .replace(/（/g, '(')
     .replace(/）/g, ')')
     .replace(/\(([^)]*)\)/g, (_m, inner: string) => (QTY_IN_PARENS.test(inner) ? ` ${inner} ` : ' '))
@@ -234,6 +252,15 @@ export function parseIngredientLine(line: string): ParsedLine {
     unit = vi[1]
     s = s.replace(vi[0], '')
   }
+  const spoon = amount !== null && !unit && !tailUnit ? SPOONS.find(([re]) => re.test(s)) : undefined
+  if (spoon) {
+    unit = spoon[1]
+    s = s.replace(spoon[0], '')
+  } else if (amount !== null && !unit && !tailUnit && PINCH.test(s)) {
+    unit = 'tsp'
+    amount /= 16
+    s = s.replace(PINCH, '')
+  }
   if (amount !== null) {
     const cut = unit ? null : SLICE_CLASSIFIER.exec(s)
     if (cut) {
@@ -273,10 +300,12 @@ export function parseIngredientLine(line: string): ParsedLine {
     amount *= hit[2]
     s = glued![3]
   }
+  // a word behind the unit too: "400 g can chickpeas"
+  if (amount !== null) s = s.replace(BOUGHT, '')
   if (amount !== null && !unit) s = s.replace(VESSEL, '')
   const piece = amount !== null && !unit ? PIECE.exec(s) : null
   if (piece) s = s.slice(piece[0].length)
   if (piece?.[1]) slices = true
   const food = s.replace(NOISE, ' ').replace(ZH_NOISE, ' ').replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim()
-  return { line, amount: amount === null ? null : Math.round(amount * 100) / 100, unit, food, ...(slices ? { slices: true } : {}) }
+  return { line, amount: amount === null ? null : Math.round(amount * (amount < 0.1 ? 10000 : 100)) / (amount < 0.1 ? 10000 : 100), unit, food, ...(slices ? { slices: true } : {}) }
 }

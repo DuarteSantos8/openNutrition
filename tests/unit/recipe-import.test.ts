@@ -22,7 +22,21 @@ describe('recipe pages', () => {
     expect(parseIngredientLine('une banane')).toMatchObject({ amount: 1, food: 'banane' })
     expect(parseIngredientLine('dos huevos')).toMatchObject({ amount: 2, food: 'huevos' })
     expect(parseIngredientLine('200 g de arroz')).toMatchObject({ amount: 200, unit: 'g', food: 'de arroz' })
-    expect(parseIngredientLine('Salt and pepper to taste')).toMatchObject({ amount: null, unit: null, food: 'Salt and pepper' })
+    expect(parseIngredientLine('Salt and pepper to taste')).toMatchObject({ amount: null, unit: null, food: 'Salt' })
+  })
+  it('knows the spoons, cups and pinches of six languages', () => {
+    const LINES: [string, number, string, string][] = [
+      ["2 cuillères à soupe d'huile d'olive", 2, 'tbsp', "huile d olive"], ['1 c. à café de sel', 1, 'tsp', 'sel'], ['1 c. à s. de farine', 1, 'tbsp', 'farine'], ['2 cucchiai di farina', 2, 'tbsp', 'farina'], ['1 cucchiaino di sale', 1, 'tsp', 'sale'],
+      ['2 cucharadas de aceite', 2, 'tbsp', 'aceite'], ['1 cucharadita de canela', 1, 'tsp', 'canela'], ['1 taza de arroz', 1, 'cup', 'arroz'], ['2 colheres de sopa de azeite', 2, 'tbsp', 'azeite'],
+      // a teaspoon: read as a tablespoon it is three times the salt
+      ['1 colher (chá) de sal', 1, 'tsp', 'sal'], ['1 colher (sopa) de óleo', 1, 'tbsp', 'óleo'], ['2 xícaras (chá) de açúcar', 2, 'cup', 'açúcar'], ['1 Prise Salz', 0.0625, 'tsp', 'Salz'], ['un pizzico di sale', 0.0625, 'tsp', 'sale'],
+      ['1 (14 oz) can chickpeas, drained', 14, 'oz', 'chickpeas'], ['1 Dose (400 g) Kichererbsen', 400, 'g', 'Kichererbsen'], ['2 cans (400 g) chopped tomatoes', 800, 'g', 'tomatoes'],
+    ]
+    for (const [line, amount, unit, food] of LINES) expect(parseIngredientLine(line), line).toMatchObject({ amount, unit, food })
+  })
+  it('leaves out what a food is bought in, not a part of its name', () => {
+    for (const [line, food] of [['1 bunch cilantro', 'cilantro'], ['3 stalks celery', 'celery'], ['1 Pck. Backpulver', 'Backpulver'], ['1 sachet de levure', 'levure'], ['1 Bund Petersilie', 'Petersilie'], ['100 g geriebener Käse', 'Käse']] as const) expect(parseIngredientLine(line).food, line).toBe(food)
+    for (const [line, food] of [['100 g ribs', 'ribs'], ['1 packet', 'packet'], ['2 tins', 'tins'], ['100 g glass noodles', 'glass noodles']] as const) expect(parseIngredientLine(line).food, line).toBe(food)
   })
   it('understands Vietnamese units, classifiers and number words', () => {
     // the classifier (quả, tô, ...) is not part of the food's name: the count stays a count

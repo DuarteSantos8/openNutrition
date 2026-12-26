@@ -227,13 +227,13 @@ const STOPWORDS = new Set(['of', 'the', 'and', 'with', 'a', 'an', 'de', 'di', 'd
 // Left out on purpose: "an" (ăn, to eat: "đồ ăn vặt") and "a" (à/á).
 const STOPWORDS_VI = new Set(['va', 'voi', 'of', 'the', 'and', 'with'])
 // Whole words (plural and -d forms too), so "pie" never hits "pieces".
-const UNUSUAL = ['dried', 'dehydrated', 'powder', 'freeze', 'frozen', 'canned', 'babyfood', 'infant', 'imitation', 'juice', 'nectar', 'sauce', 'chip', 'overripe', 'unripe', 'sweetened', 'concentrate', 'strained', 'fried', 'coated', 'breaded', 'cake', 'patty', 'patties', 'sandwich', 'salad', 'stick', 'scalloped', 'flavored', 'pie', 'soup', 'casserole', 'dip', 'melon', 'nugget', 'alaska', 'getrocknet', 'gedorrt', 'paniert', 'frittiert', 'pickled', 'fries', 'topping', 'sprouted', 'snack', 'cracker', 'glutinous', 'decaffeinated', 'baby']
+const UNUSUAL = ['pretzel', 'dried', 'dehydrated', 'powder', 'freeze', 'frozen', 'canned', 'babyfood', 'infant', 'imitation', 'juice', 'nectar', 'sauce', 'chip', 'overripe', 'unripe', 'sweetened', 'concentrate', 'strained', 'fried', 'coated', 'breaded', 'cake', 'patty', 'patties', 'sandwich', 'salad', 'stick', 'scalloped', 'flavored', 'pie', 'soup', 'casserole', 'dip', 'melon', 'nugget', 'alaska', 'getrocknet', 'gedorrt', 'paniert', 'frittiert', 'pickled', 'fries', 'topping', 'sprouted', 'snack', 'cracker', 'glutinous', 'decaffeinated', 'baby']
 // Words that mark the everyday version of a food; more of them ranks higher (English and Swiss German).
 const STAPLE = ['raw', 'whole', 'plain', 'fresh', 'breast', 'rolled', 'ripe', 'skinless', 'boneless', 'brewed', 'roh', 'nature', 'naturell']
 // what is meant where a word stands alone (or only with how it was made): the bean of that country, wheat flour, black tea
 const KIND: Record<string, string[]> = { feijao: ['black'], feijoes: ['black'], frijoles: ['pinto'], frijol: ['pinto'], fagioli: ['kidney'], sugar: ['granulated', 'white'], flour: ['wheat', 'white', 'purpose'], tea: ['black'] }
 // a few foods have an everyday kind that is not a general word: rice is usually white, an egg a whole one
-const STAPLE_FOR: Record<string, string[]> = { rice: ['white'], reis: ['poliert'], egg: ['whole'], eggs: ['whole'], ei: ['whole'], potato: ['flesh'], potatoes: ['flesh'], mayonnaise: ['regular'], cream: ['heavy', 'whipping', 'fluid'] }
+const STAPLE_FOR: Record<string, string[]> = { cheese: ['nfs'], rice: ['white'], reis: ['poliert'], egg: ['whole'], eggs: ['whole'], ei: ['whole'], potato: ['flesh'], potatoes: ['flesh'], mayonnaise: ['regular'], cream: ['heavy', 'whipping', 'fluid'] }
 // and a few have dishes or drinks that carry their name: chocolate is the bar, mozzarella the cheese
 const UNUSUAL_FOR: Record<string, string[]> = { chocolate: ['milk', 'syrup', 'beverage', 'pudding', 'drink', 'cookie', 'cereal', 'mousse', 'topping', 'frosting', 'coated', 'covered', 'dairy', 'fondue'], mozzarella: ['tomato', 'basil'], 'sweet potato': ['leaves'], coriander: ['seed'], cilantro: ['seed'], mustard: ['greens', 'spinach', 'oil', 'dip', 'dressing'], mint: ['julep'], sugar: ['apples'], tea: ['herbal', 'iced'], burger: ['king'], hamburger: ['king'], 'ice cream': ['cone', 'cones'] }
 // how it was made, never what it is
@@ -346,6 +346,8 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
       ...names.map((n) => sql`(case when ${n} then 1 else 0 end) desc`),
       // the plain food first: "chicken breast" means the meat, not fried coated breast or a salad, unless asked for
       ...(unusual.length ? [sql`(case when ${foods.searchText} ~ ${'\\m(' + unusual.join('|') + ')(s|es|d|ed)?\\M'} then 1 else 0 end) asc`] : []),
+      // a record that does not know its calories (43 lab samples: "Oil, olive, extra light") never stands before one that does
+      sql`(case when ${foods.nutrients} ? 'energy' then 0 else 1 end) asc`,
       // what was typed beats its translation: "Haferflocken" lists the Swiss record before "Oats";
       // in French "pomme" is the name of an apple, not the start of "Pommes frites"
       sql`(case when ${locale && locale !== 'en' ? sql`lower(${locale === 'zh-Hant' ? sql`coalesce(${foods.names} ->> 'zh-Hant', ${foods.names} ->> 'zh-TW')` : sql`${foods.names} ->> ${locale}`}) ~ ${'^' + reEscape(input.q.trim().toLowerCase()) + '(s|es)?\\s*(,|\\(|$)'}` : sql`false`} then 3 when ${startsWith(key)} then ${sql.raw(abroad ? '1' : '2')} when ${startsWith(en)} then 1 else 0 end) desc`,

@@ -23,6 +23,7 @@ const REFERENCE = /reference serving/i
 // ("2 Stück Apfel"), and a `vessel` never holds a single berry
 const NAMED: { said: RegExp; label: RegExp; soft?: boolean; vessel?: boolean }[] = [
   { said: word('sticks?'), label: word('sticks?') },
+  { said: word('stalks?|ribs?|stängel|stangen?'), label: word('stalks?') },
   { said: word('heads?|kopf|köpfe|têtes?|cabezas?|cabeças?'), label: word('heads?|bulbs?') },
   { said: word('cloves?|zehen?|gousses?|spicchi?o?|dientes?|dentes?'), label: word('cloves?') },
   { said: word('cans?|dosen?|canettes?|boîtes?|lattin[ae]|latas?'), label: word('cans?|dosen?|canettes?|lattina|lata') },

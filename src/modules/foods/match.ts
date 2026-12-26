@@ -3,6 +3,7 @@
 // the same search people use, so results are as good (and as fast) as typing it in.
 import type { Db } from '@/db'
 import { nutrientsFor } from '@/lib/nutrients/calc'
+import { isVolumeUnit, VOLUME_UNITS, type VolumeUnit } from '@/lib/nutrients/units'
 import { parseIngredientLine } from '@/lib/import/recipe'
 import { basisFromSnapshot, snapshotFromFood } from '../diary/snapshot'
 import { foodDto, searchFoods, type Food, type SearchInput } from './service'
@@ -22,6 +23,31 @@ const eatenCooked = (food: string, locale?: string) => {
   return !!en && EATEN_COOKED.test(en) && !NOT_BOILED.test(en)
 }
 
+const SPOONFUL: Record<string, VolumeUnit> = { cup: 'cup', tbsp: 'tbsp', tablespoon: 'tbsp', tsp: 'tsp', teaspoon: 'tsp', 'fl oz': 'fl_oz' }
+/**
+ * What a volume of this food weighs, read from a portion of its own: "1 cup = 244 g" of milk makes 150 ml 155 g. A cup
+ * that says how it was filled only counts when nothing changed its weight ("1 cup, whipped" is mostly air).
+ */
+function weighed(food: Food, amount: number, unit: string): number | null {
+  if (food.basisUnit !== 'g' || !isVolumeUnit(unit)) return null
+  // half a litre of broth is not half a litre of the powder
+  if (amount * VOLUME_UNITS[unit] >= 50 && /\b(?:soup|broth|bouillon)\b.*\b(?:dry|powder|cubes?|cubed|condensed)\b/i.test(food.name)) return null
+  let best: { rank: number; perMl: number } | null = null
+  for (const s of food.servings) {
+    const m = /^\s*1 (cup|tbsp|tablespoon|tsp|teaspoon|fl oz)(?![\p{L}])\s*(.*)$/iu.exec(s.label)
+    if (!m || s.unit !== 'g' || !(s.quantity > 0)) continue
+    const is = SPOONFUL[m[1].toLowerCase()]
+    const how = m[2].replace(/^[,(\s]+|[)\s]+$/g, '').toLowerCase()
+    const plain = !how
+    if (!plain && !/^(?:fluid|chopped|sliced|diced|grated|shredded|ground|packed|spooned|unsifted)/.test(how)) continue
+    const rank = (plain ? 2 : 0) + (is === unit ? 1 : 0)
+    if (!best || rank > best.rank) best = { rank, perMl: s.quantity / VOLUME_UNITS[is] }
+  }
+  if (!best) return null
+  const g = amount * VOLUME_UNITS[unit] * best.perMl
+  return g < 10 ? Math.round(g * 100) / 100 : Math.round(g)
+}
+
 /** `plate`: the line describes food as eaten (describe your meal), not a recipe ingredient. `mine`: only the person's own foods. */
 export async function matchLine(db: Db, userId: string, line: string, opts: { plate?: boolean; locale?: string; mine?: boolean } = {}) {
   const p = parseIngredientLine(line)
@@ -37,7 +63,14 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
     const plain = await find(p.food)
     if (!found || (plain && isMainly(plain, p.food, opts.locale) && pieceOf(plain, line, p.slices))) found = plain
   }
-  const hit = found && reliable(found, p.food) ? found : undefined
+  let hit = found && reliable(found, p.food) ? found : undefined
+  // "2 tbsp olive oil": the first olive oil may not say what a spoon weighs, the next one does
+  if (hit && p.unit && isVolumeUnit(p.unit) && hit.basisUnit === 'g' && !hit.density && !hit.createdBy && weighed(hit, 1, p.unit) === null) {
+    const first = hit
+    const kcal = first.nutrients.energy ?? 0
+    const more = (await searchFoods(db, userId, { q: p.food, page: 1, pageSize: 40, complete: false, mine: opts.mine } as SearchInput, opts.locale)).items
+    hit = more.find((f) => weighed(f, 1, p.unit!) !== null && reliable(f, p.food) && sameKind(f, p.food, opts.locale) && Math.abs((f.nutrients.energy ?? 0) - kcal) <= Math.max(5, kcal * 0.1)) ?? first
+  }
   let amount: number | null = null
   let unit = 'g'
   if (hit && p.amount !== null) {
@@ -58,11 +91,22 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
     const kcal = piece ? ((hit.nutrients.energy ?? 0) * piece.serving.quantity * count) / 100 : 0
     if (p.unit && fits(p.unit, p.amount)) [amount, unit] = [p.amount, p.unit]
     else if (cup && fits(`serving:${cup.id}`, p.amount)) [amount, unit] = [p.amount, `serving:${cup.id}`]
+    else if (p.unit && weighed(hit, p.amount, p.unit) !== null) [amount, unit] = [weighed(hit, p.amount, p.unit)!, 'g']
     // more than a meal: rather the wrong food or portion, or a whole pie where a slice was meant, so the person is asked
     else if (piece && !(hit.basisUnit !== 'serving' && kcal > (p.amount > 1 ? 1200 : 3000)) && fits(`serving:${piece.serving.id}`, count)) [amount, unit] = [count, `serving:${piece.serving.id}`]
     else if (!p.unit && !p.slices && hit.basisUnit === 'serving' && hit.servings[0]) [amount, unit] = [p.amount, `serving:${hit.servings[0].id}`]
   }
   return { line, query: p.food, food: hit ? foodDto(hit) : null, amount, unit }
+}
+
+/** Whether a food has every word of what was typed, or of its translation: buckwheat flour is no stand-in for flour. */
+function sameKind(hit: Food, query: string, locale?: string): boolean {
+  const words = new Set(searchKey(hit.name).split(/[^\p{L}]+/u))
+  const key = searchKey(query)
+  const en = englishFor(key, locale)[0] ?? key
+  const said = en.split(/[^\p{L}]+/u).filter(Boolean)
+  const main = searchKey(hit.name.split(',')[0]).split(/[^\p{L}]+/u)
+  return said.some((w) => main.includes(w) || main.includes(w + 's')) && said.every((w) => words.has(w) || words.has(w + 's') || words.has(w.replace(/s$/, '')))
 }
 
 /** Whether the food itself is what was typed, not something that goes with it: what stands before the first comma. */
