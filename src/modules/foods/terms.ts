@@ -56,7 +56,7 @@ const DE: Record<string, string[]> = {
   gekocht: ['cooked', 'boiled'], roh: ['raw', 'dry'], gebraten: ['fried', 'roasted'], gegrillt: ['grilled'], gebacken: ['baked'], gedampft: ['steamed'], frisch: ['fresh', 'raw'], getrocknet: ['dried'],
   vollkorn: ['whole wheat', 'whole grain'], mager: ['lean', 'low fat'], fettarm: ['low fat', 'reduced fat'], light: ['light', 'reduced'], ungesusst: ['unsweetened'], gesalzen: ['salted'], gerostet: ['roasted'],
   krautsalat: ['coleslaw', 'cabbage'], spiegelei: ['egg fried'], ruhrei: ['egg scrambled'], huhnchen: ['chicken'], hendl: ['chicken'], ente: ['duck'], gans: ['goose'], hirsch: ['deer'], reh: ['deer'], kaninchen: ['rabbit'], leber: ['liver'], schwertfisch: ['swordfish'], zander: ['pike'], tintenfisch: ['squid'], muscheln: ['mussel', 'clam'],
-  zartbitterschokolade: ['chocolate dark'], milchschokolade: ['candies milk chocolate', 'milk chocolate candy'], schokoladenmilch: ['chocolate milk'], schwarztee: ['tea black'], gruntee: ['tea green'], krautertee: ['tea herbal'], eistee: ['tea iced'], magerquark: ['quark', 'cottage cheese low fat'], nusslisalat: ['cornsalad'], feldsalat: ['cornsalad'], kartoffelstock: ['potatoes mashed'], kartoffelpuree: ['potatoes mashed'], kartoffelbrei: ['potatoes mashed'], apfelmus: ['applesauce'], halbrahm: ['cream light'], vollrahm: ['cream heavy'], sauerrahm: ['cream sour'], stangensellerie: ['celery'], essiggurken: ['pickles'], essiggurke: ['pickles'], gewurzgurken: ['pickles'], cornichon: ['pickles'], salzkartoffeln: ['potato boiled'], pellkartoffeln: ['potato boiled'], skyr: ['skyr', 'yogurt'], topfen: ['quark'], paradeiser: ['tomato'], erdapfel: ['potato'], pfannkuchen: ['pancakes'], waffel: ['waffle'], waffeln: ['waffles'], suppe: ['soup'], ingwer: ['ginger'], petersilie: ['parsley'], mangold: ['chard'], rucola: ['arugula'], edamame: ['edamame'], wirsing: ['cabbage savoy'], kohlrabi: ['kohlrabi'],
+  zartbitterschokolade: ['chocolate dark'], milchschokolade: ['candies milk chocolate', 'milk chocolate candy'], schokoladenmilch: ['chocolate milk'], schwarztee: ['tea black'], gruntee: ['tea green'], krautertee: ['tea herbal'], eistee: ['tea iced'], sirup: ['syrup'], ahornsirup: ['syrups maple'], magerquark: ['quark', 'cottage cheese low fat'], nusslisalat: ['cornsalad'], feldsalat: ['cornsalad'], kartoffelstock: ['potatoes mashed'], kartoffelpuree: ['potatoes mashed'], kartoffelbrei: ['potatoes mashed'], apfelmus: ['applesauce'], halbrahm: ['cream light'], vollrahm: ['cream heavy'], sauerrahm: ['cream sour'], stangensellerie: ['celery'], essiggurken: ['pickles'], essiggurke: ['pickles'], gewurzgurken: ['pickles'], cornichon: ['pickles'], salzkartoffeln: ['potato boiled'], pellkartoffeln: ['potato boiled'], skyr: ['skyr', 'yogurt'], topfen: ['quark'], paradeiser: ['tomato'], erdapfel: ['potato'], pfannkuchen: ['pancakes'], waffel: ['waffle'], waffeln: ['waffles'], suppe: ['soup'], ingwer: ['ginger'], petersilie: ['parsley'], mangold: ['chard'], rucola: ['arugula'], edamame: ['edamame'], wirsing: ['cabbage savoy'], kohlrabi: ['kohlrabi'],
 }
 
 // French, Italian, Spanish and Portuguese food words -> English, for the same reason. Keys are
@@ -154,6 +154,7 @@ const ROMANCE: Record<string, string[]> = {
   mandioca: ['cassava'], yuca: ['cassava'], iogurte_natural: ['yogurt plain'], iogurte_grego: ['yogurt greek'], pure_de_batata: ['potatoes mashed'], feijao_verde: ['beans snap green'], leite_integral: ['milk whole'], leite_meio_gordo: ['milk reduced fat'], leite_gordo: ['milk whole'],
   leite_desnatado: ['milk fat free skim', 'milk nonfat'], leite_magro: ['milk fat free skim', 'milk nonfat'],
   // French; pâté is its own food, not the plural of nothing ("pates" is pasta)
+  sirop: ['syrup'], 'sirop erable': ['syrups maple'], 'sirop d erable': ['syrups maple'],
   pate: ['pate'],
   poulet_: ['chicken'], blanc: ['white', 'breast'], dinde: ['turkey'], boeuf: ['beef'], porc: ['pork'], jambon: ['ham'], lard: ['bacon'], saucisse: ['sausage'], agneau: ['lamb'], veau: ['veal'],
   poisson: ['fish'], saumon: ['salmon'], thon: ['tuna'], truite: ['trout'], cabillaud: ['cod'], crevettes: ['shrimp'], oeuf: ['egg'], oeufs: ['egg'],
@@ -166,6 +167,7 @@ const ROMANCE: Record<string, string[]> = {
   huile: ['oil'], olive: ['olive'], sucre: ['sugar'], miel: ['honey'], confiture: ['jam'], chocolat: ['chocolate'], gateau: ['cake'], biscuits: ['cookies'],
   eau: ['water'], cafe: ['coffee'], the: ['tea'], jus: ['juice'], biere: ['beer'], vin: ['wine'], cuit: ['cooked'], cru: ['raw'], grille: ['grilled'], complet: ['whole wheat', 'whole grain'],
   // Italian
+  sciroppo: ['syrup'], 'sciroppo acero': ['syrups maple'], 'sciroppo d acero': ['syrups maple'],
   pollo: ['chicken'], petto: ['breast'], tacchino: ['turkey'], manzo: ['beef'], maiale: ['pork'], prosciutto: ['ham'], salsiccia: ['sausage'], agnello: ['lamb'], vitello: ['veal'],
   pesce: ['fish'], salmone: ['salmon'], tonno: ['tuna'], trota: ['trout'], merluzzo: ['cod'], gamberi: ['shrimp'], uovo: ['egg'], uova: ['egg'],
   latte: ['milk'], yogurt: ['yogurt'], formaggio: ['cheese nfs', 'cheese'], burro: ['butter'], panna: ['cream'], ricotta: ['ricotta'],
@@ -177,6 +179,7 @@ const ROMANCE: Record<string, string[]> = {
   marmellata: ['jam'], cioccolato: ['chocolate'], torta: ['cake'], biscotti: ['cookies'], acqua: ['water'], caffe: ['coffee'], te: ['tea'], succo: ['juice'], birra: ['beer'], vino: ['wine'],
   cotto: ['cooked'], crudo: ['raw'], integrale: ['whole wheat', 'whole grain'],
   // Spanish
+  jarabe: ['syrup'], sirope: ['syrup'], 'sirope arce': ['syrups maple'], 'sirope de arce': ['syrups maple'], 'jarabe de arce': ['syrups maple'],
   pechuga: ['breast', 'chicken breast'], pavo: ['turkey'], ternera: ['beef', 'veal'], carne: ['meat', 'beef'], cerdo: ['pork'], jamon: ['ham'], salchicha: ['sausage'], cordero: ['lamb'],
   pescado: ['fish'], salmon: ['salmon'], atun: ['tuna'], bacalao: ['cod'], gambas: ['shrimp'], huevo: ['egg'], huevos: ['egg'],
   leche: ['milk'], queso: ['cheese nfs', 'cheese'], mantequilla: ['butter'], nata: ['cream'], pan: ['bread'], arroz: ['rice'], copos: ['flakes', 'oats'], manzana: ['apple'], patatas: ['potatoes'],
@@ -186,6 +189,7 @@ const ROMANCE: Record<string, string[]> = {
   aceite: ['oil'], azucar: ['sugar'], mermelada: ['jam'], chocolate: ['chocolate'], galletas: ['cookies'], agua: ['water'], zumo: ['juice'], jugo: ['juice'], cerveza: ['beer'],
   cocido: ['cooked', 'boiled'], crudo_: ['raw'], integral: ['whole wheat', 'whole grain'],
   // Portuguese
+  xarope: ['syrup'], 'xarope de acer': ['syrups maple'], 'xarope de bordo': ['syrups maple'],
   frango: ['chicken'], peito: ['breast'], peru: ['turkey'], vaca: ['beef'], porco: ['pork'], fiambre: ['ham'], presunto: ['ham'], linguica: ['sausage'], borrego: ['lamb'],
   peixe: ['fish'], salmao: ['salmon'], atum: ['tuna'], bacalhau: ['cod'], camarao: ['shrimp'], ovo: ['egg'], ovos: ['egg'],
   leite: ['milk'], iogurte: ['yogurt'], queijo: ['cheese nfs', 'cheese'], manteiga: ['butter'], natas: ['cream'], pao: ['bread'], massa: ['pasta'], flocos: ['flakes', 'oats'], aveia: ['oats'], maca: ['apple'],
@@ -347,7 +351,9 @@ const ENGLISH: Record<string, string[]> = {
 /** What a word means when it is all that was typed. It only decides what stands first, never what is found: a lemonade
  * someone drinks every day has to stay in the list. Keys are what was typed or its English word, values how the name of the food starts, without commas. */
 const BEST: Record<string, string> = {
-  rose: 'wine rose', beer: 'beer', lager: 'beer', ale: 'beer', 'pale ale': 'beer', 'ginger ale': 'soft drink ginger ale', 'half and half': 'cream half and half', stout: 'beer', ipa: 'beer', berliner: 'doughnut jelly', krapfen: 'doughnut jelly', pizza: 'pizza cheese from restaurant or fast food ns', 'pizza cheese': 'pizza cheese from restaurant or fast food ns', flour: 'wheat flour white all purpose', 'bread flour': 'wheat flour white bread', 'french bread': 'bread french or vienna includes', 'pizza with pepperoni': 'pizza with pepperoni from restaurant or fast food ns', 'ham sandwich': 'ham sandwich on white',
+  // on a German menu it is the sweet one; syrup without a word more is none of the kinds
+  eistee: 'tea iced instant black pre sweetened with sugar', syrup: 'syrup nfs', sirup: 'syrup nfs',
+  rose: 'wine rose', beer: 'beer', lager: 'beer', ale: 'beer', 'ginger ale': 'beverages carbonated ginger ale', 'half and half': 'cream half and half', stout: 'beer', ipa: 'beer', berliner: 'doughnut jelly', krapfen: 'doughnut jelly', pizza: 'pizza cheese from restaurant or fast food ns', 'pizza cheese': 'pizza cheese from restaurant or fast food ns', flour: 'wheat flour white all purpose', 'bread flour': 'wheat flour white bread', 'french bread': 'bread french or vienna includes', 'pizza with pepperoni': 'pizza with pepperoni from restaurant or fast food ns', 'ham sandwich': 'ham sandwich on white',
   'spaghetti with meat sauce': 'restaurant italian spaghetti with meat sauce', 'pasta whole grain': 'pasta whole grain cooked', pasta: 'pasta cooked', noodles: 'noodles cooked', nudeln: 'pasta cooked', macaroni: 'pasta cooked', spaghetti: 'pasta cooked',
   cherry: 'cherries raw', strawberry: 'strawberries raw', raspberry: 'raspberries raw', blueberry: 'blueberries raw', blackberry: 'blackberries raw', cherries: 'cherries raw', kirsche: 'cherries raw', kirschen: 'cherries raw',
   lemonade: 'lemonade fruit juice drink', limonade: 'soft drink nfs', limonada: 'lemonade fruit juice drink', oil: 'vegetable oil nfs', butter: 'butter nfs', cookie: 'cookie nfs', cookies: 'cookie nfs', cake: 'cake or cupcake nfs', popcorn: 'popcorn nfs', pretzels: 'pretzels nfs', fries: 'potato french fries nfs', 'french fries': 'potato french fries nfs',

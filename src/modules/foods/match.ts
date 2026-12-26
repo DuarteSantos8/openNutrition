@@ -41,7 +41,7 @@ function weighed(food: Food, amount: number, unit: string): number | null {
     const is = SPOONFUL[m[1].toLowerCase()]
     const how = m[2].replace(/^[,(\s]+|[)\s]+$/g, '').toLowerCase()
     const plain = !how
-    if (!plain && !/^(?:cooked$|fluid|chopped|sliced|diced|grated|shredded|ground|packed|spooned|unsifted)/.test(how)) continue
+    if (!plain && !/^(?:cooked$|nfs$|no ice$|fluid|chopped|sliced|diced|grated|shredded|ground|packed|spooned|unsifted)/.test(how)) continue
     const rank = (plain ? 2 : 0) + (is === unit ? 1 : 0)
     if (!best || rank > best.rank) best = { rank, perMl: s.quantity / VOLUME_UNITS[is] }
   }
@@ -134,6 +134,8 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
     const more = (await searchFoods(db, userId, { q: asked, page: 1, pageSize: 40, complete: false } as SearchInput, opts.locale)).items
     like = more.find((f) => !f.createdBy && weighed(f, 1, p.unit!) !== null && sameKind(f, asked, opts.locale) && Math.abs((f.nutrients.energy ?? 0) - kcal) <= Math.max(5, kcal * 0.1))
   }
+  // two decilitres of syrup in a glass are mostly water, and the catalogue only has it undiluted
+  if (opts.plate && hit && !hit.createdBy && /^syrups?\b/i.test(hit.name) && p.amount && p.unit && isVolumeUnit(p.unit) && p.amount * VOLUME_UNITS[p.unit] >= 50) hit = undefined
   let amount: number | null = null
   let unit = 'g'
   if (hit && p.amount !== null && !dry) {

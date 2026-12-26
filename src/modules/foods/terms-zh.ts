@@ -5,7 +5,7 @@
 export const ZH_HANT: Record<string, string[]> = {
   // grains, bread, noodles
   燕麥: ['oats'], 燕麥片: ['oats'], 麥片: ['oats', 'cereal'], 穀片: ['cereal'], 玉米片: ['corn flakes'], 格蘭諾拉: ['granola'],
-  米: ['rice'], 白米: ['rice white'], 白飯: ['rice white cooked'], 飯: ['rice cooked'], 糙米: ['rice brown'], 糙米飯: ['rice brown cooked'], 五穀米: ['rice', 'grain'],
+  米: ['rice'], 白米: ['rice white'], 白飯: ['rice white cooked'], 飯: ['rice cooked'], 糙米: ['rice brown'], 米飯: ['rice cooked'], 糙米飯: ['rice brown cooked'], 五穀米: ['rice', 'grain'],
   糯米: ['rice glutinous'], 稀飯: ['rice porridge', 'congee'], 粥: ['congee', 'porridge'], 麵包: ['bread'], 吐司: ['bread white', 'toast'], 全麥吐司: ['bread whole wheat'],
   全麥: ['whole wheat'], 貝果: ['bagel'], 可頌: ['croissant'], 饅頭: ['bun steamed'], 包子: ['bun steamed'], 麵: ['noodles'], 麵條: ['noodles'], 義大利麵: ['pasta', 'spaghetti'],
   烏龍麵: ['udon'], 冬粉: ['noodles cellophane'], 米粉: ['rice noodles'], 河粉: ['rice noodles'], 麵粉: ['flour'], 地瓜: ['sweet potato'], 番薯: ['sweet potato'],

@@ -15,6 +15,8 @@ const FOODS: [string, number, { id: string; label: string; quantity: number; uni
   ['Wine, red', 85, [{ id: 'glass', label: '1 glass', quantity: 148, unit: 'g' }]], ['Doughnut, jelly', 390, [{ id: 'one', label: '1 doughnut', quantity: 80, unit: 'g' }]], ['Sausage, Berliner, pork, beef', 230],
   ['Egg, whole, cooked, hard-boiled', 155, [{ id: 'large', label: '1 large', quantity: 50, unit: 'g' }]], ['Egg, whole, cooked, omelet', 154, [{ id: 'large', label: '1 large', quantity: 61, unit: 'g' }]], ['Beer', 43, [{ id: 'cup', label: '1 cup', quantity: 240, unit: 'g' }]],
   ['Pizza, cheese, from restaurant or fast food, thin crust', 266, [{ id: 'thin', label: '1 piece, NFS', quantity: 86, unit: 'g' }]], ['Pizza, cheese, from restaurant or fast food, NS as to type of crust', 266, [{ id: 'usual', label: '1 piece, NFS', quantity: 119, unit: 'g' }]],
+  ['Soft drink, cola', 42, [{ id: 'can', label: '1 can (12 fl oz)', quantity: 372, unit: 'g' }, { id: 'ice', label: '1 fl oz (with ice)', quantity: 23, unit: 'g' }, { id: 'noice', label: '1 fl oz (no ice)', quantity: 31, unit: 'g' }]],
+  ['Tea, iced, instant, black, unsweetened', 1], ['Tea, iced, instant, black, pre-sweetened with sugar', 30, [{ id: 'oz', label: '1 fl oz (no ice)', quantity: 31, unit: 'g' }]], ['Syrup, NFS', 265, [{ id: 'cup', label: '1 cup', quantity: 320, unit: 'g' }]], ['Pork, fresh, loin, sirloin, raw', 121],
   ['Butter, NFS', 743, [{ id: 'bcup', label: '1 cup', quantity: 224, unit: 'g' }, { id: 'btbsp', label: '1 tablespoon', quantity: 14, unit: 'g' }]], ['Almonds, NFS', 598, [{ id: 'acup', label: '1 cup', quantity: 141, unit: 'g' }]], ['Sugar, white', 401],
   ['Pasta, fresh-refrigerated, plain, as purchased', 288], ['Fish, carp, raw', 127], ['Cheese, Swiss', 393],
   ['Leeks, (bulb and lower leaf-portion), raw', 61, [{ id: 'leek', label: '1 leek', quantity: 89, unit: 'g' }]],
@@ -47,6 +49,9 @@ describe('lines of every day', () => {
     ['1 Stück Pizza', 'de', true, 'Pizza, cheese, from restaurant or fast food, NS', 1], ['2 slices of pizza', 'en', true, 'Pizza, cheese, from restaurant or fast food, NS', 2],
     // the line says how it is
     ['250 g Nudeln, gekocht', 'de', false, 'Pasta, cooked', 250], ['8 oz pasta, cooked and drained', 'en', false, 'Pasta, cooked', 8], ['200 g ungekochte Nudeln', 'de', false, 'Pasta, dry', 200], ['500 g frische Tagliatelle', 'de', false, 'Pasta, fresh', 500], ['200 g pasta, with fresh basil', 'en', false, 'Pasta, dry', 200],
+    // what a drink weighs is written as an ounce without ice
+    ['3 dl Eistee', 'de', true, 'Tea, iced, instant, black, pre-sweetened', 314], ['2 EL Sirup', 'de', false, 'Syrup, NFS', 40],
+    ['330 ml Cola', 'de', true, 'Soft drink, cola', 346], ['5 dl cola', 'en', true, 'Soft drink, cola', 524], ['200 g 米飯', 'zh-Hant', true, 'Rice, cooked', 200],
     // how to cook it, or that it is not, or that something else in the line is
     ['8 oz spaghetti, cooked according to package directions', 'en', false, 'Pasta, dry', 8], ['250 g Nudeln, nicht gekocht', 'de', false, 'Pasta, dry', 250], ['250 g Nudeln, bissfest gekocht', 'de', false, 'Pasta, dry', 250], ['200 g pasta non cotta', 'it', false, 'Pasta, dry', 200],
     ['250 g pasta, 1 cup cooked chicken', 'en', false, 'Pasta, dry', 250], ['200 g dry pasta, cooked', 'en', false, 'Pasta, dry', 200], ['200 g pasta, fresh basil', 'en', false, 'Pasta, dry', 200], ['500 g tagliatelle, fresh', 'en', false, 'Pasta, fresh', 500],
@@ -56,7 +61,7 @@ describe('lines of every day', () => {
     expect(m.food?.name.slice(0, name.length)).toBe(name)
     expect(m.amount).toBe(amount)
   })
-  it.each([['2 EL Kirsch', 'de'], ['1 portion', 'en'], ['1 plate', 'en']])('%s (%s) is no food we know', async (line, locale) => {
+  it.each([['2 EL Kirsch', 'de'], ['2 dl Sirup', 'de'], ['1 portion', 'en'], ['1 plate', 'en']])('%s (%s) is no food we know', async (line, locale) => {
     expect(await matchLine(h.db, me, line, { locale, plate: true })).toMatchObject({ food: null, amount: null })
   })
   it('a plate or a portion begins with a cup for each, a handful with 30 g, and both stay assumed', async () => {
