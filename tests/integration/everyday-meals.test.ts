@@ -10,7 +10,7 @@ import { upsertFoods } from '@/modules/foods/service'
 import type { NormalizedFood } from '@/modules/sources/types'
 
 const FOODS: [string, number, { id: string; label: string; quantity: number; unit: string }[]?][] = [
-  ['Pasta, cooked', 157], ['Pasta, dry, enriched', 371], ['Pasta, whole grain, cooked', 148], ['Spaghetti squash, cooked', 49], ['Spaghetti, spinach, dry', 372], ['Spices, pepper, red or cayenne', 318],
+  ['Pasta, cooked', 157, [{ id: 'cup', label: '1 cup, cooked', quantity: 140, unit: 'g' }]], ['Pasta, dry, enriched', 371], ['Pasta, whole grain, cooked', 148], ['Spaghetti squash, cooked', 49], ['Spaghetti, spinach, dry', 372], ['Spices, pepper, red or cayenne', 318],
   ['Rice, white, medium-grain, raw, enriched', 360], ['Rice, cooked, NFS', 129], ['Pudding, rice', 108], ['Stew, beef', 95], ['Cherries, raw', 63],
   ['Wine, red', 85, [{ id: 'glass', label: '1 glass', quantity: 148, unit: 'g' }]], ['Doughnut, jelly', 390, [{ id: 'one', label: '1 doughnut', quantity: 80, unit: 'g' }]], ['Sausage, Berliner, pork, beef', 230],
   ['Egg, whole, cooked, hard-boiled', 155, [{ id: 'large', label: '1 large', quantity: 50, unit: 'g' }]], ['Egg, whole, cooked, omelet', 154, [{ id: 'large', label: '1 large', quantity: 61, unit: 'g' }]], ['Beer', 43, [{ id: 'cup', label: '1 cup', quantity: 240, unit: 'g' }]],
@@ -51,6 +51,12 @@ describe('lines of every day', () => {
   })
   it.each([['2 EL Kirsch', 'de'], ['1 portion', 'en'], ['1 plate', 'en']])('%s (%s) is no food we know', async (line, locale) => {
     expect(await matchLine(h.db, me, line, { locale, plate: true })).toMatchObject({ food: null, amount: null })
+  })
+  it('a plate or a portion begins with a cup for each, a handful with 30 g, and both stay assumed', async () => {
+    const plate = { locale: 'de', plate: true }
+    expect(await matchLine(h.db, me, '2 Teller Spaghetti', plate)).toMatchObject({ amount: null, assume: { amount: 2, unit: expect.stringMatching(/^serving:/) } })
+    expect(await matchLine(h.db, me, '1 Handvoll Käse', plate)).toMatchObject({ amount: null, assume: { amount: 30, unit: 'g' } })
+    expect(await matchLine(h.db, me, '200 g Spaghetti', plate)).not.toHaveProperty('assume')
   })
   it.each([['200 g Penne', false], ['200 g Penne', true], ['2 EL Kirsch', true]] as const)('%s (plate: %s) is the food the person made', async (line, plate) => {
     const name = line.split(' ').at(-1)!

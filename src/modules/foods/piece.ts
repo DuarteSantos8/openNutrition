@@ -19,7 +19,10 @@ const WEIGHT_ONLY = /^\s*[\d.,]+\s*(?:g|gr|kg|ml|cl|dl|l|oz|lb)\.?\s*$/i
 const UNIT_WORD = /^(?:g|gr|grm|gramm?e?s?|gram[mo]i?s?|gramas?|kg|kilo\w*|ml|mlt|millilit\w*|mililit\w*|cl|dl|l|lit(?:er|re|ro)s?|litri|oz|ounces?|onces?|onzas?|oncia|onças?|fl|lbs?|pounds?|cups?|tbsp|tsp|tablespoons?|teaspoons?|tassen?|tasses?|tazz[ae]|tazas?|x[ií]caras?|chávenas?|el|tl|esslöffel|teelöffel|c|克|公克|千克|公斤|毫升|升|杯|汤匙|湯匙|茶匙)(?!\p{L})/iu
 const REFERENCE = /reference serving/i
 
-const PORTION = word('servings?|portion(?:en|s)?|helpings?|plates?|teller|assiettes?|porzion[ei]|piatt[oi]|raci[óo]n(?:es)?|porci[óo]n(?:es)?|platos?|por[çc](?:ão|ao|ões|oes)|pratos?')
+/** "a plate of", "2 Portionen", "une assiette de" */
+export const PORTION = word('servings?|portion(?:en|s)?|helpings?|plates?|teller|assiettes?|porzion[ei]|piatt[oi]|raci[óo]n(?:es)?|porci[óo]n(?:es)?|platos?|por[çc](?:ão|ao|ões|oes)|pratos?')
+export const BOWL = word('bowls?|schüsseln?|schalen?|bols?|ciotol[ae]|cuencos?|tigelas?')
+export const HANDFUL = word('handfuls?|handvoll|poignées?|manciat[ae]|puñados?|punhados?')
 // a portion the person named: then it is that one or none. `soft` ones are also just a way to count
 // ("2 Stück Apfel"), and a `vessel` never holds a single berry
 const NAMED: { said: RegExp; label: RegExp; soft?: boolean; vessel?: boolean }[] = [
@@ -35,11 +38,11 @@ const NAMED: { said: RegExp; label: RegExp; soft?: boolean; vessel?: boolean }[]
   { said: word('tafeln?|tablettes?|tavolett[ae]|tabletas?|tabletes?'), label: word('tafel|tablette|tavoletta|tableta|tablete') },
   { said: word('squares?|carr(?:é|e)s?|quadratin[oi]|quadradinhos?'), label: word('squares?|carré|pieces?') },
   { said: word('bunch(?:es)?|bund|maços?|bottes?|mazz[oi]|manojos?'), label: word('bunch|bund') },
-  { said: word('handfuls?|handvoll|poignées?|manciat[ae]|puñados?|punhados?'), label: word('handful|handvoll') },
+  { said: HANDFUL, label: word('handful|handvoll') },
   { said: word('scoops?|kugeln?|boules?|pallin[ae]|bolas?'), label: word('scoops?|kugel|boule') },
   { said: word('jars?|tarros?|bocal|bocaux|barattol[oi]'), label: word('jars?') },
   { said: word('packs?|pck|pkg|päckchen|pacotes?|paquetes?|sobres?|bustin[ae]|bags?|beutel|sachets?|packages?|packets?|packung(?:en)?|paquets?'), label: word('bags?|beutel|sachets?|packages?|packets?|packung|paquet') },
-  { said: word('bowls?|schüsseln?|schalen?|bols?|ciotol[ae]|cuencos?|tigelas?'), label: word('bowls?|schüssel|schale') },
+  { said: BOWL, label: word('bowls?|schüssel|schale') },
   { said: word('pieces?|st(?:ü|ue)cke?|morceaux?|pezz[oi]|piezas?|trozos?|peda(?:ç|c)os?|miếng|parts?(?=\\s+(?:de|d[\'’]))'), label: word('pieces?|st(?:ü|ue)ck|morceau|pezzo|pieza|trozo|pedaço|miếng'), soft: true },
   { said: word('bars?|riegel|barres?|barrett[ae]|barritas?'), label: word('bars?|riegel|barre|barretta|barrita'), soft: true },
 ]

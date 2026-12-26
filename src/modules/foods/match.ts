@@ -7,7 +7,7 @@ import { isVolumeUnit, VOLUME_UNITS, type VolumeUnit } from '@/lib/nutrients/uni
 import { onlyAmount, parseIngredientLine } from '@/lib/import/recipe'
 import { basisFromSnapshot, snapshotFromFood } from '../diary/snapshot'
 import { foodDto, searchFoods, type Food, type SearchInput } from './service'
-import { pieceOf } from './piece'
+import { BOWL, HANDFUL, pieceOf, PORTION } from './piece'
 import { englishFor } from './terms'
 import { searchKey } from './text'
 
@@ -129,7 +129,14 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
     else if (piece && !(hit.basisUnit !== 'serving' && kcal > (p.amount > 1 ? 1200 : 3000)) && fits(`serving:${piece.serving.id}`, count)) [amount, unit] = [count, `serving:${piece.serving.id}`]
     else if (!p.unit && !p.slices && hit.basisUnit === 'serving' && hit.servings[0]) [amount, unit] = [p.amount, `serving:${hit.servings[0].id}`]
   }
-  return { line, query: asked, food: hit ? foodDto(hit) : null, amount, unit }
+  // nobody knows what is on a plate: a cup of it for each to begin with, and the person is told it is assumed
+  let assume: { amount: number; unit: string } | null = null
+  if (hit && opts.plate && amount === null && p.amount !== null && !p.unit && p.amount <= 10 && hit.basisUnit !== 'serving') {
+    const cup = PORTION.test(line) || BOWL.test(line) ? hit.servings.find((s) => /^\s*1 cup\s*(?:,\s*(?:cooked|nfs|hot)|\([^)]*\))?\s*$/i.test(s.label)) : undefined
+    if (cup) assume = { amount: p.amount, unit: `serving:${cup.id}` }
+    else if (HANDFUL.test(line) && hit.basisUnit === 'g') assume = { amount: Math.round(p.amount * 30), unit: 'g' }
+  }
+  return { line, query: asked, food: hit ? foodDto(hit) : null, amount, unit, ...(assume ? { assume } : {}) }
 }
 
 /** Whether a food has every word of what was typed, or of its translation: buckwheat flour is no stand-in for flour. */
