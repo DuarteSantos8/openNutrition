@@ -76,6 +76,12 @@ describe('recipe pages', () => {
     expect(parseIngredientLine('trái cây')).toMatchObject({ amount: null, food: 'trái cây' })
     expect(parseIngredientLine('quả trứng')).toMatchObject({ amount: null, food: 'quả trứng' })
   })
+  it.each([
+    ['eine halbe Avocado', 0.5, 'Avocado'], ['eine halbe Portion Reis', 0.5, 'Reis'], ['ein halber Teller Spaghetti', 0.5, 'Spaghetti'], ['half a bowl of rice', 0.5, 'rice'], ['half an avocado', 0.5, 'avocado'],
+    ['une demi-assiette de riz', 0.5, 'riz'], ['mezza mela', 0.5, 'mela'], ['a small bowl of rice', 1, 'rice'], ['ein grosser Teller Suppe', 1, 'Suppe'], ['a small apple', 1, 'apple'], ['half and half', null, 'half and half'],
+  ])('halves and sizes: %s', (line, amount, food) => {
+    expect(parseIngredientLine(line)).toMatchObject({ amount, unit: null, food })
+  })
   it('understands Chinese units, classifiers and number words', () => {
     expect(parseIngredientLine('200克鸡胸肉')).toMatchObject({ amount: 200, unit: 'g', food: '鸡胸肉' })
     expect(parseIngredientLine('300毫升牛奶')).toMatchObject({ amount: 300, unit: 'ml', food: '牛奶' })

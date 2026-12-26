@@ -188,6 +188,8 @@ const PIECE = new RegExp(`^(?:(?:${HOW}\\s+)?(slices?|scheiben?|tranches?|rebana
 const VESSEL = /^(?:(?:glass(?:es)?|bottles?|cans?|bowls?|mugs?|handfuls?|heads?|bunch(?:es)?|scoops?|cloves?|bars?|packets?|bags?)\s+of\s+|(?:gl(?:a|ä)s(?:er)?|flaschen?|dosen?|schalen?|schüsseln?|becher|handvoll|kugeln?|riegel|zehen?|tafeln?)\s+|(?:tablettes?|tavolett[ae]|tabletas?|tabletes?|verres?|bouteilles?|canettes?|boîtes?|bols?|poignées?|boules?|gousses?|bicchier[ei]|bottigli[ae]|lattin[ae]|ciotol[ae]|manciat[ae]|pallin[ae]|spicchi?o?|vasos?|copas?|botellas?|latas?|cuenco|puñados?|dientes?|copos?|garrafas?|tigelas?|punhados?|dentes?|taças?)(?:\s+(?:de|di|du)\s+|\s+d['’]\s*))(?=\S)/iu
 // "1 Portion Gulasch", "una ración de paella", "a plate of pasta": neither is that
 const PORTION = new RegExp(`^(?:${HOW}\\s+)?(?:(?:servings?|portions?|plates?|helpings?)\\s+of\\s+|(?:portion(?:en)?|teller)\\s+(?!(?:of|de|di|du)\\s|d['’])|(?:portions?|assiettes?|porzion[ei]|piatt[oi]|raci(?:ó|o)n(?:es)?|porci(?:ó|o)n(?:es)?|platos?|por(?:ç|c)(?:ão|ao|ões|oes)|pratos?)${OF})(?=\\S)`, 'iu')
+// "a small bowl of rice", "ein grosser Teller Suppe": the size is the bowl's, not the food's
+const SIZED = /^(?:large|small|big|little|gro(?:ss|ß)e?[nrsm]?|kleine?[nrsm]?|grande?s?|petite?s?|piccol[aoei]|grandi|pequeñ[ao]s?|pequen[ao]s?)\s+(?=(?:bowls?|plates?|portions?|servings?|helpings?|glass(?:es)?|mugs?|handfuls?|teller|portion(?:en)?|schüsseln?|schalen?|gl(?:a|ä)s(?:er)?|becher|tassen?|handvoll|assiettes?|bols?|verres?|tasses?|poignées?|piatt[oi]|porzion[ei]|ciotol[ae]|bicchier[ei]|tazz[ae]|platos?|raci(?:ó|o)n(?:es)?|porci(?:ó|o)n(?:es)?|cuencos?|vasos?|tazas?|pratos?|por(?:ç|c)(?:ão|ao|ões|oes)|tigelas?|copos?)\s)/iu
 /** The same where the count takes a word anyway: "3 lát bánh mì", "3片面包", but 片 can also start a name. */
 const SLICE_CLASSIFIER = /^(?:lát\s+|片\s*(?=\S))/i
 const ONLY_COUNTED = /^(?:slices?|scheiben?|tranches?|fett[ae]|rebanadas?|fatias?|pieces?|st(?:ü|ue)cke?|morceaux?|pezz[oi]|piezas?|trozos?|peda(?:ç|c)os?|servings?|portion(?:en|s)?|helpings?|plates?|teller|assiettes?|porzion[ei]|piatt[oi]|raci[óo]n(?:es)?|porci[óo]n(?:es)?|platos?|por[çc](?:ão|ao|ões|oes)|pratos?|lát|miếng|片|个|個|块|塊)$/i
@@ -241,8 +243,10 @@ export function parseIngredientLine(line: string, locale?: string): ParsedLine {
     const times = /^\d/.test(w) ? a / (b || 1) : /^(half|ein halbes|une demi|mezza|media|meia)/.test(w) ? 0.5 : DOZENS.findIndex((d) => d.test(w)) + 1
     return times ? `${times * 12} ` : all
   })
+  // "eine halbe Avocado", "half a bowl of rice", "une demi-assiette de riz"; half and half is cream
+  s = s.replace(/^(?:(?:an?|eine?[nr]?|une?|una|uma)\s+)?(?:(?:half|halbe?[nrsm]?|demie?|mezz[ao]|medi[ao]|mei[ao])\s+(?!and\s)(?:of\s+)?(?:an?\s+)?|demi-(?=(?:assiette|portion|tasse|verre|bol|litre|baguette|avocat|pomme|banane)))(?=\p{L})/iu, '0.5 ')
   // "a banana", "two eggs", "zwei Eier": number words count too
-  const words = /^(a|an|one|ein|eine|einen|two|zwei|three|drei|four|vier|five|fünf|half|halbe?n?|un|une|deux|trois|uno|una|due|tre|dos|tres|três|um|uma|dois|duas|mezzo|mezza|medio|media|meio|meia|demi|demie|một|hai|nửa|(?:ba|bốn|năm)(?=\s+(?:quả|trái|cái|lát|miếng|chén|bát|ly|cốc|hộp|lon)\s))\s+/i.exec(s)
+  const words = /^(a|an|one|ein|eine|einen|two|zwei|three|drei|four|vier|five|fünf|half(?! and )|halbe?n?|un|une|deux|trois|uno|una|due|tre|dos|tres|três|um|uma|dois|duas|mezzo|mezza|medio|media|meio|meia|demi|demie|một|hai|nửa|(?:ba|bốn|năm)(?=\s+(?:quả|trái|cái|lát|miếng|chén|bát|ly|cốc|hộp|lon)\s))\s+/i.exec(s)
   if (words) {
     const n: Record<string, number> = { a: 1, an: 1, one: 1, ein: 1, eine: 1, einen: 1, two: 2, zwei: 2, three: 3, drei: 3, four: 4, vier: 4, five: 5, fünf: 5, half: 0.5, halb: 0.5, halbe: 0.5, halben: 0.5, un: 1, une: 1, deux: 2, trois: 3, uno: 1, una: 1, due: 2, tre: 3, dos: 2, tres: 3, três: 3, um: 1, uma: 1, dois: 2, duas: 2, mezzo: 0.5, mezza: 0.5, medio: 0.5, media: 0.5, meio: 0.5, meia: 0.5, demi: 0.5, demie: 0.5, một: 1, hai: 2, ba: 3, bốn: 4, năm: 5, nửa: 0.5 }
     s = `${n[words[1].toLowerCase()] ?? 1} ${s.slice(words[0].length)}`
@@ -347,7 +351,7 @@ export function parseIngredientLine(line: string, locale?: string): ParsedLine {
   if (tin) s = unit ? s.slice(tin[0].length) : s
   // a word behind the unit too: "400 g can chickpeas"
   if (amount !== null) s = s.replace(unit ? /^(?:cans?|tins?|jars?)\s+(?:of\s+)?(?=\S)/i : BOUGHT, '')
-  if (amount !== null && !unit) s = s.replace(PORTION, '').replace(VESSEL, '')
+  if (amount !== null && !unit) s = s.replace(SIZED, '').replace(PORTION, '').replace(VESSEL, '')
   const piece = amount !== null && !unit ? PIECE.exec(s) : null
   if (piece) s = s.slice(piece[0].length)
   if (piece?.[1]) slices = true

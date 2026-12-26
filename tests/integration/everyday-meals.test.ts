@@ -15,6 +15,7 @@ const FOODS: [string, number, { id: string; label: string; quantity: number; uni
   ['Wine, red', 85, [{ id: 'glass', label: '1 glass', quantity: 148, unit: 'g' }]], ['Doughnut, jelly', 390, [{ id: 'one', label: '1 doughnut', quantity: 80, unit: 'g' }]], ['Sausage, Berliner, pork, beef', 230],
   ['Egg, whole, cooked, hard-boiled', 155, [{ id: 'large', label: '1 large', quantity: 50, unit: 'g' }]], ['Egg, whole, cooked, omelet', 154, [{ id: 'large', label: '1 large', quantity: 61, unit: 'g' }]], ['Beer', 43, [{ id: 'cup', label: '1 cup', quantity: 240, unit: 'g' }]],
   ['Pizza, cheese, from restaurant or fast food, thin crust', 266, [{ id: 'thin', label: '1 piece, NFS', quantity: 86, unit: 'g' }]], ['Pizza, cheese, from restaurant or fast food, NS as to type of crust', 266, [{ id: 'usual', label: '1 piece, NFS', quantity: 119, unit: 'g' }]],
+  ['Butter, NFS', 743, [{ id: 'bcup', label: '1 cup', quantity: 224, unit: 'g' }, { id: 'btbsp', label: '1 tablespoon', quantity: 14, unit: 'g' }]], ['Almonds, NFS', 598, [{ id: 'acup', label: '1 cup', quantity: 141, unit: 'g' }]], ['Sugar, white', 401],
   ['Pasta, fresh-refrigerated, plain, as purchased', 288], ['Fish, carp, raw', 127], ['Cheese, Swiss', 393],
   ['Leeks, (bulb and lower leaf-portion), raw', 61, [{ id: 'leek', label: '1 leek', quantity: 89, unit: 'g' }]],
   ['Fish, fish sticks, frozen, prepared', 277, [{ id: 'stick', label: '1 stick (4" x 1" x 1/2")', quantity: 57, unit: 'g' }]],
@@ -46,6 +47,9 @@ describe('lines of every day', () => {
     ['1 Stück Pizza', 'de', true, 'Pizza, cheese, from restaurant or fast food, NS', 1], ['2 slices of pizza', 'en', true, 'Pizza, cheese, from restaurant or fast food, NS', 2],
     // the line says how it is
     ['250 g Nudeln, gekocht', 'de', false, 'Pasta, cooked', 250], ['8 oz pasta, cooked and drained', 'en', false, 'Pasta, cooked', 8], ['200 g ungekochte Nudeln', 'de', false, 'Pasta, dry', 200], ['500 g frische Tagliatelle', 'de', false, 'Pasta, fresh', 500], ['200 g pasta, with fresh basil', 'en', false, 'Pasta, dry', 200],
+    // how to cook it, or that it is not, or that something else in the line is
+    ['8 oz spaghetti, cooked according to package directions', 'en', false, 'Pasta, dry', 8], ['250 g Nudeln, nicht gekocht', 'de', false, 'Pasta, dry', 250], ['250 g Nudeln, bissfest gekocht', 'de', false, 'Pasta, dry', 250], ['200 g pasta non cotta', 'it', false, 'Pasta, dry', 200],
+    ['250 g pasta, 1 cup cooked chicken', 'en', false, 'Pasta, dry', 250], ['200 g dry pasta, cooked', 'en', false, 'Pasta, dry', 200], ['200 g pasta, fresh basil', 'en', false, 'Pasta, dry', 200], ['500 g tagliatelle, fresh', 'en', false, 'Pasta, fresh', 500],
     ['200 g Karpfen', 'de', false, 'Fish, carp', 200], ["50 g d'emmental râpé", 'fr', false, 'Cheese, Swiss', 50], ['1 pint of ale', 'en', true, 'Beer', 480],
   ] as const)('%s (%s, plate: %s)', async (line, locale, plate, name, amount) => {
     const m = await matchLine(h.db, me, line, { locale, plate })
@@ -60,6 +64,23 @@ describe('lines of every day', () => {
     expect(await matchLine(h.db, me, '2 Teller Spaghetti', plate)).toMatchObject({ amount: null, assume: { amount: 2, unit: expect.stringMatching(/^serving:/) } })
     expect(await matchLine(h.db, me, '1 Handvoll Käse', plate)).toMatchObject({ amount: null, assume: { amount: 30, unit: 'g' } })
     expect(await matchLine(h.db, me, '200 g Spaghetti', plate)).not.toHaveProperty('assume')
+  })
+  it.each([['2 Portionen Butter', { amount: 2, unit: 'g', kcal: 208 }], ['1 Portion Mandeln', { amount: 30, unit: 'g', kcal: 179 }]] as const)('%s is no cup of it', async (line, want) => {
+    const m = await matchLine(h.db, me, line, { locale: 'de', plate: true })
+    const s = m.food!.servings.find((x) => m.assume!.unit === `serving:${x.id}`)
+    expect(m.assume!.amount).toBe(want.amount)
+    expect(Math.round(((s ? s.quantity : 1) * m.assume!.amount * m.food!.nutrients.energy!) / 100)).toBe(want.kcal)
+  })
+  const mineIs = async (name: string, energy: number) => (await h.db.insert(foods).values({ source: 'custom', sourceId: `own-${name}`, createdBy: me, name, searchText: name.toLowerCase(), basisUnit: 'g', nutrients: { energy }, license: 'own', attribution: 'me' } as never).returning())[0].id
+  it.each([['200 g Reis', true, 'Poulet mit Reis', 'Rice, cooked'], ['100 g Zucker', true, 'Müesli ohne Zucker', 'Sugar'], ['250 g Nudeln', false, 'Poulet Nudeln', 'Pasta, dry']] as const)('%s (plate: %s) is not the own dish "%s"', async (line, plate, dish, name) => {
+    const id = await mineIs(dish, 222)
+    expect((await matchLine(h.db, me, line, { locale: 'de', plate })).food?.name.slice(0, name.length)).toBe(name)
+    await h.db.delete(foods).where(eq(foods.id, id))
+  })
+  it('a spoon of the own butter weighs what a spoon of butter does', async () => {
+    const id = await mineIs('Butter', 740)
+    expect(await matchLine(h.db, me, '2 EL Butter', { locale: 'de' })).toMatchObject({ food: { id }, amount: 28, unit: 'g' })
+    await h.db.delete(foods).where(eq(foods.id, id))
   })
   it.each([['200 g Penne', false], ['200 g Penne', true], ['2 EL Kirsch', true]] as const)('%s (plate: %s) is the food the person made', async (line, plate) => {
     const name = line.split(' ').at(-1)!
