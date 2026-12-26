@@ -28,7 +28,10 @@ signs in to it with a **service token** instead of the sign-in page:
 
 1. In Zero Trust, create a service token and note its Client ID and Client Secret.
 2. In the Access application for your server, add a policy with the **Service Auth** action that includes that
-   token. Leave strict service token authentication off: with it, Access gives no session, and the app needs one.
+   token. Turn **Strict service token authentication** off (Access controls, Access settings; one switch for the
+   whole account, so for every application in it): with it, Access gives no session, and the app needs one.
+   Cloudflare recommends it on, and organizations created since 5 October 2026 cannot turn it off. The app does
+   not work with those.
 3. In the app, choose **Connect to my server**, then **Cloudflare Access**, enter the two values and save. It is the
    same sheet as in openGym's app; later you find it under **Connection settings**.
 

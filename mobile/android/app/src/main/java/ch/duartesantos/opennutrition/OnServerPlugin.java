@@ -40,10 +40,11 @@ public class OnServerPlugin extends Plugin {
     /** Saved instead of an address: no server at all, the app's own database on this phone. */
     static final String LOCAL = "local";
 
-    /** Coming back to the app after this long renews the Access session (it lasts from 15 minutes up). */
+    /**
+     * An Access session lasts from 15 minutes up. Coming back to the app after this long renews it, and
+     * one that Access refuses sooner than this does not work at all: to the picker, not round in circles.
+     */
     private static final long RENEW_AFTER_MS = 10 * 60 * 1000;
-    /** Sent to the sign-in again this soon after a renewal: the session does not stick, so stop. */
-    private static final long LOOP_MS = 15 * 1000;
 
     private final ExecutorService network = Executors.newSingleThreadExecutor();
     private volatile long renewedAt;
@@ -190,8 +191,8 @@ public class OnServerPlugin extends Plugin {
 
     /**
      * Signs in to the Access in front of `url`, with the token given (the picker trying one out) or the
-     * one saved for that address. Answers what the server's health check said, and whether Access gave
-     * a session.
+     * one saved for that address. Answers what the server's health check said (its manifest, with
+     * `manifest`), and whether Access gave a session.
      */
     @PluginMethod
     public void accessSignIn(PluginCall call) {
@@ -208,7 +209,8 @@ public class OnServerPlugin extends Plugin {
             call.reject("no token for this address", "invalid");
             return;
         }
-        signIn(origin, id, secret, (result) -> {
+        String path = Boolean.TRUE.equals(call.getBoolean("manifest")) ? AccessSession.MANIFEST : AccessSession.HEALTH;
+        signIn(origin, path, id, secret, (result) -> {
             if (result == null) {
                 call.reject("no answer", "unreachable");
                 return;
@@ -226,11 +228,11 @@ public class OnServerPlugin extends Plugin {
         void done(AccessSession.Result result);
     }
 
-    private void signIn(String origin, String id, String secret, SignedIn then) {
+    private void signIn(String origin, String path, String id, String secret, SignedIn then) {
         network.execute(() -> {
             AccessSession.Result result = null;
             try {
-                result = AccessSession.open(origin, id, secret);
+                result = AccessSession.open(origin, path, id, secret);
             } catch (Exception e) {
                 // no connection, or an id or secret that is no header value
             }
@@ -254,7 +256,7 @@ public class OnServerPlugin extends Plugin {
         if (renewedAt == 0 || SystemClock.elapsedRealtime() - renewedAt < RENEW_AFTER_MS) return;
         String origin = savedOrigin(getContext());
         AccessToken token = AccessToken.of(getContext(), origin);
-        if (token != null) signIn(origin, token.id, token.secret, (result) -> {});
+        if (token != null) signIn(origin, AccessSession.HEALTH, token.id, token.secret, (result) -> {});
     }
 
     @Override
@@ -267,14 +269,14 @@ public class OnServerPlugin extends Plugin {
     private void renewAndReload(String origin, AccessToken token) {
         if (renewing) return;
         // elapsedRealtime can be small right after a restart of the phone: 0 means "not yet"
-        boolean loop = renewedAt != 0 && SystemClock.elapsedRealtime() - renewedAt < LOOP_MS;
+        boolean loop = renewedAt != 0 && SystemClock.elapsedRealtime() - renewedAt < RENEW_AFTER_MS;
         String picker = bridge.getLocalUrl() + "/?change=1&access=1";
         if (loop) {
             bridge.getWebView().post(() -> bridge.getWebView().loadUrl(picker));
             return;
         }
         renewing = true;
-        signIn(origin, token.id, token.secret, (result) -> {
+        signIn(origin, AccessSession.HEALTH, token.id, token.secret, (result) -> {
             renewing = false;
             boolean refused = result != null && result.cookies.isEmpty();
             // no answer at all: the server's address then brings up the offline screen

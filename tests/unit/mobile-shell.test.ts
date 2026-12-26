@@ -81,6 +81,9 @@ describe('a server behind Cloudflare Access', () => {
     expect(classifySignIn(200, health, true)).toBe('ok')
     expect(classifySignIn(200, health, false)).toBe('nosession')
     expect(classifySignIn(503, { ok: false }, true)).toBe('down')
+    // a server from before the app field: its manifest decides, with the token when there is a session
+    expect(classifySignIn(200, { ok: true }, true)).toBe('legacy')
+    expect(classifySignIn(200, { ok: true }, false)).toBe('nosession')
     expect(classifySignIn(200, '<html>', true)).toBe('other')
     for (const status of [302, 401, 403]) expect(classifySignIn(status, '', false), String(status)).toBe('token')
   })

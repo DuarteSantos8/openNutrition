@@ -79,14 +79,21 @@ async function getJson(url: string): Promise<{ status: number; data: unknown; ac
  * session lands in the web view, so the server's pages then load as they always do.
  */
 async function signIn(origin: string, token: Token | null): Promise<Probe> {
-  try {
-    const r = await withTimeout(native<{ status: number; data: string; signedIn: boolean }>('OnServer', 'accessSignIn', { url: origin, ...token }), 10000)
+  const ask = async (options: object = {}) => {
+    const r = await withTimeout(native<{ status: number; data: string; signedIn: boolean }>('OnServer', 'accessSignIn', { url: origin, ...token, ...options }), 10000)
     let data: unknown = r.data
-    try { data = JSON.parse(r.data) } catch { /* a page, not our health check */ }
-    const kind = classifySignIn(r.status, data, r.signedIn)
+    try { data = JSON.parse(r.data) } catch { /* a page, not what was asked for */ }
+    return { ...r, data }
+  }
+  try {
+    const r = await ask()
+    const kind = classifySignIn(r.status, r.data, r.signedIn)
+    if (kind === 'legacy') return isOpenNutritionManifest((await ask({ manifest: true })).data) ? 'ok' : 'other'
     if (kind !== 'nosession') return kind
-    // without the token: open means there is no Access in front, and the token is not needed
-    return (await probe(origin)) === 'ok' ? 'ok' : 'strict'
+    // without the token: Access in front gives no session for it, and anything else speaks for itself
+    // (open: there is no Access, and the token is not needed)
+    const plain = await probe(origin)
+    return plain === 'access' ? 'strict' : plain
   } catch {
     return 'unreachable'
   }
@@ -152,6 +159,7 @@ function stack() {
   for (const id of sheets) $(id).inert = id !== sheets.at(-1)
 }
 for (const back of document.querySelectorAll<HTMLElement>('.mback')) back.onclick = closeSheet
+for (const b of document.querySelectorAll<HTMLElement>('.cancel')) b.onclick = closeSheet
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet() })
 const view = window.visualViewport
 if (view) {
@@ -384,6 +392,8 @@ async function start() {
       live.hidden = true
       return fail(error, t(`err.${addr.reason}` as MessageKey))
     }
+    // the token this try is made with: its sheet can still be opened meanwhile
+    const mine = waiting
     if (lastOk !== addr.url) {
       liveSeq++
       live.hidden = true
@@ -392,9 +402,10 @@ async function start() {
       const result = await ask(addr.url)
       button.disabled = false
       button.textContent = t('connect')
+      if (waiting !== mine) return changed()
       if (result !== 'ok') return fail(error, t(`err.${result}` as MessageKey, { host: hostOf(addr.url) }))
     }
-    const token = waiting?.origin === addr.url ? waiting.token : null
+    const token = mine?.origin === addr.url ? mine.token : null
     // the server in use keeps the token it has
     if (token || addr.url !== saved) {
       try {

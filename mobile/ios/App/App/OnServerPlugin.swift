@@ -33,10 +33,9 @@ public class OnServerPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Saved instead of an address: no server at all, the app's own database on this phone.
     static let local = "local"
 
-    /// Coming back to the app after this long renews the Access session (it lasts from 15 minutes up).
+    /// An Access session lasts from 15 minutes up. Coming back to the app after this long renews it, and
+    /// one that Access refuses sooner than this does not work at all: to the picker, not round in circles.
     private static let renewAfter: TimeInterval = 10 * 60
-    /// Sent to the sign-in again this soon after a renewal: the session does not stick, so stop.
-    private static let loop: TimeInterval = 15
 
     // main thread only
     private var renewedAt: Date?
@@ -143,8 +142,8 @@ public class OnServerPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /**
      * Signs in to the Access in front of `url`, with the token given (the picker trying one out) or the
-     * one saved for that address. Answers what the server's health check said, and whether Access gave
-     * a session.
+     * one saved for that address. Answers what the server's health check said (its manifest, with
+     * `manifest`), and whether Access gave a session.
      */
     @objc func accessSignIn(_ call: CAPPluginCall) {
         guard let s = call.getString("url"), let url = URL(string: s), url.host != nil else {
@@ -160,7 +159,8 @@ public class OnServerPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("no token for this address", "invalid")
             return
         }
-        signIn(use) { result in
+        let path = call.getBool("manifest") == true ? AccessSession.manifest : AccessSession.health
+        signIn(use, path: path) { result in
             guard let result = result else {
                 call.reject("no answer", "unreachable")
                 return
@@ -169,8 +169,8 @@ public class OnServerPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    private func signIn(_ token: AccessToken, then: @escaping (AccessSession.Result?) -> Void) {
-        AccessSession.open(token) { [weak self] result in
+    private func signIn(_ token: AccessToken, path: String = AccessSession.health, then: @escaping (AccessSession.Result?) -> Void) {
+        AccessSession.open(token, path: path) { [weak self] result in
             guard let self = self, let jar = self.bridge?.webView?.configuration.websiteDataStore.httpCookieStore,
                   let cookies = result?.cookies, !cookies.isEmpty else { return then(result) }
             self.renewedAt = Date()
@@ -199,7 +199,7 @@ public class OnServerPlugin: CAPPlugin, CAPBridgedPlugin {
             // not from inside the navigation decision that brought us here
             DispatchQueue.main.async { [weak self] in _ = self?.bridge?.webView?.load(URLRequest(url: url)) }
         }
-        if let at = renewedAt, Date().timeIntervalSince(at) < OnServerPlugin.loop { return load(picker) }
+        if let at = renewedAt, Date().timeIntervalSince(at) < OnServerPlugin.renewAfter { return load(picker) }
         renewing = true
         signIn(token) { [weak self] result in
             self?.renewing = false

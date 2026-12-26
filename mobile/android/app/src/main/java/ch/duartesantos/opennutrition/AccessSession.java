@@ -20,7 +20,9 @@ import java.util.Map;
  */
 final class AccessSession {
 
-    static final String PATH = "/api/v1/health";
+    static final String HEALTH = "/api/v1/health";
+    /** Tells an older openNutrition from another server, when its health check does not name the app. */
+    static final String MANIFEST = "/manifest.webmanifest";
     private static final int TIMEOUT_MS = 8000;
     private static final int MAX_BODY = 64 * 1024;
 
@@ -45,10 +47,10 @@ final class AccessSession {
         return host != null && host.toLowerCase(java.util.Locale.ROOT).endsWith(".cloudflareaccess.com");
     }
 
-    static Result open(String origin, String id, String secret) throws IOException {
+    static Result open(String origin, String path, String id, String secret) throws IOException {
         // the token only ever travels encrypted
         if (!origin.startsWith("https://")) throw new IOException("https only");
-        HttpURLConnection c = (HttpURLConnection) new URL(origin + PATH).openConnection();
+        HttpURLConnection c = (HttpURLConnection) new URL(origin + path).openConnection();
         try {
             // a redirect would carry the token to wherever it points: a refusal is a redirect to the sign-in
             c.setInstanceFollowRedirects(false);

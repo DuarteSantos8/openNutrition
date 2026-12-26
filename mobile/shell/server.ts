@@ -100,13 +100,13 @@ export function isAccessAnswer(status: number, url: unknown, headers: unknown, b
 /**
  * What a sign-in with a service token came to (OnServer.accessSignIn). 'nosession': the server
  * answered, but no Access session came with it, so either there is no Access or it is strict.
+ * 'legacy' as in classifyHealth: the manifest decides.
  */
-export function classifySignIn(status: number, body: unknown, signedIn: boolean): Probe | 'nosession' {
+export function classifySignIn(status: number, body: unknown, signedIn: boolean): Probe | 'nosession' | 'legacy' {
   // Access answers for itself with a redirect to its sign-in or a refusal; openNutrition's health never does
   if ((status >= 300 && status < 400) || status === 401 || status === 403) return 'token'
   const kind = classifyHealth(status, body)
-  if (kind === 'legacy') return 'other'
-  return kind === 'ok' && !signedIn ? 'nosession' : kind
+  return (kind === 'ok' || kind === 'legacy') && !signedIn ? 'nosession' : kind
 }
 
 export const LOCALES = ['en', 'de', 'fr', 'it', 'es', 'pt', 'vi', 'zh-Hans', 'zh-Hant'] as const
@@ -166,6 +166,7 @@ const EN = {
   settings: 'Connection settings',
   save: 'Save',
   remove: 'Remove',
+  cancel: 'Cancel',
   accessHost: 'Sent only to {host}, never to another server.',
   accessHint: 'Only if your server is behind Cloudflare Access: the service token this phone signs in with. Kept in this phone’s secure storage.',
   'err.access': '{host} is behind Cloudflare Access. Enter its service token under Cloudflare Access.',
@@ -216,6 +217,7 @@ const PACKS: Record<Locale, Pack> = {
     settings: 'Verbindungseinstellungen',
     save: 'Speichern',
     remove: 'Entfernen',
+    cancel: 'Abbrechen',
     accessHost: 'Geht nur an {host}, nie an einen anderen Server.',
     accessHint: 'Nur nötig, wenn dein Server hinter Cloudflare Access steht: das Service-Token, mit dem sich dieses Handy anmeldet. Es liegt im sicheren Speicher des Handys.',
     'err.access': '{host} liegt hinter Cloudflare Access. Trag das Service-Token unter Cloudflare Access ein.',
@@ -260,6 +262,7 @@ const PACKS: Record<Locale, Pack> = {
     settings: 'Réglages de connexion',
     save: 'Enregistrer',
     remove: 'Retirer',
+    cancel: 'Annuler',
     accessHost: 'Envoyé uniquement à {host}, jamais à un autre serveur.',
     accessHint: 'Uniquement si ton serveur est derrière Cloudflare Access : le jeton de service avec lequel ce téléphone se connecte. Il reste dans le stockage sécurisé du téléphone.',
     'err.access': '{host} est derrière Cloudflare Access. Saisis son jeton de service sous Cloudflare Access.',
@@ -304,6 +307,7 @@ const PACKS: Record<Locale, Pack> = {
     settings: 'Impostazioni di connessione',
     save: 'Salva',
     remove: 'Rimuovi',
+    cancel: 'Annulla',
     accessHost: 'Inviato solo a {host}, mai a un altro server.',
     accessHint: 'Solo se il tuo server è dietro Cloudflare Access: il token di servizio con cui questo telefono accede. Resta nell’archivio sicuro del telefono.',
     'err.access': '{host} è dietro Cloudflare Access. Inserisci il token di servizio in Cloudflare Access.',
@@ -348,6 +352,7 @@ const PACKS: Record<Locale, Pack> = {
     settings: 'Ajustes de conexión',
     save: 'Guardar',
     remove: 'Quitar',
+    cancel: 'Cancelar',
     accessHost: 'Solo se envía a {host}, nunca a otro servidor.',
     accessHint: 'Solo si tu servidor está detrás de Cloudflare Access: el token de servicio con el que este teléfono inicia sesión. Se guarda en el almacenamiento seguro del teléfono.',
     'err.access': '{host} está detrás de Cloudflare Access. Introduce su token de servicio en Cloudflare Access.',
@@ -392,6 +397,7 @@ const PACKS: Record<Locale, Pack> = {
     settings: 'Definições de ligação',
     save: 'Guardar',
     remove: 'Remover',
+    cancel: 'Cancelar',
     accessHost: 'Enviado só para {host}, nunca para outro servidor.',
     accessHint: 'Só se o teu servidor estiver atrás do Cloudflare Access: o token de serviço com que este telefone entra. Fica guardado no armazenamento seguro do telefone.',
     'err.access': '{host} está atrás do Cloudflare Access. Introduz o token de serviço em Cloudflare Access.',
@@ -436,6 +442,7 @@ const PACKS: Record<Locale, Pack> = {
     settings: 'Cài đặt kết nối',
     save: 'Lưu',
     remove: 'Xóa',
+    cancel: 'Hủy',
     accessHost: 'Chỉ gửi đến {host}, tuyệt đối không gửi đến máy chủ khác.',
     accessHint: 'Chỉ áp dụng nếu máy chủ nằm sau Cloudflare Access: service token mà điện thoại này dùng để đăng nhập. Được lưu an toàn trong bộ nhớ thiết bị.',
     'err.access': '{host} nằm sau Cloudflare Access. Nhập service token trong mục Cloudflare Access.',
@@ -480,6 +487,7 @@ const PACKS: Record<Locale, Pack> = {
     settings: '连接设置',
     save: '保存',
     remove: '移除',
+    cancel: '取消',
     accessHost: '只发送到 {host}，绝不会发给其他服务器。',
     accessHint: '仅当你的服务器位于 Cloudflare Access 之后才需要：这台手机用来登录的服务令牌。保存在这台手机的安全存储中。',
     'err.access': '{host} 位于 Cloudflare Access 之后。请在“Cloudflare Access”中填写服务令牌。',
@@ -524,6 +532,7 @@ const PACKS: Record<Locale, Pack> = {
     settings: '連線設定',
     save: '儲存',
     remove: '移除',
+    cancel: '取消',
     accessHost: '只會傳送到 {host}，絕不會傳給其他伺服器。',
     accessHint: '僅當你的伺服器位於 Cloudflare Access 之後才需要：這支手機用來登入的服務權杖。儲存在這支手機的安全儲存空間中。',
     'err.access': '{host} 位於 Cloudflare Access 之後。請在「Cloudflare Access」中填寫服務權杖。',

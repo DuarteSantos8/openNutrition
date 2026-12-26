@@ -29,11 +29,14 @@ struct AccessToken: Codable {
 
     func save() -> Bool {
         guard let data = try? JSONEncoder().encode(self) else { return false }
-        AccessToken.clear()
-        var q = AccessToken.query
-        q[kSecValueData as String] = data
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+        let values: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        // over the one there is, which stays when this fails
+        let status = SecItemUpdate(AccessToken.query as CFDictionary, values as CFDictionary)
+        if status != errSecItemNotFound { return status == errSecSuccess }
+        return SecItemAdd(AccessToken.query.merging(values) { $1 } as CFDictionary, nil) == errSecSuccess
     }
 
     static func clear() {
@@ -56,7 +59,9 @@ final class AccessSession: NSObject, URLSessionTaskDelegate {
         let cookies: [HTTPCookie]
     }
 
-    static let path = "/api/v1/health"
+    static let health = "/api/v1/health"
+    /// Tells an older openNutrition from another server, when its health check does not name the app.
+    static let manifest = "/manifest.webmanifest"
 
     /// Access's sign-in lives on the team's own host, "example.cloudflareaccess.com".
     static func isSignInHost(_ host: String?) -> Bool {
@@ -64,7 +69,7 @@ final class AccessSession: NSObject, URLSessionTaskDelegate {
     }
 
     /// `done` runs on the main thread; nil when nothing answered.
-    static func open(_ token: AccessToken, done: @escaping (Result?) -> Void) {
+    static func open(_ token: AccessToken, path: String = health, done: @escaping (Result?) -> Void) {
         // the token only ever travels encrypted
         guard token.origin.hasPrefix("https://"), let url = URL(string: token.origin + path) else { return done(nil) }
         let config = URLSessionConfiguration.ephemeral
