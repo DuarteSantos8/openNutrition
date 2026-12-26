@@ -1,6 +1,8 @@
-// The direction of body weight: a straight line through the last six weeks of weigh-ins (day to
+// The direction of body weight: a straight line through the last three weeks of weigh-ins (day to
 // day noise of water and salt averages out), and when a goal is set, roughly when the line
 // reaches it. No forecast from too little data, and none when the line points away from the goal.
+// The three weeks are openGym's rule (6 weigh-ins over 10 days or more), so both apps show the same number (#186).
+// Someone who steps on the scale less often gets the line through six weeks.
 const DAY = 86_400_000
 
 export interface Trend {
@@ -12,7 +14,9 @@ export interface Trend {
 
 export function weightTrend(weights: { date: string; weightKg: number }[], goalKg: number | null, today: string): Trend | null {
   const end = Date.parse(today + 'T12:00:00Z')
-  const pts = weights.map((w) => ({ x: (Date.parse(w.date + 'T12:00:00Z') - end) / DAY, y: w.weightKg })).filter((p) => p.x >= -42 && p.x <= 0)
+  const all = weights.map((w) => ({ x: (Date.parse(w.date + 'T12:00:00Z') - end) / DAY, y: w.weightKg })).filter((p) => p.x >= -42 && p.x <= 0)
+  const recent = all.filter((p) => p.x >= -20)
+  const pts = recent.length >= 6 && recent[recent.length - 1].x - recent[0].x >= 10 ? recent : all
   if (pts.length < 3 || pts[pts.length - 1].x - pts[0].x < 7) return null
   const n = pts.length
   const mx = pts.reduce((a, p) => a + p.x, 0) / n

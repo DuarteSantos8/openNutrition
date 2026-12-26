@@ -14,6 +14,15 @@ describe('weight trend', () => {
     // today on the line is 80.6 kg, 2.6 kg to go at 0.05 kg a day = 52 days
     expect(t.eta).toBe('2026-12-01')
   })
+  it("goes by the last three weeks like openGym, and by six when the scale is used less often", () => {
+    // steady until three weeks ago, then losing 0.12 kg a day
+    const daily = Array.from({ length: 42 }, (_, i) => ({ date: new Date(Date.parse('2026-10-10T12:00:00Z') - (41 - i) * 86_400_000).toISOString().slice(0, 10), weightKg: 80 - 0.12 * Math.max(0, i - 21) }))
+    expect(weightTrend(daily, null, '2026-10-10')!.perWeek).toBeCloseTo(-0.84, 5)
+    const weekly = daily.filter((_, i) => i % 7 === 6)
+    const slow = weightTrend(weekly, null, '2026-10-10')!.perWeek
+    expect(slow).toBeLessThan(-0.3)
+    expect(slow).toBeGreaterThan(-0.7)
+  })
   it('no date when moving away from the goal or barely moving', () => {
     expect(weightTrend(series(80, 0.05, 28), 75, '2026-10-10')!.eta).toBeNull()
     expect(weightTrend(series(80, 0.001, 28), 75, '2026-10-10')!.eta).toBeNull()

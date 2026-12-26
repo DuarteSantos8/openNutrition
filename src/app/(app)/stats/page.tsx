@@ -390,7 +390,7 @@ function WeightCard({ weights, goalInfo, user, short, monthName }: { weights: { 
     }
   }
   const toKg = (v: number) => (user.unitSystem === 'imperial' ? lbToKg(v) : v)
-  // the trend always looks at six weeks, whatever range the charts show
+  // the trend looks at up to six weeks, whatever range the charts show
   const recent = useApi<{ items: { date: string; weightKg: number }[] }>(`/api/v1/body-weights?from=${addDays(localISO(), -42)}&to=${localISO()}`)
   const trend = recent.data ? weightTrend(recent.data.items, target, localISO()) : null
   // trend weight (smoothed like the expenditure maths does it) drawn as a line over the scale dots
@@ -458,7 +458,7 @@ function WeightCard({ weights, goalInfo, user, short, monthName }: { weights: { 
         <p className="small muted mt-1">
           {Math.abs(trend.perWeek) < 0.05
             ? t('weight.trendFlat')
-            : t('weight.trend', { v: `${trend.perWeek > 0 ? '+' : '−'}${fmt.num(Math.abs(fmt.weightValue(trend.perWeek)), 1)} ${fmt.weightUnit}` })}
+            : t('weight.trend', { v: `${trend.perWeek > 0 ? '+' : '−'}${fmt.num(Math.abs(fmt.weightValue(trend.perWeek)), 2)} ${fmt.weightUnit}` })}
           {trend.eta && ` · ${t('weight.eta', { date: fmt.date(trend.eta, { day: 'numeric', month: 'long' }) })}`}
         </p>
       )}
