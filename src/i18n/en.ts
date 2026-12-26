@@ -655,6 +655,8 @@ const en = {
   'dayT.weekdays': 'Fixed days',
   'dayT.days': 'Days',
   'dayT.extra': 'Extra on training days',
+  'dayT.trainDay': "Training day",
+  'dayT.restDay': "Rest day",
   'dayT.summary': '+{plus} on {n} {n|training day|training days}, −{minus} on rest days. The week adds up to the same.',
   'dayT.capped': "+{plus} on {n} {n|training day|training days}, −{minus} on rest days. Rest days never drop further, so the week comes out {more} higher.",
   'dayT.off': 'Off: every day has the same targets.',

@@ -37,6 +37,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - The summary API has the water of each day, so your own dashboard can read it. (#183, thanks @johnLee1501)
 - The welcome shows each meal with the icon it has in the app, and meals around training have a dumbbell in every language.
 - French: question marks and colons stay on the line of their word.
+- Settings, Training days: shows the calories of a training day and a rest day, not only the difference.
 - Weight trend: goes by the last three weeks like openGym, with two decimals, so both apps show the same number. Before it was six weeks here. (#186, thanks @Gitoffomalawn)
 - The title of a tab follows the screen every time. Now and then it stayed at "openNutrition".
 - A recipe tells you which ingredients still need a food or an amount and takes you there. Before, they were left out on save without a word. The arrows next to an ingredient swap the food and keep its place and amount.

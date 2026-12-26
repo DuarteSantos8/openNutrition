@@ -651,6 +651,8 @@ const vi: Record<MessageKey, string> = {
   'dayT.weekdays': 'Ngày cố định',
   'dayT.days': 'Ngày',
   'dayT.extra': 'Thêm vào ngày tập',
+  'dayT.trainDay': "Ngày tập",
+  'dayT.restDay': "Ngày nghỉ",
   'dayT.summary': '+{plus} vào {n} ngày tập, −{minus} vào ngày nghỉ. Tổng cả tuần không đổi.',
   'dayT.capped': "+{plus} vào {n} ngày tập, −{minus} vào ngày nghỉ. Ngày nghỉ không giảm thêm nữa, nên cả tuần cao hơn {more}.",
   'dayT.off': 'Tắt: ngày nào cũng cùng mục tiêu.',

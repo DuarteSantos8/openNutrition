@@ -656,6 +656,8 @@ const fr: Record<MessageKey, string> = {
   'dayT.weekdays': 'Jours fixes',
   'dayT.days': 'Jours',
   'dayT.extra': "En plus les jours d'entraînement",
+  'dayT.trainDay': "Jour d’entraînement",
+  'dayT.restDay': "Jour de repos",
   'dayT.summary': "+{plus} sur {n} {n|jour|jours} d'entraînement, −{minus} les jours de repos. La semaine donne le même total.",
   'dayT.capped': "+{plus} sur {n} {n|jour|jours} d'entraînement, −{minus} les jours de repos. Les jours de repos ne descendent pas plus bas, la semaine compte donc {more} de plus.",
   'dayT.off': 'Désactivé : chaque jour a les mêmes objectifs.',

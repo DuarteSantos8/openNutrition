@@ -644,6 +644,8 @@ const zhHant: Record<MessageKey, string> = {
   'dayT.weekdays': '固定星期',
   'dayT.days': '星期',
   'dayT.extra': '訓練日額外增加',
+  'dayT.trainDay': "訓練日",
+  'dayT.restDay': "休息日",
   'dayT.summary': '訓練日 +{plus}（共 {n} 天），休息日 −{minus}。整週加總相同。',
   'dayT.capped': "訓練日 +{plus}（共 {n} 天），休息日 −{minus}。休息日不會再往下減，所以整週多出 {more}。",
   'dayT.off': '已關閉：每天的目標都相同。',

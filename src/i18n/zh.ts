@@ -659,6 +659,8 @@ const zh: Record<MessageKey, string> = {
   'dayT.weekdays': '固定日期',
   'dayT.days': '天数',
   'dayT.extra': '训练日额外增加',
+  'dayT.trainDay': "训练日",
+  'dayT.restDay': "休息日",
   'dayT.summary': '+{plus}，分布在 {n} 个训练日；休息日 −{minus}。一周总量相同。',
   'dayT.capped': "+{plus}，分布在 {n} 个训练日；休息日 −{minus}。休息日不会再往下减，所以一周多出 {more}。",
   'dayT.off': '已关闭：每天目标相同。',

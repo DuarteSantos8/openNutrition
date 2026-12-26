@@ -157,7 +157,8 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
   const og = useApi<{ linked: boolean }>('/api/v1/integration/opengym')
   const c = user.settings.dayTargets ?? DEFAULT_DAY_TARGETS
   const set = (next: Partial<typeof c>) => patch({ settings: { dayTargets: { ...c, ...next } } }).then((ok) => ok && invalidate('/api/v1/me/targets', '/api/v1/analytics/'))
-  const perWeek = c.source === 'weekdays' ? c.weekdays.length : user.settings.profile?.trainingDays ?? 3
+  const targets = useApi<{ perWeek?: number | null }>('/api/v1/me/targets')
+  const perWeek = c.source === 'weekdays' ? c.weekdays.length : targets.data?.perWeek ?? user.settings.profile?.trainingDays ?? 3
   const restLess = restDayLess(c.extraKcal, perWeek, base?.energy)
   const evens = perWeek > 0 && perWeek < 7 && restLess === Math.round((c.extraKcal * perWeek) / (7 - perWeek))
   const dayName = (d: number, weekday: 'short' | 'long' = 'short') => new Intl.DateTimeFormat(intlLocale(user.locale), { weekday, timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 9, 18 + d)))
@@ -215,6 +216,13 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
               <span className="lrow-m !flex-[1_1_9rem]"><span className="lrow-t">{t('dayT.extra')}</span></span>
               <div style={{ width: 170 }}><SavedStepper value={c.extraKcal} onSave={(v) => void set({ extraKcal: v })} step={50} min={50} max={1000} unit="kcal" ariaLabel={t('dayT.extra')} /></div>
             </div>}
+            {/* what that comes to, so nobody has to add it up */}
+            {!custom && base?.energy !== undefined && perWeek > 0 && perWeek < 7 && ([['dayT.trainDay', c.extraKcal], ['dayT.restDay', -restLess]] as const).map(([k, d]) => (
+              <div key={k} className="lrow">
+                <span className="lrow-m"><span className="lrow-t">{t(k)}</span></span>
+                <span className="lrow-v num">{fmt.energy(base.energy! + d)}</span>
+              </div>
+            ))}
           </>
         )}
       </div>

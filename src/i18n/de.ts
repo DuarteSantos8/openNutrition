@@ -656,6 +656,8 @@ const de: Record<MessageKey, string> = {
   'dayT.weekdays': 'Feste Tage',
   'dayT.days': 'Tage',
   'dayT.extra': 'Extra an Trainingstagen',
+  'dayT.trainDay': "Trainingstag",
+  'dayT.restDay': "Ruhetag",
   'dayT.summary': '+{plus} an {n} Trainingstagen, −{minus} an Ruhetagen. Die Woche gibt dasselbe.',
   'dayT.capped': "+{plus} an {n} Trainingstagen, −{minus} an Ruhetagen. Weiter sinken Ruhetage nie, darum liegt die Woche {more} höher.",
   'dayT.off': 'Aus: jeder Tag hat die gleichen Ziele.',
