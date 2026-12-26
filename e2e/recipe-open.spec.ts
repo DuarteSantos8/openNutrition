@@ -32,6 +32,8 @@ test('a recipe says what is still open, leads there, and swaps a food in its pla
   await expect(third.getByLabel('Amount')).toHaveValue('100')
 
   await page.getByRole('button', { name: 'Save', exact: true }).click()
+  // saving goes back to where the recipe was opened from
+  await page.waitForURL('about:blank')
   const list = async () => (await (await page.request.get('/api/v1/recipes')).json()).items[0]?.ingredients.map((i: { name: string; amount: number }) => [i.name, i.amount])
   await expect.poll(list).toEqual([['Zorbflour plain', 500], ['Zorbmeat lean', 250], ['Zorbbutter salted', 100]])
 })
