@@ -9,6 +9,7 @@ type Journal = { entries: { idx: number; when: number; tag: string }[] }
 const journal = JSON.parse(readFileSync(new URL('../../drizzle/meta/_journal.json', import.meta.url), 'utf8')) as Journal
 const hanSql = readFileSync(new URL('../../drizzle/0019_search_text_han.sql', import.meta.url), 'utf8')
 const hanExtSql = readFileSync(new URL('../../drizzle/0021_search_text_han_ext.sql', import.meta.url), 'utf8')
+const cyrillicSql = readFileSync(new URL('../../drizzle/0022_search_text_cyrillic.sql', import.meta.url), 'utf8')
 
 describe('migration journal', () => {
   it('is ascending and has no migration dated in the future', () => {
@@ -30,5 +31,12 @@ describe('migration journal', () => {
     expect(hanExtSql).not.toContain(String.fromCodePoint(0x8c48))
     expect(hanExtSql).toContain(String.fromCodePoint(0x20000))
     expect(hanExtSql).toContain(String.fromCodePoint(0x323af))
+  })
+  it('gives Cyrillic its own migration 0022 with the same ranges as searchKey', () => {
+    const entry = journal.entries.find((e) => e.tag === '0022_search_text_cyrillic')!
+    expect(entry.idx).toBe(22)
+    expect(entry.when).toBeGreaterThan(journal.entries[21].when)
+    expect(cyrillicSql).toContain(scriptSqlClass(['han', 'cyrillic']))
+    expect(cyrillicSql).not.toContain(String.fromCodePoint(0x8c48))
   })
 })

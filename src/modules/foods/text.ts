@@ -1,10 +1,12 @@
 import { scriptRegExp } from './scripts'
 
-// Han is active; kana and Hangul are declared in scripts.ts for the Japanese and Korean packs, but
-// keeping them before those packs exist would make keys that no locale can search.
-const DROP = scriptRegExp(['han'], 'gu')
+// Han and Cyrillic are active; kana and Hangul are declared in scripts.ts for the Japanese and
+// Korean packs, but keeping them before those packs exist would make keys that no locale can search.
+// Cyrillic needs no pack: NFD and the combining-mark strip below fold ё to е (and й to и), so
+// «свёкла» and «свекла» get the same key and either spelling finds the food.
+const DROP = scriptRegExp(['han', 'cyrillic'], 'gu')
 
-/** Lowercase, strip accents and punctuation, collapse whitespace, keep Han: the form stored in search_text. */
+/** Lowercase, strip accents and punctuation, collapse whitespace, keep Han and Cyrillic: the form stored in search_text. */
 export function searchKey(...parts: (string | null | undefined)[]): string {
   return parts
     .filter(Boolean)
