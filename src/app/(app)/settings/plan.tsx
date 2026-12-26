@@ -39,7 +39,8 @@ export function PlanPage() {
   const rest = (next: PlanPause | null) => void patch({ settings: { mealPlanPause: next } })
 
   const meals = saved.data?.items ?? []
-  const pick = mealId || meals[0]?.id || ''
+  // starts with a meal that is not on the plan yet
+  const pick = mealId || (meals.find((m) => !plan.some((p) => p.mealId === m.id)) ?? meals[0])?.id || ''
   // lines whose saved meal is gone (deleted on another device) are left out
   const lines = plan.flatMap((p) => {
     const m = meals.find((x) => x.id === p.mealId)

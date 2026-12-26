@@ -273,18 +273,10 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
       <div className="card">
         <label className="lbl" htmlFor="r-name">{t('recipe.name')}</label>
         <input id="r-name" data-tour="recipe-name" className="field on2 mb-3" value={name} onChange={(e) => setName(e.target.value)} />
-        <div className="form-grid" data-tour="recipe-servings">
-          <div>
-            <label className="lbl" htmlFor="r-serv">{t('recipe.servings')}</label>
-            <NumberInput id="r-serv" className="field on2" value={servings} onChange={setServings} />
-          </div>
-          <div>
-            <label className="lbl" htmlFor="r-cooked">{t('recipe.cookedWeight')}</label>
-            <NumberInput id="r-cooked" className="field on2" value={cooked} onChange={setCooked} placeholder={t('common.optional')} />
-          </div>
+        <div data-tour="recipe-servings">
+          <label className="lbl" htmlFor="r-serv">{t('recipe.servings')}</label>
+          <NumberInput id="r-serv" className="field on2" value={servings} onChange={setServings} />
         </div>
-        <p className="small muted mt-2 mb-3">{t('recipe.cookedWeightHint')}</p>
-        <TagField id="r-tags" tags={tags} draft={tagDraft} known={knownTags} onTags={setTags} onDraft={setTagDraft} />
       </div>
 
       {meal && (
@@ -357,6 +349,14 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
         <label className="lbl" htmlFor="r-notes">{t('recipe.notes')}</label>
         <textarea id="r-notes" className="field on2" maxLength={4000} rows={Math.min(12, Math.max(2, (notes ?? '').split('\n').length))} placeholder={t('recipe.notesHint')} value={notes ?? ''} onChange={(e) => setNotes(e.target.value)} />
         {page && <a className="btn plain sm !px-0 mt-1" href={page} target="_blank" rel="noopener noreferrer">{t('recipe.openPage')}</a>}
+      </div>
+
+      {/* what a recipe does fine without comes after what it is made of */}
+      <div className="card">
+        <label className="lbl" htmlFor="r-cooked">{t('recipe.cookedWeight')}</label>
+        <NumberInput id="r-cooked" className="field on2" value={cooked} onChange={setCooked} placeholder={t('common.optional')} />
+        <p className="small muted mt-2 mb-3">{t('recipe.cookedWeightHint')}</p>
+        <TagField id="r-tags" tags={tags} draft={tagDraft} known={knownTags} onTags={setTags} onDraft={setTagDraft} />
       </div>
 
       {calc && 'error' in calc && <p className="small text-danger mb-3" role="alert">{calc.error}</p>}

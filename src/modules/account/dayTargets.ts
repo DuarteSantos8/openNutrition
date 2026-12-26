@@ -34,6 +34,13 @@ export async function dayTargetsResolver(db: Db, user: User): Promise<DayResolve
   }
 }
 
+/** How many training days a week the rest days pay for: with openGym its plan says so, not the profile. */
+export async function trainingDaysPerWeek(db: Db, user: User): Promise<number | null> {
+  const conf = user.settings.dayTargets
+  if (!conf?.enabled || conf.source === 'custom') return null
+  return trainingPerWeek(conf, await openGymDays(db, user.id, conf), user.settings.profile?.trainingDays ?? 3)
+}
+
 export const daySwapSchema = z.object({ date: z.iso.date(), kind: z.enum(['train', 'rest']).nullable() })
 
 /** Swap one day to a training or rest day, or back to the schedule (kind null). */

@@ -24,6 +24,10 @@ test('quick taps in Daily targets all count on a slow connection, and typing 250
   // the week really is higher: a rest day gives back a quarter at most
   await expect(page.getByText('−550 kcal on rest days')).toBeVisible()
   await expect(page.getByText('400 kcal higher')).toBeVisible()
+  // and nobody has to add it up
+  const row = (name: string) => page.locator('.lrow').filter({ has: page.getByText(name, { exact: true }) })
+  await expect(row('Training day')).toContainText('2,500 kcal')
+  await expect(row('Rest day')).toContainText('1,650 kcal')
   const plus = page.getByRole('button', { name: '+ Extra on training days' })
   const field = page.getByRole('textbox', { name: 'Extra on training days' })
   for (let i = 0; i < 4; i++) await plus.click()

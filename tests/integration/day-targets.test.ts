@@ -93,6 +93,8 @@ describe('swapping a single day (#91)', () => {
     await call(swap, 'PUT', '/x', { cookie: bob.cookie, body: { date: '2026-10-21', kind: 'train' } })
     expect((await day('2026-10-21')).day).toMatchObject({ training: true, delta: 200, swapped: true })
     expect((await day('2026-10-22')).day).toMatchObject({ training: true, swapped: false })
+    // one session planned in two weeks: the rest days pay for that, not for what the profile guesses
+    expect((await day('2026-10-22')).perWeek).toBe(1)
     await h.db.delete(opengymLinks)
   })
 

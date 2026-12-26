@@ -171,7 +171,7 @@ export default function StatsPage() {
               <div className="tile"><div className="l"><Icon name="calendar" />{t('insights.tile.logged')}</div><div className="v">{data.consistency.loggedDays}<small> / {data.consistency.days}</small></div></div>
               <div className="tile"><div className="l"><Icon name="flame" />{t('insights.tile.streak')}</div><div className="v">{data.consistency.currentStreak}<small> {t(data.consistency.currentStreak === 1 ? 'insights.tile.day' : 'insights.tile.days')}</small></div></div>
               <div className="tile"><div className="l"><Icon name="chartLine" />{t('insights.tile.avgEnergy')}</div><div className="v">{avgEnergy !== null ? fmt.energyNum(avgEnergy) : '–'}<small> {fmt.energyUnit}</small></div></div>
-              <div className="tile"><div className="l"><Icon name="scale" />{t('insights.tile.weight')}</div><div className="v" style={{ fontSize: '1.375rem' }}>{wDelta === null ? '–' : `${wDelta > 0 ? '+' : ''}${fmt.num(fmt.weightValue(wDelta), 1)} ${fmt.weightUnit}`}</div></div>
+              <div className="tile"><div className="l"><Icon name="scale" />{t('insights.tile.weight')}</div><div className="v" style={{ fontSize: '1.375rem' }}>{wDelta === null ? '–' : `${Math.abs(fmt.weightValue(wDelta)) < 0.05 ? '' : wDelta > 0 ? '+' : '−'}${fmt.num(Math.abs(fmt.weightValue(wDelta)), 1)} ${fmt.weightUnit}`}</div></div>
             </div>
           ),
           links: (
@@ -260,7 +260,8 @@ export default function StatsPage() {
                   </div>
                 )
               })}
-              <p className="small muted mt-2">{t('insights.avgNote')}</p>
+              {/* only what can be seen above is explained */}
+              <p className="small muted mt-2">{[t('insights.avgNote'), avgs.some((a) => a.loggedDays > 0 && a.incompleteDays) && t('insights.avgOpen'), lastTargets?.energy && t('insights.avgGoal')].filter(Boolean).join(' ')}</p>
             </section>
           ),
           drinks: ranged && (

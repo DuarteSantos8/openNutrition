@@ -200,12 +200,12 @@ export default function NewSupplementPage() {
       <div className="card">
         <div className="form-grid">
           <div>
-            <label className="lbl" htmlFor="s-brand">{t('common.brand')}</label>
-            <input id="s-brand" className="field on2" value={brand} onChange={(e) => setBrand(e.target.value)} />
-          </div>
-          <div>
             <label className="lbl" htmlFor="s-name">{t('common.name')}</label>
             <input id="s-name" className="field on2" value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div>
+            <label className="lbl" htmlFor="s-brand">{t('common.brand')}</label>
+            <input id="s-brand" className="field on2" value={brand} onChange={(e) => setBrand(e.target.value)} />
           </div>
           <div>
             <label className="lbl" htmlFor="s-cat">{t('supp.category')}</label>

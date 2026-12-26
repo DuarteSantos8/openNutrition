@@ -73,6 +73,11 @@ test('leaving out planned meals: two in a row, and Undo after the plan was chang
   const save = (mealPlan: unknown[]) => page.request.patch('/api/v1/me', { data: { settings: { mealPlan } } })
   const stored = async () => (await (await page.request.get('/api/v1/me')).json()).user.settings.mealPlan.map((p: { id: string; skip?: string[] }) => `${p.id} ${p.skip?.length ?? 0}`)
   await save(plan)
+  // the form offers what is not on the plan yet
+  await save(plan.slice(0, 1))
+  await page.goto('/settings/plan')
+  await expect(page.getByRole('combobox', { name: 'Saved meal' }).locator('option:checked')).toHaveText('Eggs')
+  await save(plan)
   await page.route('**/api/v1/me/plan/**', async (r) => {
     await new Promise((ok) => setTimeout(ok, 400))
     await r.continue()
