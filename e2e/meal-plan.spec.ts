@@ -81,6 +81,8 @@ test('leaving out planned meals: two in a row, and Undo after the plan was chang
   const add = page.getByRole('button', { name: /^Add for/ })
   await add.click()
   await expect(page.locator('.plan-line')).toHaveCount(2)
+  // (the list shows it before the server has it, and the plan is replaced below)
+  await expect.poll(async () => (await stored()).length).toBe(2)
   await expect(page.getByRole('combobox', { name: 'Saved meal' }).locator('option:checked')).toHaveText('Oats')
   await save(plan)
   await page.route('**/api/v1/me/plan/**', async (r) => {
