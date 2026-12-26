@@ -1,6 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { freshDb, signUp } from '../helpers'
+import { resetRateLimits } from '@/server/ratelimit'
 import { contributeFood, upsertFoods } from '@/modules/foods/service'
+import { sameFood, sameInGerman } from '@/modules/ai/labelMatch'
 import { matchCandidate } from '@/modules/ai/service'
 import type { NormalizedFood } from '@/modules/sources/types'
 
@@ -114,6 +116,7 @@ describe('foods whose main name is not English (#155)', () => {
 })
 
 describe('own foods that only share a word (#182)', () => {
+  beforeEach(resetRateLimits)
   const mine = async (id: string, names: string[]) => {
     const u = await signUp(id)
     for (const name of names) await contributeFood(h.db, u as unknown as Parameters<typeof contributeFood>[1], { name, basisUnit: 'g', nutrients: { energy: 100 }, servings: [] } as unknown as Parameters<typeof contributeFood>[2])
@@ -141,6 +144,31 @@ describe('own foods that only share a word (#182)', () => {
     expect((await m('lentil soup', 'Linsensuppe'))[0]).toBe('Omas Linsensuppe')
     expect((await m('vanilla curd', 'Vanillequark'))[0]).toBe('Quark Vanille')
     expect((await m('porridge', 'porridge', ['oatmeal'], 'en'))[0]).toBe('Protein porridge')
+  })
+  it('goes by the head word: apples are not an apple tart, coffee not coffee with milk', async () => {
+    const YES: [string, string, string][] = [
+      ['Brot', 'Vollkornbrot', 'de'], ['Quark', 'Magerquark', 'de'], ['Smoothie', 'Beerensmoothie', 'de'], ['Vanilleeis', 'Rahmglace Vanille', 'de'], ['Schokoladeneis', 'Glace Schokolade', 'de'], ['Kaffeeeis', 'Kaffeeglace', 'de'],
+      ['Schlagsahne', 'Schlagrahm', 'de'], ['Haferdrink', 'Hafermilch', 'de'], ['Birchermüsli', 'Birchermüesli', 'de'], ['Hühnersuppe', 'Pouletsuppe', 'de'], ['Nudelsalat', 'Teigwarensalat', 'de'], ['Thonsalat', 'Thunfischsalat', 'de'], ['Rote-Bete-Salat', 'Randensalat', 'de'],
+      ['Petto di pollo alla griglia', 'Petto di pollo', 'it'], ['Pechuga de pollo a la plancha', 'Pechuga de pollo', 'es'], ['Pommes de terre à la vapeur', 'Pommes de terre', 'fr'], ['Cabillaud au four', 'Filet de cabillaud', 'fr'], ['Patatas al horno', 'Patatas', 'es'], ['Légumes au four', 'Légumes rôtis', 'fr'],
+      ['beef lasagna', "Mom's lasagna", 'en'], ['bread', 'Bread, whole wheat', 'en'], ['grilled chicken breast', 'Chicken breast', 'en'], ['naan', 'Garlic naan', 'en'], ['面包', '全麦面包', 'zh-Hans'], ['水煮鸡蛋', '鸡蛋', 'zh-Hans'],
+    ]
+    const NO: [string, string, string][] = [
+      ['Milch', 'Kaffee mit Milch', 'de'], ['Milch', 'Milchreis', 'de'], ['Kaffee', 'Kaffee mit Milch', 'de'], ['Apfel', 'Apfelwähe', 'de'], ['Käse', 'Käsekuchen', 'de'], ['Tomate', 'Tomatensauce', 'de'], ['Reis', 'Reiswaffeln', 'de'], ['Eier', 'Eiersalat', 'de'], ['Apfelkuchen', 'Apfel', 'de'],
+      ['Thonsalat', 'Salat Granatapfel-Armband', 'de'], ['Gemischter Salat', 'Salat Granatapfel-Armband', 'de'], ['Rote Sauce', 'Joghurtsauce', 'de'], ['Thunfisch-Nigiri', 'Thunfischsalat', 'de'],
+      ['banana', 'Banana bread', 'en'], ['potato', 'Potato soup', 'en'], ['orange', 'Orange chicken', 'en'], ['steamed white rice', 'Fried rice', 'en'], ['roasted chicken', 'Fried chicken', 'en'], ['green beans', 'Baked beans', 'en'], ['boiled egg', 'Fried egg sandwich', 'en'],
+      ['Pomme', 'Tarte aux pommes', 'fr'], ['Pomme', 'Pommes de terre', 'fr'], ['Lait', "Lait d'amande", 'fr'], ['Latte', 'Latte di avena', 'it'], ['Pan', 'Pan con tomate', 'es'], ['Manzana', 'Tarta de manzana', 'es'], ['鸡蛋', '番茄炒鸡蛋', 'zh-Hans'], ['牛肉', '牛肉面', 'zh-Hans'], ['苹果', '苹果派', 'zh-Hans'],
+    ]
+    const is = ([l, n, loc]: [string, string, string]) => sameInGerman(l, loc).some((x) => sameFood(x, n, loc))
+    expect(YES.filter((x) => !is(x))).toEqual([])
+    expect(NO.filter(is)).toEqual([])
+  })
+  it('a wide search term does not make it the food, and with only own foods the estimate stands in', async () => {
+    const m = await mine('wide', ['Egg salad', 'Banana bread', 'Overnight oats'])
+    expect((await m('coleslaw', 'coleslaw', ['cabbage salad', 'salad'], 'en'))[0]).not.toBe('Egg salad')
+    expect((await m('ciabatta', 'ciabatta', ['bread'], 'en'))[0]).not.toBe('Banana bread')
+    const u = await signUp('only')
+    await contributeFood(h.db, u as unknown as Parameters<typeof contributeFood>[1], { name: 'Salat mit Granatapfel', basisUnit: 'g', nutrients: { energy: 100 }, servings: [] } as unknown as Parameters<typeof contributeFood>[2])
+    expect(await matchCandidate(h.db, u.id, { name: 'mixed salad', label: 'Gemischter Salat', searchTerms: ['salad'] }, { locale: 'de', ownOnly: true })).toEqual([])
   })
   it('the same in an app in English', async () => {
     const m = await mine('english', ['Pomegranate salad', 'Tuna salad with corn'])

@@ -12,10 +12,12 @@ const set = (s: string) => new Set(s.split(' '))
 /** joins two nouns: "jus d'orange" has to be juice, and orange */
 const JOIN = set('de d du des di del della dello dei degli do da dos das au aux a al alla alle ai aus vom von')
 /** the rest is a side dish or a topping: "riz avec légumes" */
-const WITH = /\s(?:avec|con|com|mit|với|in|en|em|et|e|y|und|và)\s|[,(;/]/iu
+const WITH = /\s(?:avec|con|com|mit|with|and|với|in|en|em|et|e|y|und|và)\s|[,(;/]/iu
 const ARTICLE = set('la le les l el il lo i gli un une uno una um uma der die das ein eine')
 /** how much, not what */
 const PORTION = set('tranche tranches morceau morceaux fetta fette pezzo pezzi rebanada rebanadas trozo trozos fatia fatias pedaco pedacos scheibe scheiben stuck stucke portion')
+/** "alla griglia", "à la vapeur": how it was cooked, no part of the food */
+const WAY = set('griglia plancha vapeur vapore vapor forno horno four parrilla chapa brasa tegamino padella poele poeles sarten frigideira grelha')
 /** what an inflected word may end in where the other form ends differently: vert/vertes, uovo/uova, Ei/Eier */
 const ENDINGS = set('e s es n en er ern em r m a o i x as os is te tes ne nes ta to ti')
 
@@ -64,7 +66,7 @@ function required(label: string, locale?: string): string[] {
   let next = true
   for (const w of words) {
     if (!isVi(locale) && JOIN.has(w)) next = true
-    else if (next && content(w)) {
+    else if (next && content(w) && !WAY.has(w)) {
       out.push(w)
       next = false
     }
@@ -109,45 +111,109 @@ export function labelScore(label: string, name: string, locale?: string): number
 
 /** Words that differ between Swiss and High German; a model uses either, whatever the app is set to. */
 const SWISS: [string, string][] = [
-  ['thon', 'thunfisch'], ['poulet', 'hähnchen'], ['poulet', 'huhn'], ['peperoni', 'paprika'], ['rüebli', 'karotten'], ['zucchetti', 'zucchini'], ['glace', 'eis'], ['rahm', 'sahne'], ['gipfeli', 'croissant'],
-  ['nüsslisalat', 'feldsalat'], ['teigwaren', 'nudeln'], ['kartoffelstock', 'kartoffelpüree'], ['weggli', 'brötchen'], ['kefen', 'zuckerschoten'], ['randen', 'rote bete'], ['baumnuss', 'walnuss'], ['cervelat', 'wurst'],
+  ['thon', 'thunfisch'], ['poulet', 'hähnchen'], ['poulet', 'hühner'], ['poulet', 'huhn'], ['peperoni', 'paprika'], ['rüebli', 'karotten'], ['rüebli', 'möhren'], ['zucchetti', 'zucchini'], ['glace', 'eis'], ['rahm', 'sahne'],
+  ['gipfeli', 'croissant'], ['nüsslisalat', 'feldsalat'], ['teigwaren', 'nudeln'], ['teigwaren', 'nudel'], ['kartoffelstock', 'kartoffelpüree'], ['weggli', 'brötchen'], ['kefen', 'zuckerschoten'], ['randen', 'rote bete'], ['randen', 'rote-bete-'],
+  ['baumnuss', 'walnuss'], ['cervelat', 'wurst'], ['müesli', 'müsli'], ['hafermilch', 'haferdrink'],
 ]
+/** also at the end of a word: Vanilleeis and Vanilleglace, but not the "eis" of Reis */
+const AT_END = set('eis glace rahm sahne müsli müesli')
 /** The label, and the same in the other German: "Thonsalat" is a "Thunfischsalat". */
 export function sameInGerman(label: string, locale?: string): string[] {
   if (locale !== 'de') return [label]
   const out = [label]
   for (const pair of SWISS)
     for (const [a, b] of [pair, [pair[1], pair[0]]]) {
-      // the start of a word, so the "eis" of "Reis" is left alone; a short word only on its own
-      const re = new RegExp(`(?<!\\p{L})${a}${a.length < 4 ? '(?!\\p{L})' : ''}`, 'iu')
+      // a short word only on its own: "Eisbergsalat" is no "Glacebergsalat"
+      const re = new RegExp(`(?<!\\p{L})${a}${a.length < 4 ? '(?!\\p{L})' : ''}${AT_END.has(a) ? `|(?<=\\p{L})${a === 'eis' ? '(?<!r)' : ''}${a}(?!\\p{L})` : ''}`, 'iu')
       if (re.test(label)) out.push(label.replace(re, b[0].toUpperCase() + b.slice(1)))
     }
-  return out.slice(0, 4)
+  return [...new Set(out)].slice(0, 5)
 }
 
-/** says how, not what: "homemade", "light" */
-const HOW = set('hausgemacht hausgemachter hausgemachte hausgemachtes selbstgemacht selbstgemachter selbstgemachte natur nature naturel naturell light fettarm fettarmer fettarme mager klassisch klassischer frisch frischer frische klein kleiner kleine gross grosser grosse maison fait leger fatto casa casero casera caseiro caseira natural homemade home made plain fresh small large cooked boiled steamed fried stir grilled roasted baked braised stewed poached sliced chopped diced boneless skinless organic gekocht gekochter gekochte gekochtes gebraten gebratener gebratene gebratenes grilliert grillierter grilliertes grillierte')
+/** says how or whose, not what: "homemade", "light", "Mom's" */
+const HOW = set(
+  'hausgemacht hausgemachter hausgemachte hausgemachtes selbstgemacht selbstgemachter selbstgemachte natur nature naturel naturell light fettarm fettarmer fettarme mager klassisch klassischer frisch frischer frische klein kleiner kleine gross grosser grosse gekocht gekochter gekochte gekochtes gebraten gebratener gebratene gebratenes grilliert grillierter grilliertes grillierte ' +
+    'oma omas opas mama mamas mein meine maison fait leger mamie fatto casa nonna casero casera abuela caseiro caseira grelhado grigliato grille grillee roti rotis ' +
+    'my mom moms mum mums grandma grandmas homemade home made plain fresh small large cooked boiled steamed fried stir grilled roasted baked braised stewed poached sliced chopped diced boneless skinless organic',
+)
+/** changes the food, not only how it was heated: fried rice, baked beans */
+const FRIED = set('fried stir')
+const OTHER_FOOD = set('fried stir baked')
+const METHOD = set('cooked boiled steamed grilled roasted baked braised stewed poached')
+const says = (w: string) => !HOW.has(w) && !WAY.has(w)
 
 /** What `a` says that `b` does not: the "thon" of Thonsalat, next to a salad with pomegranate. */
-function own(a: string[], b: string[], locale?: string): string[] {
+function extra(a: string[], b: string[], locale?: string): string[] {
   return a.filter((w) => {
-    if (HOW.has(w) || b.some((x) => same(w, x, locale))) return false
+    if (!says(w) || b.some((x) => same(w, x, locale))) return false
     if (locale !== 'de') return true
     const inside = b.filter((x) => compound(w, x))
     if (inside.some((x) => x.length > w.length)) return false
-    // a compound is known when all its parts are, bar the joining s or n
-    const rest = inside.reduce((r, x) => r.replace(x, ''), w)
-    return !inside.length || rest.length > 2
+    // a compound is known when all its parts are, bar the joining s or n; the "glace" may sit in "Rahmglace"
+    const rest = inside.reduce((r, x) => r.replace(x, ''), w).replace(/^[sn](?=.{4})/, '')
+    return !inside.length || (rest.length > 2 && !(rest.length > 3 && b.some((x) => x.endsWith(rest))))
   })
 }
+/** What the longer words of `b` say on top of `a`: the yoghurt of "Joghurtsauce" next to "Sauce". */
+const inCompounds = (b: string[], a: string[]) =>
+  b.filter((x) => says(x) && !a.some((w) => same(w, x)) && a.some((w) => w.length < x.length && compound(w, x)) && a.reduce((r, w) => (w.length >= 4 ? r.replace(w, '') : r), x).length > 2)
+
 /**
  * Two foods of the same kind that are not the same: each says something the other does not ("Thonsalat" and
  * "Salat mit Granatapfel", "red sauce" and "yoghurt sauce"). "Brot" and "Vollkornbrot" can be one food.
  */
-export function anotherKind(label: string, name: string, locale?: string): boolean {
-  if (HAN.test(label) || HAN.test(name)) return false
-  const [a, b] = [label, name].map((s) => wordsOf(s, locale).filter(content))
-  // the rest of a longer word counts too: the yoghurt of "Joghurtsauce"
-  const more = locale === 'de' ? b.filter((x) => !HOW.has(x) && !a.some((w) => same(w, x, locale)) && a.some((w) => w.length < x.length && compound(w, x)) && a.reduce((r, w) => (w.length >= 4 ? r.replace(w, '') : r), x).length > 2) : []
-  return own(a, b, locale).length > 0 && (own(b, a, locale).length > 0 || more.length > 0)
+function anotherKind(a: string[], b: string[], locale?: string): boolean {
+  const more = extra(a, b, locale)
+  const theirs = extra(b, a, locale)
+  // fried rice next to steamed rice, baked beans next to green beans
+  if (b.some((w) => FRIED.has(w) && !a.includes(w)) && a.some((w) => METHOD.has(w))) return true
+  if (more.length && b.some((w) => OTHER_FOOD.has(w) && !a.includes(w))) return true
+  return more.length > 0 && (theirs.length > 0 || (locale === 'de' && inCompounds(b, a).length > 0))
+}
+
+/** a cut, not the food: "filet de cabillaud" is cod */
+const CUT = set('filet filets filetto filetti filete filetes file')
+
+/**
+ * Whether `name` (a food somebody saved) really is the food called `label`: the same head word, and nothing that makes it
+ * another one. Which word is the head follows from the language: the end of it in German, English and Chinese
+ * ("Vollkornbrot" is bread, "Apfelwähe" no apple), the first one elsewhere ("tarte aux pommes" is a tart).
+ */
+export function sameFood(label: string, name: string, locale?: string): boolean {
+  if (HAN.test(label) || HAN.test(name)) {
+    const [l, n] = [han(label), han(name)]
+    return !!l && !!n && (l === n || (n.endsWith(l) && n.length - l.length <= 2) || (n.length > 1 && l.includes(n)))
+  }
+  const words = (s: string) => wordsOf(s, locale).filter(content)
+  const [a, b] = [words(label), words(name)]
+  if (!a.length || !b.length) return false
+  if (anotherKind(a, b, locale)) return false
+  const kept = (s: string) => {
+    const w = words(s.replace(/\(.*?\)/g, ' ').split(WITH)[0]).filter((x) => says(x) && !CUT.has(x))
+    return w.length ? w : words(s)
+  }
+  const [la, nb] = [kept(label), kept(name)]
+  const single = a.filter(says).length === 1
+  if (locale === 'de') {
+    const w = la[la.length - 1]
+    const end = (x: string, y: string) => {
+      const n = Math.min(x.length, y.length, 4)
+      return n > 2 && x.slice(-n) === y.slice(-n) && (x.endsWith(y) || y.endsWith(x) || n === 4)
+    }
+    if (!nb.some((x) => same(w, x, locale) || end(w, x)) && !la.some((y) => same(y, nb[0], locale))) return false
+  } else if (locale === 'en') {
+    if (!same(la[la.length - 1], nb[nb.length - 1], locale)) return false
+  } else if (!same(la[0], nb[0], locale)) return false
+  // "Kaffee" is not "Kaffee mit Milch", "lait" not "lait d'amande"
+  if (!single) return true
+  const tail = locale === 'de' || locale === 'en' ? words(name.split(WITH).slice(1).join(' ')) : isVi(locale) ? [] : afterJoin(name, locale)
+  // "Bread, whole wheat": behind a comma it only says which
+  return /,/.test(name) || !tail.some((x) => says(x) && !a.some((w) => same(w, x, locale)))
+}
+/** the words behind the first "de", "aux" or "con" of a name */
+function afterJoin(name: string, locale?: string): string[] {
+  const [head, ...rest] = name.split(WITH)
+  const w = wordsOf(head, locale)
+  const i = w.findIndex((x) => JOIN.has(x))
+  return [...(i < 0 ? [] : w.slice(i + 1)), ...wordsOf(rest.join(' '), locale)].filter(content)
 }

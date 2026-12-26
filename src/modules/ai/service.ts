@@ -17,7 +17,7 @@ import { addEntry, deleteEntry, entryDto } from '../diary/service'
 import { foodDto, getFood, searchFoods, type Food } from '../foods/service'
 import { estimateFoods, type FoodEstimate } from './describe'
 import { processMealPhoto } from './image'
-import { anotherKind, cookedWords, labelScore, sameInGerman } from './labelMatch'
+import { cookedWords, labelScore, sameFood, sameInGerman } from './labelMatch'
 import { GOOD_MATCH, matchScore, NO_MATCH, queriesFor } from './rank'
 import { scaleGrams } from './scale'
 import { AI_ERROR_STATUS, AiProviderError, providerFor } from './providers'
@@ -182,13 +182,13 @@ export async function matchCandidate(db: Db, userId: string, c: Pick<AiCandidate
   const foreign = label && opts.locale !== 'en' && label.toLowerCase() !== c.name.toLowerCase() ? label : null
   /** how well a food fits the everyday name, by its names in that language; null when it is another food */
   const labels = foreign ? sameInGerman(foreign, opts.locale) : []
-  const byLabel = (f: Food, fits: (label: string, name: string) => boolean = () => true): number | null => {
+  const byLabel = (f: Food): number | null => {
     if (!foreign) return null
     const local = opts.locale ? localName(f.names, opts.locale) : undefined
     // an English record's main name says nothing here: a "raisin" is a grape in French
     const names = [local, f.language === 'en' && f.source !== 'user' ? undefined : f.name].filter((n): n is string => !!n)
     // what someone saved is what they eat: "Omas Linsensuppe" need not say that it is cooked
-    const scores = names.filter((n) => !staple || f.source === 'user' || cookedWords(n) || COOKED.test(plainWords(n).join(' '))).flatMap((n) => labels.filter((l) => fits(l, n)).map((l) => labelScore(l, n, opts.locale)))
+    const scores = names.filter((n) => !staple || f.source === 'user' || cookedWords(n) || COOKED.test(plainWords(n).join(' '))).flatMap((n) => labels.map((l) => labelScore(l, n, opts.locale)))
     const found = scores.filter((s) => s !== null)
     return found.length ? Math.max(...found) : null
   }
@@ -196,24 +196,28 @@ export async function matchCandidate(db: Db, userId: string, c: Pick<AiCandidate
   // name. They are often named in your own language, so the everyday name (label) is searched too.
   // One that only shares a word is another food (#182): a tuna salad is not your pomegranate salad.
   // It stays on offer, after what the catalogue has.
-  const nameWords = new Set(plainWords(c.name))
-  // "salad" next to "tuna salad" is only the wider word, "quark" next to "curd" another name
-  const terms = [c.name, ...c.searchTerms.filter((x) => plainWords(x).some((w) => !nameWords.has(w)))]
-  const sure = (f: Food) =>
-    (byLabel(f, (l, n) => !anotherKind(l, n, opts.locale)) ?? 0) > 1 ||
-    (related(f) && [f.name, ...Object.values(f.names ?? {})].some((n) => !!n && terms.some((x) => !anotherKind(x, n, 'en'))))
+  const everyday = label ? (opts.locale === 'en' ? [label] : sameInGerman(label, opts.locale)) : []
+  // "salad" next to "coleslaw" is only the wider word: one word alone has to be the whole name
+  const terms = c.searchTerms.filter((x) => plainWords(x).length > 1)
+  const single = new Set(c.searchTerms.filter((x) => plainWords(x).length === 1).map((x) => x.trim().toLowerCase()))
+  const sure = (f: Food) => {
+    const all = [f.name, ...Object.values(f.names ?? {})].filter((n): n is string => !!n)
+    return all.some((n) => everyday.some((l) => sameFood(l, n, opts.locale ?? 'en')) || single.has(n.trim().toLowerCase()) || [c.name, ...terms].some((x) => sameFood(x, n, 'en')))
+  }
   const own = new Map<string, Food>()
   const alike = new Map<string, Food>()
-  for (const q of [...new Set([...(labels.length ? labels : [label]), ...guess].filter((x): x is string => !!x))].slice(0, 6)) {
+  let first: Food | undefined
+  for (const q of [...new Set([...everyday, ...guess].filter((x): x is string => !!x))].slice(0, 8)) {
     const r = await searchFoods(db, userId, { q, page: 1, pageSize: 6, sort: 'relevance', complete: false, mine: true, source: undefined, hasBarcode: undefined })
-    const named = (f: Food) => (byLabel(f) ?? 0) > 1 || (related(f) && matchScore(c, { name: f.names?.en ?? f.name, source: f.source, kcal: f.nutrients.energy ?? null }) > 1)
+    if (q === label) first = r.items[0]
     for (const f of r.items) {
       if (sure(f)) own.set(f.id, f)
-      else if (named(f)) alike.set(f.id, f)
+      else if ((byLabel(f) ?? 0) > 1 || related(f)) alike.set(f.id, f)
     }
     if (own.size) break
   }
-  if (opts.ownOnly) return [...own.values(), ...alike.values()].slice(0, 5)
+  // only your own foods: one that is something else would hide the estimate that is promised instead
+  if (opts.ownOnly) return [...own.values()].slice(0, 5)
   // catalogue entries, best first; the whole catalogue only when the generic tables have no good match
   const seen = new Map<string, { food: Food; score: number }>()
   const add = (items: Food[]) => {
@@ -251,7 +255,8 @@ export async function matchCandidate(db: Db, userId: string, c: Pick<AiCandidate
     if (foreign) addLocal(await search(foreign, undefined, opts.locale))
   }
   const ranked = [...seen.values()].sort((a, b) => b.score - a.score).map((x) => x.food)
-  const [also] = [...alike.values()]
+  // the best hit of the search may be the food under a name nobody could match, so it can be picked, but is no guess
+  const also = ranked.length ? ([...alike.values()][0] ?? (first && !own.has(first.id) ? first : undefined)) : undefined
   const out = [...own.values(), ...ranked].slice(0, also ? 4 : 5)
   // five English entries must not push out the only one in the person's language
   const mine = ranked.find((f) => local.has(f.id))
