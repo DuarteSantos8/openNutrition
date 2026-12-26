@@ -52,7 +52,7 @@ function weighed(food: Food, amount: number, unit: string): number | null {
 
 /** `plate`: the line describes food as eaten (describe your meal), not a recipe ingredient. `mine`: only the person's own foods. */
 export async function matchLine(db: Db, userId: string, line: string, opts: { plate?: boolean; locale?: string; mine?: boolean } = {}) {
-  const p = parseIngredientLine(line)
+  const p = parseIngredientLine(line, opts.locale)
   // one Chinese character is a whole word (蛋, 饭, 茶); one Latin letter is not. The ranges are the
   // ones searchKey keeps, so a character it would fold away cannot trigger a one-character search.
   const find = async (q: string) => (q.length >= 2 || /[々㐀-䶿一-鿿豈-﫿]/.test(q) ? (await searchFoods(db, userId, { q, page: 1, pageSize: 1, complete: false, mine: opts.mine } as SearchInput, opts.locale)).items[0] : undefined)
@@ -66,6 +66,15 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
     if (!found || (plain && isMainly(plain, p.food, opts.locale) && pieceOf(plain, line, p.slices))) found = plain
   }
   let hit = found && reliable(found, p.food) ? found : undefined
+  // out of a tin: the canned one, if there is one. Dried pulses weigh a third of what is in it, so then the person is asked
+  let dry = false
+  if (hit && p.tin && !hit.createdBy && !/\bcanned\b/i.test(hit.name)) {
+    const en = englishFor(searchKey(p.food), opts.locale)[0] ?? searchKey(p.food)
+    const list = (await searchFoods(db, userId, { q: `${en} canned`, page: 1, pageSize: 30, complete: false, mine: opts.mine } as SearchInput, 'en')).items.filter((f) => /\bcanned\b/i.test(f.name) && sameKind(f, en, 'en'))
+    const canned = list.find((f) => !/\b(?:fat added|syrup|soup|stew|reduced|low)\b/i.test(f.name)) ?? list[0]
+    if (canned) hit = canned
+    else dry = /\b(?:beans?|chickpeas?|lentils?|peas)\b/i.test(hit.name)
+  }
   // "2 tbsp olive oil": the first olive oil may not say what a spoon weighs, the next one does
   if (hit && p.unit && isVolumeUnit(p.unit) && hit.basisUnit === 'g' && !hit.density && !hit.createdBy && weighed(hit, 1, p.unit) === null) {
     const first = hit
@@ -75,7 +84,7 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
   }
   let amount: number | null = null
   let unit = 'g'
-  if (hit && p.amount !== null) {
+  if (hit && p.amount !== null && !dry) {
     const basis = basisFromSnapshot(snapshotFromFood(hit))
     const fits = (u: string, a: number) => {
       try {
@@ -106,12 +115,15 @@ function sameKind(hit: Food, query: string, locale?: string): boolean {
   const words = new Set(searchKey(hit.name).split(/[^\p{L}]+/u))
   const key = searchKey(query)
   const en = englishFor(key, locale)[0] ?? key
-  const said = en.split(/[^\p{L}]+/u).filter(Boolean)
-  const main = searchKey(hit.name.split(',')[0]).split(/[^\p{L}]+/u)
+  // rolled or not, oats weigh the same by the cup
+  const said = en.split(/[^\p{L}]+/u).filter((w) => w && w !== 'rolled')
+  // "Fish, tuna, ..." and "Nuts, coconut milk, ...": the food comes after the group
+  const parts = hit.name.split(',')
+  const main = searchKey(parts.slice(0, /^(?:fish|nuts|seeds|spices|beans)$/i.test(parts[0]) ? 2 : 1).join(' ')).split(/[^\p{L}]+/u)
   const asked = new Set([...said, ...key.split(' ')])
   // a dish or a paste made of it is another food
-  if ([...words].some((w) => /^(?:with|creamed|mashed|butter|spread|style|fried|added|juice)$/.test(w) && !asked.has(w))) return false
-  if (!main.filter(Boolean).every((w) => asked.has(w) || asked.has(w.replace(/s$/, '')) || asked.has(w + 's') || /^(?:products?|nuts?|seeds?|spices?)$/.test(w))) return false
+  if ([...words].some((w) => /^(?:with|creamed|mashed|butter|spread|style|fried|juice)$/.test(w) && !asked.has(w)) || /fat added/i.test(hit.name)) return false
+  if (!main.filter(Boolean).every((w) => asked.has(w) || asked.has(w.replace(/s$/, '')) || asked.has(w + 's') || /^(?:products?|nuts?|seeds?|spices?|fish|beans)$/.test(w))) return false
   return said.some((w) => main.includes(w) || main.includes(w + 's')) && said.every((w) => words.has(w) || words.has(w + 's') || words.has(w.replace(/s$/, '')))
 }
 

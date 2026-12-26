@@ -38,17 +38,23 @@ describe('recipe pages', () => {
     const LINES: [string, number, string | null, string][] = [
       ['2 cups (250 g) all-purpose flour', 250, 'g', 'all-purpose flour'], ['200 g (7 oz) dark chocolate', 200, 'g', 'dark chocolate'], ['8 oz (225 g) cream cheese', 8, 'oz', 'cream cheese'], ['2 tbsp (30 ml) olive oil', 30, 'ml', 'olive oil'],
       ['2 EL (30 g) Butter', 30, 'g', 'Butter'], ['1 1/2 cups (190 g) flour', 190, 'g', 'flour'], ['2 (15 oz) cans black beans', 30, 'oz', 'black beans'], ['2 Dosen (à 400 g) Tomaten', 800, 'g', 'Tomaten'],
-      ['2 eggs (100 g)', 2, null, 'eggs'], ['1 avocado (200 g), sliced', 1, null, 'avocado'], ['1 Apfel (150 g)', 1, null, 'Apfel'],
+      ['2 eggs (100 g)', 100, 'g', 'eggs'], ['1 avocado (200 g), sliced', 200, 'g', 'avocado'], ['1 Apfel (150 g)', 150, 'g', 'Apfel'], ['3 grosse Kartoffeln (ca. 600 g)', 600, 'g', 'Kartoffeln'], ['2 yaourts (125 g)', 250, 'g', 'yaourts'],
+      ['4 slices (100 g) bacon', 100, 'g', 'bacon'], ['2 Becher (à 200 g) Rahm', 400, 'g', 'Rahm'], ['1 litre (4 cups) vegetable stock', 1000, 'ml', 'vegetable stock'], ['1 (3 lb) pork shoulder', 3, 'lb', 'pork shoulder'],
     ]
     for (const [line, amount, unit, food] of LINES) expect(parseIngredientLine(line), line).toMatchObject({ amount, unit, food })
   })
   it('reads cc as millilitres, except the small French spoon', () => {
-    expect(parseIngredientLine('1 cc de sel')).toMatchObject({ amount: 1, unit: 'tsp', food: 'sel' })
+    expect(parseIngredientLine('1 cc de sel', 'fr')).toMatchObject({ amount: 1, unit: 'tsp', food: 'sel' })
+    expect(parseIngredientLine('3 cc de aceite', 'es')).toMatchObject({ amount: 3, unit: 'ml' })
     for (const line of ['200 cc de leche', '200cc 牛奶', '200cc牛奶']) expect(parseIngredientLine(line), line).toMatchObject({ amount: 200, unit: 'ml' })
   })
   it('keeps names that start like a pack or a cup', () => {
     for (const [line, food] of [['100 g pack choi', 'pack choi'], ['200 g head cheese', 'head cheese'], ['2 rib eye steaks', 'rib eye steaks'], ['2 cube steaks', 'cube steaks'], ['uma xícara de chá verde', 'chá verde'], ['100 g de pan rallado', 'de pan rallado']] as const) expect(parseIngredientLine(line).food, line).toBe(food)
     expect(parseIngredientLine('1 cuillère à café')).toMatchObject({ amount: 1, unit: 'tsp', food: '' })
+  })
+  it('knows what comes out of a tin', () => {
+    for (const [line, food] of [['1 tin (400 g) coconut milk', 'coconut milk'], ['1 boîte (400 g) de pois chiches', 'pois chiches'], ['1 can chickpeas', 'chickpeas'], ['2 Dosen (à 400 g) Tomaten', 'Tomaten']] as const) expect(parseIngredientLine(line), line).toMatchObject({ tin: true, food })
+    expect(parseIngredientLine('400 g chickpeas').tin).toBeUndefined()
   })
   it('leaves out what a food is bought in, not a part of its name', () => {
     for (const [line, food] of [['1 bunch cilantro', 'cilantro'], ['3 stalks celery', 'celery'], ['1 Pck. Backpulver', 'Backpulver'], ['1 sachet de levure', 'levure'], ['1 Bund Petersilie', 'Petersilie'], ['100 g geriebener Käse', 'Käse']] as const) expect(parseIngredientLine(line).food, line).toBe(food)

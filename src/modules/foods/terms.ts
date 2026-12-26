@@ -22,7 +22,7 @@ const DE: Record<string, string[]> = {
   // dairy
   milch: ['milk'], vollmilch: ['milk whole'], magermilch: ['milk fat free skim', 'milk nonfat'], joghurt: ['yogurt'], jogurt: ['yogurt'], griechischer: ['greek'], quark: ['quark', 'cottage cheese'],
   kase: ['cheese nfs', 'cheese'], hartkase: ['cheese hard'], frischkase: ['cream cheese'], huttenkase: ['cottage cheese'], mozzarella: ['cheese mozzarella'], parmesan: ['parmesan'], emmentaler: ['swiss cheese'], gruyere: ['gruyere'],
-  butter: ['butter'], sahne: ['cream'], rahm: ['cream'], schlagrahm: ['cream whipping'], saurer: ['sour'], kefir: ['kefir'], molke: ['whey'], milchpulver: ['milk dry'],
+  butter: ['butter'], sahne: ['cream'], rahm: ['cream'], schlagrahm: ['cream whipping'], saurer: ['sour'], kefir: ['kefir'], molke: ['whey'], milchpulver: ['milk dry whole'],
   // vegetables
   gemuse: ['vegetables'], salat: ['lettuce', 'salad'], kopfsalat: ['lettuce'], tomate: ['tomato'], tomaten: ['tomatoes'], gurke: ['cucumber'], karotte: ['carrot'], karotten: ['carrots'], rubli: ['carrot'], mohre: ['carrot'],
   zwiebel: ['onion'], zwiebeln: ['onions'], knoblauch: ['garlic'], paprika: ['pepper sweet', 'peppers'], peperoni: ['peppers sweet', 'pepper'], brokkoli: ['broccoli'], broccoli: ['broccoli'], blumenkohl: ['cauliflower'],
@@ -54,6 +54,13 @@ const DE: Record<string, string[]> = {
 // search keys too (accents removed: "pâtes" -> "pates", "maçã" -> "maca").
 const ROMANCE: Record<string, string[]> = {
   // what a recipe asks for besides the food itself
+  vollmilchpulver: ['milk dry whole'], lait_en_poudre: ['milk dry whole'], latte_in_polvere: ['milk dry whole'], leche_en_polvo: ['milk dry whole'], leite_em_po: ['milk dry whole'],
+  magermilchpulver: ['milk dry nonfat'],
+  tomatensauce: ['tomato sauce for use'], tomatensosse: ['tomato sauce for use'], sauce_tomate: ['tomato sauce for use'], salsa_di_pomodoro: ['tomato sauce for use'], sugo_di_pomodoro: ['tomato sauce for use'], salsa_de_tomate: ['tomato sauce for use'], molho_de_tomate: ['tomato sauce for use'],
+  salatsauce: ['salad dressing italian commercial regular'], salatsosse: ['salad dressing italian commercial regular'], vinaigrette: ['salad dressing italian commercial regular'], vinagreta: ['salad dressing italian commercial regular'], vinagrete: ['salad dressing italian commercial regular'], sauce_salade: ['salad dressing italian commercial regular'],
+  ranch: ['ranch dressing'],
+  caesar: ['caesar dressing'],
+  safflower: ['safflower oil'],
   heisse_schokolade: ['hot chocolate'], heise_schokolade: ['hot chocolate'], chocolat_chaud: ['hot chocolate'], cioccolata_calda: ['hot chocolate'], chocolate_caliente: ['hot chocolate'], chocolate_quente: ['hot chocolate'],
   farinha_de_trigo: ['flour wheat all purpose'], harina_de_trigo: ['flour wheat all purpose'], farine_de_ble: ['flour wheat all purpose'], farina_di_grano_tenero: ['flour wheat all purpose'], farina_di_frumento: ['flour wheat all purpose'],
   sonnenblumenol: ['oil sunflower'], huile_de_tournesol: ['oil sunflower'], olio_di_girasole: ['oil sunflower'], aceite_de_girasol: ['oil sunflower'], oleo_de_girassol: ['oil sunflower'], reibkase: ['cheese shredded'], weissmehl: ['flour wheat all purpose'], weizenmehl: ['flour wheat all purpose'], ruchmehl: ['flour wheat all purpose'], halbweissmehl: ['flour wheat all purpose'],
@@ -235,7 +242,7 @@ const ZH: Record<string, string[]> = {
   寿司: ['sushi'], 三明治: ['sandwich'], 煎蛋: ['egg fried'], 荷包蛋: ['egg fried'], 水煮蛋: ['egg boiled'], 蒸蛋: ['egg steamed'],
   // preparation and diet words
   生: ['raw'], 熟: ['cooked'], 煮: ['boiled'], 炒: ['fried'], 烤: ['roasted', 'grilled'], 蒸: ['steamed'], 炸: ['fried'],
-  新鲜: ['fresh'], 酱油: ['soy sauce'], 醬油: ['soy sauce'], 生抽: ['soy sauce'], 老抽: ['soy sauce'], 冷冻: ['frozen'], 干: ['dried'], 脱脂: ['skim', 'nonfat'], 全脂: ['whole'], 低脂: ['low fat'], 无糖: ['unsweetened'], 加糖: ['sweetened'], 盐: ['salt'],
+  新鲜: ['fresh'], 酱油: ['soy sauce'], 沙拉酱: ['salad dressing'], 醬油: ['soy sauce'], 生抽: ['soy sauce'], 老抽: ['soy sauce'], 冷冻: ['frozen'], 干: ['dried'], 脱脂: ['skim', 'nonfat'], 全脂: ['whole'], 低脂: ['low fat'], 无糖: ['unsweetened'], 加糖: ['sweetened'], 盐: ['salt'],
 }
 
 // Traditional (Taiwan) words; a word written the same in both scripts keeps the entry above
@@ -303,7 +310,7 @@ for (const [k, v] of Object.entries(ALIAS)) {
 
 // English names of several words the records call something else
 const ENGLISH: Record<string, string[]> = {
-  'chicken broth': ['soup chicken broth ready'], 'chicken stock': ['soup chicken broth ready'], 'beef broth': ['soup beef broth ready'], 'beef stock': ['soup beef broth ready'], 'vegetable broth': ['soup vegetable broth ready'], 'vegetable stock': ['soup vegetable broth ready'], 'unsalted butter': ['butter without salt'], 'butter unsalted': ['butter without salt'], 'brown rice flour': ['flour rice brown'], 'rice flour': ['flour rice white'], 'semi skimmed milk': ['milk reduced fat'], 'nonfat milk': ['milk fat free skim'], 'skim milk': ['milk fat free skim'], 'skimmed milk': ['milk fat free skim'], 'raw sugar': ['sugar turbinado', 'sugar brown'], 'mint tea': ['tea herbal'], 'herbal tea': ['tea herbal'],
+  'cooking spray': ['oil pam'], 'pasta sauce': ['sauce pasta spaghetti marinara'], 'tomato sauce': ['tomato sauce for use'], 'chili flakes': ['spices pepper red'], 'chicken broth': ['soup chicken broth ready'], 'chicken stock': ['soup chicken broth ready'], 'beef broth': ['soup beef broth ready'], 'beef stock': ['soup beef broth ready'], 'vegetable broth': ['soup vegetable broth ready'], 'vegetable stock': ['soup vegetable broth ready'], 'unsalted butter': ['butter without salt'], 'butter unsalted': ['butter without salt'], 'brown rice flour': ['flour rice brown'], 'rice flour': ['flour rice white'], 'semi skimmed milk': ['milk reduced fat'], 'nonfat milk': ['milk fat free skim'], 'skim milk': ['milk fat free skim'], 'skimmed milk': ['milk fat free skim'], 'raw sugar': ['sugar turbinado', 'sugar brown'], 'mint tea': ['tea herbal'], 'herbal tea': ['tea herbal'],
 }
 export const englishNames = (name: string): string[] => (Object.hasOwn(ENGLISH, name) ? ENGLISH[name] : [])
 

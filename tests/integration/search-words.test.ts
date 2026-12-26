@@ -178,6 +178,7 @@ describe('recipe lines', () => {
       ['Milk, whole', 61, [g('1 cup', 244), g('1 fl oz', 30.5)]], ['Cream, fluid, heavy whipping', 340, [g('1 cup, whipped', 120), g('1 cup, fluid (yields 2 cups whipped)', 238)]],
       ['Flour, wheat, all-purpose, enriched, bleached', 366, [g('1 reference serving', 30)]], ['Wheat flour, white, all-purpose, enriched, bleached', 364, [g('1 cup', 125)]], ['Buckwheat flour, whole-groat', 335, [g('1 cup', 120)]],
       ['Soup, chicken broth or bouillon, dry', 267, [g('1 cube', 5), g('1 cup', 96)]], ['Salt, table', 0, [g('1 tsp', 6)]], ['Pork, cured, salt pork, raw', 748, []], ['Turkey breast, low salt, luncheon meat', 109, []],
+      ['Chickpeas, dry', 378, [g('1 cup', 200)]], ['Chickpeas, from canned, fat added', 160, [g('1 cup', 165)]], ['Chickpeas, from canned, no added fat', 139, [g('1 cup', 165)]], ['Lentils, dry', 352, [g('1 cup', 192)]],
       ['Celery, raw', 14, [g('1 stalk, large (11"-12" long)', 64), g('1 stalk, medium (7-1/2" - 8" long)', 40), g('1 strip (4" long)', 4)]], ['Game meat, muskrat, raw', 162, []], ['Spices, nutmeg, ground', 525, [g('1 tsp', 2.2)]],
     ]
     const base = { brand: null, category: null, barcode: null, barcodeAliases: [], basisUnit: 'g' as const, nutrientFlags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, packageUnit: null, ingredientsText: null, imageUrl: null, imageLicense: null, license: 'CC0', attribution: 'USDA', sourceUrl: null, language: 'en', qualityFlags: [], sourceUpdatedAt: null }
@@ -199,6 +200,10 @@ describe('recipe lines', () => {
   })
   it('half a litre of broth is not half a litre of the powder', async () => {
     expect(await matchLine(r.db, me, '5 dl Bouillon', { locale: 'de' })).toMatchObject({ amount: null })
+  })
+  it('a tin holds cooked chickpeas, not dry ones, and asks where the catalogue has no tinned ones', async () => {
+    expect(await matchLine(r.db, me, '1 Dose (400 g) Kichererbsen', { locale: 'de' })).toMatchObject({ amount: 400, unit: 'g', food: { name: 'Chickpeas, from canned, no added fat' } })
+    expect(await matchLine(r.db, me, '1 can (400 g) lentils', { locale: 'en' })).toMatchObject({ amount: null })
   })
   it('counts the stalks of celery', async () => {
     expect(await matchLine(r.db, me, '3 stalks celery', { locale: 'en' })).toMatchObject({ amount: 3, unit: expect.stringContaining('medium') })

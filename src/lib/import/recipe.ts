@@ -56,6 +56,8 @@ export interface ParsedLine {
   food: string
   /** counted in slices ("3 slices of bread"): only a portion of the food that is a slice fits */
   slices?: boolean
+  /** out of a tin: chickpeas that are cooked, coconut milk that is no drink */
+  tin?: boolean
 }
 
 const FRACTIONS: Record<string, number> = { '½': 0.5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 0.25, '¾': 0.75, '⅛': 0.125 }
@@ -89,17 +91,26 @@ const SPOONS: [RegExp, string][] = [
   [new RegExp(`^(?:tasses?|tazz[ae]|tazas?|x(?:í|i)caras?(?:\\s+de\\s+ch(?:á|a)(?=\\s+de\\s))?)${OR_ALONE}`, 'i'), 'cup'],
 ]
 // "1 (14 oz) can chickpeas", "2 Dosen (à 400 g) Tomaten", "2 cups (250 g) flour"
-const BRACKET = /^\s*(\d[\d.,/\s½⅓⅔¼¾⅛]*?|[½⅓⅔¼¾⅛])\s*(?!\d)([^()\d]{0,40}?)\s*\(\s*(?:(à|je|each|cada|de)\s+|ca\.?\s*|about\s+|approx\.?\s*|~)?(\d+(?:[.,]\d+)?)[\s-]*(g|ml|oz)\.?(\s+(?:each|je|cada|chacune?|cadauno))?\s*\)\s*/iu
+const TIN = /^(?:cans?|tins?|dosen?|boîtes?|latt[ae]|latas?|scatol[ae]|barattol[oi]|botes?)$/iu
+const BRACKET = /^\s*(\d[\d.,/\s½⅓⅔¼¾⅛]*?|[½⅓⅔¼¾⅛])\s*(?!\d)([^()\d]{0,40}?)\s*\(\s*(?:(à|je|each|cada|de)\s+|(?:ca|circa|env|environ|about|approx|etwa|rund|unos|cerca de)\.?\s*|~\s*)?(\d+(?:[.,]\d+)?)[\s-]*(g|gr|kg|ml|cl|dl|l|oz|lbs?|grams?|gramm|ounces?)\.?(\s+(?:each|je|cada|chacune?|cadauno))?\s*\)\s*/iu
 const PACK = /^(?:cans?|tins?|jars?|packs?|packages?|packets?|pck\.?|pkg\.?|bags?|bottles?|dosen?|gläser|glas|packung(?:en)?|päckchen|beutel|flaschen?|boîtes?|bocaux|bocal|sachets?|paquets?|latt[ae]|lattin[ae]|scatol[ae]|barattol[oi]|vasett[oi]|bustin[ae]|latas?|botes?|tarros?|paquetes?|pacotes?|potes?)$/iu
+const POT = /^(?:becher|pots?|tubs?|blocks?|bricks?|briques?|brik|confezion[ei]|caixas?|tafeln?|tablettes?|barquettes?|würfel|cartons?)$/iu
+// these come in pots: "2 yaourts (125 g)" are two of 125 g, while "3 Kartoffeln (600 g)" are 600 g together
+const IN_POTS = /^(?:yaourts?|yogh?urts?|jogh?urts?|yogures?|iogurtes?|mozzarell[ae]|fetas?)$/iu
 /**
  * What an amount in brackets means. Of a can it is what one holds, so it counts as often as there are cans. Behind a cup
- * or a spoon it is the same amount, only weighed, so it is the better one. Behind a weight or the food's name it says
- * nothing new.
+ * or a spoon it is the same amount, only weighed, so it is the better one. Behind a weight it says nothing new, and behind
+ * something counted it is what that weighs together.
  */
-function bracketed(_all: string, n: string, word: string, each: string | undefined, q: string, unit: string, eachAfter: string | undefined): string {
-  if (!word || PACK.test(word)) return /^\d+$/.test(n) ? `${n} x ${q} ${unit} ` : `${n} ${word} `
-  const measure = SPOONS.some(([re]) => re.test(word)) || /^(?:cup|tbsp|tsp)$/.test(UNITS.find(([re]) => re.test(word))?.[1] ?? '')
-  return measure && !each && !eachAfter ? `${q} ${unit} ` : `${n} ${word} `
+function bracketed(all: string, n: string, word: string, each: string | undefined, q: string, unit: string, eachAfter: string | undefined): string {
+  const whole = /^\d+$/.test(n)
+  if (!word || PACK.test(word) || POT.test(word)) return whole ? `${n} x ${q} ${unit} ${TIN.test(word) ? `${word} ` : ''}` : `${n} ${word} `
+  const known = UNITS.find(([re]) => re.test(word))?.[1]
+  if (SPOONS.some(([re]) => re.test(word)) || /^(?:cup|tbsp|tsp)$/.test(known ?? '')) return each || eachAfter ? `${n} ${word} ` : `${q} ${unit} `
+  if (known) return `${n} ${word} `
+  if (!whole) return all.replace(/\([^)]*\)/, ' ')
+  const food = ONLY_COUNTED.test(word) ? '' : `${word} `
+  return each || eachAfter || IN_POTS.test(word) ? `${n} x ${q} ${unit} ${food}` : `${q} ${unit} ${food}`
 }
 /** A pinch is a sixteenth of a teaspoon. */
 const PINCH = new RegExp(`^(?:pinch(?:es)?|dash(?:es)?|prisen?|messerspitzen?|msp\\.?|pinc(?:é|e)es?|pizzic(?:o|hi)|pizcas?|pitadas?)${OF_UNIT}`, 'i')
@@ -192,9 +203,10 @@ export function slicesIn(label: string): number | null {
   return n > 0 ? n : null
 }
 const DOZENS = [/^(an?|one|eine?|une|una|uma)$/, /^(two|zwei|deux|due|dos|duas)$/, /^(three|drei|trois|tre|tres|três)$/, /^(four|vier|quatre|quattro|cuatro|quatro)$/]
-const NOISE = /\b(to taste|softened|melted|(?:finely |freshly )?(?:grated|shredded|crushed)|gehackte[mnrs]?|geriebene[mnrs]?|weiche[mnrs]?|gemahlene[mnrs]?|geschmolzene[mnrs]?|hach(?:é|e)e?s?|r(?:â|a)p(?:é|e)e?s?|tritat[oaei]|grattugiat[oaei]|(?<!carne )picad[oa]s?|(?<!pan )rallad[oa]s?|(?<!p[ãa]o )ralad[oa]s?|nach belieben|optional|for serving|zum servieren|finely|fein|chopped|gehackt|diced|gewürfelt|sliced|geschnitten|minced|fresh|frisch|large|gross(?:e[nrs]?)?|small|klein(?:e[nrs]?)?|medium|mittel(?:gross(?:e[nrs]?)?)?|mittlere[nrs]?|gro(?:ß|ss)e[mnrs]?|median[oa]s?|moyen(?:ne)?s?|médi[oa]s?|extra[- ](?:large|small)|jumbo|grand(?:e?s?|i)(?! marnier)|gros(?:ses?)?|petite?s?(?! (?:pois|pains?|beurres?|suisses?|d[ée]jeuner|[ée]peautre|sal[ée]))|piccol[aoei]|peque[ñn][ao]s?|about|etwa|of)\b|\bca\./gi
+const NOISE = /\b(to taste|softened|melted|(?:finely |freshly )?(?:grated|shredded|crushed(?! tomato))|gehackte[mnrs]?(?! (?:rind|schwein|kalb|poulet|fleisch|lamm|puten))|geriebene[mnrs]?|weiche[mnrs]?|gemahlene[mnrs]?|geschmolzene[mnrs]?|hach(?:é|e)e?s?|r(?:â|a)p(?:é|e)e?s?|tritat[oaei]|grattugiat[oaei]|(?<!carne )picad[oa]s?|(?<!pan )rallad[oa]s?|(?<!p[ãa]o )ralad[oa]s?|nach belieben|optional|for serving|zum servieren|finely|fein|chopped|gehackt|diced|gewürfelt|sliced|geschnitten|minced|fresh|frisch|large|gross(?:e[nrs]?)?|small|klein(?:e[nrs]?)?|medium|mittel(?:gross(?:e[nrs]?)?)?|mittlere[nrs]?|gro(?:ß|ss)e[mnrs]?|median[oa]s?|moyen(?:ne)?s?|médi[oa]s?|extra[- ](?:large|small)|jumbo|grand(?:e?s?|i)(?! marnier)|gros(?:ses?)?|petite?s?(?! (?:pois|pains?|beurres?|suisses?|d[ée]jeuner|[ée]peautre|sal[ée]))|piccol[aoei]|peque[ñn][ao]s?|about|etwa|of)\b|\bca\./gi
 
-export function parseIngredientLine(line: string): ParsedLine {
+/** `locale`: in French "cc" is the small spoon, elsewhere the cubic centimetre. */
+export function parseIngredientLine(line: string, locale?: string): ParsedLine {
   // whitespace folded first: a long run of it cannot make the patterns below backtrack for long
   let s = line
     .replace(/\s+/g, ' ')
@@ -204,6 +216,8 @@ export function parseIngredientLine(line: string): ParsedLine {
     .replace(/(colher(?:es)?)\s*\(\s*(?:de\s+)?(sopa|ch[áa])\s*\)/giu, '$1 de $2')
     .replace(/\bunsalted butter\b/i, 'butter')
     .replace(BRACKET, bracketed)
+    // "1 litre (4 cups) stock", "1 cup (packed) sugar": the amount stands already
+    .replace(/^(\s*\d[\d.,/\s½⅓⅔¼¾⅛]*(\p{L}+)\.?\s*)\([^)]*\)/u, (all, front: string, w: string) => (UNITS.some(([re]) => re.test(w)) ? `${front} ` : all))
     .replace(/（/g, '(')
     .replace(/）/g, ')')
     .replace(/\(([^)]*)\)/g, (_m, inner: string) => (QTY_IN_PARENS.test(inner) ? ` ${inner} ` : ' '))
@@ -214,7 +228,7 @@ export function parseIngredientLine(line: string): ParsedLine {
   // "两个鸡蛋", "半杯牛奶": the count is a character, with no space after it
   if (!ZH_DISH.test(s)) s = s.replace(ZH_COUNT, (c) => `${zhCount(c)} `)
   // "2 x 200 g" is 400 g; "1,000 g" is a thousand (a single gram is never written like that)
-  s = s.replace(/^(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)(?=\s*(?:g|ml|cl|dl|oz)\b)/i, (_m, n: string, each: string) => String(Number(n) * Number(each.replace(',', '.'))))
+  s = s.replace(/^(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)(?=\s*(?:g|gr|kg|ml|cl|dl|l|oz|lbs?|grams?|gramm|ounces?)\b)/i, (_m, n: string, each: string) => String(Number(n) * Number(each.replace(',', '.'))))
   s = s.replace(/^(\d+)\s*[x×]\s+(?=\p{L})/iu, '$1 ')
   s = s.replace(/^([1-9]\d{0,2}),(\d{3})(?=\s*(?:g|ml)\b)/i, '$1$2')
   // "a dozen eggs", "2 Dutzend Eier", "une demi-douzaine d'œufs"
@@ -265,11 +279,17 @@ export function parseIngredientLine(line: string): ParsedLine {
     unit = vi[1]
     s = s.replace(vi[0], '')
   }
-  // "1 cc de sel" is a French teaspoon, "200 cc de leche" and "200 cc 牛奶" are millilitres
   const cc = amount !== null && !unit && !tailUnit ? /^cc\.?(?:\s+(?:de\s+|d['’]\s*)?|$)/i.exec(s) : null
   if (cc) {
-    unit = amount! <= 3 ? 'tsp' : 'ml'
+    unit = locale === 'fr' && amount! <= 10 ? 'tsp' : 'ml'
     s = s.slice(cc[0].length)
+  }
+  // half a teaspoon: the coffee spoon of Portugal and Brazil
+  const coffee = amount !== null && !unit ? /^colher(?:es|inhas?)?\s+de\s+caf[ée]\s+de\s+/i.exec(s) : null
+  if (coffee) {
+    unit = 'tsp'
+    amount! /= 2
+    s = s.slice(coffee[0].length)
   }
   const spoon = amount !== null && !unit && !tailUnit ? SPOONS.find(([re]) => re.test(s)) : undefined
   if (spoon) {
@@ -319,6 +339,8 @@ export function parseIngredientLine(line: string): ParsedLine {
     amount *= hit[2]
     s = glued![3]
   }
+  const tin = amount !== null && /^(?:cans?|tins?|dosen?|boîtes?|latt[ae]|latas?|scatol[ae]|barattol[oi]|botes?)(?:\s+(?:de|di|of)\s+|\s+d['’]\s*|\s+)(?=\S)/iu.exec(s)
+  if (tin) s = unit ? s.slice(tin[0].length) : s
   // a word behind the unit too: "400 g can chickpeas"
   if (amount !== null) s = s.replace(unit ? /^(?:cans?|tins?|jars?)\s+(?:of\s+)?(?=\S)/i : BOUGHT, '')
   if (amount !== null && !unit) s = s.replace(VESSEL, '')
@@ -326,5 +348,5 @@ export function parseIngredientLine(line: string): ParsedLine {
   if (piece) s = s.slice(piece[0].length)
   if (piece?.[1]) slices = true
   const food = s.replace(NOISE, ' ').replace(ZH_NOISE, ' ').replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim()
-  return { line, amount: amount === null ? null : Math.round(amount * (amount < 0.1 ? 10000 : 100)) / (amount < 0.1 ? 10000 : 100), unit, food, ...(slices ? { slices: true } : {}) }
+  return { line, amount: amount === null ? null : Math.round(amount * (amount < 0.1 ? 10000 : 100)) / (amount < 0.1 ? 10000 : 100), unit, food, ...(slices ? { slices: true } : {}), ...(tin ? { tin: true } : {}) }
 }
