@@ -66,6 +66,8 @@ describe('picker words', () => {
     expect(pickLocale(['de-CH', 'en'])).toBe('de')
     expect(pickLocale(['pt-BR'])).toBe('pt')
     expect(pickLocale(['vi-VN'])).toBe('vi')
+    expect(pickLocale(['ru'])).toBe('ru')
+    expect(pickLocale(['ru-RU', 'en'])).toBe('ru')
     expect(pickLocale(['zh-CN'])).toBe('zh-Hans')
     expect(pickLocale(['zh-Hans-CN'])).toBe('zh-Hans')
     // Traditional by script or by region
@@ -80,10 +82,11 @@ describe('picker words', () => {
   it('has every message in every language, with the host filled in', () => {
     for (const [lang, keys] of Object.entries(PACK_KEYS.all)) expect(keys.sort(), lang).toEqual([...PACK_KEYS.en].sort())
     expect(messages('de')('err.other', { host: 'x.org' })).toBe('x.org antwortet, ist aber kein openNutrition-Server.')
+    expect(messages('ru')('err.other', { host: 'x.org' })).toBe('x.org отвечает, но это не сервер openNutrition.')
   })
 
   it('uses no em dashes (openGym copy rule)', () => {
-    for (const l of ['en', 'de', 'fr', 'it', 'es', 'pt', 'vi', 'zh-Hans', 'zh-Hant'] as const) {
+    for (const l of ['en', 'de', 'fr', 'it', 'es', 'pt', 'vi', 'zh-Hans', 'zh-Hant', 'ru'] as const) {
       const t = messages(l)
       for (const k of PACK_KEYS.en) expect(t(k as Parameters<typeof t>[0]), `${l} ${k}`).not.toContain('—')
     }

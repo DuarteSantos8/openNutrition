@@ -75,7 +75,7 @@ export function isOpenNutritionManifest(body: unknown): boolean {
   return !!b && [b.name, b.short_name].some((v) => typeof v === 'string' && /opennutrition/i.test(v))
 }
 
-export const LOCALES = ['en', 'de', 'fr', 'it', 'es', 'pt', 'vi', 'zh-Hans', 'zh-Hant'] as const
+export const LOCALES = ['en', 'de', 'fr', 'it', 'es', 'pt', 'vi', 'zh-Hans', 'zh-Hant', 'ru'] as const
 export type Locale = (typeof LOCALES)[number]
 
 /** The first of the phone's languages the picker speaks, English otherwise. */
@@ -407,6 +407,40 @@ const PACKS: Record<Locale, Pack> = {
     found: '{host} 是 openNutrition 伺服器。',
     localNote: '你的飲食日記留在這支手機上，不需要伺服器。',
     otherLabel: '其他伺服器',
+  },
+  ru: {
+    title: 'Подключите свой сервер',
+    lead: 'openNutrition хранит ваш дневник на вашем собственном сервере. Введите его адрес, чтобы войти.',
+    label: 'Адрес сервера',
+    placeholder: 'food.example.org',
+    connect: 'Подключиться',
+    checking: 'Проверка…',
+    opening: 'Открываем {host}…',
+    'err.empty': 'Введите адрес вашего сервера openNutrition.',
+    'err.invalid': 'Это не похоже на веб-адрес.',
+    'err.insecure': 'Для сервера в интернете используйте https://. Обычный http:// работает только в домашней сети.',
+    'err.credentials': 'Не указывайте в адресе имя и пароль: вы войдёте на следующем экране.',
+    'err.unreachable': '{host} не отвечает. Проверьте адрес и то, что этот телефон имеет к нему доступ (VPN, Wi-Fi).',
+    'err.down': '{host} является сервером openNutrition, но его база данных сейчас не отвечает. Попробуйте через минуту.',
+    'err.other': '{host} отвечает, но это не сервер openNutrition.',
+    offlineTitle: 'Ваш сервер не отвечает',
+    offlineLead: 'openNutrition не удалось связаться с {host}. Проверьте соединение или VPN и попробуйте снова.',
+    retry: 'Повторить',
+    change: 'Использовать другой сервер',
+    or: 'или',
+    local: 'Использовать только на этом телефоне',
+    localHint: 'Без сервера и без аккаунта. Всё остаётся на этом телефоне и работает без интернета. Другие устройства этих данных не увидят. Для анализа фото еды тогда понадобится ваш собственный ключ ИИ.',
+    localOpening: 'Готовим ваш телефон…',
+    selfHost: 'Ещё нет сервера? openNutrition является свободной программой, которую вы запускаете сами с помощью Docker.',
+    selfHostLink: 'Как его настроить',
+    current: 'Текущий сервер',
+    currentLocal: 'Только на этом телефоне',
+    continueTo: 'Продолжить с {host}',
+    continueLocal: 'Продолжить на этом телефоне',
+    'st.ok': 'openNutrition отвечает.',
+    found: '{host} является сервером openNutrition.',
+    localNote: 'Ваш дневник остаётся на этом телефоне, сервер не нужен.',
+    otherLabel: 'Другой сервер',
   },
 }
 
