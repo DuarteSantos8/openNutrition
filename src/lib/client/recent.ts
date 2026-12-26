@@ -1,8 +1,8 @@
 /** as many foods as the server sends as recent ones */
 const FOODS = 20
 
-// lastAt is when it was typed in, lastDate the day it was eaten: yesterday's dinner is often logged this morning
-type Dated = { lastAt?: number; lastDate?: string }
+// lastAt is when it was typed in, days the days around now it was eaten on: yesterday's dinner is often logged this morning
+type Dated = { lastAt?: number; days?: string[] }
 
 /**
  * Foods and recipes in one list, the last eaten first. The foods arrive in that order and end after
@@ -24,10 +24,10 @@ export function mergeRecent<F extends Dated, R extends Dated>(foods: F[], recipe
  * "Eat again" for one meal: what was last eaten at that meal first, then the rest, and what was
  * already eaten today last. Within each, the last eaten stays first.
  */
-export function forMeal<X extends { food?: Dated & { last?: { mealSlot?: string } }; recipe?: Dated & { last?: { mealSlot?: string } } }>(list: X[], meal: string, today: (ms: number, date?: string) => boolean): X[] {
+export function forMeal<X extends { food?: Dated & { last?: { mealSlot?: string } }; recipe?: Dated & { last?: { mealSlot?: string } } }>(list: X[], meal: string, today: (ms: number, days?: string[]) => boolean): X[] {
   const rank = (x: X) => {
     const f = (x.food ?? x.recipe)!
-    return f.lastAt !== undefined && today(f.lastAt, f.lastDate) ? 2 : f.last?.mealSlot === meal ? 0 : 1
+    return f.lastAt !== undefined && today(f.lastAt, f.days) ? 2 : f.last?.mealSlot === meal ? 0 : 1
   }
   return list.map((x) => ({ x, r: rank(x) })).sort((a, b) => a.r - b.r).map((a) => a.x)
 }

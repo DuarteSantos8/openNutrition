@@ -54,3 +54,15 @@ it('the last amount logged, gone with its entry, and never one the recipe cannot
   expect((await call(list, 'GET', '/api/v1/recipes', { cookie: bob.cookie })).json.items).toEqual([])
   expect((await call(recentFoods, 'GET', '/api/v1/foods/recent', { cookie: bob.cookie })).json).toEqual({ items: [], recipes: [] })
 })
+
+it('foods and recipes say on which days around now they were eaten, whatever was typed in last', async () => {
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+  const f = (await call(contribute, 'POST', '/api/v1/foods', { cookie: bob.cookie, body: { name: 'Banana', basisUnit: 'g', nutrients: { energy: 90 }, servings: [] } })).json.food.id as string
+  const r = (await call(createRecipe, 'POST', '/api/v1/recipes', { cookie: bob.cookie, body: { name: 'Shake', servings: 1, ingredients: [{ foodId: f, amount: 100, unit: 'g' }] } })).json.recipe.id as string
+  // today first, then what was forgotten yesterday and last week
+  for (const n of [0, -1, -7]) for (const what of [{ sourceKind: 'search', foodId: f, amount: 80, unit: 'g' }, { sourceKind: 'recipe', recipeId: r, amount: 1, unit: 'serving:portion' }])
+    expect((await call(addEntry, 'POST', '/api/v1/diary/entries', { cookie: bob.cookie, body: { date: day(n), mealSlot: 'lunch', ...what } })).status).toBe(201)
+  const { items, recipes } = (await call(recentFoods, 'GET', '/api/v1/foods/recent', { cookie: bob.cookie })).json
+  expect([...items[0].days].sort()).toEqual([day(-1), day(0)])
+  expect([...recipes[0].days].sort()).toEqual([day(-1), day(0)])
+})

@@ -8,7 +8,7 @@ import { learnMeal } from './mealTimes'
 import { noteMade } from './tour'
 import type { NutrientMap } from '@/lib/nutrients/registry'
 import { serverReachable } from './local'
-import { enqueue, entryPreview, outboxReady, overlay, PENDING, pendingOps, queueable, subscribeOutbox, type Preview } from './outbox'
+import { daySeen, enqueue, entryPreview, foodSent, nextTick, outboxReady, overlay, PENDING, pendingOps, queueable, subscribeOutbox, type Preview } from './outbox'
 
 export class ApiError extends Error {
   constructor(
@@ -73,9 +73,13 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
 async function queued(method: string, path: string, opts: Opts) {
   const op = { id: uuid(), method, path, body: opts.body, at: Date.now(), preview: previewFor(method, path, opts.body, opts.hint), label: opts.hint?.name ?? ((opts.body as { custom?: { name?: string }; snapshot?: { name?: string } } | undefined)?.custom?.name ?? (opts.body as { snapshot?: { name?: string } } | undefined)?.snapshot?.name) }
   if (path.includes(PENDING) || path.includes(encodeURIComponent(PENDING)) || !serverReachable() || pendingOps().length) return enqueue(op)
+  const done = foodSent(op)
   try {
-    return await send(path, { ...opts, method, key: op.id, timeout: 15000 })
+    const got = await send(path, { ...opts, method, key: op.id, timeout: 15000 })
+    done(true)
+    return got
   } catch (e) {
+    done(false)
     // it may have arrived all the same, only the answer got lost
     if (e instanceof ApiError && e.offline) return enqueue({ ...op, tried: true })
     throw e
@@ -149,12 +153,15 @@ function fetchPath(path: string, fresh = false): Promise<void> {
   if (running && !fresh) return running.p
   if (!fresh && entries.get(path)?.error === null && Date.now() - (gotAt.get(path) ?? 0) < FRESH_MS) return Promise.resolve()
   const n = ++seq
+  const askedAt = nextTick()
   const p = (async () => {
     try {
       const raw = await api(path)
       if (inflight.get(path)?.n !== n) return
       entries.set(path, { raw, data: overlay(path, raw), error: null })
       gotAt.set(path, Date.now())
+      const day = /^\/api\/v1\/diary\/(\d{4}-\d\d-\d\d)$/.exec(path)?.[1]
+      if (day) daySeen(day, askedAt)
     } catch (e) {
       if (inflight.get(path)?.n !== n) return
       const err = e instanceof ApiError ? e : new ApiError(0, 'offline', String(e))

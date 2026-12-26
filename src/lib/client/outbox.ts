@@ -99,6 +99,7 @@ function save() {
 export function setOutboxUser(id: string | null) {
   if (id === user) return
   user = id
+  unseen = []
   ops = []
   ids = {}
   load()
@@ -107,17 +108,41 @@ export function setOutboxUser(id: string | null) {
 }
 export const outboxReady = () => user !== null
 export const pendingOps = () => ops
-/** Whether food for this day (and meal) waits to be sent. A copied day or meal cannot be shown before it has arrived,
- *  so the day still looks empty and would offer the same copy again. */
+type Place = { date: string; meal?: string }
+/** The day (and meal) a write puts food into. */
+function foodInto(o: Pick<Op, 'path' | 'body' | 'preview'>): Place | null {
+  if (o.path === '/api/v1/diary/copy') {
+    const b = o.body as { toDate: string; fromMeal?: string; toMeal?: string }
+    return { date: b.toDate, meal: b.toMeal ?? b.fromMeal }
+  }
+  return o.preview?.kind === 'entry' && o.preview.mealSlot !== 'drinks' ? { date: o.preview.date, meal: o.preview.mealSlot } : null
+}
+
+// Food on its way to the server, and food that arrived after the day on screen was asked for: until the day has been
+// asked for again it still looks empty. `at` counts requests, not time; Infinity while the answer is still out.
+let clock = 0
+export const nextTick = () => ++clock
+let unseen: (Place & { at: number })[] = []
+/** Call before a write is sent; what it returns, once the server has it (true) or it came to nothing here (false). */
+export function foodSent(o: Pick<Op, 'path' | 'body' | 'preview'>): (arrived: boolean) => void {
+  const to = foodInto(o)
+  if (!to) return () => {}
+  const mark = { ...to, at: Infinity }
+  unseen.push(mark)
+  return (arrived) => {
+    if (arrived) mark.at = nextTick()
+    else unseen = unseen.filter((x) => x !== mark)
+  }
+}
+/** The day has come back: it holds everything that had arrived when it was asked for. */
+export function daySeen(date: string, askedAt: number) {
+  unseen = unseen.filter((x) => x.date !== date || x.at > askedAt)
+}
+
+/** Whether food for this day (and meal) is still to be sent, or not on screen yet. A copied day or meal cannot be shown
+ *  before it has arrived, so the day still looks empty and would offer the same copy again. */
 export const foodWaiting = (date: string, meal?: string) =>
-  ops.some((o) => {
-    if (o.path === '/api/v1/diary/copy') {
-      const b = o.body as { toDate: string; fromMeal?: string; toMeal?: string }
-      const to = b.toMeal ?? b.fromMeal
-      return b.toDate === date && (!meal || !to || to === meal)
-    }
-    return o.preview?.kind === 'entry' && o.preview.date === date && o.preview.mealSlot !== 'drinks' && (!meal || o.preview.mealSlot === meal)
-  })
+  [...ops.map(foodInto), ...unseen].some((x) => x?.date === date && (!meal || !x.meal || x.meal === meal))
 
 /** The id of a still-waiting entry in a path like /diary/entries/pending:abc, or null. */
 function pendingTarget(path: string): string | null {
@@ -461,6 +486,7 @@ async function send(): Promise<void> {
         return
       }
       load()
+      if (res.ok) foodSent(op)(true)
       ops = ops.filter((o) => o.id !== op.id)
       const created = res.ok ? (data?.entry?.id ?? data?.entries?.map((e) => e.id).join(',')) : undefined
       if (created) {
