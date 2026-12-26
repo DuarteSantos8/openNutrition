@@ -14,7 +14,7 @@ import { LICENSES } from '../sources/licenses'
 import { config } from '@/server/config'
 import { barcodeProviders, searchProvider } from '../sources/registry'
 import { ProviderError, type NormalizedFood } from '../sources/types'
-import { englishFor, englishNames, respell, vietnameseTokens } from './terms'
+import { bestFor, englishFor, isCompound, englishNames, respell, vietnameseTokens } from './terms'
 import { dedupeKey, searchKey, outsideSearchKey } from './text'
 
 export type Food = typeof foods.$inferSelect
@@ -234,8 +234,6 @@ const STAPLE = ['raw', 'whole', 'plain', 'fresh', 'breast', 'rolled', 'ripe', 's
 const KIND: Record<string, string[]> = { feijao: ['black'], feijoes: ['black'], frijoles: ['pinto'], frijol: ['pinto'], fagioli: ['kidney'], sugar: ['granulated', 'white'], flour: ['wheat', 'white', 'purpose'], tea: ['black'] }
 // a few foods have an everyday kind that is not a general word: rice is usually white, an egg a whole one
 const STAPLE_FOR: Record<string, string[]> = { chips: ['potato'], cheese: ['nfs'], rice: ['white'], reis: ['poliert'], egg: ['whole'], eggs: ['whole'], ei: ['whole'], potato: ['flesh'], potatoes: ['flesh'], mayonnaise: ['regular'], cream: ['heavy', 'whipping', 'fluid'] }
-// here the word alone means the general one, which the USDA marks "NFS" (not further specified): a cookie is no raw dough
-const GENERAL = new Set(['oil', 'butter', 'cookie', 'cookies', 'cake', 'popcorn', 'pretzels', 'fries', 'oatmeal', 'pancake', 'pancakes', 'smoothie', 'steak', 'quesadilla', 'beef steak', 'sausage', 'soup', 'pizza', 'burger', 'wrap'])
 // and a few have dishes or drinks that carry their name: chocolate is the bar, mozzarella the cheese
 const UNUSUAL_FOR: Record<string, string[]> = { chips: ['rice'], chocolate: ['milk', 'syrup', 'beverage', 'pudding', 'drink', 'cookie', 'cereal', 'mousse', 'topping', 'frosting', 'coated', 'covered', 'dairy', 'fondue'], mozzarella: ['tomato', 'basil'], 'sweet potato': ['leaves'], coriander: ['seed'], cilantro: ['seed'], mustard: ['greens', 'spinach', 'oil', 'dip', 'dressing'], mint: ['julep'], sugar: ['apples'], tea: ['herbal', 'iced'], burger: ['king'], hamburger: ['king'], 'ice cream': ['cone', 'cones'], lemonade: ['vodka', 'alcoholic', 'cran', 'hard', 'beverages'], steak: ['tartare', 'teriyaki', 'puerto'], cookie: ['dough', 'batter', 'free'], cookies: ['dough', 'batter', 'free'], meatball: ['meatless', 'puerto', 'soup'], meatballs: ['meatless', 'puerto', 'soup'], lasagna: ['meatless'], quesadilla: ['egg'], salad: ['carrots', 'spread', 'cabbage', 'tostada'], wrap: ['wonton'], oatmeal: ['fast', 'instant', 'cookie'], fries: ['home', 'sweet'] }
 // how it was made, never what it is
@@ -295,7 +293,7 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     // each word, or its English equivalent ("haferflocken" -> "oats"), must appear. A name of several words is one
     // thing ("fromage blanc" is no white cheese, "pomme de terre" no apple), also with more around it ("yaourt nature sucré")
     const named = (w: string) => (locale && locale !== 'en' ? englishFor(w, locale) : englishNames(w))
-    const whole = words.length > 1 || !locale || locale === 'en' ? named(key) : []
+    const whole = words.length > 1 ? named(key) : []
     const parts: { typed: string[]; en: string[] }[] = []
     if (whole.length) parts.push({ typed: tokens, en: whole })
     else if (locale === 'vi' || locale?.startsWith('zh')) parts.push(...tokens.map((t) => ({ typed: [t], en: englishFor(t, locale) })))
@@ -308,15 +306,26 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
         i += n
       }
     const has = (a: string) => sql`(${sql.join(a.split(' ').map(like), sql` and `)})`
-    const either = (own: SQL, en: string[]) => (en.length ? sql`(${own} or ${sql.join(en.map(has), sql` or `)})` : own)
-    const allTokens = sql.join(
-      parts.map((p) => either(p.typed.length > 1 ? sql`(${sql.join(p.typed.map((t) => either(like(t), englishFor(t, locale))), sql` and `)})` : like(p.typed[0]), p.en)),
+    // the halves of "Nusskuchen" as whole words, in a food that starts with one of them: no doughnut, and no candy with nuts
+    const wordRe = (w: string) => `${reEscape(w).replace(/y$/, '(y|ies)')}(s|es)?`
+    const hasWords = (a: string) => {
+      const ws = a.split(' ')
+      return sql`(${has(a.replace(/y\b/g, ''))} and ${sql.join([`^((beverages|nuts|fish|seeds|light|sweet|\\w+ or),? )?(${[ws[0], ws.at(-1)!, ...(a.endsWith('ice cream') ? ['ice'] : [])].map(wordRe).join('|')})\\M`, ...ws.map((w) => `\\m${wordRe(w)}\\M`)].map((re) => sql`${foods.searchText} ~ ${re}`), sql` and `)})`
+    }
+    const either = (own: SQL, en: string[], split = false) => (en.length ? sql`(${own} or ${sql.join(en.map(split ? hasWords : has), sql` or `)})` : own)
+    const split = (p: { typed: string[] }) => p.typed.length === 1 && isCompound(p.typed[0], locale)
+    const tokensMatch = sql.join(
+      parts.map((p) => either(p.typed.length > 1 ? sql`(${sql.join(p.typed.map((t) => either(like(t), englishFor(t, locale))), sql` and `)})` : like(p.typed[0]), p.en, split(p))),
       sql` and `,
     )
     // a food that is called what was typed, or has the name's own translation, not just that of its single words
     const names = parts.filter((p) => p.typed.length > 1).map((p) => either(has(p.typed.join(' ')), p.en))
     // the same query in English, for ranking
     const en = parts.map((p) => p.en[0] ?? p.typed.join(' ')).join(' ')
+    // what the word means on its own; it may add that food to the list, and never takes one away
+    const best = bestFor(key, en, locale)
+    const isBest = best ? sql`(${has(best)} and replace(${foods.searchText}, ',', '') like ${escapeLike(best) + '%'})` : sql`false`
+    const allTokens = best ? sql`((${tokensMatch}) or ${isBest})` : tokensMatch
     exact = sql`(${allTokens})`
     // trigram word similarity, so "protien" still finds "protein". The operator and not the function: only
     // the operator can use the trigram index (#118). Its limit is set below.
@@ -328,8 +337,8 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     const alone = tokens.filter((t) => !howMade(t)).length === 1
     // a word that was asked for, in any language, is not unusual: 巧克力牛奶 is chocolate milk
     const asked = parts.flatMap((p) => p.en).join(' ')
-    const unusual = [...UNUSUAL, ...(alone ? [...new Set([head, first])].flatMap((w) => (Object.hasOwn(UNUSUAL_FOR, w) ? UNUSUAL_FOR[w] : [])) : []), ...(words.length > 1 && Object.hasOwn(UNUSUAL_FOR, en) ? UNUSUAL_FOR[en] : [])].filter((w) => !key.includes(w.slice(0, 5)) && !first.includes(w.slice(0, 5)) && !(HAN_KEY.test(key) && asked.includes(w)))
-    const staple = [...STAPLE, ...new Set([head, first].flatMap((w) => (Object.hasOwn(STAPLE_FOR, w) ? STAPLE_FOR[w] : []))), ...(alone ? [...new Set([head, first])].flatMap((w) => (Object.hasOwn(KIND, w) ? KIND[w] : [])) : []), ...(alone && [head, first].some((w) => GENERAL.has(w)) ? ['nfs'] : [])].filter((w) => !key.includes(w))
+    const unusual = [...UNUSUAL, ...(parts.some(split) ? ['dry', 'mix', 'instant'] : []), ...(alone ? [...new Set([head, first])].flatMap((w) => (Object.hasOwn(UNUSUAL_FOR, w) ? UNUSUAL_FOR[w] : [])) : []), ...(words.length > 1 && Object.hasOwn(UNUSUAL_FOR, en) ? UNUSUAL_FOR[en] : [])].filter((w) => !key.includes(w.slice(0, 5)) && !first.includes(w.slice(0, 5)) && !(HAN_KEY.test(key) && asked.includes(w)))
+    const staple = [...STAPLE, ...new Set([head, first].flatMap((w) => (Object.hasOwn(STAPLE_FOR, w) ? STAPLE_FOR[w] : []))), ...(alone ? [...new Set([head, first])].flatMap((w) => (Object.hasOwn(KIND, w) ? KIND[w] : [])) : [])].filter((w) => !key.includes(w))
     // names compared without commas, word by word: "chicken breast" is the start of "Chicken, breast, raw",
     // and "salmon" is not the start of "Salmonberries"
     const plain = sql`regexp_replace(${foods.searchText}, ',', '', 'g')`
@@ -345,6 +354,11 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
       ...(input.sort === 'protein' ? [proteinDensity] : []),
       // what this person actually eats beats any catalogue guess
       sql`coalesce(${eaten.n}, 0) desc`,
+      // a food this person made that is called this: "Mi ensalada", "Homemade lemonade"
+      sql`(case when ${foods.createdBy} = ${userId} and ${foods.searchText} ~ ${'\\m' + reEscape(key) + '(s|es)?$'} then 1 else 0 end) desc`,
+      ...(best ? [sql`(case when ${isBest} then 1 else 0 end) desc`] : []),
+      // "Migros Lachsfilet" carries the German word itself
+      ...(parts.some(split) ? [sql`(case when ${sql.join(parts.map((p) => like(p.typed[0])), sql` and `)} then 1 else 0 end) desc`] : []),
       ...names.map((n) => sql`(case when ${n} then 1 else 0 end) desc`),
       // the plain food first: "chicken breast" means the meat, not fried coated breast or a salad, unless asked for
       ...(unusual.length ? [sql`(case when ${foods.searchText} ~ ${'\\m(' + unusual.join('|') + ')(s|es|d|ed)?\\M'} then 1 else 0 end) asc`] : []),

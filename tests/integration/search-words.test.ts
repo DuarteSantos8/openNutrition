@@ -4,7 +4,8 @@ import { freshDb, signUp } from '../helpers'
 import { searchFoods, searchSchema, upsertFoods } from '@/modules/foods/service'
 import { matchLine } from '@/modules/foods/match'
 import { resetRateLimits } from '@/server/ratelimit'
-import { diaryEntries } from '@/db/schema'
+import { eq } from 'drizzle-orm'
+import { diaryEntries, foods } from '@/db/schema'
 import type { NormalizedFood } from '@/modules/sources/types'
 
 let h: Awaited<ReturnType<typeof freshDb>>
@@ -213,24 +214,39 @@ describe('recipe lines', () => {
 describe('a dish or a drink by its everyday word', () => {
   let r: Awaited<ReturnType<typeof freshDb>>
   let me: string
+  const base = { brand: null, category: null, barcode: null, barcodeAliases: [], basisUnit: 'g' as const, nutrients: { energy: 100 }, nutrientFlags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, packageUnit: null, ingredientsText: null, imageUrl: null, imageLicense: null, license: 'CC0', attribution: 'USDA', sourceUrl: null, language: 'en', qualityFlags: [], sourceUpdatedAt: null }
   beforeAll(async () => {
     r = await freshDb()
     me = (await signUp('dishes')).id
-    const base = { brand: null, category: null, barcode: null, barcodeAliases: [], basisUnit: 'g' as const, nutrients: { energy: 100 }, nutrientFlags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, packageUnit: null, ingredientsText: null, imageUrl: null, imageLicense: null, license: 'CC0', attribution: 'USDA', sourceUrl: null, language: 'en', qualityFlags: [], sourceUpdatedAt: null }
     const names = ['Vodka and lemonade', 'Lemonade, fruit juice drink', 'Steak tartare', 'Beef, steak, NFS', 'Cookie, batter or dough, raw', 'Cookie, NFS', 'Peanut butter, vitamin and mineral fortified', 'Water, carbonated, plain', 'Water, bottled, plain',
-      'Cereal or granola bar (Nature Valley)', 'Cereal, granola', 'Carrots, raw, salad', 'Mixed salad greens, raw', 'Potato, home fries, from fresh', 'Potato, french fries, NFS', 'Milk, whole', 'Milk, NFS', 'Potatoes, flesh and skin, raw', 'Potato, mashed, from fresh, NFS', 'Noodles, egg, enriched, cooked', 'Oil, oat', 'Oil or table fat, NFS', 'Potato salad, home-prepared', 'Soup, tomato', 'Soup, lentil', 'Turkey, breast, meat only, raw', 'Cake, chocolate', 'Lettuce, raw', 'Tomatoes, red, raw', 'Fish, salmon, raw', 'Beef, tenderloin steak, raw', 'Candy, gummy', 'Beans, great northern, raw', 'Coffee, Latte', 'Bread, white with whole wheat swirl', 'Bread, white']
+      'Cereal or granola bar (Nature Valley)', 'Cereal, granola', 'Carrots, raw, salad', 'Mixed salad greens, raw', 'Potato, home fries, from fresh', 'Potato, french fries, NFS', 'Milk, whole', 'Milk, NFS', 'Potatoes, flesh and skin, raw', 'Potato, mashed, from fresh, NFS', 'Noodles, egg, enriched, cooked', 'Oil, oat', 'Oil or table fat, NFS', 'Potato salad, home-prepared', 'Soup, tomato', 'Soup, lentil', 'Turkey, breast, meat only, raw', 'Cake, chocolate', 'Lettuce, raw', 'Tomatoes, red, raw', 'Fish, salmon, raw', 'Beef, tenderloin steak, raw', 'Candy, gummy', 'Beans, great northern, raw', 'Coffee, Latte', 'Bread, white with whole wheat swirl', 'Bread, white', 'Oatmeal, NFS', 'Oatmeal, instant, plain', 'Vegetable oil, NFS', 'Doughnut, NFS', 'Pie, apple', 'Butter, NFS', 'Peanut butter sandwich, NFS', 'Potato soup, instant, dry mix', 'Soup, potato', 'Peanut candy with milk', 'Lemon, raw']
     await upsertFoods(r.db, names.map((name, i) => ({ ...base, source: 'usda', sourceId: `d${i}`, name })) as NormalizedFood[])
   })
   afterAll(() => r.close())
   it.each([
-    ['lemonade', 'en', 'Lemonade, fruit juice drink'], ['steak', 'en', 'Beef, steak, NFS'], ['cookie', 'en', 'Cookie, NFS'], ['muesli', 'en', 'Cereal, granola'], ['salad', 'en', 'Mixed salad greens, raw'], ['fries', 'en', 'Potato, french fries, NFS'], ['oil', 'en', 'Oil or table fat, NFS'],
+    ['lemonade', 'en', 'Lemonade, fruit juice drink'], ['steak', 'en', 'Beef, steak, NFS'], ['cookie', 'en', 'Cookie, NFS'], ['muesli', 'en', 'Cereal, granola'], ['salad', 'en', 'Mixed salad greens, raw'], ['fries', 'en', 'Potato, french fries, NFS'], ['oil', 'en', 'Vegetable oil, NFS'], ['lemonad', 'en', 'Lemonade, fruit juice drink'], ['butter', 'en', 'Butter, NFS'], ['museli', 'en', 'Cereal, granola'],
     ['Mineralwasser', 'de', 'Water, carbonated, plain'], ['Müesli', 'de', 'Cereal, granola'], ['Spätzle', 'de', 'Noodles, egg, enriched, cooked'], ['eau gazeuse', 'fr', 'Water, carbonated, plain'], ['bistecca', 'it', 'Beef, steak, NFS'], ['agua con gas', 'es', 'Water, carbonated, plain'],
     // German joins its words
     ['Kartoffelsalat', 'de', 'Potato salad, home-prepared'], ['Tomatensuppe', 'de', 'Soup, tomato'], ['Linsensuppe', 'de', 'Soup, lentil'], ['Trutenbrust', 'de', 'Turkey, breast, meat only, raw'], ['Schokoladenkuchen', 'de', 'Cake, chocolate'], ['Lachsfilet', 'de', 'Fish, salmon, raw'], ['Rindsfilet', 'de', 'Beef, tenderloin steak, raw'], ['Weissbrot', 'de', 'Bread, white'],
-    ['Salat', 'de', 'Lettuce, raw'], ['gummy bears', 'en', 'Candy, gummy'], ['latte', 'en', 'Coffee, Latte'], ['latte', 'it', 'Milk, whole'],
+    ['Salat', 'de', 'Lettuce, raw'], ['Kartoffelsuppe', 'de', 'Soup, potato'], ['Schweinefilet', 'de', undefined], ['Nusskuchen', 'de', undefined], ['Erdnussmilch', 'de', undefined], ['gummy bears', 'en', 'Candy, gummy'], ['latte', 'en', 'Coffee, Latte'], ['latte', 'it', 'Milk, whole'],
     // what is no dish stays the plain food
-    ['milk', 'en', 'Milk, whole'], ['potato', 'en', 'Potatoes, flesh and skin, raw'],
+    ['milk', 'en', 'Milk, whole'], ['potato', 'en', 'Potatoes, flesh and skin, raw'], ['lemon', 'en', 'Lemon, raw'],
   ])('%s (%s) is %s', async (q, locale, name) => {
     expect((await searchFoods(r.db, me, searchSchema.parse({ q }), locale)).items[0]?.name).toBe(name)
+  })
+  it('what someone eats stays in the list and comes first, their own food too', async () => {
+    const names = async (q: string, locale: string) => (await searchFoods(r.db, me, searchSchema.parse({ q }), locale)).items.map((f) => f.name)
+    const own = async (name: string) => {
+      const [{ id: foodId }] = await upsertFoods(r.db, [{ ...base, source: 'usda', sourceId: name, name } as NormalizedFood])
+      await r.db.update(foods).set({ createdBy: me }).where(eq(foods.id, foodId))
+    }
+    await own('Omas Apfelkuchen')
+    await own('Mi ensalada')
+    expect((await names('Apfelkuchen', 'de'))[0]).toBe('Omas Apfelkuchen')
+    expect((await names('ensalada', 'es'))[0]).toBe('Mi ensalada')
+    const instant = (await searchFoods(r.db, me, searchSchema.parse({ q: 'oatmeal instant' }), 'en')).items[0]
+    expect((await names('porridge', 'en'))[0]).toBe('Oatmeal, NFS')
+    await r.db.insert(diaryEntries).values({ userId: me, date: new Date().toISOString().slice(0, 10), mealSlot: 'breakfast', foodId: instant.id, sourceKind: 'search', nutrientFlags: {}, snapshot: {}, name: instant.name, amount: 40, unit: 'g', nutrients: { energy: 150 } } as never)
+    expect((await names('porridge', 'en'))[0]).toBe('Oatmeal, instant, plain')
   })
 })
