@@ -36,7 +36,7 @@ const DE: Record<string, string[]> = {
   mango: ['mango'], kiwi: ['kiwifruit', 'kiwi'], melone: ['melon'], wassermelone: ['watermelon'], datteln: ['dates'], feigen: ['figs'], rosinen: ['raisins'], granatapfel: ['pomegranate'],
   // nuts, seeds, oils
   nusse: ['nuts'], mandeln: ['almonds'], baumnusse: ['walnuts'], walnusse: ['walnuts'], haselnusse: ['hazelnuts'], cashew: ['cashew'], erdnusse: ['peanuts'], erdnussbutter: ['peanut butter'],
-  pistazien: ['pistachio'], sonnenblumenkerne: ['sunflower seeds'], kurbiskerne: ['pumpkin seeds'], leinsamen: ['flaxseed'], chiasamen: ['chia seeds'], sesam: ['sesame'],
+  pistazien: ['pistachio'], sonnenblumenkerne: ['sunflower seeds'], kurbiskerne: ['pumpkin seeds'], leinsamen: ['seeds flaxseed', 'flaxseed'], chiasamen: ['chia seeds'], sesam: ['seeds sesame', 'sesame seeds'],
   ol: ['oil'], olivenol: ['olive oil'], rapsol: ['oil canola', 'oil rapeseed'], kokosol: ['oil coconut'], margarine: ['margarine'], mayonnaise: ['mayonnaise'],
   // sweets, spreads, drinks
   zucker: ['sugar'], honig: ['honey'], konfiture: ['jam'], marmelade: ['jam', 'marmalade'], schokolade: ['chocolate'], kakao: ['cocoa'], nutella: ['hazelnut spread'], glace: ['ice cream'], eis: ['ice cream'],
@@ -54,6 +54,7 @@ const DE: Record<string, string[]> = {
 // search keys too (accents removed: "pâtes" -> "pates", "maçã" -> "maca").
 const ROMANCE: Record<string, string[]> = {
   // what a recipe asks for besides the food itself
+  heisse_schokolade: ['hot chocolate'], heise_schokolade: ['hot chocolate'], chocolat_chaud: ['hot chocolate'], cioccolata_calda: ['hot chocolate'], chocolate_caliente: ['hot chocolate'], chocolate_quente: ['hot chocolate'],
   farinha_de_trigo: ['flour wheat all purpose'], harina_de_trigo: ['flour wheat all purpose'], farine_de_ble: ['flour wheat all purpose'], farina_di_grano_tenero: ['flour wheat all purpose'], farina_di_frumento: ['flour wheat all purpose'],
   sonnenblumenol: ['oil sunflower'], huile_de_tournesol: ['oil sunflower'], olio_di_girasole: ['oil sunflower'], aceite_de_girasol: ['oil sunflower'], oleo_de_girassol: ['oil sunflower'], reibkase: ['cheese shredded'], weissmehl: ['flour wheat all purpose'], weizenmehl: ['flour wheat all purpose'], ruchmehl: ['flour wheat all purpose'], halbweissmehl: ['flour wheat all purpose'],
   huile_d_olive: ['olive oil'], huile_olive: ['olive oil'], olio_d_oliva: ['olive oil'], olio_di_oliva: ['olive oil'], olio_extravergine_d_oliva: ['olive oil'], aceite_de_oliva: ['olive oil'], aceite_oliva: ['olive oil'], azeite_de_oliva: ['olive oil'],
@@ -83,7 +84,7 @@ const ROMANCE: Record<string, string[]> = {
   rosmarin: ['rosemary'], romarin: ['rosemary'], rosmarino: ['rosemary'], romero: ['rosemary'], alecrim: ['rosemary'],
   schnittlauch: ['chives'], ciboulette: ['chives'], erba_cipollina: ['chives'], cebollino: ['chives'], cebollinho: ['chives'], cebolinha: ['chives'],
   tomatenmark: ['tomato paste canned'], tomatenpuree: ['tomato paste canned'], concentre_de_tomate: ['tomato paste canned'], concentre_de_tomates: ['tomato paste canned'], concentrato_di_pomodoro: ['tomato paste canned'], tomate_concentrado: ['tomato paste canned'], concentrado_de_tomate: ['tomato paste canned'], extrato_de_tomate: ['tomato paste canned'],
-  passata: ['tomatoes canned puree'], passierte_tomaten: ['tomatoes canned puree'], passata_di_pomodoro: ['tomatoes canned puree'], tomate_triturado: ['tomatoes canned puree'], polpa_de_tomate: ['tomatoes canned puree'], coulis_de_tomate: ['tomatoes canned puree'],
+  passata: ['tomato puree canned'], passierte_tomaten: ['tomato puree canned'], passata_di_pomodoro: ['tomato puree canned'], tomate_triturado: ['tomato puree canned'], polpa_de_tomate: ['tomato puree canned'], coulis_de_tomate: ['tomato puree canned'],
   puderzucker: ['sugars powdered'], staubzucker: ['sugars powdered'], sucre_glace: ['sugars powdered'], zucchero_a_velo: ['sugars powdered'], azucar_glas: ['sugars powdered'], azucar_glass: ['sugars powdered'], azucar_impalpable: ['sugars powdered'], acucar_de_confeiteiro: ['sugars powdered'], acucar_em_po: ['sugars powdered'],
   vanillezucker: ['sugar white'], vanillinzucker: ['sugar white'], sucre_vanille: ['sugar white'], zucchero_vanigliato: ['sugar white'], azucar_avainillado: ['sugar white'], acucar_baunilhado: ['sugar white'],
   rohrzucker: ['sugar brown'], rohzucker: ['sugar brown'], brauner_zucker: ['sugar brown'], sucre_roux: ['sugar brown'], cassonade: ['sugar brown'], zucchero_di_canna: ['sugar brown'], azucar_moreno: ['sugar brown'], acucar_mascavo: ['sugar brown'],
@@ -93,7 +94,7 @@ const ROMANCE: Record<string, string[]> = {
   sojasauce: ['soy sauce'], sojasosse: ['soy sauce'], sauce_soja: ['soy sauce'], salsa_di_soia: ['soy sauce'], salsa_de_soja: ['soy sauce'], molho_de_soja: ['soy sauce'], molho_shoyu: ['soy sauce'], shoyu: ['soy sauce'],
   kokosmilch: ['nuts coconut milk'], lait_de_coco: ['nuts coconut milk'], latte_di_cocco: ['nuts coconut milk'], leche_de_coco: ['nuts coconut milk'], leite_de_coco: ['nuts coconut milk'],
   kakaopulver: ['cocoa dry powder unsweetened'], backkakao: ['cocoa dry powder unsweetened'], cacao_en_poudre: ['cocoa dry powder unsweetened'], cacao_amaro: ['cocoa dry powder unsweetened'], cacao_in_polvere: ['cocoa dry powder unsweetened'], cacao_en_polvo: ['cocoa dry powder unsweetened'], cacau_em_po: ['cocoa dry powder unsweetened'], poudre_de_cacao: ['cocoa dry powder unsweetened'],
-  gemahlene_mandeln: ['almonds ground'], mandelmehl: ['almonds ground'], poudre_d_amande: ['almonds ground'], poudre_d_amandes: ['almonds ground'], amandes_en_poudre: ['almonds ground'], farina_di_mandorle: ['almonds ground'], almendra_molida: ['almonds ground'], farinha_de_amendoa: ['almonds ground'],
+  gemahlene_mandeln: ['almonds'], mandelmehl: ['flour almond', 'almonds'], poudre_d_amande: ['almonds'], poudre_d_amandes: ['almonds'], amandes_en_poudre: ['almonds'], farina_di_mandorle: ['almonds'], almendra_molida: ['almonds'], farinha_de_amendoa: ['almonds'],
   sultaninen: ['raisins'], raisins_secs: ['raisins'], uvetta: ['raisins'], pasas: ['raisins'], uvas_passas: ['raisins'],
   kuverture: ['chocolate dark'], chocolat_patissier: ['chocolate dark'],
   griess: ['semolina'], weizengriess: ['semolina'], hartweizengriess: ['semolina'], semola: ['semolina'], semolino: ['semolina'], semoule_de_ble: ['semolina'],
@@ -176,6 +177,7 @@ const ROMANCE: Record<string, string[]> = {
 // so an English "bun" or a German "mit" is never read as Vietnamese. One deliberate collision: tone-less "sua"
 // means milk (sữa), not jellyfish (sứa); a food diary asks for milk far more often.
 const VI: Record<string, string[]> = {
+  'mat ong': ['honey'],
   ga: ['chicken'], uc: ['breast'], dui: ['thigh', 'leg'], vit: ['duck'], heo: ['pork'], thit: ['meat'], tom: ['shrimp'], cua: ['crab'], muc: ['squid'], oc: ['snail'], trung: ['egg'],
   sua: ['milk'], gao: ['rice'], com: ['rice cooked'], bun: ['rice noodles'], mien: ['noodles cellophane'], rau: ['vegetables'], hanh: ['onion'], toi: ['garlic'],
   gung: ['ginger'], nam: ['mushrooms'], mit: ['jackfruit'], chuoi: ['banana'], tao: ['apple'], cam: ['orange'], xoai: ['mango'], oi: ['guava'], nho: ['grapes'], chanh: ['lemon', 'lime'],
@@ -233,7 +235,7 @@ const ZH: Record<string, string[]> = {
   寿司: ['sushi'], 三明治: ['sandwich'], 煎蛋: ['egg fried'], 荷包蛋: ['egg fried'], 水煮蛋: ['egg boiled'], 蒸蛋: ['egg steamed'],
   // preparation and diet words
   生: ['raw'], 熟: ['cooked'], 煮: ['boiled'], 炒: ['fried'], 烤: ['roasted', 'grilled'], 蒸: ['steamed'], 炸: ['fried'],
-  新鲜: ['fresh'], 冷冻: ['frozen'], 干: ['dried'], 脱脂: ['skim', 'nonfat'], 全脂: ['whole'], 低脂: ['low fat'], 无糖: ['unsweetened'], 加糖: ['sweetened'], 盐: ['salt'],
+  新鲜: ['fresh'], 酱油: ['soy sauce'], 醬油: ['soy sauce'], 生抽: ['soy sauce'], 老抽: ['soy sauce'], 冷冻: ['frozen'], 干: ['dried'], 脱脂: ['skim', 'nonfat'], 全脂: ['whole'], 低脂: ['low fat'], 无糖: ['unsweetened'], 加糖: ['sweetened'], 盐: ['salt'],
 }
 
 // Traditional (Taiwan) words; a word written the same in both scripts keeps the entry above
@@ -301,7 +303,7 @@ for (const [k, v] of Object.entries(ALIAS)) {
 
 // English names of several words the records call something else
 const ENGLISH: Record<string, string[]> = {
-  'unsalted butter': ['butter without salt'], 'butter unsalted': ['butter without salt'], 'brown rice flour': ['flour rice brown'], 'rice flour': ['flour rice white'], 'semi skimmed milk': ['milk reduced fat'], 'nonfat milk': ['milk fat free skim'], 'skim milk': ['milk fat free skim'], 'skimmed milk': ['milk fat free skim'], 'raw sugar': ['sugar turbinado', 'sugar brown'], 'mint tea': ['tea herbal'], 'herbal tea': ['tea herbal'],
+  'chicken broth': ['soup chicken broth ready'], 'chicken stock': ['soup chicken broth ready'], 'beef broth': ['soup beef broth ready'], 'beef stock': ['soup beef broth ready'], 'vegetable broth': ['soup vegetable broth ready'], 'vegetable stock': ['soup vegetable broth ready'], 'unsalted butter': ['butter without salt'], 'butter unsalted': ['butter without salt'], 'brown rice flour': ['flour rice brown'], 'rice flour': ['flour rice white'], 'semi skimmed milk': ['milk reduced fat'], 'nonfat milk': ['milk fat free skim'], 'skim milk': ['milk fat free skim'], 'skimmed milk': ['milk fat free skim'], 'raw sugar': ['sugar turbinado', 'sugar brown'], 'mint tea': ['tea herbal'], 'herbal tea': ['tea herbal'],
 }
 export const englishNames = (name: string): string[] => (Object.hasOwn(ENGLISH, name) ? ENGLISH[name] : [])
 

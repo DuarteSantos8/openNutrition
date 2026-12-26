@@ -34,6 +34,22 @@ describe('recipe pages', () => {
     ]
     for (const [line, amount, unit, food] of LINES) expect(parseIngredientLine(line), line).toMatchObject({ amount, unit, food })
   })
+  it('an amount in brackets is what one can holds, or the same amount again', () => {
+    const LINES: [string, number, string | null, string][] = [
+      ['2 cups (250 g) all-purpose flour', 250, 'g', 'all-purpose flour'], ['200 g (7 oz) dark chocolate', 200, 'g', 'dark chocolate'], ['8 oz (225 g) cream cheese', 8, 'oz', 'cream cheese'], ['2 tbsp (30 ml) olive oil', 30, 'ml', 'olive oil'],
+      ['2 EL (30 g) Butter', 30, 'g', 'Butter'], ['1 1/2 cups (190 g) flour', 190, 'g', 'flour'], ['2 (15 oz) cans black beans', 30, 'oz', 'black beans'], ['2 Dosen (à 400 g) Tomaten', 800, 'g', 'Tomaten'],
+      ['2 eggs (100 g)', 2, null, 'eggs'], ['1 avocado (200 g), sliced', 1, null, 'avocado'], ['1 Apfel (150 g)', 1, null, 'Apfel'],
+    ]
+    for (const [line, amount, unit, food] of LINES) expect(parseIngredientLine(line), line).toMatchObject({ amount, unit, food })
+  })
+  it('reads cc as millilitres, except the small French spoon', () => {
+    expect(parseIngredientLine('1 cc de sel')).toMatchObject({ amount: 1, unit: 'tsp', food: 'sel' })
+    for (const line of ['200 cc de leche', '200cc 牛奶', '200cc牛奶']) expect(parseIngredientLine(line), line).toMatchObject({ amount: 200, unit: 'ml' })
+  })
+  it('keeps names that start like a pack or a cup', () => {
+    for (const [line, food] of [['100 g pack choi', 'pack choi'], ['200 g head cheese', 'head cheese'], ['2 rib eye steaks', 'rib eye steaks'], ['2 cube steaks', 'cube steaks'], ['uma xícara de chá verde', 'chá verde'], ['100 g de pan rallado', 'de pan rallado']] as const) expect(parseIngredientLine(line).food, line).toBe(food)
+    expect(parseIngredientLine('1 cuillère à café')).toMatchObject({ amount: 1, unit: 'tsp', food: '' })
+  })
   it('leaves out what a food is bought in, not a part of its name', () => {
     for (const [line, food] of [['1 bunch cilantro', 'cilantro'], ['3 stalks celery', 'celery'], ['1 Pck. Backpulver', 'Backpulver'], ['1 sachet de levure', 'levure'], ['1 Bund Petersilie', 'Petersilie'], ['100 g geriebener Käse', 'Käse']] as const) expect(parseIngredientLine(line).food, line).toBe(food)
     for (const [line, food] of [['100 g ribs', 'ribs'], ['1 packet', 'packet'], ['2 tins', 'tins'], ['100 g glass noodles', 'glass noodles']] as const) expect(parseIngredientLine(line).food, line).toBe(food)

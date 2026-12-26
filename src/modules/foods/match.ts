@@ -30,6 +30,8 @@ const SPOONFUL: Record<string, VolumeUnit> = { cup: 'cup', tbsp: 'tbsp', tablesp
  */
 function weighed(food: Food, amount: number, unit: string): number | null {
   if (food.basisUnit !== 'g' || !isVolumeUnit(unit)) return null
+  // a cup of chocolate is a drink, not a cup full of candy
+  if (/^(?:candies|candy|chocolate candy)\b/i.test(food.name)) return null
   // half a litre of broth is not half a litre of the powder
   if (amount * VOLUME_UNITS[unit] >= 50 && /\b(?:soup|broth|bouillon)\b.*\b(?:dry|powder|cubes?|cubed|condensed)\b/i.test(food.name)) return null
   let best: { rank: number; perMl: number } | null = null
@@ -39,7 +41,7 @@ function weighed(food: Food, amount: number, unit: string): number | null {
     const is = SPOONFUL[m[1].toLowerCase()]
     const how = m[2].replace(/^[,(\s]+|[)\s]+$/g, '').toLowerCase()
     const plain = !how
-    if (!plain && !/^(?:fluid|chopped|sliced|diced|grated|shredded|ground|packed|spooned|unsifted)/.test(how)) continue
+    if (!plain && !/^(?:cooked$|fluid|chopped|sliced|diced|grated|shredded|ground|packed|spooned|unsifted)/.test(how)) continue
     const rank = (plain ? 2 : 0) + (is === unit ? 1 : 0)
     if (!best || rank > best.rank) best = { rank, perMl: s.quantity / VOLUME_UNITS[is] }
   }
@@ -87,7 +89,7 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
     const piece = p.unit ? null : pieceOf(hit, line, p.slices)
     const count = piece ? Math.round((p.amount / piece.per) * 100) / 100 : p.amount
     // "1 cup of milk" where a cup is one of its portions
-    const cup = p.unit === 'cup' ? (hit.servings.find((s) => /^\s*1 cup\s*(, cooked|\(.*\))?$/i.test(s.label)) ?? null) : null
+    const cup = p.unit === 'cup' && !/^(?:candies|candy|chocolate candy)\b/i.test(hit.name) ? (hit.servings.find((s) => /^\s*1 cup\s*(, cooked|\(.*\))?$/i.test(s.label)) ?? null) : null
     const kcal = piece ? ((hit.nutrients.energy ?? 0) * piece.serving.quantity * count) / 100 : 0
     if (p.unit && fits(p.unit, p.amount)) [amount, unit] = [p.amount, p.unit]
     else if (cup && fits(`serving:${cup.id}`, p.amount)) [amount, unit] = [p.amount, `serving:${cup.id}`]
@@ -106,6 +108,10 @@ function sameKind(hit: Food, query: string, locale?: string): boolean {
   const en = englishFor(key, locale)[0] ?? key
   const said = en.split(/[^\p{L}]+/u).filter(Boolean)
   const main = searchKey(hit.name.split(',')[0]).split(/[^\p{L}]+/u)
+  const asked = new Set([...said, ...key.split(' ')])
+  // a dish or a paste made of it is another food
+  if ([...words].some((w) => /^(?:with|creamed|mashed|butter|spread|style|fried|added|juice)$/.test(w) && !asked.has(w))) return false
+  if (!main.filter(Boolean).every((w) => asked.has(w) || asked.has(w.replace(/s$/, '')) || asked.has(w + 's') || /^(?:products?|nuts?|seeds?|spices?)$/.test(w))) return false
   return said.some((w) => main.includes(w) || main.includes(w + 's')) && said.every((w) => words.has(w) || words.has(w + 's') || words.has(w.replace(/s$/, '')))
 }
 
