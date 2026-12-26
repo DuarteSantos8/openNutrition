@@ -26,6 +26,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 **Changed**
 - Recipes from a link read far more of their ingredients: spoons, cups and pinches in every language, 150 ml of milk or 3 tablespoons of oil come over weighed, and baking powder, cinnamon, yeast, tomato paste and many more are found in your language.
 - Olive oil, butter and other foods no longer come up first as an entry without calories.
+- Everyday dishes and drinks come up first by their plain word: lemonade no longer starts with vodka, a cookie with raw dough, or Mineralwasser with peanut butter.
 - A recipe tells you which ingredients still need a food or an amount and takes you there. Before, they were left out on save without a word. The arrows next to an ingredient swap the food and keep its place and amount.
 - A recipe says what a portion has right at the top, and Save is in reach as soon as you change something.
 - Settings, Account: this device comes first, older ones are one tap away, and signing out the others asks before it does.
