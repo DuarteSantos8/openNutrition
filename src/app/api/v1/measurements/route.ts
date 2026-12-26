@@ -11,5 +11,6 @@ export const GET = route(async (req) => {
 
 export const POST = route(async (req) => {
   const { db, user } = await withUser(req)
-  return once(req, db, user.id, async () => json({ item: await upsertMeasurement(db, user.id, await body(req, measurementSchema)) }, { status: 201 }))
+  const input = await body(req, measurementSchema)
+  return once(req, db, user.id, async (db) => json({ item: await upsertMeasurement(db, user.id, input) }, { status: 201 }))
 })

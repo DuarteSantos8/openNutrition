@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useState, useSyncExternalStore } from 'react'
 import { useLocaleLost, useLocaleReady, useT } from '@/i18n/client'
 import { api, ApiError, useApi } from '@/lib/client/api'
+import { forgetAccount } from '@/lib/client/forget'
 import { passkeyCancelled, passkeysSupported, signInWithPasskey, signUpWithPasskey } from '@/lib/client/passkey'
 import { Mark } from '@/components/Logo'
 import { errorText, Field } from '@/components/ui'
@@ -66,6 +67,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     setError(null)
     try {
       await api('/api/v1/auth/device-code/redeem', { body: { code } })
+      await forgetAccount()
       router.replace(target)
       router.refresh()
     } catch (err) {
@@ -85,6 +87,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
       else {
         await api('/api/v1/auth/register', { body: { email, password, displayName: name, locale, ...(needsInvite ? { invite } : {}) } })
       }
+      await forgetAccount()
       router.replace(mode === 'register' ? '/welcome' : target)
       router.refresh()
     } catch (err) {
@@ -115,6 +118,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     try {
       if (mode === 'login') await signInWithPasskey()
       else await signUpWithPasskey(email, name, locale, needsInvite ? invite : undefined)
+      await forgetAccount()
       router.replace(mode === 'register' ? '/welcome' : target)
       router.refresh()
     } catch (err) {

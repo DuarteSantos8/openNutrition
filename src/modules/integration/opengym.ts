@@ -104,6 +104,8 @@ export async function connect(db: Db, userId: string, input: z.infer<typeof conn
   const base = normalizeBase(input.baseUrl)
   if (!(await isOpenGym(base))) throw new HttpError(400, 'not_opengym', 'No openGym server found at this address')
   const r = await get(base + '/api/pair/redeem', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: input.code.toUpperCase().replace(/\s+/g, '') }) })
+  // busy or broken over there says nothing about the code
+  if (r.status === 429 || r.status >= 500) throw new HttpError(502, 'opengym_error', `openGym answered HTTP ${r.status}`)
   if (!r.ok) throw new HttpError(400, 'pair_invalid', 'openGym did not accept this code. Codes work once and for 5 minutes.')
   const body = (await r.json()) as { token?: string; user?: { name?: string } }
   if (!body.token) throw new HttpError(502, 'pair_invalid', 'openGym sent no token')

@@ -16,8 +16,8 @@ export const GET = route(async (req) => {
 
 export const POST = route(async (req) => {
   const { db, user } = await withUser(req)
-  return once(req, db, user.id, async () => {
-    const input = await body(req, autoplanSchema)
+  const input = await body(req, autoplanSchema)
+  return once(req, db, user.id, async (db) => {
     const entries = await applyPlan(db, user, input.date, input.variant, clientToday(input.today))
     return json({ entries: entries.map(entryDto) }, { status: 201 })
   })

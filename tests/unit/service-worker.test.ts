@@ -17,20 +17,20 @@ function worker() {
   const on: Record<string, (e: unknown) => void> = {}
   let answer: () => Promise<Response> = async () => new Response()
   const self = { location: new URL(HOME), addEventListener: (k: string, f: (e: unknown) => void) => (on[k] = f), registration: {}, clients: {} }
-  runInNewContext(readFileSync('public/sw.js', 'utf8'), { self, caches: { open, match: async () => undefined }, fetch: () => answer(), URL, Response, console, Promise, setTimeout })
+  runInNewContext(readFileSync('public/sw.js', 'utf8'), { self, caches: { open, match: async () => undefined, delete: async (k: string) => stores.delete(k) }, fetch: () => answer(), URL, Response, Headers, console, Promise, setTimeout })
   return {
     server: (f: () => Promise<Response>) => (answer = f),
     async get(url: string, mode = 'cors') {
       let out: Promise<Response> | undefined
       on.fetch({ request: { url, method: 'GET', mode }, respondWith: (p: Promise<Response>) => (out = p) })
       const res = await out!
-      return [res.status, await res.text()]
+      return [res.status, await res.text(), ...(res.headers.has('x-kept-copy') ? ['kept'] : [])]
     },
   }
 }
 
 describe('service worker', () => {
-  it.each([[DAY, 'cors'], [HOME, 'navigate']])('%s: the last copy while the server is away', async (url, mode) => {
+  it.each([[DAY, 'cors', ['kept']], [HOME, 'navigate', []]] as const)('%s: the last copy while the server is away, and it says so', async (url, mode, mark) => {
     const sw = worker()
     sw.server(async () => new Response('<html>Bad gateway</html>', { status: 502 }))
     expect(await sw.get(url, mode)).toEqual([502, '<html>Bad gateway</html>']) // nothing kept yet
@@ -38,10 +38,10 @@ describe('service worker', () => {
     expect(await sw.get(url, mode)).toEqual([200, 'good'])
     for (const [status, body] of [[502, '<html>Bad gateway</html>'], [503, '{"error":{"code":503}}'], [521, 'error code: 521']] as const) {
       sw.server(async () => new Response(body, { status }))
-      expect(await sw.get(url, mode)).toEqual([200, 'good'])
+      expect(await sw.get(url, mode)).toEqual([200, 'good', ...mark])
     }
     sw.server(async () => Promise.reject(new TypeError('network')))
-    expect(await sw.get(url, mode)).toEqual([200, 'good'])
+    expect(await sw.get(url, mode)).toEqual([200, 'good', ...mark])
   })
 
   it('the server’s own errors stay errors', async () => {
@@ -52,5 +52,15 @@ describe('service worker', () => {
       sw.server(async () => new Response(body, { status }))
       expect(await sw.get(DAY)).toEqual([status, body])
     }
+  })
+
+  it('a session that ended takes its days along', async () => {
+    const sw = worker()
+    sw.server(async () => new Response('good'))
+    await sw.get(DAY)
+    sw.server(async () => new Response('{"error":{"code":"unauthorized"}}', { status: 401 }))
+    await sw.get(DAY)
+    sw.server(async () => new Response('<html>Bad gateway</html>', { status: 502 }))
+    expect(await sw.get(DAY)).toEqual([502, '<html>Bad gateway</html>'])
   })
 })

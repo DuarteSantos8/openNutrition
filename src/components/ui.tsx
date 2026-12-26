@@ -449,9 +449,9 @@ export function errorText(e: unknown, t: ErrT, locale?: string): string {
   return locale === 'en' && e.message ? e.message : t('common.error')
 }
 
-/** `stale`: older data is still on screen, so being offline needs no box (the pill says it). */
+/** `stale`: older data is still on screen, so no connection and no server need no box (the pill says it). */
 export function ErrorBox({ error, onRetry, t, stale }: { error: ApiError; onRetry?: () => void; t: ErrT; stale?: boolean }) {
-  if (stale && error.offline) return null
+  if (stale && (error.offline || error.away)) return null
   return (
     <div className={'banner ' + (error.offline ? '' : 'bad')} role="alert">
       <Icon name={error.offline ? 'cloudSlash' : 'warning'} />

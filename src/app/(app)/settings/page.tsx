@@ -5,10 +5,11 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
-import { Header, Row, Section } from '@/components/ui'
+import { Header, Row, Section, toast } from '@/components/ui'
 import { LOCALES } from '@/i18n'
 import { pendingOps } from '@/lib/client/outbox'
-import { api, useApi } from '@/lib/client/api'
+import { api, ApiError, useApi } from '@/lib/client/api'
+import { forgetAccount } from '@/lib/client/forget'
 import type { Targets } from '@/lib/client/types'
 import type { MessageKey } from '@/i18n'
 import { SettingsLink } from './sections'
@@ -32,15 +33,13 @@ export default function SettingsPage() {
     if (waiting && !window.confirm(t('sync.logoutPending', { n: waiting }))) return
     // a setting tapped a moment ago is saved first
     await settingsSaved()
-    await api('/api/v1/auth/logout', { method: 'POST' }).catch(() => {})
-    // the next person on this phone must not see this account's days offline
     try {
-      const reg = await navigator.serviceWorker?.getRegistration()
-      reg?.active?.postMessage({ type: 'forget' })
-      for (const k of await caches.keys()) if (k.endsWith('-api')) await caches.delete(k)
-    } catch {
-      // no worker or no cache API: nothing cached to forget
+      await api('/api/v1/auth/logout', { method: 'POST' })
+    } catch (e) {
+      // the server did not hear it: this device would still be signed in once it is back
+      if (!(e instanceof ApiError && e.status === 401)) return toast(t('settings.signOutFailed'), true)
     }
+    await forgetAccount(true)
     // a full load: nothing of this account stays in memory, and no late request can send the
     // next sign-in back to this page
     window.location.replace('/login')

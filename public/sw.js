@@ -89,15 +89,26 @@ async function away(res) {
   return typeof data?.error?.code !== 'string'
 }
 
+/** The last copy, marked as one: the app says that it is not from now. */
+async function kept(cache, req) {
+  const hit = await cache.match(req)
+  if (!hit) return null
+  const headers = new Headers(hit.headers)
+  headers.set('x-kept-copy', '1')
+  return new Response(hit.body, { status: hit.status, headers })
+}
+
 async function networkFirst(req, cacheName, fallback) {
   const cache = await caches.open(cacheName)
   try {
     const res = await fetch(req)
     if (res.ok) cache.put(req, res.clone())
-    else if (await away(res)) return (await cache.match(req)) ?? res
+    // signed out: the next person here must not get this account's days
+    else if (res.status === 401) await caches.delete(cacheName)
+    else if (await away(res)) return (await kept(cache, req)) ?? res
     return res
   } catch {
-    const hit = await cache.match(req)
+    const hit = await kept(cache, req)
     if (hit) return hit
     if (fallback) return (await caches.match(fallback)) ?? Response.error()
     return new Response(JSON.stringify({ error: { code: 'offline', message: 'offline' } }), { status: 503, headers: { 'content-type': 'application/json' } })

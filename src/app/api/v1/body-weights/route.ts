@@ -11,8 +11,9 @@ export const GET = route(async (req) => {
 
 export const POST = route(async (req) => {
   const { db, user } = await withUser(req)
-  return once(req, db, user.id, async () => {
-    const row = await upsertWeight(db, user.id, await body(req, weightSchema))
+  const input = await body(req, weightSchema)
+  return once(req, db, user.id, async (db) => {
+    const row = await upsertWeight(db, user.id, input)
     return json({ item: { id: row.id, date: row.date, weightKg: row.weightKg, note: row.note } }, { status: 201 })
   })
 })

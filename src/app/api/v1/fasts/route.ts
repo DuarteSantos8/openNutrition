@@ -13,8 +13,8 @@ export const GET = route(async (req) => {
 /** Start a fast, now or up to seven days ago; with `endedAt` it is a past one. */
 export const POST = route(async (req) => {
   const { db, user } = await withUser(req)
-  return once(req, db, user.id, async () => {
-    const input = await body(req, startFastSchema)
+  const input = await body(req, startFastSchema)
+  return once(req, db, user.id, async (db) => {
     const r = await startFast(db, user, { ...input, startedAt: input.startedAt ?? madeAt(req) })
     return json({ fast: r.fast }, { status: r.created ? 201 : 200 })
   })
