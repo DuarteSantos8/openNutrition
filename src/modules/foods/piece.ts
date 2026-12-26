@@ -19,6 +19,7 @@ const WEIGHT_ONLY = /^\s*[\d.,]+\s*(?:g|gr|kg|ml|cl|dl|l|oz|lb)\.?\s*$/i
 const UNIT_WORD = /^(?:g|gr|grm|gramm?e?s?|gram[mo]i?s?|gramas?|kg|kilo\w*|ml|mlt|millilit\w*|mililit\w*|cl|dl|l|lit(?:er|re|ro)s?|litri|oz|ounces?|onces?|onzas?|oncia|onças?|fl|lbs?|pounds?|cups?|tbsp|tsp|tablespoons?|teaspoons?|tassen?|tasses?|tazz[ae]|tazas?|x[ií]caras?|chávenas?|el|tl|esslöffel|teelöffel|c|克|公克|千克|公斤|毫升|升|杯|汤匙|湯匙|茶匙)(?!\p{L})/iu
 const REFERENCE = /reference serving/i
 
+const PORTION = word('servings?|portion(?:en|s)?|helpings?|plates?|teller|assiettes?|porzion[ei]|piatt[oi]|raci[óo]n(?:es)?|porci[óo]n(?:es)?|platos?|por[çc](?:ão|ao|ões|oes)|pratos?')
 // a portion the person named: then it is that one or none. `soft` ones are also just a way to count
 // ("2 Stück Apfel"), and a `vessel` never holds a single berry
 const NAMED: { said: RegExp; label: RegExp; soft?: boolean; vessel?: boolean }[] = [
@@ -30,6 +31,7 @@ const NAMED: { said: RegExp; label: RegExp; soft?: boolean; vessel?: boolean }[]
   { said: word('bottles?|flaschen?|bouteilles?|bottigli[ae]|botellas?|garrafas?'), label: word('bottles?|flaschen?|bouteilles?|bottiglia|botella|garrafa') },
   { said: word('glass(?:es)?|gl(?:a|ä)s(?:er)?|mugs?|verres?|bicchier[ei]|vasos?|copas?|copos?|taças?'), label: word('glass|glas|mugs?|cup|verre|bicchiere|vaso|copa|copo|taça'), soft: true, vessel: true },
   { said: word('becher|tubs?|punnets?|pots?|barquettes?|vasett[oi]'), label: word('becher|tubs?|pots?|containers?|cup'), soft: true, vessel: true },
+  { said: PORTION, label: word('servings?|portions?|portionen') },
   { said: word('squares?|carr(?:é|e)s?|quadratin[oi]|quadradinhos?'), label: word('squares?|carré|pieces?') },
   { said: word('bunch(?:es)?|bund|maços?|bottes?|mazz[oi]|manojos?'), label: word('bunch|bund') },
   { said: word('handfuls?|handvoll|poignées?|manciat[ae]|puñados?|punhados?'), label: word('handful|handvoll') },
@@ -41,6 +43,8 @@ const NAMED: { said: RegExp; label: RegExp; soft?: boolean; vessel?: boolean }[]
   { said: word('bars?|riegel|barres?|barrett[ae]|barritas?'), label: word('bars?|riegel|barre|barretta|barrita'), soft: true },
 ]
 
+// one in the records is twice or a quarter of what people have on their plate
+const OTHER_SIZE = /^(?:fish, fish sticks|dumpling)(?!\p{L})/iu
 // comes apart into pieces nobody means by "one"
 const CUT_UP = /^(?:cauliflower|broccoli|celery|cabbage|lettuce|pineapple|melons?|watermelon|pumpkin|squash|fennel|leeks?)(?!\p{L})/iu
 
@@ -75,9 +79,10 @@ export function pieceOf<P extends Portion>(food: { name: string; source: string;
     const hit = best((s) => (said.label.test(s.label) && !word('fun size|sharing|king|mini(?:ature)?|cooked').test(s.label) ? holds(s.label, true) === 1 ? (/nfs/i.test(s.label) || MEDIUM.test(s.label) ? 0 : 1) : 2 : 99))
     if (hit) return hit
     // "fish sticks", "a chocolate bar": there the word is the food's own name
-    if (!said.soft && !said.said.test(food.name)) return null
+    if (!said.soft && !said.said.test(food.name) && (said.said !== PORTION || food.source === 'usda')) return null
   }
   const wants = LARGE.test(line) ? LARGE : SMALL.test(line) ? SMALL : MEDIUM.test(line) ? MEDIUM : null
+  if (food.source === 'usda' && !said && (OTHER_SIZE.test(food.name) || (/tortilla/i.test(line) && /^egg omelet/i.test(food.name)))) return null
   // someone's own food, or a product: its portions were put there on purpose, the first is the usual one
   if (food.source !== 'usda') return best((s) => (WEIGHT_ONLY.test(s.label) ? 5 : wants?.test(s.label) ? 0 : 1))
 

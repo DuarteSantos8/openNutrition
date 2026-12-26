@@ -185,9 +185,11 @@ const PIECE = new RegExp(`^(?:(?:${HOW}\\s+)?(slices?|scheiben?|tranches?|rebana
 // "a bottle of beer", "1 Glas Wein", "un verre de vin": what it comes in is not its name either. "glass noodles" are, so
 // English needs its "of"
 const VESSEL = /^(?:(?:glass(?:es)?|bottles?|cans?|bowls?|mugs?|handfuls?|heads?|bunch(?:es)?|scoops?|cloves?|bars?|packets?|bags?)\s+of\s+|(?:gl(?:a|ä)s(?:er)?|flaschen?|dosen?|schalen?|schüsseln?|becher|handvoll|kugeln?|riegel|zehen?)\s+|(?:verres?|bouteilles?|canettes?|boîtes?|bols?|poignées?|boules?|gousses?|bicchier[ei]|bottigli[ae]|lattin[ae]|ciotol[ae]|manciat[ae]|pallin[ae]|spicchi?o?|vasos?|copas?|botellas?|latas?|cuenco|puñados?|dientes?|copos?|garrafas?|tigelas?|punhados?|dentes?|taças?)(?:\s+(?:de|di|du)\s+|\s+d['’]\s*))(?=\S)/iu
+// "1 Portion Gulasch", "una ración de paella", "a plate of pasta": neither is that
+const PORTION = new RegExp(`^(?:${HOW}\\s+)?(?:(?:servings?|portions?|plates?|helpings?)\\s+of\\s+|(?:portion(?:en)?|teller)\\s+(?!(?:of|de|di|du)\\s|d['’])|(?:portions?|assiettes?|porzion[ei]|piatt[oi]|raci(?:ó|o)n(?:es)?|porci(?:ó|o)n(?:es)?|platos?|por(?:ç|c)(?:ão|ao|ões|oes)|pratos?)${OF})(?=\\S)`, 'iu')
 /** The same where the count takes a word anyway: "3 lát bánh mì", "3片面包", but 片 can also start a name. */
 const SLICE_CLASSIFIER = /^(?:lát\s+|片\s*(?=\S))/i
-const ONLY_COUNTED = /^(?:slices?|scheiben?|tranches?|fett[ae]|rebanadas?|fatias?|pieces?|st(?:ü|ue)cke?|morceaux?|pezz[oi]|piezas?|trozos?|peda(?:ç|c)os?|lát|miếng|片|个|個|块|塊)$/i
+const ONLY_COUNTED = /^(?:slices?|scheiben?|tranches?|fett[ae]|rebanadas?|fatias?|pieces?|st(?:ü|ue)cke?|morceaux?|pezz[oi]|piezas?|trozos?|peda(?:ç|c)os?|servings?|portion(?:en|s)?|helpings?|plates?|teller|assiettes?|porzion[ei]|piatt[oi]|raci[óo]n(?:es)?|porci[óo]n(?:es)?|platos?|por[çc](?:ão|ao|ões|oes)|pratos?|lát|miếng|片|个|個|块|塊)$/i
 /** "2 cups", "200 g", "3 slices": how much, but not of what. */
 export function onlyAmount(p: ParsedLine): boolean {
   return p.amount !== null && (!p.food || !!readUnit(p.food) || ONLY_COUNTED.test(p.food))
@@ -343,7 +345,7 @@ export function parseIngredientLine(line: string, locale?: string): ParsedLine {
   if (tin) s = unit ? s.slice(tin[0].length) : s
   // a word behind the unit too: "400 g can chickpeas"
   if (amount !== null) s = s.replace(unit ? /^(?:cans?|tins?|jars?)\s+(?:of\s+)?(?=\S)/i : BOUGHT, '')
-  if (amount !== null && !unit) s = s.replace(VESSEL, '')
+  if (amount !== null && !unit) s = s.replace(PORTION, '').replace(VESSEL, '')
   const piece = amount !== null && !unit ? PIECE.exec(s) : null
   if (piece) s = s.slice(piece[0].length)
   if (piece?.[1]) slices = true

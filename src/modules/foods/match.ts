@@ -4,7 +4,7 @@
 import type { Db } from '@/db'
 import { nutrientsFor } from '@/lib/nutrients/calc'
 import { isVolumeUnit, VOLUME_UNITS, type VolumeUnit } from '@/lib/nutrients/units'
-import { parseIngredientLine } from '@/lib/import/recipe'
+import { onlyAmount, parseIngredientLine } from '@/lib/import/recipe'
 import { basisFromSnapshot, snapshotFromFood } from '../diary/snapshot'
 import { foodDto, searchFoods, type Food, type SearchInput } from './service'
 import { pieceOf } from './piece'
@@ -13,7 +13,7 @@ import { searchKey } from './text'
 
 // On a plate these are cooked; "150 g rice" in a described meal is never 150 g of dry rice.
 const EATEN_COOKED = /\b(rice|reis|pasta|spaghetti|noodles?|nudeln|teigwaren|quinoa|couscous|bulgur|lentils?|linsen|beans|bohnen|potato(es)?|kartoffeln?|barley|millet|chickpeas?|kichererbsen)\b/i
-const NOT_BOILED = /\b(fries|chips|flour|bread|salad|mashed|brown)\b/i
+const NOT_BOILED = /\b(fries|chips|flour|bread|salad|mashed|brown|omelet|pudding|scalloped|soup|stew|dumpling)\b/i
 const SAYS_RAW = /(?<!\p{L})(raw|dry|dried|uncooked|roh|rohe|trocken|ungekocht|cru|crue?s|crus|crudo|crudi|cruda|crudos|crudas|crua|sec|secs|secos?|secas?|secchi|secco)(?!\p{L})/iu
 /** The same in every language: "150 g feijão" are cooked beans as well. */
 const eatenCooked = (food: string, locale?: string) => {
@@ -53,9 +53,17 @@ function weighed(food: Food, amount: number, unit: string): number | null {
 /** `plate`: the line describes food as eaten (describe your meal), not a recipe ingredient. `mine`: only the person's own foods. */
 export async function matchLine(db: Db, userId: string, line: string, opts: { plate?: boolean; locale?: string; mine?: boolean } = {}) {
   const p = parseIngredientLine(line, opts.locale)
+  // in a German recipe that is the dry rice, on a plate the pudding
+  const asked = p.food
+  if (!opts.plate && /^milchreis(?!\p{L})/iu.test(p.food)) p.food = 'Reis'
   // one Chinese character is a whole word (蛋, 饭, 茶); one Latin letter is not. The ranges are the
   // ones searchKey keeps, so a character it would fold away cannot trigger a one-character search.
   const find = async (q: string) => (q.length >= 2 || /[々㐀-䶿一-鿿豈-﫿]/.test(q) ? (await searchFoods(db, userId, { q, page: 1, pageSize: 1, complete: false, mine: opts.mine } as SearchInput, opts.locale)).items[0] : undefined)
+  // what a recipe weighs is dry
+  const pasta = opts.plate ? null : /^pasta(?: whole grain)?$/.exec(englishFor(searchKey(p.food), opts.locale)[0] ?? searchKey(p.food))
+  if (pasta) p.food = pasta[0] === 'pasta' ? 'pasta dry enriched' : 'pasta whole grain dry'
+  // the spirit, which the catalogue does not have, is no cherry
+  if (/^kirsch$/i.test(p.food) || onlyAmount(p)) return { line, query: asked, food: null, amount: null, unit: 'g' }
   const cookedFirst = opts.plate && eatenCooked(p.food, opts.locale) && !SAYS_RAW.test(line)
   const cooked = cookedFirst ? await find(`${p.food} cooked`) : undefined
   // without cooked rice in the catalogue, that finds a cooked steak
@@ -107,7 +115,7 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
     else if (piece && !(hit.basisUnit !== 'serving' && kcal > (p.amount > 1 ? 1200 : 3000)) && fits(`serving:${piece.serving.id}`, count)) [amount, unit] = [count, `serving:${piece.serving.id}`]
     else if (!p.unit && !p.slices && hit.basisUnit === 'serving' && hit.servings[0]) [amount, unit] = [p.amount, `serving:${hit.servings[0].id}`]
   }
-  return { line, query: p.food, food: hit ? foodDto(hit) : null, amount, unit }
+  return { line, query: asked, food: hit ? foodDto(hit) : null, amount, unit }
 }
 
 /** Whether a food has every word of what was typed, or of its translation: buckwheat flour is no stand-in for flour. */
@@ -132,6 +140,8 @@ function isMainly(hit: Food, query: string, locale?: string): boolean {
   const one = (w: string) => w.replace(/(es|s|n)$/, '')
   const words = (s: string) => s.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean).map(one)
   const first = new Set(words(hit.name.split(',')[0]))
+  // a plate of spaghetti is not the squash
+  if (first.has('squash') && /^spaghett/i.test(query) && !/squash|k(?:ü|ue)rbis|courge|zucca|calabaza|ab(?:ó|o)bora/i.test(query)) return false
   return words(query).some((w) => first.has(w)) || [...query.toLowerCase().split(/\s+/), searchKey(query), ...searchKey(query).split(' ')].some((w) => englishFor(w, locale).some((en) => words(en).every((x) => first.has(x))))
 }
 
