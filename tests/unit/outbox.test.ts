@@ -293,3 +293,47 @@ describe('a day or meal copied offline', () => {
     expect(pendingOps()).toHaveLength(0)
   })
 })
+
+describe('one write the server cannot save', () => {
+  const NAMES = ['bad', 'good', 'last']
+  const own500 = () => Response.json({ error: { code: 'internal', message: 'x' } }, { status: 500 })
+  async function run(answer: (path: string, body: { name?: string }) => Response, fill: () => void) {
+    const { flush } = await import('@/lib/client/outbox')
+    const seen: string[] = []
+    vi.stubGlobal('fetch', async (url: string, init: { method: string; body?: string }) => {
+      const body = init.body ? JSON.parse(init.body) : {}
+      seen.push(`${init.method} ${String(url).replace(/^.*\/api\/v1/, '')} ${body.name ?? ''}`.trim())
+      return answer(String(url), body)
+    })
+    fill()
+    await flush(true)
+    vi.unstubAllGlobals()
+    return seen
+  }
+  const add = (name: string, id: string = crypto.randomUUID()) => enqueue(op({ id, body: { name, date: '2026-05-01', mealSlot: 'lunch' } }))
+  const bad = (_: string, b: { name?: string }) => (b.name === 'bad' ? own500() : Response.json({ entry: { id: `real-${b.name}` } }, { status: 201 }))
+
+  it('stays in the queue and lets the others through', async () => {
+    const seen = await run(bad, () => NAMES.forEach((x) => add(x)))
+    expect(seen).toEqual(NAMES.map((x) => `POST /diary/entries ${x}`))
+    expect(pendingOps().map((o) => (o.body as { name: string }).name)).toEqual(['bad'])
+  })
+
+  it('nothing about the same entry overtakes it or is dropped, and no copy of a day is made without it', async () => {
+    await run(bad, () => add('bad', 'b')) // tried once: what follows can no longer be folded into it
+    const seen = await run(bad, () => {
+      enqueue(op({ id: 'dup', path: '/api/v1/diary/entries/pending:b/duplicate', body: {} }))
+      enqueue(op({ id: 'edit', method: 'PATCH', path: '/api/v1/diary/entries/pending:dup', body: { amount: 5 } }))
+      enqueue(op({ id: 'copy', path: '/api/v1/diary/copy', body: { fromDate: '2026-05-01', toDate: '2026-05-02' } }))
+      add('good', 'g')
+    })
+    expect(seen).toEqual(['POST /diary/entries bad', 'POST /diary/entries good'])
+    expect(pendingOps().map((o) => o.id)).toEqual(['b', 'dup', 'copy']) // the edit went into the waiting copy
+  })
+
+  it('a server that saves nothing at all is left alone after a few, and nothing is lost', async () => {
+    const seen = await run(own500, () => Array.from({ length: 20 }, (_, i) => add(`n${i}`)))
+    expect(seen.length).toBe(3)
+    expect(pendingOps().length).toBe(20)
+  })
+})

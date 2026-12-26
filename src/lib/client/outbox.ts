@@ -411,6 +411,19 @@ export function onOutbox(synced: () => void, failed: (label: string, message: st
   onFailed = failed
 }
 
+/** What a write is about, when a later write about the same thing must not overtake it. */
+const about = (o: Op) => (o.method === 'POST' && /\/(diary\/entries|intakes|log)$/.test(o.path) ? o.id : (/^\/api\/v1\/diary\/entries\/[^/]+/.exec(o.path)?.[0] ?? o.path))
+/** Has to wait for `s`, which the server could not save: it is about the same thing, or it copies what is in the diary. */
+const waitsFor = (o: Op, s: Op) => o.id === s.id || pendingTarget(o.path) === s.id || about(o) === about(s) || /^\/api\/v1\/diary\/(copy|autoplan)$/.test(o.path)
+/** The oldest write that nothing holds up. What waits for a stuck write holds up its own followers too. */
+function nextFree(stuck: Op[]): Op | undefined {
+  const held = [...stuck]
+  for (const o of ops) {
+    if (!held.some((s) => waitsFor(o, s))) return o
+    held.push(o)
+  }
+}
+
 /** Send what is waiting, oldest first. Stops at the first network problem and tries again later. */
 export async function flush(force = false): Promise<void> {
   if (syncing || !user) return
@@ -428,6 +441,8 @@ async function send(): Promise<void> {
   lastError = null
   publish()
   let sent = 0
+  // the server failed on these: they stay, and what has nothing to do with them goes on
+  const stuck: Op[] = []
   const later = () => {
     retryAt = Date.now() + backoff
     // try again on its own once the wait is over, not only on the next 20 s tick
@@ -442,8 +457,9 @@ async function send(): Promise<void> {
   try {
     for (;;) {
       load()
-      let op = ops[0]
-      if (!op) break
+      const next = nextFree(stuck)
+      if (!next) break
+      let op = next
       // a write about an entry that was sent meanwhile: use its real id, or drop it if it never made it
       const waiting = pendingTarget(op.path)
       if (waiting) {
@@ -484,6 +500,11 @@ async function send(): Promise<void> {
       if (res.status >= 500 || res.status === 429 || code === 'in_progress') {
         lastError = `HTTP ${res.status}`
         release(op.id)
+        // an error of openNutrition itself can be about this one write; when nothing gets through, it is not
+        if (res.status >= 500 && typeof code === 'string' && (sent > 0 || stuck.length < 2)) {
+          stuck.push(op)
+          continue
+        }
         later()
         return
       }
@@ -501,7 +522,8 @@ async function send(): Promise<void> {
       sent++
       save()
     }
-    backoff = 5000
+    if (stuck.length) later()
+    else backoff = 5000
   } finally {
     syncing = false
     publish()

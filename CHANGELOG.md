@@ -41,6 +41,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Fixed: if the server stopped in the very moment it saved an entry, sending it again could log it twice. An entry and the note that it has arrived are now saved together.
 - Fixed: after a session ran out, the next person to sign in on the same browser could see days of the account before while the server was not reachable.
 - Fixed: a wrong password when changing the password or deleting the account sent you to the sign-in page. Now it says that the password is not right. Deleting the account also removes the days kept on the device.
+- Fixed: one entry that your server could not save held up everything logged after it. Now the rest is sent, and that one is tried again.
 - Signing out without a connection to the server says that it did not work, instead of looking signed out.
 - When your server has a problem, the app says so instead of "Something went wrong", also at the start and in your own language.
 - Linking openGym says why it did not work (no https, no openGym at that address, an old code), and the message stays under the button. The code for the other direction is now called "Show food in openGym".
