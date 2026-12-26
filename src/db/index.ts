@@ -15,7 +15,8 @@ import * as schema from './schema'
 export type Db = PostgresJsDatabase<typeof schema>
 
 interface DbHandle {
-  db: Db
+  /** ask for it each time: after a lost connection it is a new one */
+  readonly db: Db
   close: () => Promise<void>
 }
 
@@ -40,16 +41,56 @@ export async function createDb(url: string, opts: { migrate?: boolean } = {}): P
     return { db, close: () => client.close() }
   }
 
-  const postgres = (await import('postgres')).default
-  const client = postgres(safeDatabaseUrl(url), { max: Number(process.env.DATABASE_POOL_MAX ?? 10), onnotice: () => {} })
-  const db = drizzlePostgres(client, { schema })
+  const pool = await openPool(safeDatabaseUrl(url))
   if (opts.migrate) {
     const { migrate } = await import('drizzle-orm/postgres-js/migrator')
-    await migrate(db, { migrationsFolder: MIGRATIONS })
+    await migrate(pool.db, { migrationsFolder: MIGRATIONS })
   } else {
-    await warnIfBehind(client)
+    await warnIfBehind(pool.client)
   }
-  return { db, close: () => client.end() }
+  return pool
+}
+
+/**
+ * The connections to a PostgreSQL server. When one is cut while something is being saved (the database restarts, a
+ * network drops), postgres.js may never answer that transaction and never give its place back: after a few of those
+ * the server answers nobody any more until it is restarted. So the next request gets new connections, and the old ones
+ * are closed once what still runs on them is done.
+ */
+async function openPool(url: string) {
+  const postgres = (await import('postgres')).default
+  function connect() {
+    let saving = 0
+    const client = postgres(url, {
+      max: Number(process.env.DATABASE_POOL_MAX ?? 10),
+      onnotice: () => {},
+      onclose: () => {
+        if (saving > 0) renew(client)
+      },
+    })
+    const begin = client.begin.bind(client) as (...a: unknown[]) => Promise<unknown>
+    client.begin = ((...a: unknown[]) => {
+      saving++
+      return begin(...a).finally(() => saving--)
+    }) as typeof client.begin
+    return { client, db: drizzlePostgres(client, { schema }) as Db }
+  }
+  let now = connect()
+  function renew(broken: typeof now.client) {
+    if (now.client !== broken) return
+    now = connect()
+    // what is still under way may ask it for more
+    setTimeout(() => void broken.end().catch(() => {}), 60_000).unref()
+  }
+  return {
+    get client() {
+      return now.client
+    },
+    get db() {
+      return now.db
+    },
+    close: () => now.client.end(),
+  }
 }
 
 /** How many migrations (by their folder time, as Drizzle orders them) come after the last one applied. */
