@@ -39,10 +39,15 @@ function round() {
   retry(paths)
 }
 
+const answered = new Set<() => void>()
+/** The account came back from the server, whoever asked for it. */
+export const onAccount = (cb: () => void) => (answered.add(cb), () => void answered.delete(cb))
+
 /** Every read reports here how it went. */
 export function readWent(path: string, well: boolean) {
   if (well) {
     lastGood = Date.now()
+    if (path === '/api/v1/me') answered.forEach((f) => f())
     old.delete(path)
     if (!old.size) {
       wait = SOON

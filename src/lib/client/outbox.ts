@@ -182,7 +182,9 @@ export function enqueue(op: Op): unknown {
   const waiting = pendingTarget(op.path)
   if (waiting) {
     const orig = ops.find((o) => o.id === waiting)
-    if (orig && !orig.sending && !orig.tried) {
+    // (a copy still to be made has only the server's entry to go by: a change to it, or a copy of it, comes after it)
+    const later = orig?.path.endsWith('/duplicate') && op.method !== 'DELETE'
+    if (orig && !orig.sending && !orig.tried && !later) {
       if (op.method === 'DELETE') ops = ops.filter((o) => o.id !== orig.id)
       else if (op.method === 'PATCH') {
         const b = op.body as { amount?: number; unit?: string; mealSlot?: string; date?: string; custom?: { name: string; nutrients: NutrientMap } }

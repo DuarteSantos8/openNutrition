@@ -9,7 +9,7 @@ import { loadLocale, translator, type T } from '@/i18n'
 import { useLocaleLost, useLocaleReady, useT } from '@/i18n/client'
 import { api, ApiError, askAhead, invalidate } from '@/lib/client/api'
 import { onOutbox, setOutboxUser } from '@/lib/client/outbox'
-import { isAway, subscribeAway } from '@/lib/client/serverAway'
+import { onAccount } from '@/lib/client/serverAway'
 import { errorText, toast } from './ui'
 import { setMealTimesUser } from '@/lib/client/mealTimes'
 import { makeFormat, setDayStart, todayPaths, type Fmt } from '@/lib/client/format'
@@ -171,7 +171,7 @@ function NotStarted({ error, retry }: { error: ApiError; retry: () => Promise<vo
   })
   const t = useT(last ?? browserLocale())
   // the server is asked again in the background: once it answers, the app opens by itself
-  useEffect(() => subscribeAway(() => void (!isAway() && retry())), [retry])
+  useEffect(() => onAccount(() => void retry()), [retry])
   if (IS_LOCAL && !error.offline) return <DiaryNotOpen t={t} />
   return (
     <div className="app">

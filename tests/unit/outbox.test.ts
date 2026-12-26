@@ -66,6 +66,14 @@ describe('offline outbox', () => {
     expect(overlay('/api/v1/diary/2026-05-02', other)).toBe(other)
   })
 
+  it('a copy of a waiting copy, and a change to one, come after it and not from the entry it was made of', () => {
+    enqueue(op({ id: 'c1', path: '/api/v1/diary/entries/oats/duplicate', body: {}, preview: { kind: 'duplicate', id: 'oats' } }))
+    enqueue(op({ id: 'c2', path: '/api/v1/diary/entries/pending:c1/duplicate', body: {}, preview: { kind: 'duplicate', id: 'pending:c1' } }))
+    enqueue(op({ id: 'e1', method: 'PATCH', path: '/api/v1/diary/entries/pending:c1', body: { amount: 200, unit: 'g' }, preview: { kind: 'patch', id: 'pending:c1' } as never }))
+    expect(pendingOps().map((o) => o.path)).toEqual(['/api/v1/diary/entries/oats/duplicate', '/api/v1/diary/entries/pending:c1/duplicate', '/api/v1/diary/entries/pending:c1'])
+    expect(view().meals[0].entries.length).toBe(3)
+  })
+
   it('a duplicate that is still waiting can be taken back', () => {
     const r = enqueue(op({ path: '/api/v1/diary/entries/oats/duplicate', body: {}, preview: { kind: 'duplicate', id: 'oats' } })) as { entry: { id: string } }
     expect(view().totals.food.totals.energy).toBe(600)

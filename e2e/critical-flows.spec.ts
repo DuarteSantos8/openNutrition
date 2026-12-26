@@ -402,11 +402,12 @@ test.describe('a server that is away', () => {
     await expect(pill).toHaveCount(0, { timeout: 25_000 })
   })
 
-  test('a server that is away at the start: the app opens by itself once it is back', async ({ page }) => {
+  for (const only of ['**/api/v1/**', '**/api/v1/me'])
+    test(`a server that is away at the start (${only}): the app opens by itself once it is back`, async ({ page }) => {
     expect((await page.request.post('/api/v1/auth/register', { data: { email: `late-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Late' } })).ok()).toBe(true)
     await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true, gettingStartedDone: true } } })
     let gone = true
-    await page.route('**/api/v1/**', (r) => (gone ? r.fulfill({ status: 502, contentType: 'text/html', body: '<html>Bad gateway</html>' }) : r.continue()))
+    await page.route(only, (r) => (gone ? r.fulfill({ status: 502, contentType: 'text/html', body: '<html>Bad gateway</html>' }) : r.continue()))
     await page.goto('/')
     await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
     await page.waitForTimeout(1000)
