@@ -21,6 +21,23 @@ flowchart TB
 
 You can switch later in Settings.
 
+### A server behind Cloudflare Access
+
+If your server sits behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/), the app
+signs in to it with a **service token** instead of the sign-in page:
+
+1. In Zero Trust, create a service token and note its Client ID and Client Secret.
+2. In the Access application for your server, add a policy with the **Service Auth** action that includes that
+   token. Leave strict service token authentication off: with it, Access gives no session, and the app needs one.
+3. In the app, choose **Connect to my server**, then **Cloudflare Access**, enter the two values and save. It is the
+   same sheet as in openGym's app; later you find it under **Connection settings**.
+
+The app sends the token to `/api/v1/health` of that address only, over https and without following redirects,
+and gets a normal Access session for the pages it then loads. It renews the session by itself: on every start,
+when you come back to the app after a while, and when Access asks for a sign-in. The token is kept in the
+phone's key store (Android Keystore, iOS Keychain), pages from the server cannot read the secret, and
+connecting to another server removes it. You still sign in to openNutrition itself as usual.
+
 ## Android
 
 | Way | Updates |

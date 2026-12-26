@@ -55,8 +55,8 @@ What does **not** work in the app (and why):
 - **Web push** (water, weigh-in, protein, weekly reminders) does not reach a web view. Supplement
   doses are local notifications (above); the other reminders stay a browser/PWA feature for now.
 - **Voice input** for "Describe your meal" (no Web Speech API in WKWebView); typing works.
-- **A sign-in proxy on another host** (Authelia, Cloudflare Access) opens in Safari, not in the app.
-  Put openNutrition behind its own sign-in, or a VPN.
+- **A sign-in proxy on another host** (Authelia) opens in Safari, not in the app. Put openNutrition behind
+  its own sign-in, or a VPN. Cloudflare Access works with a service token ([MOBILE.md](MOBILE.md)).
 
 ## Layout
 

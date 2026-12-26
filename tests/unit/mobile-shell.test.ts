@@ -1,7 +1,7 @@
 // The iPhone app's server picker (mobile/shell/server.ts): what counts as a server address and what
 // an openNutrition server answers.
 import { describe, expect, it } from 'vitest'
-import { classifyHealth, hostOf, isLocalHost, isOpenNutritionManifest, messages, normalizeServerUrl, PACK_KEYS, pickLocale } from '../../mobile/shell/server'
+import { classifyHealth, classifySignIn, hostOf, isAccessAnswer, isLocalHost, isOpenNutritionManifest, messages, normalizeServerUrl, PACK_KEYS, pickLocale } from '../../mobile/shell/server'
 
 describe('server address', () => {
   it('adds https:// to a domain and keeps only the origin', () => {
@@ -58,6 +58,31 @@ describe('what the server answers', () => {
     expect(isOpenNutritionManifest({ name: 'openNutrition', short_name: 'Nutrition' })).toBe(true)
     expect(isOpenNutritionManifest({ name: 'Something else' })).toBe(false)
     expect(isOpenNutritionManifest(null)).toBe(false)
+  })
+})
+
+describe('a server behind Cloudflare Access', () => {
+  it('knows when Access answered instead of the server', () => {
+    const own = 'https://food.example.org/api/v1/health'
+    expect(isAccessAnswer(200, 'https://me.cloudflareaccess.com/cdn-cgi/access/login/food.example.org', {}, '<html>')).toBe(true)
+    expect(isAccessAnswer(200, 'https://food.example.org/cdn-cgi/access/login', {}, '<html>')).toBe(true)
+    expect(isAccessAnswer(403, own, { 'Cf-Ray': '1-PER' }, '<html>')).toBe(true)
+    expect(isAccessAnswer(401, own, { 'WWW-Authenticate': 'Cloudflare-Access url="https://me.cloudflareaccess.com"' }, null)).toBe(true)
+    // the server behind Cloudflare, answering for itself
+    expect(isAccessAnswer(200, own, { 'cf-ray': '1-PER' }, { ok: true })).toBe(false)
+    expect(isAccessAnswer(401, own, { 'cf-ray': '1-PER' }, { error: { code: 'unauthenticated' } })).toBe(false)
+    expect(isAccessAnswer(403, own, { server: 'nginx' }, '<html>')).toBe(false)
+    expect(isAccessAnswer(200, 'https://cloudflareaccess.com.example.org/', null, null)).toBe(false)
+    expect(isAccessAnswer(0, undefined, undefined, undefined)).toBe(false)
+  })
+
+  it('reads what a sign-in with a service token came to', () => {
+    const health = { ok: true, app: 'openNutrition' }
+    expect(classifySignIn(200, health, true)).toBe('ok')
+    expect(classifySignIn(200, health, false)).toBe('nosession')
+    expect(classifySignIn(503, { ok: false }, true)).toBe('down')
+    expect(classifySignIn(200, '<html>', true)).toBe('other')
+    for (const status of [302, 401, 403]) expect(classifySignIn(status, '', false), String(status)).toBe('token')
   })
 })
 

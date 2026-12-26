@@ -3,6 +3,11 @@
 Newest first. Each release is a `## vX.Y.Z (YYYY-MM-DD)` section, and the release notes on GitHub are
 that section. Written for the people using the app: what changed for them, short.
 
+## Unreleased
+
+**New**
+- The phone apps work with a server behind Cloudflare Access: enter a service token under "Cloudflare Access", as in openGym, and the app signs in and stays signed in by itself. How: docs/MOBILE.md.
+
 ## v0.3.3 (2026-12-13)
 
 Mostly fixes from your reports, better starting targets after a long review from a lifter in Discord, and a few of your ideas. Thank you!

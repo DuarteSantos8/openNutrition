@@ -18,6 +18,7 @@
 		A084ECDBA7D38E1E42DFC39D /* Pods_App.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AF277DCFFFF123FFC6DF26C7 /* Pods_App.framework */; };
 		A1C0FFEE0000000000000011 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000001 /* MainViewController.swift */; };
 		A1C0FFEE0000000000000012 /* OnServerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000002 /* OnServerPlugin.swift */; };
+		A1C0FFEE00000000000000F2 /* AccessSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE00000000000000F1 /* AccessSession.swift */; };
 		A1C0FFEE0000000000000013 /* OnHealthPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000003 /* OnHealthPlugin.swift */; };
 		A1C0FFEE0000000000000042 /* OnRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000032 /* OnRouter.swift */; };
 		A1C0FFEE0000000000000041 /* OnFilesPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000031 /* OnFilesPlugin.swift */; };
@@ -41,6 +42,7 @@
 		FC68EB0AF532CFC21C3344DD /* Pods-App.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-App.debug.xcconfig"; path = "Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"; sourceTree = "<group>"; };
 		A1C0FFEE0000000000000001 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
 		A1C0FFEE0000000000000002 /* OnServerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnServerPlugin.swift; sourceTree = "<group>"; };
+		A1C0FFEE00000000000000F1 /* AccessSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessSession.swift; sourceTree = "<group>"; };
 		A1C0FFEE0000000000000003 /* OnHealthPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnHealthPlugin.swift; sourceTree = "<group>"; };
 		A1C0FFEE0000000000000032 /* OnRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnRouter.swift; sourceTree = "<group>"; };
 		A1C0FFEE0000000000000031 /* OnFilesPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnFilesPlugin.swift; sourceTree = "<group>"; };
@@ -93,6 +95,7 @@
 				9582B6842FE996800072D4E8 /* SceneDelegate.swift */,
 				A1C0FFEE0000000000000001 /* MainViewController.swift */,
 				A1C0FFEE0000000000000002 /* OnServerPlugin.swift */,
+				A1C0FFEE00000000000000F1 /* AccessSession.swift */,
 				A1C0FFEE0000000000000003 /* OnHealthPlugin.swift */,
 				A1C0FFEE0000000000000032 /* OnRouter.swift */,
 				A1C0FFEE0000000000000031 /* OnFilesPlugin.swift */,
@@ -240,6 +243,7 @@
 				9582B6852FE996820072D4E8 /* SceneDelegate.swift in Sources */,
 				A1C0FFEE0000000000000011 /* MainViewController.swift in Sources */,
 				A1C0FFEE0000000000000012 /* OnServerPlugin.swift in Sources */,
+				A1C0FFEE00000000000000F2 /* AccessSession.swift in Sources */,
 				A1C0FFEE0000000000000013 /* OnHealthPlugin.swift in Sources */,
 				A1C0FFEE0000000000000042 /* OnRouter.swift in Sources */,
 				A1C0FFEE0000000000000041 /* OnFilesPlugin.swift in Sources */,

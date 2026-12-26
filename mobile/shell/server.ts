@@ -4,8 +4,12 @@
 export type AddressError = 'empty' | 'invalid' | 'insecure' | 'credentials'
 export type AddressResult = { ok: true; url: string } | { ok: false; reason: AddressError }
 
-/** What a server answered: ours and up, ours with its database down, something else, or nothing. */
-export type Probe = 'ok' | 'down' | 'other' | 'unreachable'
+/**
+ * What a server answered: ours and up, ours with its database down, something else, or nothing.
+ * Behind Cloudflare Access: 'access' wants a service token, 'token' refused the one it got, and
+ * 'strict' took it but gives no session for it (Access's strict service token authentication).
+ */
+export type Probe = 'ok' | 'down' | 'other' | 'unreachable' | 'access' | 'token' | 'strict'
 
 const PRIVATE_V4 = [
   /^127\./,
@@ -75,6 +79,36 @@ export function isOpenNutritionManifest(body: unknown): boolean {
   return !!b && [b.name, b.short_name].some((v) => typeof v === 'string' && /opennutrition/i.test(v))
 }
 
+/**
+ * Did Cloudflare Access answer instead of the server? The same signs openGym's app goes by: the sign-in
+ * page it redirects to, or a 401 or 403 from Cloudflare that is not the server's own JSON answer.
+ */
+export function isAccessAnswer(status: number, url: unknown, headers: unknown, body: unknown): boolean {
+  try {
+    const u = new URL(String(url))
+    if (u.hostname.toLowerCase().endsWith('.cloudflareaccess.com') || u.pathname.startsWith('/cdn-cgi/access/')) return true
+  } catch { /* no address in the answer: the rest decides */ }
+  if (status !== 401 && status !== 403) return false
+  if (body && typeof body === 'object') return false
+  if (!headers || typeof headers !== 'object') return false
+  return Object.entries(headers as Record<string, unknown>).some(([k, v]) => {
+    const name = k.toLowerCase()
+    return name === 'cf-ray' || name === 'cf-access-domain' || (name === 'www-authenticate' && /cloudflareaccess/i.test(String(v)))
+  })
+}
+
+/**
+ * What a sign-in with a service token came to (OnServer.accessSignIn). 'nosession': the server
+ * answered, but no Access session came with it, so either there is no Access or it is strict.
+ */
+export function classifySignIn(status: number, body: unknown, signedIn: boolean): Probe | 'nosession' {
+  // Access answers for itself with a redirect to its sign-in or a refusal; openNutrition's health never does
+  if ((status >= 300 && status < 400) || status === 401 || status === 403) return 'token'
+  const kind = classifyHealth(status, body)
+  if (kind === 'legacy') return 'other'
+  return kind === 'ok' && !signedIn ? 'nosession' : kind
+}
+
 export const LOCALES = ['en', 'de', 'fr', 'it', 'es', 'pt', 'vi', 'zh-Hans', 'zh-Hant'] as const
 export type Locale = (typeof LOCALES)[number]
 
@@ -97,7 +131,7 @@ export function pickLocale(languages: readonly string[]): Locale {
 }
 
 const EN = {
-  title: 'Connect your server',
+  title: 'Connect to my server',
   lead: 'openNutrition keeps your diary on your own server. Enter its address to sign in.',
   label: 'Server address',
   placeholder: 'food.example.org',
@@ -115,7 +149,6 @@ const EN = {
   offlineLead: 'openNutrition could not reach {host}. Check your connection or VPN, then try again.',
   retry: 'Try again',
   change: 'Use another server',
-  or: 'or',
   local: 'Use on this phone only',
   localHint: 'No server and no account. Everything stays on this phone, and it works without internet. Other devices cannot see it. Meal photo analysis then needs your own AI key.',
   localOpening: 'Getting your phone ready…',
@@ -129,6 +162,17 @@ const EN = {
   found: '{host} is an openNutrition server.',
   localNote: 'Your diary stays on this phone, no server needed.',
   otherLabel: 'Another server',
+  how: 'How do you want to use openNutrition?',
+  settings: 'Connection settings',
+  save: 'Save',
+  remove: 'Remove',
+  accessHost: 'Sent only to {host}, never to another server.',
+  accessHint: 'Only if your server is behind Cloudflare Access: the service token this phone signs in with. Kept in this phone’s secure storage.',
+  'err.access': '{host} is behind Cloudflare Access. Enter its service token under Cloudflare Access.',
+  'err.token': 'Cloudflare Access did not accept the service token for {host}. Check both values and the Service Auth policy.',
+  'err.strict': 'Cloudflare Access took the token but gives the app no session. Turn off strict service token authentication for {host}.',
+  'err.accessPair': 'Enter both the Client ID and the Client Secret.',
+  'err.accessHttps': 'A service token only works with an https:// address.',
 } as const
 
 export type MessageKey = keyof typeof EN
@@ -137,7 +181,7 @@ type Pack = Record<MessageKey, string>
 const PACKS: Record<Locale, Pack> = {
   en: EN,
   de: {
-    title: 'Server verbinden',
+    title: 'Mit meinem Server verbinden',
     lead: 'openNutrition speichert dein Tagebuch auf deinem eigenen Server. Gib seine Adresse ein, um dich anzumelden.',
     label: 'Serveradresse',
     placeholder: 'essen.example.org',
@@ -155,7 +199,6 @@ const PACKS: Record<Locale, Pack> = {
     offlineLead: 'openNutrition hat {host} nicht erreicht. Prüf deine Verbindung oder dein VPN und versuch es nochmal.',
     retry: 'Nochmal versuchen',
     change: 'Anderen Server nehmen',
-    or: 'oder',
     local: 'Nur auf diesem Handy nutzen',
     localHint: 'Kein Server und kein Konto. Alles bleibt auf diesem Handy und läuft auch ohne Internet. Andere Geräte sehen es nicht. Die Foto-Analyse braucht dann deinen eigenen KI-Schlüssel.',
     localOpening: 'Dein Handy wird vorbereitet…',
@@ -169,9 +212,20 @@ const PACKS: Record<Locale, Pack> = {
     found: '{host} ist ein openNutrition-Server.',
     localNote: 'Dein Tagebuch bleibt auf diesem Handy, ohne Server.',
     otherLabel: 'Anderer Server',
+    how: 'Wie möchtest du openNutrition nutzen?',
+    settings: 'Verbindungseinstellungen',
+    save: 'Speichern',
+    remove: 'Entfernen',
+    accessHost: 'Geht nur an {host}, nie an einen anderen Server.',
+    accessHint: 'Nur nötig, wenn dein Server hinter Cloudflare Access steht: das Service-Token, mit dem sich dieses Handy anmeldet. Es liegt im sicheren Speicher des Handys.',
+    'err.access': '{host} liegt hinter Cloudflare Access. Trag das Service-Token unter Cloudflare Access ein.',
+    'err.token': 'Cloudflare Access hat das Service-Token für {host} nicht angenommen. Prüf beide Werte und die Service-Auth-Richtlinie.',
+    'err.strict': 'Cloudflare Access hat das Token angenommen, gibt der App aber keine Sitzung. Schalte die strikte Service-Token-Prüfung für {host} aus.',
+    'err.accessPair': 'Trag sowohl die Client-ID als auch das Client Secret ein.',
+    'err.accessHttps': 'Ein Service-Token geht nur mit einer https://-Adresse.',
   },
   fr: {
-    title: 'Connecte ton serveur',
+    title: 'Se connecter à mon serveur',
     lead: 'openNutrition garde ton journal sur ton propre serveur. Saisis son adresse pour te connecter.',
     label: 'Adresse du serveur',
     placeholder: 'repas.example.org',
@@ -189,7 +243,6 @@ const PACKS: Record<Locale, Pack> = {
     offlineLead: 'openNutrition n’a pas pu joindre {host}. Vérifie ta connexion ou ton VPN, puis réessaie.',
     retry: 'Réessayer',
     change: 'Utiliser un autre serveur',
-    or: 'ou',
     local: 'Utiliser sur ce téléphone seulement',
     localHint: 'Pas de serveur ni de compte. Tout reste sur ce téléphone et fonctionne sans Internet. Les autres appareils ne le voient pas. L’analyse des photos demande alors ta propre clé d’IA.',
     localOpening: 'Préparation de ton téléphone…',
@@ -203,9 +256,20 @@ const PACKS: Record<Locale, Pack> = {
     found: '{host} est un serveur openNutrition.',
     localNote: 'Ton journal reste sur ce téléphone, sans serveur.',
     otherLabel: 'Un autre serveur',
+    how: 'Comment veux-tu utiliser openNutrition ?',
+    settings: 'Réglages de connexion',
+    save: 'Enregistrer',
+    remove: 'Retirer',
+    accessHost: 'Envoyé uniquement à {host}, jamais à un autre serveur.',
+    accessHint: 'Uniquement si ton serveur est derrière Cloudflare Access : le jeton de service avec lequel ce téléphone se connecte. Il reste dans le stockage sécurisé du téléphone.',
+    'err.access': '{host} est derrière Cloudflare Access. Saisis son jeton de service sous Cloudflare Access.',
+    'err.token': 'Cloudflare Access a refusé le jeton de service pour {host}. Vérifie les deux valeurs et la règle Service Auth.',
+    'err.strict': 'Cloudflare Access a accepté le jeton mais ne donne pas de session à l’app. Désactive l’authentification stricte par jeton de service pour {host}.',
+    'err.accessPair': 'Saisis à la fois le Client ID et le Client Secret.',
+    'err.accessHttps': 'Un jeton de service ne marche qu’avec une adresse https://.',
   },
   it: {
-    title: 'Collega il tuo server',
+    title: 'Connettiti al mio server',
     lead: 'openNutrition tiene il tuo diario sul tuo server. Inserisci il suo indirizzo per accedere.',
     label: 'Indirizzo del server',
     placeholder: 'cibo.example.org',
@@ -223,7 +287,6 @@ const PACKS: Record<Locale, Pack> = {
     offlineLead: 'openNutrition non ha raggiunto {host}. Controlla la connessione o la VPN e riprova.',
     retry: 'Riprova',
     change: 'Usa un altro server',
-    or: 'oppure',
     local: 'Usa solo su questo telefono',
     localHint: 'Nessun server e nessun account. Tutto resta su questo telefono e funziona senza Internet. Gli altri dispositivi non lo vedono. L’analisi delle foto richiede allora una tua chiave IA.',
     localOpening: 'Preparazione del telefono…',
@@ -237,9 +300,20 @@ const PACKS: Record<Locale, Pack> = {
     found: '{host} è un server openNutrition.',
     localNote: 'Il tuo diario resta su questo telefono, senza server.',
     otherLabel: 'Un altro server',
+    how: 'Come vuoi usare openNutrition?',
+    settings: 'Impostazioni di connessione',
+    save: 'Salva',
+    remove: 'Rimuovi',
+    accessHost: 'Inviato solo a {host}, mai a un altro server.',
+    accessHint: 'Solo se il tuo server è dietro Cloudflare Access: il token di servizio con cui questo telefono accede. Resta nell’archivio sicuro del telefono.',
+    'err.access': '{host} è dietro Cloudflare Access. Inserisci il token di servizio in Cloudflare Access.',
+    'err.token': 'Cloudflare Access non ha accettato il token di servizio per {host}. Controlla i due valori e la regola Service Auth.',
+    'err.strict': 'Cloudflare Access ha accettato il token ma non dà una sessione all’app. Disattiva l’autenticazione rigorosa dei token di servizio per {host}.',
+    'err.accessPair': 'Inserisci sia il Client ID sia il Client Secret.',
+    'err.accessHttps': 'Un token di servizio funziona solo con un indirizzo https://.',
   },
   es: {
-    title: 'Conecta tu servidor',
+    title: 'Conectar a mi servidor',
     lead: 'openNutrition guarda tu diario en tu propio servidor. Escribe su dirección para iniciar sesión.',
     label: 'Dirección del servidor',
     placeholder: 'comida.example.org',
@@ -257,7 +331,6 @@ const PACKS: Record<Locale, Pack> = {
     offlineLead: 'openNutrition no pudo llegar a {host}. Revisa tu conexión o VPN y prueba otra vez.',
     retry: 'Reintentar',
     change: 'Usar otro servidor',
-    or: 'o',
     local: 'Usar solo en este teléfono',
     localHint: 'Sin servidor y sin cuenta. Todo se queda en este teléfono y funciona sin Internet. Otros dispositivos no lo ven. El análisis de fotos necesita entonces tu propia clave de IA.',
     localOpening: 'Preparando tu teléfono…',
@@ -271,9 +344,20 @@ const PACKS: Record<Locale, Pack> = {
     found: '{host} es un servidor openNutrition.',
     localNote: 'Tu diario se queda en este teléfono, sin servidor.',
     otherLabel: 'Otro servidor',
+    how: '¿Cómo quieres usar openNutrition?',
+    settings: 'Ajustes de conexión',
+    save: 'Guardar',
+    remove: 'Quitar',
+    accessHost: 'Solo se envía a {host}, nunca a otro servidor.',
+    accessHint: 'Solo si tu servidor está detrás de Cloudflare Access: el token de servicio con el que este teléfono inicia sesión. Se guarda en el almacenamiento seguro del teléfono.',
+    'err.access': '{host} está detrás de Cloudflare Access. Introduce su token de servicio en Cloudflare Access.',
+    'err.token': 'Cloudflare Access no aceptó el token de servicio para {host}. Revisa los dos valores y la política Service Auth.',
+    'err.strict': 'Cloudflare Access aceptó el token, pero no da una sesión a la app. Desactiva la autenticación estricta con token de servicio para {host}.',
+    'err.accessPair': 'Introduce tanto el Client ID como el Client Secret.',
+    'err.accessHttps': 'Un token de servicio solo funciona con una dirección https://.',
   },
   pt: {
-    title: 'Liga o teu servidor',
+    title: 'Ligar ao meu servidor',
     lead: 'O openNutrition guarda o teu diário no teu próprio servidor. Escreve o endereço dele para entrar.',
     label: 'Endereço do servidor',
     placeholder: 'comida.example.org',
@@ -291,7 +375,6 @@ const PACKS: Record<Locale, Pack> = {
     offlineLead: 'O openNutrition não chegou a {host}. Confirma a ligação ou a VPN e tenta outra vez.',
     retry: 'Tentar outra vez',
     change: 'Usar outro servidor',
-    or: 'ou',
     local: 'Usar só neste telefone',
     localHint: 'Sem servidor e sem conta. Tudo fica neste telefone e funciona sem Internet. Outros dispositivos não o veem. A análise de fotos precisa então da tua própria chave de IA.',
     localOpening: 'A preparar o teu telefone…',
@@ -305,9 +388,20 @@ const PACKS: Record<Locale, Pack> = {
     found: '{host} é um servidor openNutrition.',
     localNote: 'O teu diário fica neste telefone, sem servidor.',
     otherLabel: 'Outro servidor',
+    how: 'Como queres usar o openNutrition?',
+    settings: 'Definições de ligação',
+    save: 'Guardar',
+    remove: 'Remover',
+    accessHost: 'Enviado só para {host}, nunca para outro servidor.',
+    accessHint: 'Só se o teu servidor estiver atrás do Cloudflare Access: o token de serviço com que este telefone entra. Fica guardado no armazenamento seguro do telefone.',
+    'err.access': '{host} está atrás do Cloudflare Access. Introduz o token de serviço em Cloudflare Access.',
+    'err.token': 'O Cloudflare Access não aceitou o token de serviço para {host}. Confirma os dois valores e a política Service Auth.',
+    'err.strict': 'O Cloudflare Access aceitou o token, mas não dá uma sessão à app. Desliga a autenticação estrita por token de serviço para {host}.',
+    'err.accessPair': 'Introduz o Client ID e o Client Secret.',
+    'err.accessHttps': 'Um token de serviço só funciona com um endereço https://.',
   },
   vi: {
-    title: 'Kết nối máy chủ của bạn',
+    title: 'Kết nối với máy chủ của tôi',
     lead: 'openNutrition lưu nhật ký của bạn trên máy chủ của chính bạn. Nhập địa chỉ máy chủ để đăng nhập.',
     label: 'Địa chỉ máy chủ',
     placeholder: 'dinhduong.example.org',
@@ -325,7 +419,6 @@ const PACKS: Record<Locale, Pack> = {
     offlineLead: 'openNutrition không kết nối được tới {host}. Kiểm tra mạng hoặc VPN rồi thử lại.',
     retry: 'Thử lại',
     change: 'Dùng máy chủ khác',
-    or: 'hoặc',
     local: 'Chỉ dùng trên điện thoại này',
     localHint: 'Không cần máy chủ, không cần tài khoản. Mọi thứ nằm trên điện thoại này và chạy được khi không có Internet. Thiết bị khác sẽ không thấy. Khi đó phân tích ảnh cần khóa AI của riêng bạn.',
     localOpening: 'Đang chuẩn bị điện thoại của bạn…',
@@ -339,9 +432,20 @@ const PACKS: Record<Locale, Pack> = {
     found: '{host} là một máy chủ openNutrition.',
     localNote: 'Nhật ký của bạn nằm trên điện thoại này, không cần máy chủ.',
     otherLabel: 'Máy chủ khác',
+    how: 'Bạn muốn sử dụng openNutrition như thế nào?',
+    settings: 'Cài đặt kết nối',
+    save: 'Lưu',
+    remove: 'Xóa',
+    accessHost: 'Chỉ gửi đến {host}, tuyệt đối không gửi đến máy chủ khác.',
+    accessHint: 'Chỉ áp dụng nếu máy chủ nằm sau Cloudflare Access: service token mà điện thoại này dùng để đăng nhập. Được lưu an toàn trong bộ nhớ thiết bị.',
+    'err.access': '{host} nằm sau Cloudflare Access. Nhập service token trong mục Cloudflare Access.',
+    'err.token': 'Cloudflare Access không chấp nhận service token cho {host}. Kiểm tra cả hai giá trị và chính sách Service Auth.',
+    'err.strict': 'Cloudflare Access đã nhận token nhưng không cấp phiên cho ứng dụng. Hãy tắt xác thực service token nghiêm ngặt cho {host}.',
+    'err.accessPair': 'Nhập cả Client ID và Client Secret.',
+    'err.accessHttps': 'Service token chỉ dùng được với địa chỉ https://.',
   },
   'zh-Hans': {
-    title: '连接你的服务器',
+    title: '连接到我的服务器',
     lead: 'openNutrition 把你的日记保存在你自己的服务器上。输入服务器地址即可登录。',
     label: '服务器地址',
     placeholder: 'yingyang.example.org',
@@ -359,7 +463,6 @@ const PACKS: Record<Locale, Pack> = {
     offlineLead: 'openNutrition 连不上 {host}。请检查网络或 VPN 后重试。',
     retry: '重试',
     change: '换一个服务器',
-    or: '或',
     local: '只在这台手机上使用',
     localHint: '不需要服务器，也不需要账户。一切数据都留在这台手机上，没有网络也能用。其他设备看不到它。此时照片分析需要你自己的 AI 密钥。',
     localOpening: '正在准备你的手机…',
@@ -373,9 +476,20 @@ const PACKS: Record<Locale, Pack> = {
     found: '{host} 是 openNutrition 服务器。',
     localNote: '你的日记留在这台手机上，不需要服务器。',
     otherLabel: '另一个服务器',
+    how: '你想如何使用 openNutrition？',
+    settings: '连接设置',
+    save: '保存',
+    remove: '移除',
+    accessHost: '只发送到 {host}，绝不会发给其他服务器。',
+    accessHint: '仅当你的服务器位于 Cloudflare Access 之后才需要：这台手机用来登录的服务令牌。保存在这台手机的安全存储中。',
+    'err.access': '{host} 位于 Cloudflare Access 之后。请在“Cloudflare Access”中填写服务令牌。',
+    'err.token': 'Cloudflare Access 没有接受 {host} 的服务令牌。请检查这两个值和 Service Auth 策略。',
+    'err.strict': 'Cloudflare Access 接受了令牌，但没有给应用会话。请为 {host} 关闭严格的服务令牌验证。',
+    'err.accessPair': '请同时填写 Client ID 和 Client Secret。',
+    'err.accessHttps': '服务令牌只能用于 https:// 地址。',
   },
   'zh-Hant': {
-    title: '連線到你的伺服器',
+    title: '連線至我的伺服器',
     lead: 'openNutrition 把你的飲食日記存在你自己的伺服器上。輸入伺服器網址來登入。',
     label: '伺服器網址',
     placeholder: 'food.example.org',
@@ -393,7 +507,6 @@ const PACKS: Record<Locale, Pack> = {
     offlineLead: 'openNutrition 連不到 {host}。請檢查網路或 VPN，再試一次。',
     retry: '再試一次',
     change: '改用其他伺服器',
-    or: '或',
     local: '只在這支手機上使用',
     localHint: '不需要伺服器，也不需要帳號。所有資料都留在這支手機上，沒有網路也能用，其他裝置看不到。這時餐點照片分析需要你自己的 AI 金鑰。',
     localOpening: '正在準備你的手機…',
@@ -407,6 +520,17 @@ const PACKS: Record<Locale, Pack> = {
     found: '{host} 是 openNutrition 伺服器。',
     localNote: '你的飲食日記留在這支手機上，不需要伺服器。',
     otherLabel: '其他伺服器',
+    how: '你想如何使用 openNutrition？',
+    settings: '連線設定',
+    save: '儲存',
+    remove: '移除',
+    accessHost: '只會傳送到 {host}，絕不會傳給其他伺服器。',
+    accessHint: '僅當你的伺服器位於 Cloudflare Access 之後才需要：這支手機用來登入的服務權杖。儲存在這支手機的安全儲存空間中。',
+    'err.access': '{host} 位於 Cloudflare Access 之後。請在「Cloudflare Access」中填寫服務權杖。',
+    'err.token': 'Cloudflare Access 沒有接受 {host} 的服務權杖。請檢查這兩個值和 Service Auth 政策。',
+    'err.strict': 'Cloudflare Access 接受了權杖，但沒有給 App 工作階段。請為 {host} 關閉嚴格的服務權杖驗證。',
+    'err.accessPair': '請同時填寫 Client ID 與 Client Secret。',
+    'err.accessHttps': '服務權杖只能用於 https:// 網址。',
   },
 }
 
