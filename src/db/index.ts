@@ -54,33 +54,69 @@ export async function createDb(url: string, opts: { migrate?: boolean } = {}): P
 /**
  * The connections to a PostgreSQL server. When one is cut while something is being saved (the database restarts, a
  * network drops), postgres.js may never answer that transaction and never give its place back: after a few of those
- * the server answers nobody any more until it is restarted. So the next request gets new connections, and the old ones
- * are closed once what still runs on them is done.
+ * the server answers nobody any more until it is restarted. So the next request gets new connections at once. The old
+ * ones come back when everything that was being saved went through (the database only had no room for one more), and
+ * are closed otherwise.
  */
 async function openPool(url: string) {
   const postgres = (await import('postgres')).default
-  function connect() {
-    let saving = 0
+  interface Pool {
+    client: ReturnType<typeof postgres>
+    db: Db
+    saving: number
+    failedAt: number
+    watched: boolean
+    done: boolean
+  }
+  const live = new Set<Pool>()
+  function connect(): Pool {
     const client = postgres(url, {
       max: Number(process.env.DATABASE_POOL_MAX ?? 10),
       onnotice: () => {},
       onclose: () => {
-        if (saving > 0) renew(client)
+        if (pool.saving > 0) replace(pool)
       },
     })
     const begin = client.begin.bind(client) as (...a: unknown[]) => Promise<unknown>
-    client.begin = ((...a: unknown[]) => {
-      saving++
-      return begin(...a).finally(() => saving--)
+    client.begin = (async (...a: unknown[]) => {
+      pool.saving++
+      try {
+        return await begin(...a)
+      } catch (e) {
+        // 53…: no room for another connection, nothing was cut
+        if (!String((e as { code?: unknown } | null)?.code).startsWith('53')) pool.failedAt = Date.now()
+        throw e
+      } finally {
+        pool.saving--
+      }
     }) as typeof client.begin
-    return { client, db: drizzlePostgres(client, { schema }) as Db }
+    const pool: Pool = { client, db: drizzlePostgres(client, { schema }) as Db, saving: 0, failedAt: 0, watched: false, done: false }
+    live.add(pool)
+    return pool
   }
   let now = connect()
-  function renew(broken: typeof now.client) {
-    if (now.client !== broken) return
-    now = connect()
-    // what is still under way may ask it for more
-    setTimeout(() => void broken.end().catch(() => {}), 60_000).unref()
+  function replace(pool: Pool) {
+    if (pool.watched || pool.done) return
+    pool.watched = true
+    if (now === pool) now = connect()
+    const from = Date.now()
+    const look = setInterval(() => {
+      const failed = pool.failedAt > from - 1000
+      if (!pool.done && !failed && pool.saving > 0 && Date.now() < from + 60_000) return
+      clearInterval(look)
+      pool.watched = false
+      if (pool.done) return
+      if (failed || pool.saving > 0) return retire(pool)
+      const spare = now
+      now = pool
+      if (spare !== pool) retire(spare)
+    }, 100)
+    look.unref()
+  }
+  function retire(pool: Pool) {
+    pool.done = true
+    // a minute for work that still asks it for more, another for what runs; what has no answer by then gets an error
+    setTimeout(() => void pool.client.end({ timeout: 60 }).catch(() => {}).finally(() => live.delete(pool)), 60_000).unref()
   }
   return {
     get client() {
@@ -89,7 +125,7 @@ async function openPool(url: string) {
     get db() {
       return now.db
     },
-    close: () => now.client.end(),
+    close: async () => void (await Promise.all([...live].map((p) => p.client.end({ timeout: 10 }).catch(() => {})))),
   }
 }
 

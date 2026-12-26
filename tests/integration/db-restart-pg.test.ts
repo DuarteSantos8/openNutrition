@@ -3,7 +3,7 @@
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { freshDb } from '../helpers'
-import { getDb } from '@/db'
+import { createDb, getDb } from '@/db'
 
 const server = process.env.TEST_PG_URL
 let h: Awaited<ReturnType<typeof freshDb>>
@@ -36,5 +36,26 @@ it.skipIf(!server)('answers right away after thirty lost connections in the midd
   // nothing half saved
   const rows = (await (await getDb()).execute(sql`select a, count(*)::int as n from cut_test group by a`)) as unknown as { n: number }[]
   expect(rows.every((r) => r.n % 5 === 0)).toBe(true)
+  await admin.end()
+}, 60_000)
+
+it.skipIf(!server)('a server with few connections: some saves are refused, the next ones work', async () => {
+  const postgres = (await import('postgres')).default
+  const [{ name }] = (await (await getDb()).execute(sql`select current_database() as name`)) as unknown as { name: string }[]
+  const admin = postgres(`${server}/${name}`, { max: 1, onnotice: () => {} })
+  await admin.unsafe('create table few_test (a int)')
+  await admin.unsafe('drop role if exists on_few')
+  await admin.unsafe('create role on_few login connection limit 8')
+  await admin.unsafe('grant all on few_test to on_few')
+  const few = await createDb(`${server!.replace(/\/\/[^@]*@/, '//on_few@')}/${name}`)
+  const save = (n: number) => Promise.all(Array.from({ length: n }, () => few.db.transaction((tx) => tx.execute(sql`insert into few_test values (1)`)).then(() => true, () => false)))
+  expect(await save(12)).toContain(true)
+  for (let i = 0; i < 6; i++) {
+    await new Promise((r) => setTimeout(r, 400))
+    expect(await save(4)).toEqual([true, true, true, true])
+  }
+  await few.close()
+  await admin.unsafe('drop owned by on_few')
+  await admin.unsafe('drop role on_few')
   await admin.end()
 }, 60_000)
