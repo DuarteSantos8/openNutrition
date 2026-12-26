@@ -316,7 +316,7 @@ export default function TodayPage() {
         <div className="sec-t">
           <span className="h-ic"><Icon name="utensils" />{t('dash.meals')}</span>
           {day.data && day.data.meals.every((m) => m.entries.length === 0) && prevMeals > 0 && !foodWaiting(date) && (
-            <button className="btn plain xs" onClick={() => copyFrom(addDays(date, -1))}>
+            <button className="btn plain xs" onClick={() => !foodWaiting(date) && copyFrom(addDays(date, -1))}>
               <Icon name="repeat" /> {t(date === today ? 'meal.repeatYesterday' : 'meal.likeDayBefore')}
             </button>
           )}
@@ -381,7 +381,7 @@ export default function TodayPage() {
               if (!was?.entries.length || foodWaiting(date, m.id)) return null
               const names = was.entries.map((e) => shortName(e.name)).slice(0, 2).join(', ') + (was.entries.length > 2 ? ` +${was.entries.length - 2}` : '')
               return (
-                <button className="lrow tap meal-again" onClick={() => copyFrom(addDays(date, -1), m.id, m.id)}>
+                <button className="lrow tap meal-again" onClick={() => !foodWaiting(date, m.id) && copyFrom(addDays(date, -1), m.id, m.id)}>
                   <span className="meal-again-i" aria-hidden="true"><Icon name="repeat" /></span>
                   <span className="lrow-m">
                     <span className="lrow-t">{t(date === today ? 'meal.likeYesterday' : 'meal.likeDayBefore')}</span>

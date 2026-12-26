@@ -877,7 +877,7 @@ const it: Record<MessageKey, string> = {
   'settings.tokensHint': 'I token permettono a un\'altra app di leggere i tuoi dati. Ognuno vede solo quello che hai scelto.',
   'settings.tokenScopes': 'Cosa può leggere',
   'settings.scopeSummary': 'Totali giornalieri',
-  'settings.scopeSummarySub': 'Calorie, macro, fibre, peso e timer del digiuno. Nessun alimento.',
+  'settings.scopeSummarySub': 'Calorie, macro, fibre, acqua, peso e timer del digiuno. Nessun alimento.',
   'settings.scopeCoach': 'Vista coach',
   'settings.scopeCoachSub': 'Totali più gli alimenti mangiati, note del giorno, peso, misure e check-in. Solo lettura.',
   'pair.row': 'Collega openGym',

@@ -865,7 +865,7 @@ const zhHant: Record<MessageKey, string> = {
   'settings.tokensHint': '權杖可讓其他 App 讀取你的資料。每個權杖只看得到你為它選擇的內容。',
   'settings.tokenScopes': '可讀取的內容',
   'settings.scopeSummary': '每日總量',
-  'settings.scopeSummarySub': '熱量、三大營養素、膳食纖維、體重與斷食計時。不含具體食物。',
+  'settings.scopeSummarySub': '熱量、三大營養素、膳食纖維、飲水、體重與斷食計時。不含具體食物。',
   'settings.scopeCoach': '教練檢視',
   'settings.scopeCoachSub': '總量，外加你吃過的食物、每日備註、體重、身體圍度與打卡紀錄。唯讀。',
   'pair.row': '連結 openGym',

@@ -321,3 +321,22 @@ test('who skips the targets gets none, whatever was answered before', async ({ p
   expect((await get(page, '/api/v1/me/targets')).current).toBeNull()
   expect((await get(page, `/api/v1/body-weights?from=${day()}&to=${day()}`)).items[0].weightKg).toBe(66)
 })
+
+test('with the largest text on a narrow phone a typed barcode and the save button stay readable', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.addInitScript(() => localStorage.setItem('on-display', JSON.stringify({ text: 'largest', motion: 'auto' })))
+  expect((await page.request.post('/api/v1/auth/register', { data: { email: `large-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Large' } })).ok()).toBe(true)
+  await page.request.patch('/api/v1/me', { data: { locale: 'de', settings: { onboarded: true, gettingStartedDone: true } } })
+  await page.goto('/scan')
+  const code = page.locator('form input[inputmode=numeric]')
+  await code.fill('7610000000000')
+  expect(await code.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+  const food = (await (await page.request.get('/api/v1/foods?q=banana')).json()).items[0]
+  const d = new Date().toLocaleDateString('sv')
+  await page.request.post('/api/v1/diary/entries', { data: { date: d, mealSlot: 'lunch', foodId: food.id, amount: 150, unit: 'g' } })
+  await page.goto('/')
+  await page.locator('section[aria-label="Mittagessen"]').getByText(/banana/i).first().click()
+  const kcal = page.getByRole('dialog').getByRole('button', { name: /Speichern ·/ }).locator('span').last()
+  expect(await kcal.evaluate((el) => el.getClientRects().length)).toBe(1)
+  expect(await kcal.evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).fontSize))).toBeLessThan(2)
+})

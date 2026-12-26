@@ -880,7 +880,7 @@ const zh: Record<MessageKey, string> = {
   'settings.tokensHint': '令牌允许其他应用读取你的数据。每个令牌只能看到你为它选择的内容。',
   'settings.tokenScopes': '可读取的内容',
   'settings.scopeSummary': '每日总计',
-  'settings.scopeSummarySub': '热量、宏量营养素、膳食纤维、体重和断食计时。不含具体食物。',
+  'settings.scopeSummarySub': '热量、宏量营养素、膳食纤维、饮水、体重和断食计时。不含具体食物。',
   'settings.scopeCoach': '教练视图',
   'settings.scopeCoachSub': '总计，外加你吃过的食物、每日备注、体重、身体围度和打卡记录。只读。',
   'pair.row': '连接 openGym',

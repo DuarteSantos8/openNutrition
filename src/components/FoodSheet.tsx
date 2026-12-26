@@ -542,7 +542,7 @@ function FoodForm({ onClose, leave, food, date, meal, entry, sourceKind = 'searc
       <div className="sheet-foot">
         <button className="btn primary" data-tour="food-log" onClick={submit} disabled={busy || !amount || !result?.ok}>
           {busy ? t('common.loading') : entry ? t('common.save') : t('food.log')}
-          {!busy && energy !== undefined && <span className="opacity-70 font-medium">· {fmt.energy(energy)}</span>}
+          {!busy && energy !== undefined && <span className="opacity-70 font-medium whitespace-nowrap">· {fmt.energy(energy)}</span>}
         </button>
         {/* what is changed here and not saved yet would get lost */}
         {entry?.recipeId && !entry.pending && amount === entry.amount && unit === entry.unit && mealSlot === entry.mealSlot && day === entry.date && estimated === entry.estimated && (

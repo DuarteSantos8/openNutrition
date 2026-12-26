@@ -79,13 +79,13 @@ export default function ScanPage() {
       <BarcodeScanner onDetected={lookup} paused={paused} rearm={rearm} />
 
       <form
-        className="flex gap-2 mb-4"
+        className="flex flex-wrap gap-2 mb-4"
         onSubmit={(e) => {
           e.preventDefault()
           if (manual.trim()) void lookup(manual.trim())
         }}
       >
-        <input className="field" inputMode="numeric" autoComplete="off" placeholder={t('scan.manual')} aria-label={t('scan.manual')} value={manual} onChange={(e) => setManual(e.target.value.replace(/[^\d\s]/g, ''))} />
+        <input className="field flex-[1_1_11rem] !w-auto min-w-0" inputMode="numeric" autoComplete="off" placeholder={t('scan.manual')} aria-label={t('scan.manual')} value={manual} onChange={(e) => setManual(e.target.value.replace(/[^\d\s]/g, ''))} />
         <button className="btn tinted sm !w-auto shrink-0 whitespace-nowrap px-4" disabled={!manual.trim() || state.kind === 'looking'}>{t('scan.lookup')}</button>
       </form>
 

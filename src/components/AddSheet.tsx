@@ -17,6 +17,8 @@ import { foodWaiting } from '@/lib/client/outbox'
 import { usualMeal } from '@/lib/client/mealTimes'
 import { forMeal, mergeRecent } from '@/lib/client/recent'
 import { addDays, dayOf, localISO, PLAN_DAYS, relDay } from '@/lib/client/format'
+import { shortName } from '@/lib/client/foodName'
+import { isLogged, plannedOn } from '@/lib/mealPlan'
 import { mealIcon } from '@/lib/client/icons'
 import type { Food, StackItem, Totals } from '@/lib/client/types'
 
@@ -68,12 +70,17 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
   const ready = open || soon
   const stack = useApi<{ items: StackItem[] }>(open ? `/api/v1/stack?date=${d}` : null)
   const recent = useApi<{ items: Food[]; recipes?: RecipeDto[] }>(ready ? '/api/v1/foods/recent' : null)
-  const again = recent.data ? forMeal(mergeRecent(recent.data.items, recent.data.recipes ?? []), m, (ms) => d === localISO() && dayOf(new Date(ms)) === d).slice(0, 4) : []
+  const again = recent.data ? forMeal(mergeRecent(recent.data.items, recent.data.recipes ?? []), m, (ms, days) => d === localISO() && (days ? days.includes(d) : dayOf(new Date(ms)) === d)).slice(0, 4) : []
   const saved = useApi<{ items: { id: string; name: string; items: unknown[]; totals: Totals }[] }>(ready ? '/api/v1/saved-meals' : null)
-  const prev = useApi<{ meals: { entries: unknown[] }[] }>(open ? `/api/v1/diary/${addDays(d, -1)}` : null)
+  const prev = useApi<{ meals: { id: string; entries: { name: string }[]; subtotal: Totals }[] }>(open ? `/api/v1/diary/${addDays(d, -1)}` : null)
   // copying the day before onto a day that has food would put breakfast there twice
-  const day = useApi<{ meals: { entries: unknown[] }[] }>(open ? `/api/v1/diary/${d}` : null)
+  const day = useApi<{ meals: { id: string; entries: { savedMealId?: string | null; mealSlot: string }[] }[] }>(open ? `/api/v1/diary/${d}` : null)
   // (without a connection a day that was never opened has no answer: nothing was logged on this device then)
+  const emptyMeal = (day.data ? !day.data.meals.find((x) => x.id === m)?.entries.length : !!day.error?.offline) && !foodWaiting(d, m)
+  // the chosen meal as it was the day before; the whole day only where that meal has nothing to offer
+  // (a planned meal waiting there is what will be eaten, see Today)
+  const plan = plannedOn(user.settings.mealPlan, d, user.settings.mealPlanPause).some((p) => p.slot === m && saved.data?.items.some((x) => x.id === p.mealId) && !isLogged(p, (day.data?.meals ?? []).flatMap((x) => x.entries)))
+  const before = emptyMeal && !plan ? prev.data?.meals.find((x) => x.id === m && x.entries.length) : undefined
   const nothingYet = (day.data ? day.data.meals.every((x) => !x.entries.length) : !!day.error?.offline) && !foodWaiting(d)
   const today = localISO()
   // nobody weighs themselves tomorrow
@@ -90,9 +97,10 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
       toast(errorText(e, t), true)
     }
   }
-  const repeatYesterday = () => onceAtATime(`copy ${d} `, async () => {
+  const repeatYesterday = (meal?: string) => onceAtATime(`copy ${d} ${meal ?? ''}`, async () => {
+    if (foodWaiting(d, meal)) return
     try {
-      const r = await api<Logged>('/api/v1/diary/copy', { body: { fromDate: addDays(d, -1), toDate: d } })
+      const r = await api<Logged>('/api/v1/diary/copy', { body: { fromDate: addDays(d, -1), toDate: d, fromMeal: meal, toMeal: meal } })
       foodChanged()
       onClose()
       undoToast([r], r.queued ? t('sync.pending') : t('meal.copied', { n: r.entries?.length ?? 0 }), t)
@@ -186,12 +194,18 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
           </>
         )}
 
-        {((saved.data?.items.length ?? 0) > 0 || prevCount > 0) && (
+        {((saved.data?.items.length ?? 0) > 0 || prevCount > 0 || before) && (
           <>
             <div className="sec-t !mt-0"><span className="h-ic"><Icon name="bowl" />{t('add.tab.meals')}</span></div>
             <section className="sect-b mb-4">
-              {prevCount > 0 && (
-                <button className="lrow tap" onClick={repeatYesterday}>
+              {before ? (
+                <button className="lrow tap" onClick={() => repeatYesterday(m)}>
+                  <span className="lrow-i" style={{ '--tint': 'var(--indigo)' } as React.CSSProperties}><Icon name="repeat" /></span>
+                  <span className="lrow-m"><span className="lrow-t">{t(d === today ? 'meal.likeYesterday' : 'meal.likeDayBefore')}</span><span className="lrow-s truncate">{before.entries.slice(0, 2).map((e) => shortName(e.name)).join(', ')}{before.entries.length > 2 && ` +${before.entries.length - 2}`} · {here?.name ?? m}</span></span>
+                  {before.subtotal.totals.energy !== undefined && <span className="lrow-v num">{fmt.energyNum(before.subtotal.totals.energy)}</span>}
+                </button>
+              ) : prevCount > 0 && (
+                <button className="lrow tap" onClick={() => repeatYesterday()}>
                   <span className="lrow-i" style={{ '--tint': 'var(--indigo)' } as React.CSSProperties}><Icon name="repeat" /></span>
                   <span className="lrow-m"><span className="lrow-t">{t(d === today ? 'meal.repeatYesterday' : 'meal.likeDayBefore')}</span><span className="lrow-s">{t('track.entries', { n: prevCount })}</span></span>
                 </button>

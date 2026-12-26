@@ -11,6 +11,7 @@ import { tagsSchema } from '@/lib/tags'
 import { recipeFromHtml } from '@/lib/import/recipe'
 import { getFood } from '../foods/service'
 import { matchLine } from '../foods/match'
+import { aroundNow } from '../diary/days'
 import { basisFromSnapshot, snapshotFromFood } from '../diary/snapshot'
 
 export type Recipe = typeof recipes.$inferSelect
@@ -132,13 +133,17 @@ export async function listRecipes(db: Db, userId: string, ids?: string[]) {
     .from(diaryEntries)
     .where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.recipeId, rs.map((r) => r.id))))
     .orderBy(diaryEntries.recipeId, desc(diaryEntries.createdAt))
+  const around = await db
+    .selectDistinct({ recipeId: diaryEntries.recipeId, date: diaryEntries.date })
+    .from(diaryEntries)
+    .where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.recipeId, rs.map((r) => r.id)), aroundNow(diaryEntries.date)))
   const lastOf = new Map(logged.map((l) => [l.recipeId, l]))
   return rs.map((r) => {
     const own = ings.filter((i) => i.recipeId === r.id).sort((a, b) => a.position - b.position)
     const l = lastOf.get(r.id)
     const last = l && { amount: l.amount, unit: l.unit, mealSlot: l.mealSlot }
     const { ingredients, ...dto } = recipeDto(r, own)
-    return { ...dto, ingredients: ingredients.map(({ snapshot: _s, ...i }) => i), ...(last && canLog(r, own, last) ? { last } : {}), ...(l ? { lastAt: l.createdAt.getTime() } : {}) }
+    return { ...dto, ingredients: ingredients.map(({ snapshot: _s, ...i }) => i), ...(last && canLog(r, own, last) ? { last } : {}), ...(l ? { lastAt: l.createdAt.getTime(), days: around.filter((x) => x.recipeId === r.id).map((x) => x.date) } : {}) }
   })
 }
 

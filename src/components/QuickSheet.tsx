@@ -148,7 +148,7 @@ function QuickForm({ onClose, date: day, meal: slot, entry, typed, draft }: { on
       <input className="field on2 mb-3" value={name} maxLength={200} onChange={(e) => rename(e.target.value)} placeholder={t('add.quickName')} aria-label={t('common.name')} />
       {!entry && answer === null && (
         <div className="flex flex-wrap items-center gap-2 mb-3">
-          <span className="small muted flex-1">{t('add.askHint')}</span>
+          <span className="small muted flex-[1_1_9rem]">{t('add.askHint')}</span>
           <button type="button" className="btn tinted xs !w-auto shrink-0" onClick={() => void ask()}><Icon name="copy" /> {t('add.askAi')}</button>
         </div>
       )}

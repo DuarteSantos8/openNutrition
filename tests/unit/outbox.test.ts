@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { enqueue, entryPreview, foodWaiting, overlay, pendingOps, queueable, setOutboxUser, type Op } from '@/lib/client/outbox'
+import { daySeen, enqueue, entryPreview, foodSent, foodWaiting, nextTick, overlay, pendingOps, queueable, setOutboxUser, type Op } from '@/lib/client/outbox'
 import type { Day } from '@/lib/client/types'
 
 const totals = (energy: number) => ({ totals: { energy }, flags: {}, missing: {}, count: energy ? 1 : 0 })
@@ -29,6 +29,23 @@ describe('offline outbox', () => {
     expect([foodWaiting('2026-05-01'), foodWaiting('2026-05-01', 'dinner'), foodWaiting('2026-05-01', 'lunch'), foodWaiting('2026-05-02')]).toEqual([true, true, false, false])
     enqueue(op({ path: '/api/v1/diary/copy', body: { fromDate: '2026-04-30', toDate: '2026-05-01' } }))
     expect(foodWaiting('2026-05-01', 'lunch')).toBe(true)
+  })
+
+  it('food on its way, or arrived after the day was asked for, still counts as waiting', () => {
+    const copy = { path: '/api/v1/diary/copy', body: { fromDate: '2026-04-30', toDate: '2026-05-01', fromMeal: 'lunch', toMeal: 'lunch' } }
+    const state = () => [foodWaiting('2026-05-01'), foodWaiting('2026-05-01', 'lunch'), foodWaiting('2026-05-01', 'dinner')]
+    const done = foodSent(copy)
+    expect(state()).toEqual([true, true, false])
+    const early = nextTick() // the day asked for while the copy is still out
+    done(true)
+    daySeen('2026-05-01', early)
+    expect(state()).toEqual([true, true, false])
+    daySeen('2026-05-02', nextTick())
+    expect(foodWaiting('2026-05-01')).toBe(true)
+    daySeen('2026-05-01', nextTick())
+    expect(state()).toEqual([false, false, false])
+    foodSent(copy)(false) // refused, or waiting in the queue now
+    expect(foodWaiting('2026-05-01')).toBe(false)
   })
 
   it('shows a queued entry in its day with the totals updated, supplements kept on top', () => {

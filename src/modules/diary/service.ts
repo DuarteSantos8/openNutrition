@@ -17,6 +17,7 @@ import { localName } from '@/i18n/locales'
 import type { User } from '@/server/session'
 import { foodDto, getFood } from '../foods/service'
 import { tagsSchema } from '@/lib/tags'
+import { aroundNow } from './days'
 import { getOwnRecipe, snapshotFromRecipe } from '../recipes/service'
 import { basisFromSnapshot, snapshotFromFood } from './snapshot'
 
@@ -432,7 +433,7 @@ export async function getDay(db: Db, user: User, date: string) {
 /** Foods eaten lately, newest first, each with the portion last logged so it can be repeated in one tap. */
 export async function recentFoods(db: Db, userId: string, limit = 20) {
   const last = (await db.execute(sql`
-    select * from (
+    select t.*, (select string_agg(distinct e.date::text, ',') from diary_entries e where e.user_id = ${userId} and e.food_id = t.food_id and ${aroundNow(sql`e.date`)}) as days from (
       select distinct on (food_id) food_id, amount, unit, meal_slot, created_at, extract(epoch from created_at) * 1000 as at_ms
       from diary_entries where user_id = ${userId} and food_id is not null
       order by food_id, created_at desc
@@ -444,7 +445,7 @@ export async function recentFoods(db: Db, userId: string, limit = 20) {
   const byId = new Map(rows.map((f) => [f.id, f]))
   return withUsableLast(db, userId, recent.flatMap((r) => {
     const f = byId.get(r.food_id)
-    return f ? [{ ...foodDto(f), last: { amount: Number(r.amount), unit: r.unit, mealSlot: r.meal_slot }, lastAt: Math.round(Number(r.at_ms)) }] : []
+    return f ? [{ ...foodDto(f), last: { amount: Number(r.amount), unit: r.unit, mealSlot: r.meal_slot }, lastAt: Math.round(Number(r.at_ms)), days: r.days?.split(',') ?? [] }] : []
   }))
 }
 
@@ -513,6 +514,7 @@ interface FrequentRow extends LastRow {
   times: number | string
 }
 interface LastRow {
+  days?: string | null
   at_ms?: number | string
   food_id: string
   amount: number | string

@@ -27,6 +27,11 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Recipes from a link read far more of their ingredients: spoons, cups and pinches in every language, 150 ml of milk or 3 tablespoons of oil come over weighed, and baking powder, cinnamon, yeast, tomato paste and many more are found in your language.
 - Olive oil, butter and other foods no longer come up first as an entry without calories.
 - Everyday dishes and drinks come up first by their plain word: lemonade no longer starts with vodka, a cookie with raw dough, or Mineralwasser with peanut butter. German compound words are understood too, like Kartoffelsalat, Tomatensuppe or Trutenbrust.
+- The + sheet offers the meal you chose as it was yesterday, also when other meals are logged already. Before it only repeated the whole day, and only on an empty one.
+- Eat again: yesterday's dinner typed in this morning no longer counts as eaten today.
+- On a slow connection a meal can no longer be copied from yesterday twice: it is not offered again until the copy shows.
+- With the largest text on a narrow phone you can read the barcode you type, and the save button keeps to one line.
+- The summary API has the water of each day, so your own dashboard can read it. (#183, thanks @johnLee1501)
 - A recipe tells you which ingredients still need a food or an amount and takes you there. Before, they were left out on save without a word. The arrows next to an ingredient swap the food and keep its place and amount.
 - A recipe says what a portion has right at the top, and Save is in reach as soon as you change something.
 - Settings, Account: this device comes first, older ones are one tap away, and signing out the others asks before it does.

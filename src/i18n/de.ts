@@ -877,7 +877,7 @@ const de: Record<MessageKey, string> = {
   'settings.tokensHint': 'Mit einem Token kann eine andere App deine Daten lesen. Jedes sieht nur, was du dafür ausgewählt hast.',
   'settings.tokenScopes': 'Was es lesen darf',
   'settings.scopeSummary': 'Tagessummen',
-  'settings.scopeSummarySub': 'Kalorien, Makros, Ballaststoffe, Gewicht und Fasten-Timer. Keine Lebensmittel.',
+  'settings.scopeSummarySub': 'Kalorien, Makros, Ballaststoffe, Wasser, Gewicht und Fasten-Timer. Keine Lebensmittel.',
   'settings.scopeCoach': 'Coach-Ansicht',
   'settings.scopeCoachSub': 'Summen plus deine Lebensmittel, Tagesnotizen, Gewicht, Messungen und Check-ins. Nur lesen.',
   'pair.row': 'openGym verbinden',
