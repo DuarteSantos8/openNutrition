@@ -14,7 +14,7 @@ import { searchKey } from './text'
 // On a plate these are cooked; "150 g rice" in a described meal is never 150 g of dry rice.
 const EATEN_COOKED = /\b(rice|reis|pasta|spaghetti|noodles?|nudeln|teigwaren|quinoa|couscous|bulgur|lentils?|linsen|beans|bohnen|potato(es)?|kartoffeln?|barley|millet|chickpeas?|kichererbsen)\b/i
 const NOT_BOILED = /\b(fries|chips|flour|bread|salad|mashed|brown|omelet|pudding|scalloped|soup|stew|dumpling)\b/i
-const SAYS_RAW = /(?<!\p{L})(raw|dry|dried|uncooked|roh|rohe|trocken|ungekocht|cru|crue?s|crus|crudo|crudi|cruda|crudos|crudas|crua|sec|secs|secos?|secas?|secchi|secco)(?!\p{L})/iu
+const SAYS_RAW = /(?<!\p{L})(raw|dry|dried|uncooked|roh|rohe|trocken|trockene|ungekocht|ungekochte|cru|crue?s|crus|crudo|crudi|cruda|crudos|crudas|crua|sec|secs|secos?|secas?|secchi|secco)(?!\p{L})/iu
 /** The same in every language: "150 g feijão" are cooked beans as well. */
 const eatenCooked = (food: string, locale?: string) => {
   if (EATEN_COOKED.test(food)) return true
@@ -50,27 +50,40 @@ function weighed(food: Food, amount: number, unit: string): number | null {
   return g < 10 ? Math.round(g * 100) / 100 : Math.round(g)
 }
 
+const SAYS_COOKED = /(?<!\p{L})(?:(?:pre-?)?cooked|boiled|leftover|(?:vor)?gekochte?[nrsm]?|cuite?s?|cott[aoie]|cocid[ao]s?|cozid[ao]s?)(?!\p{L})|熟|煮好/iu
+const SAYS_FRESH = /(?<!\p{L})(?:fresh|frische?[nrsm]?|fra[iî]che?s?|fresc[aohi]e?s?)(?!\p{L})|新鲜|新鮮/iu
+/** Pasta and pudding rice by weight are dry in a recipe, unless its line says something else ("250 g Nudeln, gekocht"). */
+function recipeWord(food: string, line: string, locale?: string): string {
+  if (/^milchreis(?!\p{L})/iu.test(food)) return SAYS_COOKED.test(line) ? food : 'Reis'
+  const bare = searchKey(food.replace(SAYS_FRESH, ' ').replace(SAYS_COOKED, ' ').replace(SAYS_RAW, ' ')).replace(/^(?:de|di|d) /, '').trim()
+  const pasta = /^pasta( whole grain)?$/.exec(englishFor(bare, locale)[0] ?? bare)
+  if (!pasta) return food
+  if (SAYS_COOKED.test(line)) return `${pasta[0]} cooked`
+  if (pasta[1]) return 'pasta whole grain dry'
+  // "200 g pasta, with fresh basil" is not fresh pasta
+  return SAYS_FRESH.test(line.split(/\b(?:with|and|mit|und|avec|con|com)\b/i)[0]) ? 'pasta fresh-refrigerated plain as purchased' : 'pasta dry enriched'
+}
+
 /** `plate`: the line describes food as eaten (describe your meal), not a recipe ingredient. `mine`: only the person's own foods. */
 export async function matchLine(db: Db, userId: string, line: string, opts: { plate?: boolean; locale?: string; mine?: boolean } = {}) {
   const p = parseIngredientLine(line, opts.locale)
-  // in a German recipe that is the dry rice, on a plate the pudding
   const asked = p.food
-  if (!opts.plate && /^milchreis(?!\p{L})/iu.test(p.food)) p.food = 'Reis'
+  const name = searchKey(p.food)
+  // a food the person made and called this is what they mean, however it is cooked
+  const mine = name.length > 1 ? (await searchFoods(db, userId, { q: p.food, page: 1, pageSize: 1, complete: false, mine: true } as SearchInput, opts.locale)).items[0] : undefined
+  const own = mine && ` ${searchKey(mine.name)}`.endsWith(` ${name}`) ? mine : undefined
+  if (!opts.plate && !own) p.food = recipeWord(p.food, line, opts.locale)
   // one Chinese character is a whole word (蛋, 饭, 茶); one Latin letter is not. The ranges are the
   // ones searchKey keeps, so a character it would fold away cannot trigger a one-character search.
   const find = async (q: string) => (q.length >= 2 || /[々㐀-䶿一-鿿豈-﫿]/.test(q) ? (await searchFoods(db, userId, { q, page: 1, pageSize: 1, complete: false, mine: opts.mine } as SearchInput, opts.locale)).items[0] : undefined)
-  // what a recipe weighs is dry
-  const bare = searchKey(p.food).replace(/^(?:de|di|d) /, '')
-  const pasta = opts.plate ? null : /^pasta(?: whole grain)?$/.exec(englishFor(bare, opts.locale)[0] ?? bare)
-  if (pasta) p.food = pasta[0] === 'pasta' ? 'pasta dry enriched' : 'pasta whole grain dry'
   // the spirit, which the catalogue does not have, is no cherry
-  if (/^kirsch$/i.test(p.food) || onlyAmount(p)) return { line, query: asked, food: null, amount: null, unit: 'g' }
-  const cookedFirst = opts.plate && eatenCooked(p.food, opts.locale) && !SAYS_RAW.test(line)
+  if ((!own && /^kirsch$/i.test(p.food)) || onlyAmount(p)) return { line, query: asked, food: null, amount: null, unit: 'g' }
+  const cookedFirst = !own && opts.plate && eatenCooked(p.food, opts.locale) && !SAYS_RAW.test(line)
   const cooked = cookedFirst ? await find(`${p.food} cooked`) : undefined
   // without cooked rice in the catalogue, that finds a cooked steak
-  let found = cooked && isMainly(cooked, p.food, opts.locale) ? cooked : undefined
+  let found = own ?? (cooked && isMainly(cooked, p.food, opts.locale) ? cooked : undefined)
   // "1 potato": cooked potato "as ingredient" has no piece, the potato itself does
-  if (!found || (p.amount !== null && !p.unit && !pieceOf(found, line, p.slices))) {
+  if (!found || (!own && p.amount !== null && !p.unit && !pieceOf(found, line, p.slices))) {
     const plain = await find(p.food)
     if (!found || (plain && isMainly(plain, p.food, opts.locale) && pieceOf(plain, line, p.slices))) found = plain
   }

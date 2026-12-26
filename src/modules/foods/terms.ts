@@ -12,7 +12,7 @@ const DE: Record<string, string[]> = {
   spaghettini: ['pasta'], penne: ['pasta'], linguine: ['pasta'], fusilli: ['pasta'], farfalle: ['pasta'], rigatoni: ['pasta'], tagliatelle: ['pasta'], fettuccine: ['pasta'], pappardelle: ['pasta'], bucatini: ['pasta'], cavatappi: ['pasta'], makkaroni: ['pasta'], maccheroni: ['pasta'], macaroni: ['pasta'], hornli: ['pasta'], tortiglioni: ['pasta'], conchiglie: ['pasta'], orecchiette: ['pasta'], espaguetis: ['pasta'], espagueti: ['pasta'], espaguete: ['pasta'], esparguete: ['pasta'], spaguetti: ['pasta'], spaghettis: ['pasta'], tallarines: ['pasta'], macarrones: ['pasta'], coquillettes: ['pasta'],
   vollkornnudeln: ['pasta whole grain'], vollkornpasta: ['pasta whole grain'], vollkornteigwaren: ['pasta whole grain'], vollkornspaghetti: ['pasta whole grain'],
   // dishes and snacks of every day
-  speckwurfel: ['bacon'], schmelzkase: ['cheese processed'], muesliriegel: ['cereal or granola bar nfs'], musliriegel: ['cereal or granola bar nfs'], berliner: ['doughnut jelly'], krapfen: ['doughnut jelly'],
+  karpfen: ['fish carp'], emmental: ['swiss cheese'], emmenthal: ['swiss cheese'], speckwurfel: ['bacon'], schmelzkase: ['cheese processed'], muesliriegel: ['cereal or granola bar nfs'], musliriegel: ['cereal or granola bar nfs'], berliner: ['doughnut jelly'], krapfen: ['doughnut jelly'],
   gulasch: ['stew beef'], linseneintopf: ['soup lentil'], erbseneintopf: ['soup pea'], hackbraten: ['meat loaf made with beef', 'meat loaf'], fischstabchen: ['fish sticks'], milchreis: ['pudding rice'], griessbrei: ['cream of wheat'], knodel: ['dumpling'], semmelknodel: ['dumpling'], kartoffelknodel: ['dumpling potato', 'dumpling'], salzstangen: ['pretzels hard'],
   studentenfutter: ['trail mix'], birchermusli: ['muesli', 'granola'], doner: ['gyro sandwich'], currywurst: ['bratwurst'], burli: ['roll'], hefezopf: ['bread egg'],
   // grains, bread, pasta
@@ -65,7 +65,7 @@ const ROMANCE: Record<string, string[]> = {
   // dishes of every day
   vin_rouge: ['wine red'], vino_rosso: ['wine red'], vino_tinto: ['wine red'], vinho_tinto: ['wine red'], vin_blanc: ['wine white'], vino_bianco: ['wine white'], vino_blanco: ['wine white'], vinho_branco: ['wine white'], vin_rose: ['wine rose'], vino_rosato: ['wine rose'], vino_rosado: ['wine rose'], vinho_rose: ['wine rose'], rosewein: ['wine rose'],
   cola_zero: ['soft drink cola diet'], cola_light: ['soft drink cola diet'], coca_zero: ['soft drink cola diet'], coca_light: ['soft drink cola diet'], coca_cola_zero: ['soft drink cola diet'], coca_cola_light: ['soft drink cola diet'], coke_zero: ['soft drink cola diet'], diet_coke: ['soft drink cola diet'], cola_zero_zucker: ['soft drink cola diet'],
-  fromage_rape: ['cheese nfs'], tarte: ['pie nfs'], tarte_aux_pommes: ['pie apple'], crostata: ['pie nfs'], lardons: ['bacon'],
+  gateau_au_chocolat: ['cake chocolate'], fromage_rape: ['cheese nfs'], tarte: ['pie nfs'], tarte_aux_pommes: ['pie apple'], crostata: ['pie nfs'], lardons: ['bacon'],
   pizza_margherita: ['pizza cheese'], pelati: ['tomatoes canned'], pomodori_pelati: ['tomatoes canned'], bocadillo_de_jamon: ['ham sandwich'], pao_frances: ['roll french'], pizza_salami: ['pizza with pepperoni'], pizza_al_salame: ['pizza with pepperoni'],
   spaghetti_bolognese: ['spaghetti with meat sauce'], spaghetti_alla_bolognese: ['spaghetti with meat sauce'], spaghettis_bolognaise: ['spaghetti with meat sauce'], spaghetti_bolognaise: ['spaghetti with meat sauce'], espaguetis_a_la_bolonesa: ['spaghetti with meat sauce'],
   confiture_de_fraises: ['jam'], confiture_de_framboises: ['jam'], pain_au_chocolat: ['croissant chocolate'], gratin_dauphinois: ['potato scalloped'], riz_au_lait: ['pudding rice'], steak_hache: ['ground beef', 'beef ground'], saucisson: ['salami'],
@@ -306,7 +306,7 @@ export function chineseFor(run: string): string[] {
 
 // British and Australian words for foods the records name in American English
 const BRITISH: Record<string, string[]> = {
-  flour: ['flour wheat all purpose'], cherry: ['cherries'], strawberry: ['strawberries'], raspberry: ['raspberries'], blueberry: ['blueberries'], blackberry: ['blackberries'], pbj: ['peanut butter and jelly'],
+  lager: ['beer'], ale: ['beer'], stout: ['beer'], ipa: ['beer'], pilsner: ['beer'], flour: ['flour wheat all purpose'], cherry: ['cherries'], strawberry: ['strawberries'], raspberry: ['raspberries'], blueberry: ['blueberries'], blackberry: ['blackberries'], pbj: ['peanut butter and jelly'],
   prawn: ['shrimp'], prawns: ['shrimp'], mince: ['ground'], minced: ['ground'], rocket: ['arugula'], coriander: ['coriander', 'cilantro'], beetroot: ['beets'], porridge: ['oatmeal', 'oats'], swede: ['rutabaga'],
   sultanas: ['raisins'], crisps: ['potato chips'], gherkin: ['pickles'], gherkins: ['pickles'], capsicum: ['peppers sweet'], wholemeal: ['whole wheat'], eggs: ['egg'], sausages: ['sausage'], burritos: ['burrito'], thighs: ['thigh'], drinks: ['drink'], donut: ['doughnut'], donuts: ['doughnut'], skimmed: ['skim'], mayo: ['mayonnaise'], tinned: ['canned'], cornflour: ['cornstarch'],
   gammon: ['ham'], coke: ['soft drink cola'], yolks: ['yolk'], mangetout: ['peas edible-podded', 'snow peas'], houmous: ['hummus'], yoghurt: ['yogurt'], yoghurts: ['yogurt'], sweetcorn: ['corn sweet'], treacle: ['molasses'],
@@ -317,6 +317,7 @@ const EN_WORDS = singles([...[DE, ROMANCE, BRITISH].flatMap((d) => Object.values
 const SPELL = { en: new Set(EN_WORDS), de: new Set([...singles(Object.keys(DE)), ...EN_WORDS]), romance: new Set(singles(Object.keys(ROMANCE))) }
 // a diner or thunder is no kebab
 SPELL.de.delete('doner')
+SPELL.de.delete('krapfen')
 
 for (const [k, v] of Object.entries(BRITISH)) DE[k] = [...new Set([...(DE[k] ?? []), ...v])]
 
@@ -346,7 +347,7 @@ const ENGLISH: Record<string, string[]> = {
 /** What a word means when it is all that was typed. It only decides what stands first, never what is found: a lemonade
  * someone drinks every day has to stay in the list. Keys are what was typed or its English word, values how the name of the food starts, without commas. */
 const BEST: Record<string, string> = {
-  rose: 'wine rose', berliner: 'doughnut jelly', krapfen: 'doughnut jelly', pizza: 'pizza cheese from restaurant or fast food', 'pizza cheese': 'pizza cheese from restaurant or fast food', flour: 'wheat flour white all purpose', 'bread flour': 'wheat flour white bread', 'french bread': 'bread french or vienna includes', 'pizza with pepperoni': 'pizza with pepperoni from restaurant or fast food', 'ham sandwich': 'ham sandwich on white',
+  rose: 'wine rose', beer: 'beer', lager: 'beer', ale: 'beer', stout: 'beer', ipa: 'beer', berliner: 'doughnut jelly', krapfen: 'doughnut jelly', pizza: 'pizza cheese from restaurant or fast food', 'pizza cheese': 'pizza cheese from restaurant or fast food', flour: 'wheat flour white all purpose', 'bread flour': 'wheat flour white bread', 'french bread': 'bread french or vienna includes', 'pizza with pepperoni': 'pizza with pepperoni from restaurant or fast food', 'ham sandwich': 'ham sandwich on white',
   'spaghetti with meat sauce': 'restaurant italian spaghetti with meat sauce', 'pasta whole grain': 'pasta whole grain cooked', pasta: 'pasta cooked', noodles: 'noodles cooked', nudeln: 'pasta cooked', macaroni: 'pasta cooked', spaghetti: 'pasta cooked',
   cherry: 'cherries raw', strawberry: 'strawberries raw', raspberry: 'raspberries raw', blueberry: 'blueberries raw', blackberry: 'blackberries raw', cherries: 'cherries raw', kirsche: 'cherries raw', kirschen: 'cherries raw',
   lemonade: 'lemonade fruit juice drink', limonade: 'soft drink nfs', limonada: 'lemonade fruit juice drink', oil: 'vegetable oil nfs', butter: 'butter nfs', cookie: 'cookie nfs', cookies: 'cookie nfs', cake: 'cake or cupcake nfs', popcorn: 'popcorn nfs', pretzels: 'pretzels nfs', fries: 'potato french fries nfs', 'french fries': 'potato french fries nfs',
@@ -360,8 +361,8 @@ export function bestFor(key: string, en: string, locale?: string): string | null
   if (key === 'latte') return !locale || locale === 'en' ? 'coffee latte' : null
   // 沙拉油 is more than a salad
   for (const k of HAN.test(key) && key.length > 2 ? [key] : [key, en]) if (Object.hasOwn(BEST, k)) return BEST[k]
-  // the spirit, not a cherry half typed
-  if (key === 'kirsch') return null
+  // the spirit is no cherry half typed, and the sweet no pasta
+  if (key === 'kirsch' || key === 'macaron' || key === 'macarons') return null
   const begun = key.length >= 5 ? Object.keys(BEST).find((k) => k.startsWith(key) && k.length <= key.length + 2) : undefined
   return begun ? BEST[begun] : null
 }
