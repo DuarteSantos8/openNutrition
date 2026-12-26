@@ -21,4 +21,5 @@ test('a recipe keeps its notes and links back to its page', async ({ page }) => 
   await page.getByLabel('Preparation and notes').fill('')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect.poll(notes).toBeNull()
+  await page.waitForURL('about:blank')
 })
