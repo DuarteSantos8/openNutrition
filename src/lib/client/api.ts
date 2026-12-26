@@ -8,6 +8,7 @@ import { learnMeal } from './mealTimes'
 import { noteMade } from './tour'
 import type { NutrientMap } from '@/lib/nutrients/registry'
 import { IS_LOCAL, serverReachable } from './local'
+import { isAway, lookAgain, onRetry, readWent, subscribeAway } from './serverAway'
 import { daySeen, enqueue, entryPreview, foodSent, nextTick, outboxReady, overlay, PENDING, pendingOps, queueable, subscribeOutbox, type Preview } from './outbox'
 
 export class ApiError extends Error {
@@ -115,10 +116,10 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
   } catch (e) {
     // the caller cancelled; anything else (no network, our own timeout) counts as offline
     if (opts.signal?.aborted) throw e
-    if (reads) setAway(path, true)
+    if (reads && !IS_LOCAL) readWent(path, false)
     throw new ApiError(0, 'offline', 'offline')
   }
-  if (reads) setAway(path, res.headers.has('x-kept-copy') || (gatewayStatus(res.status) && !/"code":\s*"/.test(text)))
+  if (reads && !IS_LOCAL) readWent(path, !(res.headers.has('x-kept-copy') || (gatewayStatus(res.status) && !/"code":\s*"/.test(text))))
   let data: unknown = null
   try {
     data = text ? JSON.parse(text) : null
@@ -130,7 +131,8 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
     const err = (data as { error?: { code?: unknown; message?: string; details?: unknown } } | null)?.error
     // a proxy's own error can carry a number there; the screens read a word
     const word = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
-    if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('on:unauthenticated'))
+    // a wrong password or a link that openGym ended is a 401 as well, and no reason to sign in again
+    if (res.status === 401 && (word(err?.code) ?? 'unauthenticated') === 'unauthenticated' && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('on:unauthenticated'))
     // our server always says why in a word of its own
     if (gatewayStatus(res.status) && !word(err?.code)) throw new ApiError(res.status, 'server_away', res.statusText)
     throw new ApiError(res.status, word(err?.code) ?? word((data as { status?: unknown } | null)?.status) ?? 'http_' + res.status, err?.message ?? res.statusText, err?.details ?? data)
@@ -247,6 +249,8 @@ export function invalidate(...prefixes: string[]) {
 if (typeof window !== 'undefined') {
   window.addEventListener('online', refreshAll)
   window.addEventListener('focus', refreshAll)
+  window.addEventListener('online', lookAgain)
+  document.addEventListener('visibilitychange', () => !document.hidden && lookAgain())
 }
 
 export interface ApiState<T> {
@@ -308,35 +312,19 @@ export function useFirstAnswers(...starts: string[]): 'waiting' | 'failed' | 'th
 
 // ----------------------------------------------------------------- online --
 
-// The phone has a network, but the server behind it does not answer: what is on screen is the last copy.
-let away = false
-/** what came as an old copy, or not at all: asked for again until it is there */
-const old = new Set<string>()
-let again: ReturnType<typeof setTimeout> | undefined
-const awaySubs = new Set<() => void>()
 function refreshAll() {
   mounted.forEach((n, key) => n > 0 && void fetchPath(key, true))
 }
-function setAway(path: string, now: boolean) {
-  if (IS_LOCAL || typeof window === 'undefined') return
-  if (now) old.add(path)
-  else old.delete(path)
-  if (old.size && !again)
-    again = setTimeout(() => {
-      again = undefined
-      const paths = [...old].filter((p) => (mounted.get(p) ?? 0) > 0)
-      old.clear() // whoever is still not answered comes back in
-      for (const p of paths) void fetchPath(p, true)
-    }, 10_000)
-  if (now === away) return
-  away = now
-  awaySubs.forEach((f) => f())
-}
+onRetry((paths) => {
+  for (const p of paths) if (mounted.get(p)) void fetchPath(p, true)
+  if (!mounted.get('/api/v1/me')) void send('/api/v1/me', {}).catch(() => {})
+})
 /** Ask the server again right now. */
-export const askAgain = () => refreshAll()
-export function useServerAway(): boolean {
-  return useSyncExternalStore((cb) => (awaySubs.add(cb), () => void awaySubs.delete(cb)), () => away, () => false)
+export const askAgain = () => {
+  refreshAll()
+  lookAgain()
 }
+export const useServerAway = () => useSyncExternalStore(subscribeAway, isAway, () => false)
 
 function subscribeOnline(cb: () => void) {
   window.addEventListener('online', cb)

@@ -73,6 +73,7 @@ const de: Record<MessageKey, string> = {
   'error.screen.offlineBody': 'Diese Ansicht wurde auf dem Gerät noch nie geöffnet. Heute, Erfassen und deine Einträge funktionieren offline weiter.',
   'error.screen.today': 'Zu Heute',
   'error.provider': 'Der Online-Dienst antwortet gerade nicht. Versuch es gleich nochmal.',
+  'error.wrongPassword': "Das Passwort stimmt nicht.",
   'error.recipePage': "Diese Seite lässt sich von hier nicht öffnen. Kopier die Zutaten und füg sie hier als Liste ein.",
   'error.server': "Der Server hat gerade ein Problem. Versuch es gleich nochmal.",
   'error.rateLimited': 'Kurz durchatmen: zu viele Anfragen. In einer Minute geht es wieder.',

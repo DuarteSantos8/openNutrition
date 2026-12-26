@@ -1,7 +1,6 @@
 'use client'
 // The settings pages. The root (settings/page.tsx) lists them; settings/[page] renders one.
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
@@ -19,6 +18,7 @@ import { usePatchMe } from './usePatchMe'
 import { PlanPage } from './plan'
 import { FastingSettings } from './fasting'
 import { countryCodes } from '@/lib/offCountry'
+import { forgetAccount } from '@/lib/client/forget'
 import { NumberInput, Row, Section, Segmented, SelectRow, Sheet, Stepper, Switch, toast, errorText } from '@/components/ui'
 import { LOCALES } from '@/i18n'
 import { MEAL_ICONS, MEAL_TINT, mealIcon, nutrientIcon } from '@/lib/client/icons'
@@ -1423,7 +1423,6 @@ function CoachShare() {
 function AccountPage() {
   const { t, fmt, user } = useApp()
   const patch = usePatchMe()
-  const router = useRouter()
   const sessions = useApi<{ sessions: { current: boolean; lastSeenAt: string; userAgent: string | null }[] }>('/api/v1/me/sessions')
   // this one first, then what was used last
   const devices = [...(sessions.data?.sessions ?? [])].sort((a, b) => Number(b.current) - Number(a.current) || b.lastSeenAt.localeCompare(a.lastSeenAt))
@@ -1478,7 +1477,9 @@ function AccountPage() {
       // a passkey-only account proves it is really the owner with one more tap
       const proof = hasPassword ? { password: delPw } : { passkey: await passkeyAssertion() }
       await api('/api/v1/me', { method: 'DELETE', body: proof })
-      router.replace('/register')
+      await forgetAccount(true)
+      // a full load, as after signing out: nothing of the account stays in memory
+      window.location.replace('/register')
     } catch (e) {
       if (!passkeyCancelled(e)) toast(errorText(e, t), true)
     }

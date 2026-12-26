@@ -104,7 +104,7 @@ async function networkFirst(req, cacheName, fallback) {
     const res = await fetch(req)
     if (res.ok) cache.put(req, res.clone())
     // signed out: the next person here must not get this account's days
-    else if (res.status === 401) await caches.delete(cacheName)
+    else if (res.status === 401 && (await res.clone().json().catch(() => null))?.error?.code === 'unauthenticated') await caches.delete(cacheName)
     else if (await away(res)) return (await kept(cache, req)) ?? res
     return res
   } catch {

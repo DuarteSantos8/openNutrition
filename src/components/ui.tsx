@@ -420,7 +420,7 @@ const AI_ERRS: AiErr[] = ['unavailable', 'timeout', 'bad_response', 'auth', 'bil
 /** Why linking openGym did not work: each has its own way out. */
 const OG_ERRS = ['https_needed', 'invalid_url', 'not_opengym', 'pair_invalid'] as const
 type OgErr = (typeof OG_ERRS)[number]
-type ErrT = (k: 'common.offline' | 'common.error' | 'error.server' | 'error.recipePage' | `og.err.${OgErr}` | 'common.retry' | 'error.provider' | 'error.rateLimited' | 'error.notFound' | 'error.invalid' | 'error.ai' | `error.ai.${AiErr}`) => string
+type ErrT = (k: 'common.offline' | 'common.error' | 'error.server' | 'error.recipePage' | 'error.wrongPassword' | `og.err.${OgErr}` | 'common.retry' | 'error.provider' | 'error.rateLimited' | 'error.notFound' | 'error.invalid' | 'error.ai' | `error.ai.${AiErr}`) => string
 
 /**
  * A message people can read: server texts are English and technical ("Open Food Facts answered
@@ -436,6 +436,7 @@ export function errorText(e: unknown, t: ErrT, locale?: string): string {
   if (ai && AI_ERRS.includes(ai)) return t(`error.ai.${ai}`)
   // a page someone else runs: say what to do instead
   if (e.code === 'fetch_failed') return t('error.recipePage')
+  if (e.code === 'invalid_credentials') return t('error.wrongPassword')
   if (e.status < 500 && OG_ERRS.includes(e.code as OgErr)) return t(`og.err.${e.code as OgErr}`)
   // not our server's words (a Wi-Fi sign-in page, a proxy in between)
   if (e.code === 'bad_answer') return t('common.error')

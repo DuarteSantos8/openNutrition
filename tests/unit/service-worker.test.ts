@@ -48,7 +48,7 @@ describe('service worker', () => {
     const sw = worker()
     sw.server(async () => new Response('good'))
     await sw.get(DAY)
-    for (const [status, body] of [[500, '{"error":{"code":"internal"}}'], [503, '{"error":{"code":"busy"}}'], [401, '{"error":{"code":"unauthorized"}}']] as const) {
+    for (const [status, body] of [[500, '{"error":{"code":"internal"}}'], [503, '{"error":{"code":"busy"}}'], [401, '{"error":{"code":"unauthenticated"}}']] as const) {
       sw.server(async () => new Response(body, { status }))
       expect(await sw.get(DAY)).toEqual([status, body])
     }
@@ -58,7 +58,7 @@ describe('service worker', () => {
     const sw = worker()
     sw.server(async () => new Response('good'))
     await sw.get(DAY)
-    sw.server(async () => new Response('{"error":{"code":"unauthorized"}}', { status: 401 }))
+    sw.server(async () => new Response('{"error":{"code":"unauthenticated"}}', { status: 401 }))
     await sw.get(DAY)
     sw.server(async () => new Response('<html>Bad gateway</html>', { status: 502 }))
     expect(await sw.get(DAY)).toEqual([502, '<html>Bad gateway</html>'])

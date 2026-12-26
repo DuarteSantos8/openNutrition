@@ -376,3 +376,21 @@ test('a server that does not answer is named, comes back by itself, and a sign-o
   gone = false
   await expect(pill).toHaveCount(0, { timeout: 15_000 })
 })
+
+test('a wrong password is only a wrong password, and deleting the account takes its kept days along', async ({ page }) => {
+  expect((await page.request.post('/api/v1/auth/register', { data: { email: `wrongpw-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Wrong' } })).ok()).toBe(true)
+  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true, gettingStartedDone: true } } })
+  await page.goto('/settings/account')
+  await page.evaluate(async () => (await caches.open('test-api')).put('/api/v1/diary/2026-01-01', new Response('{}')))
+  page.on('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: /^Delete account/ }).first().click()
+  const pw = page.locator('input[type=password]').last()
+  await pw.fill('not this one at all')
+  await page.getByRole('button', { name: /^Delete/ }).last().click()
+  await expect(page.getByText('That password is not right.')).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe('/settings/account')
+  await pw.fill('correct horse battery staple')
+  await page.getByRole('button', { name: /^Delete/ }).last().click()
+  await page.waitForURL('**/register')
+  expect(await page.evaluate(() => caches.has('test-api'))).toBe(false)
+})

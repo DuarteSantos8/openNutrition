@@ -73,6 +73,7 @@ const es: Record<MessageKey, string> = {
   'error.screen.offlineBody': 'Esta pantalla nunca se ha abierto en este dispositivo. Hoy, el registro y tus entradas siguen funcionando sin conexión.',
   'error.screen.today': 'Ir a Hoy',
   'error.provider': 'El servicio en línea no responde ahora mismo. Inténtalo de nuevo en un momento.',
+  'error.wrongPassword': "La contraseña no es correcta.",
   'error.recipePage': "Esa página no se puede abrir desde aquí. Copia los ingredientes y pégalos aquí como lista.",
   'error.server': "El servidor tiene un problema ahora mismo. Inténtalo de nuevo en un momento.",
   'error.rateLimited': 'Demasiadas peticiones. Dale un minuto.',

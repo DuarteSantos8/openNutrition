@@ -74,6 +74,7 @@ const zh: Record<MessageKey, string> = {
   'error.screen.offlineBody': '这个页面从未在这台设备上打开过。今天页、记录和你的记录项仍可离线使用。',
   'error.screen.today': '回到今天',
   'error.provider': '在线服务当前没有响应。请稍后再试。',
+  'error.wrongPassword': "密码不正确。",
   'error.recipePage': "无法从这里打开该网页。请复制配料，以列表形式粘贴到这里。",
   'error.server': "服务器现在有点问题，请稍后再试。",
   'error.rateLimited': '请求过多。请等一分钟。',

@@ -73,6 +73,7 @@ const zhHant: Record<MessageKey, string> = {
   'error.screen.offlineBody': '這個畫面還沒在這台裝置上開啟過。「今天」畫面和記錄功能在離線時仍可使用。',
   'error.screen.today': '回到今天',
   'error.provider': '線上服務目前沒有回應，請稍後再試。',
+  'error.wrongPassword': "密碼不正確。",
   'error.recipePage': "無法從這裡開啟該網頁。請複製食材，以清單形式貼到這裡。",
   'error.server': "伺服器目前有點問題，請稍後再試。",
   'error.rateLimited': '請求太頻繁，請等一分鐘。',
