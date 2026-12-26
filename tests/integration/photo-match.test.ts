@@ -150,17 +150,25 @@ describe('own foods that only share a word (#182)', () => {
       ['Brot', 'Vollkornbrot', 'de'], ['Quark', 'Magerquark', 'de'], ['Smoothie', 'Beerensmoothie', 'de'], ['Vanilleeis', 'Rahmglace Vanille', 'de'], ['Schokoladeneis', 'Glace Schokolade', 'de'], ['Kaffeeeis', 'Kaffeeglace', 'de'],
       ['Schlagsahne', 'Schlagrahm', 'de'], ['Haferdrink', 'Hafermilch', 'de'], ['Birchermüsli', 'Birchermüesli', 'de'], ['Hühnersuppe', 'Pouletsuppe', 'de'], ['Nudelsalat', 'Teigwarensalat', 'de'], ['Thonsalat', 'Thunfischsalat', 'de'], ['Rote-Bete-Salat', 'Randensalat', 'de'],
       ['Petto di pollo alla griglia', 'Petto di pollo', 'it'], ['Pechuga de pollo a la plancha', 'Pechuga de pollo', 'es'], ['Pommes de terre à la vapeur', 'Pommes de terre', 'fr'], ['Cabillaud au four', 'Filet de cabillaud', 'fr'], ['Patatas al horno', 'Patatas', 'es'], ['Légumes au four', 'Légumes rôtis', 'fr'],
-      ['beef lasagna', "Mom's lasagna", 'en'], ['bread', 'Bread, whole wheat', 'en'], ['grilled chicken breast', 'Chicken breast', 'en'], ['naan', 'Garlic naan', 'en'], ['面包', '全麦面包', 'zh-Hans'], ['水煮鸡蛋', '鸡蛋', 'zh-Hans'],
+      ['beef lasagna', "Mom's lasagna", 'en'], ['bread', 'Bread, whole wheat', 'en'], ['grilled chicken breast', 'Chicken breast', 'en'], ['naan', 'Garlic naan', 'en'], ['Confiture de fraises', 'Bonne Maman Confiture de fraises', 'fr'], ['Pain de mie', 'Harrys Pain de mie', 'fr'], ['Yogurt greco', 'Fage Yogurt greco 0%', 'it'], ['Biscotti', 'Mulino Bianco Biscotti', 'it'], ['Yogur griego', 'Hacendado Yogur griego', 'es'], ['Pan integral', 'Bimbo Pan de molde integral', 'es'], ['Sữa chua', 'Vinamilk Sữa chua', 'vi'],
+      ['protein shake', 'Protein Shake 500ml', 'en'], ['milk', 'Milk 1.5% fat', 'en'], ['banana', 'Banana (medium)', 'en'], ['oat milk', 'Oatly Oat Milk Barista', 'en'], ['peanut butter', 'Skippy Peanut Butter Creamy', 'en'], ['vanilla yogurt', 'Chobani Greek Yogurt Vanilla', 'en'], ['cheddar cheese', 'Cheddar Tillamook', 'en'], ['spaghetti', 'Barilla Spaghetti No. 5', 'en'],
+      ['Skyr', 'Emmi Skyr Nature', 'de'], ['Haferflocken', 'Migros Bio Haferflocken', 'de'], ['Quark', 'Quark 20%', 'de'], ['Vollmilch', 'M-Budget Vollmilch 3.5%', 'de'], ['Naturjoghurt', 'Emmi Joghurt Nature', 'de'], ['Kartoffelsalat', 'Omas Kartoffelsalat', 'de'], ['Zucchettikuchen', 'Lindas Zucchettikuchen', 'de'],
+      ['牛奶', '伊利纯牛奶', 'zh-Hans'], ['红烧肉', '妈妈的红烧肉', 'zh-Hans'], ['鸡胸肉', '鸡胸肉(熟)', 'zh-Hans'], ['面包', '全麦面包', 'zh-Hans'], ['水煮鸡蛋', '鸡蛋', 'zh-Hans'],
     ]
     const NO: [string, string, string][] = [
-      ['Milch', 'Kaffee mit Milch', 'de'], ['Milch', 'Milchreis', 'de'], ['Kaffee', 'Kaffee mit Milch', 'de'], ['Apfel', 'Apfelwähe', 'de'], ['Käse', 'Käsekuchen', 'de'], ['Tomate', 'Tomatensauce', 'de'], ['Reis', 'Reiswaffeln', 'de'], ['Eier', 'Eiersalat', 'de'], ['Apfelkuchen', 'Apfel', 'de'],
+      ['Milch', 'Kaffee mit Milch', 'de'], ['Milch', 'Milchreis', 'de'], ['Milch', 'Hafermilch', 'de'], ['Paprika', 'Zweifel Chips Paprika', 'de'], ['Erdbeere', 'Danone Activia Erdbeere', 'de'], ['milk', 'Coconut milk', 'en'], ['peanut butter', 'Peanut butter cookies', 'en'], ['tuna salad', 'Tuna salad sandwich', 'en'], ['rice', 'Fried rice', 'en'], ['Pomme', 'Compote pomme', 'fr'], ['牛奶', '香蕉牛奶', 'zh-Hans'], ['Kaffee', 'Kaffee mit Milch', 'de'], ['Apfel', 'Apfelwähe', 'de'], ['Käse', 'Käsekuchen', 'de'], ['Tomate', 'Tomatensauce', 'de'], ['Reis', 'Reiswaffeln', 'de'], ['Eier', 'Eiersalat', 'de'], ['Apfelkuchen', 'Apfel', 'de'],
       ['Thonsalat', 'Salat Granatapfel-Armband', 'de'], ['Gemischter Salat', 'Salat Granatapfel-Armband', 'de'], ['Rote Sauce', 'Joghurtsauce', 'de'], ['Thunfisch-Nigiri', 'Thunfischsalat', 'de'],
       ['banana', 'Banana bread', 'en'], ['potato', 'Potato soup', 'en'], ['orange', 'Orange chicken', 'en'], ['steamed white rice', 'Fried rice', 'en'], ['roasted chicken', 'Fried chicken', 'en'], ['green beans', 'Baked beans', 'en'], ['boiled egg', 'Fried egg sandwich', 'en'],
       ['Pomme', 'Tarte aux pommes', 'fr'], ['Pomme', 'Pommes de terre', 'fr'], ['Lait', "Lait d'amande", 'fr'], ['Latte', 'Latte di avena', 'it'], ['Pan', 'Pan con tomate', 'es'], ['Manzana', 'Tarta de manzana', 'es'], ['鸡蛋', '番茄炒鸡蛋', 'zh-Hans'], ['牛肉', '牛肉面', 'zh-Hans'], ['苹果', '苹果派', 'zh-Hans'],
     ]
     const is = ([l, n, loc]: [string, string, string]) => sameInGerman(l, loc).some((x) => sameFood(x, n, loc))
-    expect(YES.filter((x) => !is(x))).toEqual([])
-    expect(NO.filter(is)).toEqual([])
+    expect(YES.filter((x) => !is(x)).map((x) => x.join(' | '))).toEqual([])
+    expect(NO.filter(is).map((x) => x.join(' | '))).toEqual([])
+  })
+  it('a grilled vegetable is found as itself, and orange juice is no orange', async () => {
+    const it_ = await mine('grill', ['Zucchine', "Jus d'orange"])
+    expect((await it_('grilled zucchini', 'Zucchine alla griglia', [], 'it'))[0]).toBe('Zucchine')
+    expect((await it_('orange', 'Orange', [], 'fr'))[0]).not.toBe("Jus d'orange")
   })
   it('a wide search term does not make it the food, and with only own foods the estimate stands in', async () => {
     const m = await mine('wide', ['Egg salad', 'Banana bread', 'Overnight oats'])

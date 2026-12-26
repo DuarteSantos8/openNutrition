@@ -17,7 +17,7 @@ import { addEntry, deleteEntry, entryDto } from '../diary/service'
 import { foodDto, getFood, searchFoods, type Food } from '../foods/service'
 import { estimateFoods, type FoodEstimate } from './describe'
 import { processMealPhoto } from './image'
-import { cookedWords, labelScore, sameFood, sameInGerman } from './labelMatch'
+import { cookedWords, foodWords, labelScore, notEnglish, sameFood, sameInGerman } from './labelMatch'
 import { GOOD_MATCH, matchScore, NO_MATCH, queriesFor } from './rank'
 import { scaleGrams } from './scale'
 import { AI_ERROR_STATUS, AiProviderError, providerFor } from './providers'
@@ -202,12 +202,12 @@ export async function matchCandidate(db: Db, userId: string, c: Pick<AiCandidate
   const single = new Set(c.searchTerms.filter((x) => plainWords(x).length === 1).map((x) => x.trim().toLowerCase()))
   const sure = (f: Food) => {
     const all = [f.name, ...Object.values(f.names ?? {})].filter((n): n is string => !!n)
-    return all.some((n) => everyday.some((l) => sameFood(l, n, opts.locale ?? 'en')) || single.has(n.trim().toLowerCase()) || [c.name, ...terms].some((x) => sameFood(x, n, 'en')))
+    return all.some((n) => everyday.some((l) => sameFood(l, n, opts.locale ?? 'en')) || single.has(n.trim().toLowerCase()) || (!notEnglish(n, opts.locale) && [c.name, ...terms].some((x) => sameFood(x, n, 'en'))))
   }
   const own = new Map<string, Food>()
   const alike = new Map<string, Food>()
   let first: Food | undefined
-  for (const q of [...new Set([...everyday, ...guess].filter((x): x is string => !!x))].slice(0, 8)) {
+  for (const q of [...new Set([...everyday, label ? foodWords(label) : null, ...guess].filter((x): x is string => !!x))].slice(0, 9)) {
     const r = await searchFoods(db, userId, { q, page: 1, pageSize: 6, sort: 'relevance', complete: false, mine: true, source: undefined, hasBarcode: undefined })
     if (q === label) first = r.items[0]
     for (const f of r.items) {
