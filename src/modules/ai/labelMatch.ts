@@ -205,7 +205,7 @@ export function sameFood(labelIn: string, nameIn: string, locale?: string): bool
   if (MILK.test(fold(label).trim()) && NOT_MILK.test(fold(name)) && !NOT_MILK.test(fold(label))) return false
   if (HAN.test(label) || HAN.test(name)) {
     const [l, n] = [han(label), han(name)]
-    return !!l && !!n && (l === n || (n.endsWith(l) && (l.length > 2 || n.length - l.length <= 3)) || (n.length > 1 && l.includes(n)))
+    return !!l && !!n && (l === n || (n.endsWith(l) && (l.length > 2 || (n.length - l.length <= 3 && !/[炒配和拌]/.test(n.slice(0, -l.length))))) || (n.length > 1 && l.includes(n)))
   }
   const words = (s: string) => wordsOf(s, locale).filter(content)
   let a = words(label)
