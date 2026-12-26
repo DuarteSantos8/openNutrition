@@ -33,7 +33,7 @@ On any other device the web app installs to the home screen from the browser. [H
 
 ### Which languages does it speak?
 
-Nine: English, German, French, Italian, Spanish, Portuguese, Vietnamese, Simplified Chinese and Traditional Chinese (Taiwan). Food search works in all of them (Vietnamese and Chinese for common food words; Vietnamese tone marks are optional), and the Swiss foods come with German, French, Italian and English names.
+Nine: English, German, French, Italian, Spanish, Portuguese, Vietnamese, Russian, Simplified Chinese and Traditional Chinese (Taiwan). Food search works in all of them (Vietnamese and Chinese for common food words; Vietnamese tone marks are optional), and the Swiss foods come with German, French, Italian and English names.
 
 ### Is this the same as opennutrition.app?
 
