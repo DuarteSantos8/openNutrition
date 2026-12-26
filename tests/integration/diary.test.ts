@@ -359,6 +359,44 @@ describe('idempotency: one key, one route', () => {
   })
 })
 
+describe('idempotency: the server stops between the write and its answer', () => {
+  it('nothing is kept of the first try, so the repeat logs an entry and a copied day once', async () => {
+    const { sql } = await import('drizzle-orm')
+    const { idempotencyKeys } = await import('@/db/schema')
+    const body = { date: '2026-03-20', mealSlot: 'breakfast', foodId: oats, amount: 40, unit: 'g', sourceKind: 'search' }
+    const count = async (date: string) => (await h.db.select().from(diaryEntries).where(and(eq(diaryEntries.userId, alice.id), eq(diaryEntries.date, date)))).length
+    // the answer cannot be stored any more, as if the server had been stopped right there
+    await h.db.execute(sql`create function stop_here() returns trigger language plpgsql as $$ begin raise exception 'stopped'; end $$`)
+    const tries = [
+      () => call(add, 'POST', '/x', { cookie: alice.cookie, body, headers: { 'idempotency-key': 'stop-1' } }),
+      () => call(copy, 'POST', '/y', { cookie: alice.cookie, body: { fromDate: '2026-03-20', toDate: '2026-03-21' }, headers: { 'idempotency-key': 'stop-2' } }),
+    ]
+    for (const [i, send] of tries.entries()) {
+      await h.db.execute(sql`create trigger stop_here before update of status on idempotency_keys for each row execute function stop_here()`)
+      await send().catch(() => null)
+      await h.db.execute(sql`drop trigger stop_here on idempotency_keys`)
+      await h.db.update(idempotencyKeys).set({ createdAt: new Date(Date.now() - 3 * 60_000) }).where(eq(idempotencyKeys.status, 0))
+      expect((await send()).status).toBe(201)
+      expect((await send()).headers.get('idempotent-replay')).toBe('true')
+      expect(await count(['2026-03-20', '2026-03-21'][i])).toBe(1)
+    }
+  })
+
+  it('a try that took so long that its repeat took over is undone', async () => {
+    const { once } = await import('@/server/idempotency')
+    const { idempotencyKeys } = await import('@/db/schema')
+    const { upsertWeight } = await import('@/modules/analytics/service')
+    const { bodyWeights } = await import('@/db/schema')
+    const req = new Request('http://localhost/x', { method: 'POST', headers: { 'idempotency-key': 'slow-1' } })
+    await expect(once(req, h.db, alice.id, async (tx) => {
+      await upsertWeight(tx, alice.id, { date: '2026-03-22', weightKg: 70 })
+      await tx.update(idempotencyKeys).set({ createdAt: new Date() }).where(eq(idempotencyKeys.key, 'POST /x slow-1'))
+      return Response.json({}, { status: 201 })
+    }).then(async (r) => r.status)).rejects.toMatchObject({ code: 'in_progress' })
+    expect(await h.db.select().from(bodyWeights).where(and(eq(bodyWeights.userId, alice.id), eq(bodyWeights.date, '2026-03-22')))).toEqual([])
+  })
+})
+
 describe('idempotency: concurrency and accounts', () => {
   it('a key that is being worked on answers "in progress"; a write from another account is refused', async () => {
     const { idempotencyKeys } = await import('@/db/schema')

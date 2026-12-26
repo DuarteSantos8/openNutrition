@@ -107,7 +107,7 @@ read) and the two apps start talking about the same person:
   check-in already measures what you burn, training included, and says so.
 - **Training-day targets** from openGym's plan, weigh-ins and the goal weight coming over by themselves, and
   "Link openGym" in the first-run checklist when openGym lives next door.
-- **And the other way round**: Settings → Connected apps → **Link openGym** shows a code; type it into openGym
+- **And the other way round**: Settings → Your data → Connected apps → **Show food in openGym** shows a code; type it into openGym
   (Settings → Integrations → Sister apps) and openGym reads your daily totals, protein meals and fasting window
   for its performance report, month story and Home card. Totals only, never a food name; revoke it any time.
   The openGym web app needs its address in `INTEGRATION_ORIGINS` (or `OPENGYM_URL`).

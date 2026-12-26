@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { call, freshDb, signUp } from '../helpers'
 import { DELETE as unlink, GET as linkStatus, POST as link } from '@/app/api/v1/integration/opengym/route'
 import { POST as runSync } from '@/app/api/v1/integration/opengym/sync/route'
@@ -187,5 +187,16 @@ describe('openGym body weight link', () => {
     const r = await call(link, 'POST', '/x', { cookie: u.cookie, body: { baseUrl: 'http://127.0.0.1:9', code: 'K7WQ2MZP' } })
     expect(r.status).toBe(400)
     expect(r.json.error.code).toBe('not_opengym')
+  })
+
+  it('in production asks for https, except at the address the server was given', async () => {
+    const { normalizeBase } = await import('@/modules/integration/opengym')
+    vi.stubEnv('NODE_ENV', 'production')
+    try {
+      expect(() => normalizeBase('http://192.168.1.20:3000')).toThrow(expect.objectContaining({ code: 'https_needed' }))
+      expect(normalizeBase('gym.example.test')).toBe('https://gym.example.test')
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

@@ -1,7 +1,6 @@
 'use client'
 // The settings pages. The root (settings/page.tsx) lists them; settings/[page] renders one.
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
@@ -19,10 +18,12 @@ import { usePatchMe } from './usePatchMe'
 import { PlanPage } from './plan'
 import { FastingSettings } from './fasting'
 import { countryCodes } from '@/lib/offCountry'
+import { forgetAccount } from '@/lib/client/forget'
 import { NumberInput, Row, Section, Segmented, SelectRow, Sheet, Stepper, Switch, toast, errorText } from '@/components/ui'
 import { LOCALES } from '@/i18n'
 import { MEAL_ICONS, MEAL_TINT, mealIcon, nutrientIcon } from '@/lib/client/icons'
 import { api, invalidate, useApi } from '@/lib/client/api'
+import { forgetOutbox } from '@/lib/client/outbox'
 import { ACCURACY_PLATES, PHOTOS_PER_DAY, PRICES_AS_OF, yearlyPhotoCost } from '@/lib/aiCost'
 import { addPasskey, deviceLabel, passkeyAssertion, passkeyCancelled, passkeysSupported } from '@/lib/client/passkey'
 import { addDays, localISO } from '@/lib/client/format'
@@ -1307,6 +1308,8 @@ function OpenGymSection() {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [found, setFound] = useState<boolean | null>(null)
+  // stays under the button: it says what to change, and a message that goes away cannot be read again
+  const [linkError, setLinkError] = useState<string | null>(null)
   // most people come to this page for their export: the form opens on a tap, or for who was sent to it
   // (the address only changes after the first render, hence not a plain look at it)
   const sent = useSyncExternalStore(() => () => {}, () => window.location.hash === '#opengym', () => false)
@@ -1316,10 +1319,12 @@ function OpenGymSection() {
   const shownUrl = url ?? (data && !data.linked ? (data.suggestion ?? '') : '')
   const run = async (what: string, fn: () => Promise<unknown>) => {
     setBusy(what)
+    setLinkError(null)
     try {
       await fn()
     } catch (e) {
-      toast(errorText(e, t), true)
+      if (what === 'link') setLinkError(errorText(e, t))
+      else toast(errorText(e, t), true)
     } finally {
       setBusy(null)
     }
@@ -1365,6 +1370,7 @@ function OpenGymSection() {
             <button className="btn primary" disabled={busy !== null || !shownUrl.trim() || code.replace(/\s/g, '').length < 6} onClick={() => run('link', async () => { const r = await api<{ changed: number }>('/api/v1/integration/opengym', { body: { baseUrl: shownUrl, code } }); setCode(''); refresh(); toast(t('og.synced', { n: r.changed })) })}>
               {busy === 'link' ? t('common.loading') : t('og.connect')}
             </button>
+            {linkError && <p className="small miss mt-3" role="alert">{linkError}</p>}
           </div>
         )}
       </div>
@@ -1418,7 +1424,6 @@ function CoachShare() {
 function AccountPage() {
   const { t, fmt, user } = useApp()
   const patch = usePatchMe()
-  const router = useRouter()
   const sessions = useApi<{ sessions: { current: boolean; lastSeenAt: string; userAgent: string | null }[] }>('/api/v1/me/sessions')
   // this one first, then what was used last
   const devices = [...(sessions.data?.sessions ?? [])].sort((a, b) => Number(b.current) - Number(a.current) || b.lastSeenAt.localeCompare(a.lastSeenAt))
@@ -1473,7 +1478,10 @@ function AccountPage() {
       // a passkey-only account proves it is really the owner with one more tap
       const proof = hasPassword ? { password: delPw } : { passkey: await passkeyAssertion() }
       await api('/api/v1/me', { method: 'DELETE', body: proof })
-      router.replace('/register')
+      forgetOutbox()
+      await forgetAccount(true)
+      // a full load, as after signing out: nothing of the account stays in memory
+      window.location.replace('/register')
     } catch (e) {
       if (!passkeyCancelled(e)) toast(errorText(e, t), true)
     }

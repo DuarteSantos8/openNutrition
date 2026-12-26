@@ -66,6 +66,14 @@ describe('offline outbox', () => {
     expect(overlay('/api/v1/diary/2026-05-02', other)).toBe(other)
   })
 
+  it('a copy of a waiting copy, and a change to one, come after it and not from the entry it was made of', () => {
+    enqueue(op({ id: 'c1', path: '/api/v1/diary/entries/oats/duplicate', body: {}, preview: { kind: 'duplicate', id: 'oats' } }))
+    enqueue(op({ id: 'c2', path: '/api/v1/diary/entries/pending:c1/duplicate', body: {}, preview: { kind: 'duplicate', id: 'pending:c1' } }))
+    enqueue(op({ id: 'e1', method: 'PATCH', path: '/api/v1/diary/entries/pending:c1', body: { amount: 200, unit: 'g' }, preview: { kind: 'patch', id: 'pending:c1' } as never }))
+    expect(pendingOps().map((o) => o.path)).toEqual(['/api/v1/diary/entries/oats/duplicate', '/api/v1/diary/entries/pending:c1/duplicate', '/api/v1/diary/entries/pending:c1'])
+    expect(view().meals[0].entries.length).toBe(3)
+  })
+
   it('a duplicate that is still waiting can be taken back', () => {
     const r = enqueue(op({ path: '/api/v1/diary/entries/oats/duplicate', body: {}, preview: { kind: 'duplicate', id: 'oats' } })) as { entry: { id: string } }
     expect(view().totals.food.totals.energy).toBe(600)
@@ -221,6 +229,29 @@ describe('the answer got lost on the way', () => {
     expect(pendingOps()).toHaveLength(0)
     vi.unstubAllGlobals()
   })
+  it.each([[502, '<html>Bad gateway</html>'], [504, ''], [522, 'error code: 522']])('a proxy says %i while the server restarts: the entry waits and is there once', async (status, page) => {
+    const [{ flush }, { api }] = [await import('@/lib/client/outbox'), await import('@/lib/client/api')]
+    const s = server()
+    const real = fetch
+    let away = true
+    // the first try did reach the server, only its answer was replaced
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!away) return real(url, init)
+      await real(url, init).catch(() => {})
+      return new Response(page, { status })
+    })
+    const a = await api<{ queued?: boolean }>('/api/v1/diary/entries', { body, hint: { name: 'Reis', nutrients: { energy: 130 } } })
+    expect(a.queued).toBe(true)
+    expect(view().totals.food.totals.energy).toBe(430)
+    await flush(true)
+    expect(pendingOps()).toHaveLength(1)
+    away = false
+    s.back()
+    await flush(true)
+    expect(s.stored.size).toBe(1)
+    expect(pendingOps()).toHaveLength(0)
+    vi.unstubAllGlobals()
+  })
   it('a corrected amount is not lost, also when the repeat failed too', async () => {
     const [{ flush }, { api }] = [await import('@/lib/client/outbox'), await import('@/lib/client/api')]
     const s = server()
@@ -268,5 +299,79 @@ describe('a day or meal copied offline', () => {
     await flush(true)
     expect(calls).toHaveLength(5)
     expect(pendingOps()).toHaveLength(0)
+  })
+})
+
+describe('one write the server cannot save', () => {
+  const NAMES = ['bad', 'good', 'last']
+  const own500 = () => Response.json({ error: { code: 'internal', message: 'x' } }, { status: 500 })
+  async function run(answer: (path: string, body: { name?: string }) => Response, fill: () => void) {
+    const { flush } = await import('@/lib/client/outbox')
+    const seen: string[] = []
+    vi.stubGlobal('fetch', async (url: string, init: { method: string; body?: string }) => {
+      const body = init.body ? JSON.parse(init.body) : {}
+      seen.push(`${init.method} ${String(url).replace(/^.*\/api\/v1/, '')} ${body.name ?? ''}`.trim())
+      return answer(String(url), body)
+    })
+    fill()
+    await flush(true)
+    vi.unstubAllGlobals()
+    return seen
+  }
+  const add = (name: string, id: string = crypto.randomUUID()) => enqueue(op({ id, body: { name, date: '2026-05-01', mealSlot: 'lunch' } }))
+  const bad = (_: string, b: { name?: string }) => (b.name === 'bad' ? own500() : Response.json({ entry: { id: `real-${b.name}` } }, { status: 201 }))
+
+  it('stays in the queue and lets the others through', async () => {
+    const seen = await run(bad, () => NAMES.forEach((x) => add(x)))
+    expect(seen).toEqual(NAMES.map((x) => `POST /diary/entries ${x}`))
+    expect(pendingOps().map((o) => (o.body as { name: string }).name)).toEqual(['bad'])
+  })
+
+  it('a server that saves nothing at all is left alone after a few, and nothing is lost', async () => {
+    const seen = await run(own500, () => Array.from({ length: 20 }, (_, i) => add(`n${i}`)))
+    expect(seen).toEqual(['n0', 'n1', 'n2', 'n19'].map((x) => `POST /diary/entries ${x}`))
+    expect(pendingOps().length).toBe(20)
+  })
+
+  it('several bad ones at the front do not keep the rest', async () => {
+    await run(bad, () => ['bad', 'bad', 'bad', 'bad2', 'good', 'last'].forEach((x) => add(x)))
+    expect(pendingOps().map((o) => (o.body as { name: string }).name)).toEqual(['bad', 'bad', 'bad'])
+  })
+
+  // each: the first write fails once, the server is well again for the rest
+  const E = '/api/v1/diary/entries'
+  const COPY = '/api/v1/diary/copy'
+  it.each([
+    ['a changed entry and its deletion', [['PATCH', `${E}/a`], ['DELETE', `${E}/a`]], 1],
+    ['an entry and a copy of its day', [['POST', E], ['POST', COPY]], 1],
+    ['a copy of a day and what is logged after it', [['POST', COPY], ['POST', E], ['DELETE', `${E}/a`], ['POST', '/api/v1/saved-meals/m/log']], 1],
+    ['a deleted dose and its Undo', [['DELETE', '/api/v1/intakes/x'], ['POST', '/api/v1/intakes']], 1],
+    ['the start of a fast and its end', [['POST', '/api/v1/fasts'], ['POST', '/api/v1/fasts/end?tz=Europe%2FZurich']], 1],
+    ['the end of a fast and the next start', [['POST', '/api/v1/fasts/end?tz=Europe%2FZurich'], ['POST', '/api/v1/fasts']], 1],
+    ['two weights', [['POST', '/api/v1/body-weights'], ['POST', '/api/v1/body-weights']], 1],
+    ['a weight and food', [['POST', '/api/v1/body-weights'], ['POST', E], ['POST', COPY]], 3],
+    ['an entry and a change to another one', [['POST', E], ['PATCH', `${E}/a`], ['DELETE', `${E}/b`]], 3],
+  ] as [string, [string, string][], number][])('%s', async (_, writes, sent) => {
+    let first = true
+    const seen = await run(
+      () => {
+        if (!first) return Response.json({}, { status: 200 })
+        first = false
+        return own500()
+      },
+      () => writes.forEach(([method, path]) => enqueue(op({ method, path, body: {} }))),
+    )
+    expect(seen.length).toBe(sent)
+    expect(pendingOps().length).toBe(writes.length - sent + 1)
+  })
+
+  it('what follows a write that was tried waits for it, and none of it is dropped', async () => {
+    await run(bad, () => add('bad', 'b'))
+    const seen = await run(bad, () => {
+      add('good', 'g')
+      enqueue(op({ id: 'dup', path: '/api/v1/diary/entries/pending:b/duplicate', body: {} }))
+    })
+    expect(seen).toEqual(['POST /diary/entries bad', 'POST /diary/entries good'])
+    expect(pendingOps().map((o) => o.id)).toEqual(['b', 'dup'])
   })
 })

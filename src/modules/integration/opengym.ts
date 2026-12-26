@@ -34,7 +34,7 @@ export function normalizeBase(raw: string): string {
   if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new HttpError(400, 'invalid_url', 'Use an http(s) address')
   // in production only https (an openGym server is public or behind TLS anyway), so the
   // server cannot be pointed at plain-http services on its own network
-  if (u.protocol !== 'https:' && process.env.NODE_ENV === 'production' && u.origin !== safeConfigured()) throw new HttpError(400, 'invalid_url', 'Use an https address')
+  if (u.protocol !== 'https:' && process.env.NODE_ENV === 'production' && u.origin !== safeConfigured()) throw new HttpError(400, 'https_needed', 'Use an https address, or set OPENGYM_URL on this server')
   return u.origin
 }
 
@@ -104,6 +104,8 @@ export async function connect(db: Db, userId: string, input: z.infer<typeof conn
   const base = normalizeBase(input.baseUrl)
   if (!(await isOpenGym(base))) throw new HttpError(400, 'not_opengym', 'No openGym server found at this address')
   const r = await get(base + '/api/pair/redeem', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: input.code.toUpperCase().replace(/\s+/g, '') }) })
+  // busy or broken over there says nothing about the code
+  if (r.status === 429 || r.status >= 500) throw new HttpError(502, 'opengym_error', `openGym answered HTTP ${r.status}`)
   if (!r.ok) throw new HttpError(400, 'pair_invalid', 'openGym did not accept this code. Codes work once and for 5 minutes.')
   const body = (await r.json()) as { token?: string; user?: { name?: string } }
   if (!body.token) throw new HttpError(502, 'pair_invalid', 'openGym sent no token')

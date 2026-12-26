@@ -15,13 +15,18 @@ const KEEP_MS = 45 * 86_400_000
 /** a reservation older than this belongs to a request that died with the server */
 const STALE_MS = 2 * 60_000
 
-export async function once(req: Request, db: Db, userId: string, run: () => Promise<Response>): Promise<Response> {
+/**
+ * `run` gets a transaction and must use only that: the write and its stored answer are saved together or not at
+ * all. Stored one after the other, a server stopped in between forgot the answer, and the repeat logged the food
+ * once more. Read the body before calling this, so a slow connection does not hold the transaction open.
+ */
+export async function once(req: Request, db: Db, userId: string, run: (tx: Db) => Promise<Response>): Promise<Response> {
   // the outbox says whose write this is: a queue of one account must not land in another one
   // that is now signed in on the same browser
   const owner = req.headers.get('x-outbox-user')
   if (owner && owner !== userId) throw new HttpError(409, 'wrong_account', 'This change belongs to another account')
   const raw = req.headers.get('idempotency-key')?.trim()
-  if (!raw) return run()
+  if (!raw) return db.transaction((tx) => run(tx as unknown as Db))
   if (raw.length > 100) throw new HttpError(400, 'invalid_idempotency_key', 'The Idempotency-Key is too long')
   // A key belongs to one route: the same key sent to another write must not replay this answer
   // there (a weigh-in reported as a logged food), and it can never meet the push reminders' own
@@ -32,32 +37,42 @@ export async function once(req: Request, db: Db, userId: string, run: () => Prom
   const [legacy] = await db.select().from(idempotencyKeys).where(and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, raw))).limit(1)
   if (legacy && legacy.status > 0 && legacy.response !== null && !raw.startsWith('push:')) return replay(legacy.status, legacy.response)
 
-  const [reserved] = await db.insert(idempotencyKeys).values({ userId, key, status: 0, response: null }).onConflictDoNothing().returning()
+  // the time of the reservation says whose it is
+  const mine = new Date()
+  const held = and(where, eq(idempotencyKeys.status, 0), eq(idempotencyKeys.createdAt, mine))
+  const [reserved] = await db.insert(idempotencyKeys).values({ userId, key, status: 0, response: null, createdAt: mine }).onConflictDoNothing().returning()
   if (!reserved) {
-    const [hit] = await db.select().from(idempotencyKeys).where(where).limit(1)
-    if (hit && hit.status > 0) return replay(hit.status, hit.response)
-    if (hit && Date.now() - hit.createdAt.getTime() < STALE_MS) return json({ error: { code: 'in_progress', message: 'This change is being saved right now' } }, { status: 409 })
-    // a reservation left behind by a crash: take it over
-    await db.update(idempotencyKeys).set({ createdAt: new Date() }).where(where)
+    // a reservation left behind by a crash: one of those who ask takes it over
+    const [taken] = await db.update(idempotencyKeys).set({ createdAt: mine }).where(and(where, eq(idempotencyKeys.status, 0), lt(idempotencyKeys.createdAt, new Date(mine.getTime() - STALE_MS)))).returning()
+    if (!taken) {
+      const [hit] = await db.select().from(idempotencyKeys).where(where).limit(1)
+      return hit && hit.status > 0 ? replay(hit.status, hit.response) : inProgress()
+    }
   }
 
   let res: Response
   try {
-    res = await run()
+    res = await db.transaction(async (txRaw) => {
+      const tx = txRaw as unknown as Db
+      const r = await run(tx)
+      if (!r.ok) return r
+      const data = await r.clone().json().catch(() => null)
+      const [kept] = await tx.update(idempotencyKeys).set({ status: r.status, response: data }).where(held).returning({ key: idempotencyKeys.key })
+      // took so long that a repeat has taken over: that one counts, this one is undone
+      if (!kept) throw new HttpError(409, 'in_progress', 'This change is being saved right now')
+      return r
+    })
   } catch (e) {
-    await db.delete(idempotencyKeys).where(where)
+    await db.delete(idempotencyKeys).where(held)
     throw e
   }
-  if (res.ok) {
-    const data = await res.clone().json().catch(() => null)
-    await db.update(idempotencyKeys).set({ status: res.status, response: data }).where(where)
-    if (Math.random() < 0.02) await db.delete(idempotencyKeys).where(lt(idempotencyKeys.createdAt, new Date(Date.now() - KEEP_MS))).catch(() => {})
-  } else {
-    // only successes are remembered: a refused attempt may be retried and succeed
-    await db.delete(idempotencyKeys).where(where)
-  }
+  // only successes are remembered: a refused attempt may be retried and succeed
+  if (!res.ok) await db.delete(idempotencyKeys).where(held)
+  else if (Math.random() < 0.02) await db.delete(idempotencyKeys).where(lt(idempotencyKeys.createdAt, new Date(Date.now() - KEEP_MS))).catch(() => {})
   return res
 }
+
+const inProgress = () => json({ error: { code: 'in_progress', message: 'This change is being saved right now' } }, { status: 409 })
 
 function replay(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'idempotent-replay': 'true' } })

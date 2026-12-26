@@ -7,7 +7,8 @@ import { localISO } from './format'
 import { learnMeal } from './mealTimes'
 import { noteMade } from './tour'
 import type { NutrientMap } from '@/lib/nutrients/registry'
-import { serverReachable } from './local'
+import { IS_LOCAL, serverReachable } from './local'
+import { isAway, lookAgain, onRetry, readWent, subscribeAway } from './serverAway'
 import { daySeen, enqueue, entryPreview, foodSent, nextTick, outboxReady, overlay, PENDING, pendingOps, queueable, subscribeOutbox, type Preview } from './outbox'
 
 export class ApiError extends Error {
@@ -23,7 +24,14 @@ export class ApiError extends Error {
     // status 0: no answer at all; 503 "offline": the service worker answering in its place
     return this.status === 0 || this.code === 'offline'
   }
+  /** something in front of the server says that it is not there right now */
+  get away() {
+    return this.code === 'server_away'
+  }
 }
+
+/** A proxy answering for a server that is not there (restarting, being updated); 52x is Cloudflare. */
+export const gatewayStatus = (s: number) => (s >= 502 && s <= 504) || (s >= 520 && s <= 530)
 
 interface Opts {
   method?: string
@@ -80,11 +88,11 @@ async function queued(method: string, path: string, opts: Opts) {
     return got
   } catch (e) {
     // the server, or something in front of it, broke off: it may have saved this, so the day is asked for again
-    const unsure = e instanceof ApiError && !e.offline && (e.status >= 500 || e.code === 'bad_answer')
+    const unsure = e instanceof ApiError && !e.offline && !e.away && (e.status >= 500 || e.code === 'bad_answer')
     done(unsure)
     if (unsure) invalidate('/api/v1/diary/')
     // it may have arrived all the same, only the answer got lost
-    if (e instanceof ApiError && e.offline) return enqueue({ ...op, tried: true })
+    if (e instanceof ApiError && (e.offline || e.away)) return enqueue({ ...op, tried: true })
     throw e
   }
 }
@@ -98,6 +106,7 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
     body = JSON.stringify(opts.body)
     headers['content-type'] = 'application/json'
   }
+  const reads = !body && (opts.method ?? 'GET') === 'GET'
   let res: Response
   let text: string
   try {
@@ -107,8 +116,10 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
   } catch (e) {
     // the caller cancelled; anything else (no network, our own timeout) counts as offline
     if (opts.signal?.aborted) throw e
+    if (reads && !IS_LOCAL) readWent(path, false)
     throw new ApiError(0, 'offline', 'offline')
   }
+  if (reads && !IS_LOCAL) readWent(path, !(res.headers.has('x-kept-copy') || (gatewayStatus(res.status) && !/"code":\s*"/.test(text))))
   let data: unknown = null
   try {
     data = text ? JSON.parse(text) : null
@@ -120,7 +131,10 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
     const err = (data as { error?: { code?: unknown; message?: string; details?: unknown } } | null)?.error
     // a proxy's own error can carry a number there; the screens read a word
     const word = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
-    if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('on:unauthenticated'))
+    // a wrong password or a link that openGym ended is a 401 as well, and no reason to sign in again
+    if (res.status === 401 && (word(err?.code) ?? 'unauthenticated') === 'unauthenticated' && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('on:unauthenticated'))
+    // our server always says why in a word of its own
+    if (gatewayStatus(res.status) && !word(err?.code)) throw new ApiError(res.status, 'server_away', res.statusText)
     throw new ApiError(res.status, word(err?.code) ?? word((data as { status?: unknown } | null)?.status) ?? 'http_' + res.status, err?.message ?? res.statusText, err?.details ?? data)
   }
   return data as T
@@ -212,6 +226,14 @@ if (typeof window !== 'undefined')
     notify()
   })
 
+/** Another account: nothing of the last one stays in memory. */
+export function dropCache() {
+  entries.clear()
+  gotAt.clear()
+  inflight.clear()
+  notify()
+}
+
 /** Refetch every mounted path that starts with one of the prefixes; drop the others from the cache. */
 export function invalidate(...prefixes: string[]) {
   // food logged, moved or deleted: the fasting card reads the last meal from the diary
@@ -225,9 +247,10 @@ export function invalidate(...prefixes: string[]) {
 }
 
 if (typeof window !== 'undefined') {
-  const refreshAll = () => mounted.forEach((n, key) => n > 0 && void fetchPath(key, true))
   window.addEventListener('online', refreshAll)
   window.addEventListener('focus', refreshAll)
+  window.addEventListener('online', lookAgain)
+  document.addEventListener('visibilitychange', () => !document.hidden && lookAgain())
 }
 
 export interface ApiState<T> {
@@ -288,6 +311,20 @@ export function useFirstAnswers(...starts: string[]): 'waiting' | 'failed' | 'th
 }
 
 // ----------------------------------------------------------------- online --
+
+function refreshAll() {
+  mounted.forEach((n, key) => n > 0 && void fetchPath(key, true))
+}
+onRetry((paths) => {
+  for (const p of paths) if (mounted.get(p)) void fetchPath(p, true)
+  if (!mounted.get('/api/v1/me')) void send('/api/v1/me', {}).catch(() => {})
+})
+/** Ask the server again right now. */
+export const askAgain = () => {
+  refreshAll()
+  lookAgain()
+}
+export const useServerAway = () => useSyncExternalStore(subscribeAway, isAway, () => false)
 
 function subscribeOnline(cb: () => void) {
   window.addEventListener('online', cb)

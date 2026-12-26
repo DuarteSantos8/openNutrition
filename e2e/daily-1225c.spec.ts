@@ -99,8 +99,8 @@ test('undo of a move takes back all of it: the day, the meal and the amount', as
   await expect(page.locator('.toast')).toContainText('Daily bread is in Dinner now · Yesterday')
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
   await expect(page.locator('section[aria-label="Breakfast"] .swrow', { hasText: 'Daily bread' })).toContainText('100 g')
-  const day = await (await page.request.get(`/api/v1/diary/${iso(1)}`)).json()
-  expect(day.meals.flatMap((m: { entries: unknown[] }) => m.entries)).toEqual([])
+  // the screen is ahead of the server
+  await expect.poll(async () => (await (await page.request.get(`/api/v1/diary/${iso(1)}`)).json()).meals.flatMap((m: { entries: unknown[] }) => m.entries)).toEqual([])
 })
 
 test('a recipe comes first at its meal too, and an empty day is one quiet list', async ({ page }) => {

@@ -14,8 +14,9 @@ export const GET = route(async (req) => {
 
 export const POST = route(async (req) => {
   const { db, user } = await withUser(req)
-  return once(req, db, user.id, async () => {
-    const row = await logIntake(db, user, await body(req, intakeSchema))
+  const input = await body(req, intakeSchema)
+  return once(req, db, user.id, async (db) => {
+    const row = await logIntake(db, user, input)
     const { userId: _u, ...intake } = row
     return json({ intake }, { status: 201 })
   })

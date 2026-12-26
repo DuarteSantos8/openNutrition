@@ -182,7 +182,9 @@ export function enqueue(op: Op): unknown {
   const waiting = pendingTarget(op.path)
   if (waiting) {
     const orig = ops.find((o) => o.id === waiting)
-    if (orig && !orig.sending && !orig.tried) {
+    // (a copy still to be made has only the server's entry to go by: a change to it, or a copy of it, comes after it)
+    const later = orig?.path.endsWith('/duplicate') && op.method !== 'DELETE'
+    if (orig && !orig.sending && !orig.tried && !later) {
       if (op.method === 'DELETE') ops = ops.filter((o) => o.id !== orig.id)
       else if (op.method === 'PATCH') {
         const b = op.body as { amount?: number; unit?: string; mealSlot?: string; date?: string; custom?: { name: string; nutrients: NutrientMap } }
@@ -411,6 +413,46 @@ export function onOutbox(synced: () => void, failed: (label: string, message: st
   onFailed = failed
 }
 
+const area = (o: Op) => /^\/api\/v1\/(diary|saved-meals|intakes|body-weights|fasts)/.exec(o.path)?.[1].replace('saved-meals', 'diary') ?? ''
+const copies = (o: Op) => /^\/api\/v1\/diary\/(copy|autoplan)$/.test(o.path)
+const entryOf = (o: Op) => /^\/api\/v1\/diary\/entries\/[^/]+/.exec(o.path)?.[0]
+/**
+ * Must `o`, made after `s`, wait for it? Doses, weights and fasts keep their order (an Undo after a delete, the end after
+ * the start). In the diary only what touches the same entry has to, and everything around a copy: a day is copied as it
+ * was at that moment.
+ */
+function waitsFor(o: Op, s: Op): boolean {
+  if (o.id === s.id || pendingTarget(o.path) === s.id) return true
+  if (area(o) !== area(s)) return false
+  if (area(o) !== 'diary' || copies(o) || copies(s)) return true
+  const e = entryOf(o)
+  return e !== undefined && e === entryOf(s)
+}
+/** The oldest write that nothing before it holds up, or the newest one. */
+function nextFree(stuck: Op[], newest = false): Op | undefined {
+  const held = [...stuck]
+  let free: Op | undefined
+  for (const o of ops) {
+    if (!held.some((s) => waitsFor(o, s))) {
+      free = o
+      if (!newest) return o
+    }
+    held.push(o)
+  }
+  return free
+}
+/** The account is gone: what still waited for it goes too. */
+export function forgetOutbox() {
+  if (!user) return
+  ops = []
+  ids = {}
+  try {
+    localStorage.removeItem(key())
+    localStorage.removeItem(idsKey())
+  } catch {}
+  publish()
+}
+
 /** Send what is waiting, oldest first. Stops at the first network problem and tries again later. */
 export async function flush(force = false): Promise<void> {
   if (syncing || !user) return
@@ -428,7 +470,10 @@ async function send(): Promise<void> {
   lastError = null
   publish()
   let sent = 0
+  // the server failed on these: they stay, and what has nothing to do with them goes on
+  const stuck: Op[] = []
   const later = () => {
+    if (sent) backoff = 5000
     retryAt = Date.now() + backoff
     // try again on its own once the wait is over, not only on the next 20 s tick
     setTimeout(() => void flush(), backoff + 50)
@@ -442,8 +487,9 @@ async function send(): Promise<void> {
   try {
     for (;;) {
       load()
-      let op = ops[0]
-      if (!op) break
+      const next = nextFree(stuck, stuck.length > 2 && !sent)
+      if (!next) break
+      let op = next
       // a write about an entry that was sent meanwhile: use its real id, or drop it if it never made it
       const waiting = pendingTarget(op.path)
       if (waiting) {
@@ -484,6 +530,12 @@ async function send(): Promise<void> {
       if (res.status >= 500 || res.status === 429 || code === 'in_progress') {
         lastError = `HTTP ${res.status}`
         release(op.id)
+        // an error of openNutrition itself can be about this one write; when neither the first ones nor the newest gets
+        // through, it is not
+        if (res.status >= 500 && typeof code === 'string' && (sent > 0 || stuck.length < 3)) {
+          stuck.push(op)
+          continue
+        }
         later()
         return
       }
@@ -501,7 +553,8 @@ async function send(): Promise<void> {
       sent++
       save()
     }
-    backoff = 5000
+    if (stuck.length) later()
+    else backoff = 5000
   } finally {
     syncing = false
     publish()
