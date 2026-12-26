@@ -16,7 +16,7 @@ import { DRINKS_SLOT } from '../diary/service'
 import { DEVICE_SCOPE, isDeviceCode } from '../account/deviceCode'
 
 export const SCOPES = {
-  'summary:read': 'Daily nutrition totals, protein meals per day, body weight and your fasting timer (start and goal only; no individual foods, no photos)',
+  'summary:read': 'Daily nutrition totals, water, protein meals per day, body weight and your fasting timer (start and goal only; no individual foods, no photos)',
   'coach:read': 'A coach\'s read-only view: daily totals, the foods eaten, day notes, body weight, measurements, check-ins and openGym sessions with lift trends (no photos, nothing can be changed)',
 } as const
 export type Scope = keyof typeof SCOPES
@@ -200,7 +200,7 @@ export async function summaryV1(db: Db, user: User, from: string, to: string) {
     schema: 'opennutrition.summary.v1',
     subject: { id: user.id },
     range: { from, to },
-    units: { energy: 'kcal', mass: 'g', weight: 'kg' },
+    units: { energy: 'kcal', mass: 'g', weight: 'kg', volume: 'ml' },
     days: h.days
       .filter((d) => d.logged)
       .map((d) => ({
@@ -210,6 +210,9 @@ export async function summaryV1(db: Db, user: User, from: string, to: string) {
         carbohydrate: d.food.carbohydrate ?? null,
         fat: d.food.fat ?? null,
         fibre: d.food.fibre ?? null,
+        // millilitres of drinks that day (alcohol does not count); null when none was logged, because a day nobody
+        // logged water on is unknown, not zero
+        water: d.water > 0 ? d.water : null,
         complete: !d.incomplete,
         estimatedShare: d.estimatedShare,
         targets: d.targets ? { energy: d.targets.energy ?? null, protein: d.targets.protein ?? null, fibre: d.targets.fibre ?? null } : null,

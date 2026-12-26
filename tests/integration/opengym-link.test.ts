@@ -14,7 +14,7 @@ import { POST as add } from '@/app/api/v1/diary/entries/route'
 import { POST as addWeight } from '@/app/api/v1/body-weights/route'
 import { PATCH as patchMe } from '@/app/api/v1/me/route'
 import { PUT as putTargets } from '@/app/api/v1/me/targets/route'
-import { pairCodes } from '@/db/schema'
+import { foods, pairCodes } from '@/db/schema'
 import { resetConfig } from '@/server/config'
 import { resetRateLimits } from '@/server/ratelimit'
 import { fastingSummary, redeemPairCode } from '@/modules/integration/service'
@@ -263,6 +263,31 @@ describe('summary.v1 extras', () => {
     expect(d.targets).toEqual({ energy: 2200, protein: 120, fibre: 35 })
     // the existing fields are still there, unchanged
     for (const k of ['date', 'energy', 'protein', 'carbohydrate', 'fat', 'complete', 'estimatedShare']) expect(d).toHaveProperty(k)
+  })
+
+  it('days[].water: millilitres of drinks per day, null when none was logged, alcohol left out', async () => {
+    const D5 = '2026-10-09'
+    const c = await call(pair, 'POST', '/x', { cookie: bob.cookie })
+    const bt = (await call(redeem, 'POST', '/x', { body: redeemBody(c.json.code) })).json.token
+    const get = () => call(summary, 'GET', `/x?from=${D5}&to=${D5}`, { headers: { authorization: `Bearer ${bt}` } }).then((r) => r.json)
+    // foods measured in ml, so the entries carry a volume (a quick entry is one serving and has none)
+    const ml = (sourceId: string, name: string, nutrients: Record<string, number>) =>
+      h.db.insert(foods).values({ source: 'user', sourceId, name, basisUnit: 'ml', nutrients, license: 'x', attribution: 'x', searchText: name.toLowerCase() }).returning({ id: foods.id }).then((r) => r[0].id)
+    const [water, beer] = [await ml('water-w', 'Water', { energy: 0 }), await ml('beer-w', 'Beer', { energy: 43, alcohol: 3.9 })]
+    const drink = (foodId: string, amount: number) =>
+      call(add, 'POST', '/x', { cookie: bob.cookie, body: { date: D5, mealSlot: 'drinks', foodId, amount, unit: 'ml', sourceKind: 'drink' } })
+    // food logged and no drink: nobody said how much was drunk, so it is unknown, not zero
+    await call(add, 'POST', '/x', { cookie: bob.cookie, body: { date: D5, mealSlot: 'lunch', custom: { name: 'Meal', nutrients: { energy: 400, protein: 20 } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })
+    let s = await get()
+    expect(s.units.volume).toBe('ml')
+    expect(s.days[0].water).toBeNull()
+    await drink(water, 500)
+    await drink(water, 250)
+    expect((await get()).days[0].water).toBe(750)
+    await drink(beer, 330)
+    s = await get()
+    expect(s.days[0].water).toBe(750) // a drink with alcohol is not hydration
+    expect(JSON.stringify(s)).not.toMatch(/Beer|"Water"/) // totals only, no drink names
   })
 
   it('a day without any fibre data says null, not zero', async () => {
