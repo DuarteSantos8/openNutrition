@@ -204,7 +204,7 @@ export async function foodCategories(db: Db, userId: string) {
 }
 
 // Forms nobody means unless they type them: sorted after the plain food.
-const STOPWORDS = new Set(['of', 'the', 'and', 'with', 'a', 'an', 'de', 'di', 'da', 'do', 'du', 'des', 'del', 'della', 'dei', 'd', 'la', 'le', 'les', 'el', 'il', 'lo', 'et', 'e', 'y', 'con', 'avec', 'com', 'mit', 'und', 'der', 'die', 'das', 'von'])
+const STOPWORDS = new Set(['of', 'the', 'and', 'with', 'a', 'an', 'de', 'di', 'da', 'do', 'du', 'des', 'del', 'della', 'dei', 'd', 'la', 'le', 'les', 'el', 'il', 'lo', 'et', 'e', 'y', 'con', 'avec', 'com', 'mit', 'und', 'der', 'die', 'das', 'von', 'и', 'в', 'во', 'с', 'со', 'из', 'на', 'по', 'к', 'ко', 'о', 'об', 'от', 'до', 'для', 'без', 'при', 'у', 'за', 'под', 'над', 'не', 'или', 'а'])
 // Vietnamese searches: unaccented syllables collide with most of the list above (la = lá leaf, le = lê pear,
 // da = da skin, do = đỏ red, de = dê goat, di = dì, du = đu đủ, d = đ, lo = lò/lọ, e = ê, y = ý, con = con
 // classifier, com = cơm rice), so only words that cannot be Vietnamese food words stay:

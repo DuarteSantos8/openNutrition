@@ -120,6 +120,23 @@ describe('recipe pages', () => {
     parseIngredientLine('雞胸肉' + '1'.repeat(50_000) + 'x')
     expect(Date.now() - t0).toBeLessThan(500)
   })
+  it('understands Russian units, spoon words and pieces', () => {
+    expect(parseIngredientLine('200 г творога')).toMatchObject({ amount: 200, unit: 'g', food: 'творога' })
+    expect(parseIngredientLine('1,5 кг картофеля')).toMatchObject({ amount: 1500, unit: 'g', food: 'картофеля' })
+    expect(parseIngredientLine('250 мл молока')).toMatchObject({ amount: 250, unit: 'ml', food: 'молока' })
+    expect(parseIngredientLine('1 л воды')).toMatchObject({ amount: 1000, unit: 'ml', food: 'воды' })
+    expect(parseIngredientLine('2 ст. л. оливкового масла')).toMatchObject({ amount: 2, unit: 'tbsp', food: 'оливкового масла' })
+    expect(parseIngredientLine('1 ч.л. соли')).toMatchObject({ amount: 1, unit: 'tsp', food: 'соли' })
+    expect(parseIngredientLine('3 столовые ложки сахара')).toMatchObject({ amount: 3, unit: 'tbsp', food: 'сахара' })
+    expect(parseIngredientLine('1 чашка риса')).toMatchObject({ amount: 1, unit: 'cup', food: 'риса' })
+    expect(parseIngredientLine('2 стакана муки')).toMatchObject({ amount: 2, unit: 'cup', food: 'муки' })
+    // a count in pieces stays a count, like "2 eggs"
+    expect(parseIngredientLine('2 шт яйца')).toMatchObject({ amount: 2, unit: null, food: 'яйца' })
+    expect(parseIngredientLine('3 яйца')).toMatchObject({ amount: 3, unit: null, food: 'яйца' })
+    expect(parseIngredientLine('100 г гречки')).toMatchObject({ amount: 100, unit: 'g', food: 'гречки' })
+    // no unit word, nothing dropped
+    expect(parseIngredientLine('соль и перец')).toMatchObject({ amount: null, unit: null, food: 'соль и перец' })
+  })
 })
 
 describe('public fetch guard', () => {

@@ -13,6 +13,7 @@ import { POST as review } from '@/app/api/v1/admin/contributions/[id]/route'
 import { clearBarcodeCaches, searchFoods, upsertFoods, type SearchInput } from '@/modules/foods/service'
 import { normalizeOffProduct } from '@/modules/sources/off'
 import { englishFor, vietnameseTokens } from '@/modules/foods/terms'
+import { searchKey } from '@/modules/foods/text'
 import { resetRateLimits } from '@/server/ratelimit'
 import type { NormalizedFood } from '@/modules/sources/types'
 
@@ -409,5 +410,36 @@ describe('searching in other languages', () => {
     expect(by['tw-names']).toBe('pork floss 豬肉鬆')
     expect(by['tw-only']).toBe('鹹酥雞')
     expect(by['tw-latin']).toBe('dau phu')
+  })
+  it('Russian names and searches work: Cyrillic stays in the key and ё folds to е', async () => {
+    await upsertFoods(h.db, [
+      base({ source: 'off', sourceId: 'ru-tvorog', name: 'Творог 5 %', brand: 'Домик в деревне', nutrients: { energy: 121, protein: 16, fat: 5, carbohydrate: 3 }, license: 'ODbL-1.0', attribution: 'OFF' }),
+      base({ source: 'off', sourceId: 'ru-svekla', name: 'Свёкла варёная', nutrients: { energy: 44 } }),
+    ])
+    expect(await searchNames('творог', 'ru')).toContain('Творог 5 %')
+    expect(await searchNames('творог 5', 'ru')).toContain('Творог 5 %')
+    expect(await searchNames('домик', 'ru')).toContain('Творог 5 %')
+    expect(await searchNames('свекла', 'ru')).toContain('Свёкла варёная')
+    expect(await searchNames('свёкла', 'ru')).toContain('Свёкла варёная')
+    expect(await searchNames('вареная', 'ru')).toContain('Свёкла варёная')
+  })
+  it('Russian words find the English record, in a Russian search and in any other', async () => {
+    expect(await searchNames('курица', 'ru')).toContain('Chicken, breast, skinless, raw')
+    expect(await searchNames('куриная грудка', 'ru')).toContain('Chicken, breast, skinless, raw')
+    expect(await searchNames('курица', 'en')).toContain('Chicken, breast, skinless, raw')
+    expect(await searchNames('овсянка', 'ru')).toContain('Oats, rolled')
+    expect(englishFor('курица', 'ru')).toEqual(['chicken'])
+    expect(englishFor('грудка', 'ru')).toEqual(['chicken breast'])
+    expect(englishFor(searchKey('мёд'), 'ru')).toEqual(['honey'])
+    expect(englishFor('нетакогослова', 'ru')).toEqual([])
+  })
+  it('migration 0022 repairs a key stored while Cyrillic was dropped, without reimporting the record', async () => {
+    await upsertFoods(h.db, [base({ sourceId: 'ru-legacy', name: 'Сбитень медовый', nutrients: { energy: 60 } })])
+    await h.db.update(foods).set({ searchText: 'sbiten' }).where(inArray(foods.sourceId, ['ru-legacy']))
+    expect(await searchNames('сбитень', 'ru')).not.toContain('Сбитень медовый')
+    await runMigration(h.db, '0022_search_text_cyrillic.sql')
+    expect(await searchNames('сбитень', 'ru')).toContain('Сбитень медовый')
+    const [row] = await h.db.select({ s: foods.searchText }).from(foods).where(inArray(foods.sourceId, ['ru-legacy']))
+    expect(row.s).toBe('сбитень медовыи sbiten')
   })
 })

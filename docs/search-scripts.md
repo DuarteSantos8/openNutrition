@@ -7,26 +7,29 @@ every such name look the same. The canonical ranges live in `src/modules/foods/s
 | Script | Status | Ranges |
 |---|---|---|
 | Han | active | iteration mark, extension A, unified ideographs, compatibility, extensions B-H/I |
+| Cyrillic | active | U+0400-U+04FF: Russian, Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian |
 | Kana | declared, not active | Hiragana, Katakana, phonetic extensions, halfwidth, supplement |
 | Hangul | declared, not active | Jamo, compatibility Jamo, extended Jamo, syllables, halfwidth |
 
-Han is active because the Simplified and Traditional Chinese packs are here. Kana and Hangul are
-declared now so the Japanese and Korean packs do not have to rediscover the ranges; `searchKey()`
-deliberately keeps only `['han']` until those packs exist, so their users do not get keys no locale
-can search.
+Han is active because the Simplified and Traditional Chinese packs are here, and Cyrillic because
+Russian and Ukrainian names and searches are useful in every UI language (issue #161). NFD and the
+combining-mark strip already fold `ё` to `е` and `й` to `и`, so `свёкла` and `свекла` get the same
+key. Kana and Hangul are declared now so the Japanese and Korean packs do not have to rediscover the
+ranges; `searchKey()` deliberately keeps only `['han', 'cyrillic']` until those packs exist, so their
+users do not get keys no locale can search.
 
 ## Enabling another script
 
 1. Add or adjust the ranges in `SEARCH_SCRIPTS` and include the script in `searchKey()` (for example
-   `scriptRegExp(['han', 'kana'], 'gu')` for Japanese, because `searchKey()` uses it with
+   `scriptRegExp(['han', 'cyrillic', 'kana'], 'gu')` for Japanese, because `searchKey()` uses it with
    `String.replace` and needs every disallowed run replaced).
-2. Add the next migration (the journal currently ends at `0021`). Its `[^...]` class must contain
-   `scriptSqlClass(['han', 'kana'])`; SQL cannot import TypeScript, so the parity test compares the
+2. Add the next migration (the journal currently ends at `0022`). Its `[^...]` class must contain
+   `scriptSqlClass(['han', 'cyrillic', 'kana'])`; SQL cannot import TypeScript, so the parity test compares the
    literal class in the migration with `scriptSqlClass()`.
 3. Run `node scripts/local/gen.mjs` and normalize the escaped line endings if the working tree uses
    CRLF, so `local/migrations.gen.ts` carries the new SQL to the on-phone build.
 4. Add tests for the new script to `tests/unit/search-scripts.test.ts` and a migration test that
-   repairs an existing `search_text` (the 0021 test is the template).
+   repairs an existing `search_text` (the 0021 and 0022 tests are the template).
 
 The migration must use a **new tag and a new `when`**. Drizzle compares only the last applied
 migration's `created_at` with the journal's `when`; editing SQL in an already-applied migration is

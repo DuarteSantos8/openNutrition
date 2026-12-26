@@ -57,9 +57,9 @@ function reliable(hit: Food, query: string): boolean {
   return englishFor(query, 'zh').some((en) => en.split(' ').every(has))
 }
 
-/** "2 eggs, a banana and 200 g skyr" -> ["2 eggs", "a banana", "200 g skyr"] (and the same words in the other app languages). */
+/** "2 eggs, a banana and 200 g skyr" -> ["2 eggs", "a banana", "200 g skyr"] (and the same words in the other app languages, «и» for Russian). */
 // "com" is Portuguese for "with" but also unaccented Vietnamese "cơm" (rice), so Vietnamese gets its own list
-const SEPARATOR = /\n|;|,(?!\d)|\s+(?:and|und|with|mit|plus|et|avec|e|con|y|com|và|với|\+|&)\s+/i
+const SEPARATOR = /\n|;|,(?!\d)|\s+(?:and|und|with|mit|plus|et|avec|e|con|y|com|và|với|и|\+|&)\s+/i
 const SEPARATOR_VI = /\n|;|,(?!\d)|\s+(?:and|with|plus|và|với|\+|&)\s+/i
 // Chinese puts no spaces around a word, so the fullwidth marks carry the break. 和 / 与 / 跟 are
 // conjunctions too, but 和牛 (wagyu), 和面 (dough) and 和风 (Japanese style) keep theirs; splitMeal

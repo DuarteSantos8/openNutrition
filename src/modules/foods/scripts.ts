@@ -1,8 +1,8 @@
-// The scripts a search key keeps. Han is active today; Kana and Hangul are declared here so the
-// Japanese and Korean translations can turn them on with one line plus a migration, instead of
-// rediscovering the ranges in every file. SQL cannot import this module, so a migration that enables
-// another script must copy `scriptSqlClass([...])` into its character class and the tests below
-// compare the two.
+// The scripts a search key keeps. Han and Cyrillic are active today; Kana and Hangul are declared
+// here so the Japanese and Korean translations can turn them on with one line plus a migration,
+// instead of rediscovering the ranges in every file. SQL cannot import this module, so a migration
+// that enables another script must copy `scriptSqlClass([...])` into its character class and the
+// tests below compare the two.
 export type ScriptRange = readonly [start: number, end: number]
 export interface SearchScript {
   label: string
@@ -18,6 +18,12 @@ export const SEARCH_SCRIPTS = {
       [0x4e00, 0x9fff], // CJK Unified Ideographs
       [0xf900, 0xfaff], // CJK Compatibility Ideographs
       [0x20000, 0x323af], // Extensions B-H, I and the compatibility supplement
+    ],
+  },
+  cyrillic: {
+    label: 'Cyrillic',
+    ranges: [
+      [0x0400, 0x04ff], // Cyrillic: Russian, Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian
     ],
   },
   kana: {

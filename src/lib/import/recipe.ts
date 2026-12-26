@@ -57,17 +57,20 @@ export interface ParsedLine {
 }
 
 const FRACTIONS: Record<string, number> = { '½': 0.5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 0.25, '¾': 0.75, '⅛': 0.125 }
+// Russian units sit next to the Latin ones: «200 г творога», «250 мл молока», «1,5 кг картофеля»,
+// «1 чашка риса», «2 стакана муки». Spoon words become стл / чл before parsing (see
+// parseIngredientLine), so only those two short forms need to be in the list.
 const UNITS: [RegExp, string, number][] = [
-  [/^(g|gr|grams?|gramm)$/i, 'g', 1],
-  [/^(kg|kilograms?|kilogramm)$/i, 'g', 1000],
-  [/^(mg)$/i, 'g', 0.001],
-  [/^(ml|milliliters?|millilitres?)$/i, 'ml', 1],
+  [/^(g|gr|grams?|gramm|г|гр|грамм(?:а|ов)?)$/i, 'g', 1],
+  [/^(kg|kilograms?|kilogramm|кг|килограмм(?:а|ов)?)$/i, 'g', 1000],
+  [/^(mg|мг|миллиграмм(?:а|ов)?)$/i, 'g', 0.001],
+  [/^(ml|milliliters?|millilitres?|мл|миллилитр(?:а|ов)?)$/i, 'ml', 1],
   [/^(cl)$/i, 'ml', 10],
   [/^(dl)$/i, 'ml', 100],
-  [/^(l|liters?|litres?|liter)$/i, 'ml', 1000],
-  [/^(cups?|tassen?|c)$/i, 'cup', 1],
-  [/^(tbsp|tbs|tablespoons?|el|essl(ö|oe)ffel?)\.?$/i, 'tbsp', 1],
-  [/^(tsp|teaspoons?|tl|teel(ö|oe)ffel?)\.?$/i, 'tsp', 1],
+  [/^(l|liters?|litres?|liter|л|литр(?:а|ов)?)$/i, 'ml', 1000],
+  [/^(cups?|tassen?|c|чашк[а-яё]*|стакан[а-яё]*)$/i, 'cup', 1],
+  [/^(tbsp|tbs|tablespoons?|el|essl(ö|oe)ffel?|стл)\.?$/i, 'tbsp', 1],
+  [/^(tsp|teaspoons?|tl|teel(ö|oe)ffel?|чл)\.?$/i, 'tsp', 1],
   [/^(oz|ounces?)$/i, 'oz', 1],
   [/^(lbs?|pounds?)$/i, 'lb', 1],
 ]
@@ -135,6 +138,12 @@ export function parseIngredientLine(line: string): ParsedLine {
   // whitespace folded first: a long run of it cannot make the patterns below backtrack for long
   let s = line
     .replace(/\s+/g, ' ')
+    // Russian spoons and pieces: «2 ст. л. муки», «1 ч.л. соли», «3 столовые ложки сахара»,
+    // «2 шт яйца». The spoon words become стл / чл, which the unit list knows; «шт» is a count
+    // like «3 яйца», so it is dropped and the amount stays a count.
+    .replace(/(?<!\p{L})(?:ст\.?\s?л\.?|столов(?:ая|ой|ую|ые|ых)\s+ложк[а-яё]*|столов(?:ая|ой|ую|ые|ых)\s+ложек)(?!\p{L})/giu, 'стл')
+    .replace(/(?<!\p{L})(?:ч\.?\s?л\.?|чайн(?:ая|ой|ую|ые|ых)\s+ложк[а-яё]*|чайн(?:ая|ой|ую|ые|ых)\s+ложек)(?!\p{L})/giu, 'чл')
+    .replace(/(?<!\d)(\d{1,6}(?:[.,]\d+)?)\s*(?:шт\.?|штук[а-яё]*)(?!\p{L})/giu, '$1')
     .replace(/（/g, '(')
     .replace(/）/g, ')')
     .replace(/\(([^)]*)\)/g, (_m, inner: string) => (QTY_IN_PARENS.test(inner) ? ` ${inner} ` : ' '))
@@ -209,7 +218,8 @@ export function parseIngredientLine(line: string): ParsedLine {
     }
     s = s.replace(/^(?:左右|上下)\s*/, '')
   }
-  const glued = /^(\d+)?([a-zA-ZäöüÄÖÜ]+)\.?(?=\s|[㐀-鿿豈-﫿]|$)\s*(.*)$/.exec(s)
+  // a unit can be written in any script: «200 g», «200g», «200 г» (both alphabets, Han stays out)
+  const glued = /^(\d+)?([\p{Script=Latin}\p{Script=Cyrillic}]+)\.?(?=\s|[㐀-鿿豈-﫿]|$)\s*(.*)$/u.exec(s)
   const word = glued ? glued[2] : ''
   const hit = unit ? undefined : UNITS.find(([re]) => re.test(word))
   if (hit && amount !== null && glued![3].trim()) {

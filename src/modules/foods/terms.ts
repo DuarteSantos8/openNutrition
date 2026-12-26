@@ -1,3 +1,4 @@
+import { RU } from './terms-ru'
 import { ZH_HANT } from './terms-zh'
 
 // German food words -> the English words USDA and most Open Food Facts records use. The
@@ -212,10 +213,16 @@ export function vietnameseTokens(tokens: string[]): string[] {
   return tokens.filter((t, i) => !(t === 'thit' && VI_MEATS.has(tokens[i + 1] ?? '')))
 }
 
-/** The English alternatives for one search word, or none. `locale` 'vi' adds the Vietnamese words, a Chinese locale the Chinese ones. */
+// RU keys are written the normal way (ё, й). searchKey hands the lookup a folded word (ё -> е,
+// й -> и, lower case), so fold the keys once here instead of writing every key in folded spelling.
+const RU_FOLDED: Record<string, string[]> = Object.fromEntries(
+  Object.entries(RU).map(([k, v]) => [k.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), v]),
+)
+
+/** The English alternatives for one search word, or none. `locale` 'vi' adds the Vietnamese words, a Chinese locale the Chinese ones; Russian words (RU) apply in every locale, like the German ones. */
 export function englishFor(token: string, locale?: string): string[] {
   if (locale === 'vi' && VI[token]) return VI[token]
   // a Chinese run is looked up whole: "鸡胸肉" finds 鸡胸肉, then 鸡胸
   if (locale && /^zh(-|$)/i.test(locale) && HAN.test(token)) return chineseFor(token)
-  return DE[token] ?? DE[plain(token)] ?? []
+  return DE[token] ?? DE[plain(token)] ?? RU_FOLDED[token] ?? []
 }
