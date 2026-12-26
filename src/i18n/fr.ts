@@ -188,7 +188,7 @@ const fr: Record<MessageKey, string> = {
   'meal.repeatYesterday': 'Répéter hier',
   'meal.copied': '{n} {n|entrée copiée|entrées copiées}',
   'meal.nothingToCopy': "Rien n'était noté ce jour-là",
-  'meal.alreadyThere': "C’est déjà dans ton journal",
+  'meal.nothingNew': "Rien de nouveau à ajouter",
   'meal.copyTo': 'Le même repas d’autres jours',
   'meal.copyToGo': 'Copier sur {n} {n|jour|jours}',
   'meal.copiedTo': 'Copié sur {n} {n|jour|jours}. Le batch cooking est réglé.',

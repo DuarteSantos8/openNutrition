@@ -225,6 +225,12 @@ describe('data isolation', () => {
     expect((await same('breakfast')).json.entries).toEqual([])
     expect((await same()).json.entries).toHaveLength(1)
     expect(await there()).toEqual(['breakfast Egg 1', 'breakfast Egg 1', 'breakfast Egg 2', 'breakfast Toast 1', 'lunch Dal 1'])
+    // two entries typed by hand without a name are not the same food when their calories differ
+    const quick = (date: string, energy: number) => call(add, 'POST', '/x', { cookie: alice.cookie, body: { date, mealSlot: 'dinner', custom: { name: 'Quick entry', nutrients: { energy } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })
+    await quick(from, 800)
+    await quick(to, 150)
+    expect((await same('dinner')).json.entries).toHaveLength(1)
+    expect((await same('dinner')).json.entries).toEqual([])
     // asked for by hand in the meal's menu it is a second helping
     await call(copy, 'POST', '/x', { cookie: alice.cookie, body: { fromDate: from, toDate: to, fromMeal: 'lunch', toMeal: 'lunch' } })
     expect((await there()).filter((x) => x === 'lunch Dal 1')).toHaveLength(2)

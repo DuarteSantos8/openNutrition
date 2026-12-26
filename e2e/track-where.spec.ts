@@ -174,6 +174,12 @@ test('a planned meal is not overrun by the whole day before, and copying to days
   await sheet.getByLabel('Meal').selectOption('lunch')
   await expect(sheet.getByRole('button', { name: /Dal bowl/ })).toBeVisible()
   await expect(again).toHaveCount(0)
+  // the whole day before would bring its lunch too, on top of the planned one
+  await sheet.getByLabel('Meal').selectOption('dinner')
+  await page.waitForTimeout(500)
+  expect(await again.count()).toBe(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Repeat yesterday' })).toHaveCount(0)
 
   await log(day(0), 'breakfast', 'Toast')
   await page.goto('/')
@@ -182,7 +188,11 @@ test('a planned meal is not overrun by the whole day before, and copying to days
   await chips.nth(0).click()
   await chips.nth(1).click()
   let calls = 0
-  await page.route('**/api/v1/diary/copy', (r) => (++calls === 2 ? r.fulfill({ status: 400, json: { error: { code: 'invalid', message: 'No' } } }) : r.continue()))
+  await page.route('**/api/v1/diary/copy', async (r) => {
+    if (++calls !== 2) return r.continue()
+    await r.fetch() // saved, but the answer gets lost
+    return r.fulfill({ status: 502, body: 'Bad Gateway' })
+  })
   const go = sheet.getByRole('button', { name: /^Copy to \d/ })
   await go.click()
   await expect(chips.nth(0)).toHaveAttribute('aria-pressed', 'false')
