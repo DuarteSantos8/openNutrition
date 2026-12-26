@@ -188,6 +188,7 @@ const pt: Record<MessageKey, string> = {
   'meal.repeatYesterday': 'Repetir ontem',
   'meal.copied': '{n} {n|entrada copiada|entradas copiadas}',
   'meal.nothingToCopy': "Não havia lá nada para copiar",
+  'meal.alreadyThere': "Já está no teu diário",
   'meal.copyTo': 'A mesma refeição noutros dias',
   'meal.copyToGo': 'Copiar para {n} {n|dia|dias}',
   'meal.copiedTo': 'Copiado para {n} {n|dia|dias}. Marmitas tratadas.',

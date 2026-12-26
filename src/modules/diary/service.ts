@@ -354,6 +354,8 @@ export const copySchema = z.object({
   /** omit to copy the whole day */
   fromMeal: z.string().max(32).optional(),
   toMeal: z.string().max(32).optional(),
+  /** "Same as yesterday": only what is not there yet, so however often it arrives, it is there once */
+  missing: z.boolean().optional(),
 })
 
 /** Copy a meal or repeat a whole day. Copies keep the original snapshots. */
@@ -362,6 +364,22 @@ export async function copyEntries(db: Db, user: User, input: z.infer<typeof copy
   if (input.fromMeal) where.push(eq(diaryEntries.mealSlot, input.fromMeal))
   const src = await db.select().from(diaryEntries).where(and(...where)).orderBy(asc(diaryEntries.mealSlot), asc(diaryEntries.position))
   if (input.toMeal) assertSlot(user, input.toMeal)
+  if (!input.missing) return insertCopies(db, user, src, input, at)
+  // one at a time per person: two of the same copy at once would both find the meal empty
+  return db.transaction(async (tx) => {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for('update')
+    const same = (e: DiaryEntry, slot: string) => JSON.stringify([slot, e.foodId ?? e.recipeId ?? e.name, e.amount, e.unit])
+    const there = (await tx.select().from(diaryEntries).where(and(eq(diaryEntries.userId, user.id), eq(diaryEntries.date, input.toDate)))).map((e) => same(e, e.mealSlot))
+    const missing = src.filter((e) => {
+      const i = there.indexOf(same(e, input.toMeal ?? keptSlot(user, e.mealSlot)))
+      if (i >= 0) there.splice(i, 1)
+      return i < 0
+    })
+    return insertCopies(tx, user, missing, input, at)
+  })
+}
+
+async function insertCopies(db: Db, user: User, src: DiaryEntry[], input: z.infer<typeof copySchema>, at: Date) {
   const out: DiaryEntry[] = []
   for (const e of src) {
     const slot = input.toMeal ?? keptSlot(user, e.mealSlot)

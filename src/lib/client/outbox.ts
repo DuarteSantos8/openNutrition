@@ -129,9 +129,11 @@ export function foodSent(o: Pick<Op, 'path' | 'body' | 'preview'>): (arrived: bo
   if (!to) return () => {}
   const mark = { ...to, at: Infinity }
   unseen.push(mark)
+  publish() // what offers this copy goes, and comes back when it was refused
   return (arrived) => {
     if (arrived) mark.at = nextTick()
     else unseen = unseen.filter((x) => x !== mark)
+    publish()
   }
 }
 /** The day has come back: it holds everything that had arrived when it was asked for. */

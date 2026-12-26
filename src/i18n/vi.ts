@@ -189,6 +189,7 @@ const vi: Record<MessageKey, string> = {
   'meal.repeatYesterday': 'Lặp lại hôm qua',
   'meal.copied': 'Đã sao chép {n} mục',
   'meal.nothingToCopy': "Hôm đó không có gì để sao chép",
+  'meal.alreadyThere': "Đã có trong nhật ký của bạn",
   'meal.copyTo': 'Cùng bữa này vào ngày khác',
   'meal.copyToGo': 'Sao chép sang {n} ngày',
   'meal.copiedTo': 'Đã sao chép sang {n} ngày. Chuẩn bị bữa ăn xong xuôi.',

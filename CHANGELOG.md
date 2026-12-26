@@ -30,6 +30,8 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - The + sheet offers the meal you chose as it was yesterday, also when other meals are logged already. Before it only repeated the whole day, and only on an empty one.
 - Eat again: yesterday's dinner typed in this morning no longer counts as eaten today.
 - On a slow connection a meal can no longer be copied from yesterday twice: it is not offered again until the copy shows.
+- "Same as yesterday" adds only what is not in the meal yet. A lost connection, a second tab or a second tap can no longer put it there twice.
+- Copying a meal to several days: when one day fails, a second try no longer copies the others again.
 - With the largest text on a narrow phone you can read the barcode you type, and the save button keeps to one line.
 - The summary API has the water of each day, so your own dashboard can read it. (#183, thanks @johnLee1501)
 - The welcome shows each meal with the icon it has in the app, and meals around training have a dumbbell in every language.

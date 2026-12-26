@@ -100,10 +100,10 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
   const repeatYesterday = (meal?: string) => onceAtATime(`copy ${d} ${meal ?? ''}`, async () => {
     if (foodWaiting(d, meal)) return
     try {
-      const r = await api<Logged>('/api/v1/diary/copy', { body: { fromDate: addDays(d, -1), toDate: d, fromMeal: meal, toMeal: meal } })
+      const r = await api<Logged>('/api/v1/diary/copy', { body: { fromDate: addDays(d, -1), toDate: d, fromMeal: meal, toMeal: meal, missing: true } })
       foodChanged()
       onClose()
-      undoToast([r], r.queued ? t('sync.pending') : t('meal.copied', { n: r.entries?.length ?? 0 }), t)
+      undoToast([r], r.queued ? t('sync.pending') : t(r.entries?.length ? 'meal.copied' : 'meal.alreadyThere', { n: r.entries?.length ?? 0 }), t)
     } catch (e) {
       toast(errorText(e, t), true)
     }
@@ -194,7 +194,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
           </>
         )}
 
-        {((saved.data?.items.length ?? 0) > 0 || prevCount > 0 || before) && (
+        {((saved.data?.items.length ?? 0) > 0 || (prevCount > 0 && !plan) || before) && (
           <>
             <div className="sec-t !mt-0"><span className="h-ic"><Icon name="bowl" />{t('add.tab.meals')}</span></div>
             <section className="sect-b mb-4">
@@ -204,7 +204,7 @@ export function AddSheet({ open, onClose, date, meal }: { open: boolean; onClose
                   <span className="lrow-m"><span className="lrow-t">{t(d === today ? 'meal.likeYesterday' : 'meal.likeDayBefore')}</span><span className="lrow-s truncate">{before.entries.slice(0, 2).map((e) => shortName(e.name)).join(', ')}{before.entries.length > 2 && ` +${before.entries.length - 2}`} · {here?.name ?? m}</span></span>
                   {before.subtotal.totals.energy !== undefined && <span className="lrow-v num">{fmt.energyNum(before.subtotal.totals.energy)}</span>}
                 </button>
-              ) : prevCount > 0 && (
+              ) : prevCount > 0 && !plan && (
                 <button className="lrow tap" onClick={() => repeatYesterday()}>
                   <span className="lrow-i" style={{ '--tint': 'var(--indigo)' } as React.CSSProperties}><Icon name="repeat" /></span>
                   <span className="lrow-m"><span className="lrow-t">{t(d === today ? 'meal.repeatYesterday' : 'meal.likeDayBefore')}</span><span className="lrow-s">{t('track.entries', { n: prevCount })}</span></span>
