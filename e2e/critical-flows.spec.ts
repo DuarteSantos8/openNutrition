@@ -360,27 +360,12 @@ test('food logged while the server restarts behind its proxy waits and arrives o
   expect(got.meals.flatMap((m: { entries: unknown[] }) => m.entries)).toHaveLength(1)
 })
 
-test('a server that does not answer is named, comes back by itself, and a sign-out it did not hear is not claimed', async ({ page }) => {
-  expect((await page.request.post('/api/v1/auth/register', { data: { email: `gone-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Gone' } })).ok()).toBe(true)
-  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true, gettingStartedDone: true } } })
-  await page.goto('/settings')
-  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
-  let gone = true
-  await page.route('**/api/v1/**', (r) => (gone ? r.fulfill({ status: 503, contentType: 'text/html', body: '<html>Service Unavailable</html>' }) : r.continue()))
-  page.on('dialog', (d) => void d.accept())
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  await expect(page.getByText('Not signed out')).toBeVisible()
-  await page.getByRole('link', { name: 'Stats' }).click()
-  const pill = page.getByText('Server not reachable')
-  await expect(pill).toBeVisible()
-  gone = false
-  await expect(pill).toHaveCount(0, { timeout: 15_000 })
-})
-
 test('a wrong password is only a wrong password, and deleting the account takes its kept days along', async ({ page }) => {
   expect((await page.request.post('/api/v1/auth/register', { data: { email: `wrongpw-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Wrong' } })).ok()).toBe(true)
   await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true, gettingStartedDone: true } } })
   await page.goto('/settings/account')
+  const { user } = await (await page.request.get('/api/v1/me')).json()
+  await page.evaluate((id) => localStorage.setItem(`on-outbox:${id}`, '[]'), user.id)
   await page.evaluate(async () => (await caches.open('test-api')).put('/api/v1/diary/2026-01-01', new Response('{}')))
   page.on('dialog', (d) => void d.accept())
   await page.getByRole('button', { name: /^Delete account/ }).first().click()
@@ -393,4 +378,39 @@ test('a wrong password is only a wrong password, and deleting the account takes 
   await page.getByRole('button', { name: /^Delete/ }).last().click()
   await page.waitForURL('**/register')
   expect(await page.evaluate(() => caches.has('test-api'))).toBe(false)
+  expect(await page.evaluate((id) => localStorage.getItem(`on-outbox:${id}`), user.id)).toBe(null)
+})
+
+test.describe('a server that is away', () => {
+  // the service worker's own requests would get past the route below and reach the server after all
+  test.use({ serviceWorkers: 'block' })
+
+  test('a server that does not answer is named, comes back by itself, and a sign-out it did not hear is not claimed', async ({ page }) => {
+    expect((await page.request.post('/api/v1/auth/register', { data: { email: `gone-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Gone' } })).ok()).toBe(true)
+    await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true, gettingStartedDone: true } } })
+    await page.goto('/settings')
+    await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+    let gone = true
+    await page.route('**/api/v1/**', (r) => (gone ? r.fulfill({ status: 503, contentType: 'text/html', body: '<html>Service Unavailable</html>' }) : r.continue()))
+    page.on('dialog', (d) => void d.accept())
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await expect(page.getByText('Not signed out')).toBeVisible()
+    await page.getByRole('link', { name: 'Stats' }).click()
+    const pill = page.getByText('Server not reachable')
+    await expect(pill).toBeVisible()
+    gone = false
+    await expect(pill).toHaveCount(0, { timeout: 25_000 })
+  })
+
+  test('a server that is away at the start: the app opens by itself once it is back', async ({ page }) => {
+    expect((await page.request.post('/api/v1/auth/register', { data: { email: `late-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Late' } })).ok()).toBe(true)
+    await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true, gettingStartedDone: true } } })
+    let gone = true
+    await page.route('**/api/v1/**', (r) => (gone ? r.fulfill({ status: 502, contentType: 'text/html', body: '<html>Bad gateway</html>' }) : r.continue()))
+    await page.goto('/')
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+    await page.waitForTimeout(1000)
+    gone = false
+    await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible({ timeout: 20_000 })
+  })
 })

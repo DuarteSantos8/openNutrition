@@ -319,21 +319,51 @@ describe('one write the server cannot save', () => {
     expect(pendingOps().map((o) => (o.body as { name: string }).name)).toEqual(['bad'])
   })
 
-  it('nothing about the same entry overtakes it or is dropped, and no copy of a day is made without it', async () => {
-    await run(bad, () => add('bad', 'b')) // tried once: what follows can no longer be folded into it
-    const seen = await run(bad, () => {
-      enqueue(op({ id: 'dup', path: '/api/v1/diary/entries/pending:b/duplicate', body: {} }))
-      enqueue(op({ id: 'edit', method: 'PATCH', path: '/api/v1/diary/entries/pending:dup', body: { amount: 5 } }))
-      enqueue(op({ id: 'copy', path: '/api/v1/diary/copy', body: { fromDate: '2026-05-01', toDate: '2026-05-02' } }))
-      add('good', 'g')
-    })
-    expect(seen).toEqual(['POST /diary/entries bad', 'POST /diary/entries good'])
-    expect(pendingOps().map((o) => o.id)).toEqual(['b', 'dup', 'copy']) // the edit went into the waiting copy
-  })
-
   it('a server that saves nothing at all is left alone after a few, and nothing is lost', async () => {
     const seen = await run(own500, () => Array.from({ length: 20 }, (_, i) => add(`n${i}`)))
-    expect(seen.length).toBe(3)
+    expect(seen).toEqual(['n0', 'n1', 'n2', 'n19'].map((x) => `POST /diary/entries ${x}`))
     expect(pendingOps().length).toBe(20)
+  })
+
+  it('several bad ones at the front do not keep the rest', async () => {
+    await run(bad, () => ['bad', 'bad', 'bad', 'bad2', 'good', 'last'].forEach((x) => add(x)))
+    expect(pendingOps().map((o) => (o.body as { name: string }).name)).toEqual(['bad', 'bad', 'bad'])
+  })
+
+  // each: the first write fails once, the server is well again for the rest
+  const E = '/api/v1/diary/entries'
+  const COPY = '/api/v1/diary/copy'
+  it.each([
+    ['a changed entry and its deletion', [['PATCH', `${E}/a`], ['DELETE', `${E}/a`]], 1],
+    ['an entry and a copy of its day', [['POST', E], ['POST', COPY]], 1],
+    ['a copy of a day and what is logged after it', [['POST', COPY], ['POST', E], ['DELETE', `${E}/a`], ['POST', '/api/v1/saved-meals/m/log']], 1],
+    ['a deleted dose and its Undo', [['DELETE', '/api/v1/intakes/x'], ['POST', '/api/v1/intakes']], 1],
+    ['the start of a fast and its end', [['POST', '/api/v1/fasts'], ['POST', '/api/v1/fasts/end?tz=Europe%2FZurich']], 1],
+    ['the end of a fast and the next start', [['POST', '/api/v1/fasts/end?tz=Europe%2FZurich'], ['POST', '/api/v1/fasts']], 1],
+    ['two weights', [['POST', '/api/v1/body-weights'], ['POST', '/api/v1/body-weights']], 1],
+    ['a weight and food', [['POST', '/api/v1/body-weights'], ['POST', E], ['POST', COPY]], 3],
+    ['an entry and a change to another one', [['POST', E], ['PATCH', `${E}/a`], ['DELETE', `${E}/b`]], 3],
+  ] as [string, [string, string][], number][])('%s', async (_, writes, sent) => {
+    let first = true
+    const seen = await run(
+      () => {
+        if (!first) return Response.json({}, { status: 200 })
+        first = false
+        return own500()
+      },
+      () => writes.forEach(([method, path]) => enqueue(op({ method, path, body: {} }))),
+    )
+    expect(seen.length).toBe(sent)
+    expect(pendingOps().length).toBe(writes.length - sent + 1)
+  })
+
+  it('what follows a write that was tried waits for it, and none of it is dropped', async () => {
+    await run(bad, () => add('bad', 'b'))
+    const seen = await run(bad, () => {
+      add('good', 'g')
+      enqueue(op({ id: 'dup', path: '/api/v1/diary/entries/pending:b/duplicate', body: {} }))
+    })
+    expect(seen).toEqual(['POST /diary/entries bad', 'POST /diary/entries good'])
+    expect(pendingOps().map((o) => o.id)).toEqual(['b', 'dup'])
   })
 })

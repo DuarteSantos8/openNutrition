@@ -9,6 +9,7 @@ import { loadLocale, translator, type T } from '@/i18n'
 import { useLocaleLost, useLocaleReady, useT } from '@/i18n/client'
 import { api, ApiError, askAhead, invalidate } from '@/lib/client/api'
 import { onOutbox, setOutboxUser } from '@/lib/client/outbox'
+import { isAway, subscribeAway } from '@/lib/client/serverAway'
 import { errorText, toast } from './ui'
 import { setMealTimesUser } from '@/lib/client/mealTimes'
 import { makeFormat, setDayStart, todayPaths, type Fmt } from '@/lib/client/format'
@@ -86,7 +87,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setFailed(null)
         },
         (e) => {
-          if (e instanceof ApiError && e.status === 401) return
+          if (e instanceof ApiError && e.status === 401 && (e.code === 'unauthenticated' || e.code === 'http_401')) return
           setFailed(e instanceof ApiError ? e : new ApiError(0, 'offline', 'offline'))
         },
       ),
@@ -145,7 +146,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   if (!value) {
     if (failed) {
-      return <NotStarted error={failed} retry={() => void load()} />
+      return <NotStarted error={failed} retry={load} />
     }
     return (
       <div className="app" aria-busy="true" data-boot-wait>
@@ -160,7 +161,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 }
 
 /** Nothing came back at the start. The account is not known then, but its language is from last time. */
-function NotStarted({ error, retry }: { error: ApiError; retry: () => void }) {
+function NotStarted({ error, retry }: { error: ApiError; retry: () => Promise<void> }) {
   const [last] = useState(() => {
     try {
       return localStorage.getItem(LAST_LOCALE)
@@ -169,6 +170,8 @@ function NotStarted({ error, retry }: { error: ApiError; retry: () => void }) {
     }
   })
   const t = useT(last ?? browserLocale())
+  // the server is asked again in the background: once it answers, the app opens by itself
+  useEffect(() => subscribeAway(() => void (!isAway() && retry())), [retry])
   if (IS_LOCAL && !error.offline) return <DiaryNotOpen t={t} />
   return (
     <div className="app">

@@ -23,6 +23,7 @@ import { NumberInput, Row, Section, Segmented, SelectRow, Sheet, Stepper, Switch
 import { LOCALES } from '@/i18n'
 import { MEAL_ICONS, MEAL_TINT, mealIcon, nutrientIcon } from '@/lib/client/icons'
 import { api, invalidate, useApi } from '@/lib/client/api'
+import { forgetOutbox } from '@/lib/client/outbox'
 import { ACCURACY_PLATES, PHOTOS_PER_DAY, PRICES_AS_OF, yearlyPhotoCost } from '@/lib/aiCost'
 import { addPasskey, deviceLabel, passkeyAssertion, passkeyCancelled, passkeysSupported } from '@/lib/client/passkey'
 import { addDays, localISO } from '@/lib/client/format'
@@ -1477,6 +1478,7 @@ function AccountPage() {
       // a passkey-only account proves it is really the owner with one more tap
       const proof = hasPassword ? { password: delPw } : { passkey: await passkeyAssertion() }
       await api('/api/v1/me', { method: 'DELETE', body: proof })
+      forgetOutbox()
       await forgetAccount(true)
       // a full load, as after signing out: nothing of the account stays in memory
       window.location.replace('/register')
