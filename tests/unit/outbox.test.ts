@@ -221,6 +221,29 @@ describe('the answer got lost on the way', () => {
     expect(pendingOps()).toHaveLength(0)
     vi.unstubAllGlobals()
   })
+  it.each([[502, '<html>Bad gateway</html>'], [504, ''], [522, 'error code: 522']])('a proxy says %i while the server restarts: the entry waits and is there once', async (status, page) => {
+    const [{ flush }, { api }] = [await import('@/lib/client/outbox'), await import('@/lib/client/api')]
+    const s = server()
+    const real = fetch
+    let away = true
+    // the first try did reach the server, only its answer was replaced
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!away) return real(url, init)
+      await real(url, init).catch(() => {})
+      return new Response(page, { status })
+    })
+    const a = await api<{ queued?: boolean }>('/api/v1/diary/entries', { body, hint: { name: 'Reis', nutrients: { energy: 130 } } })
+    expect(a.queued).toBe(true)
+    expect(view().totals.food.totals.energy).toBe(430)
+    await flush(true)
+    expect(pendingOps()).toHaveLength(1)
+    away = false
+    s.back()
+    await flush(true)
+    expect(s.stored.size).toBe(1)
+    expect(pendingOps()).toHaveLength(0)
+    vi.unstubAllGlobals()
+  })
   it('a corrected amount is not lost, also when the repeat failed too', async () => {
     const [{ flush }, { api }] = [await import('@/lib/client/outbox'), await import('@/lib/client/api')]
     const s = server()

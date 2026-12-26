@@ -12,7 +12,10 @@ describe('api with an answer that is not the server’s', () => {
   it.each([
     ['a page with status 200', 200, '<html>Sign in</html>', 'bad_answer'],
     ['an error with a number as its status', 403, '{"status":403,"error":"Forbidden"}', 'http_403'],
-    ['an error with a number as its code', 502, '{"error":{"code":502}}', 'http_502'],
+    ['an error with a number as its code', 502, '{"error":{"code":502}}', 'server_away'],
+    ['a proxy page for a server that restarts', 503, '<html>Service Unavailable</html>', 'server_away'],
+    ['Cloudflare without the server', 521, 'error code: 521', 'server_away'],
+    ['our own server about another service', 502, '{"error":{"code":"provider_error","message":"x"}}', 'provider_error'],
     ['an error that is only text', 500, 'oops', 'http_500'],
   ])('%s', async (_n, status, body, code) => {
     answers(status, body)

@@ -23,7 +23,14 @@ export class ApiError extends Error {
     // status 0: no answer at all; 503 "offline": the service worker answering in its place
     return this.status === 0 || this.code === 'offline'
   }
+  /** something in front of the server says that it is not there right now */
+  get away() {
+    return this.code === 'server_away'
+  }
 }
+
+/** A proxy answering for a server that is not there (restarting, being updated); 52x is Cloudflare. */
+export const gatewayStatus = (s: number) => (s >= 502 && s <= 504) || (s >= 520 && s <= 530)
 
 interface Opts {
   method?: string
@@ -80,11 +87,11 @@ async function queued(method: string, path: string, opts: Opts) {
     return got
   } catch (e) {
     // the server, or something in front of it, broke off: it may have saved this, so the day is asked for again
-    const unsure = e instanceof ApiError && !e.offline && (e.status >= 500 || e.code === 'bad_answer')
+    const unsure = e instanceof ApiError && !e.offline && !e.away && (e.status >= 500 || e.code === 'bad_answer')
     done(unsure)
     if (unsure) invalidate('/api/v1/diary/')
     // it may have arrived all the same, only the answer got lost
-    if (e instanceof ApiError && e.offline) return enqueue({ ...op, tried: true })
+    if (e instanceof ApiError && (e.offline || e.away)) return enqueue({ ...op, tried: true })
     throw e
   }
 }
@@ -121,6 +128,8 @@ async function send<T>(path: string, opts: Opts & { key?: string; timeout?: numb
     // a proxy's own error can carry a number there; the screens read a word
     const word = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
     if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('on:unauthenticated'))
+    // our server always says why in a word of its own
+    if (gatewayStatus(res.status) && !word(err?.code)) throw new ApiError(res.status, 'server_away', res.statusText)
     throw new ApiError(res.status, word(err?.code) ?? word((data as { status?: unknown } | null)?.status) ?? 'http_' + res.status, err?.message ?? res.statusText, err?.details ?? data)
   }
   return data as T

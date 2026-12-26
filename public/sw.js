@@ -1,7 +1,8 @@
 // openNutrition service worker.
 //  - static build assets: cache first (they are content-hashed)
 //  - pages: network first, falling back to the cached page or /offline
-//  - read-only API GETs used by the main screens: network first, cached copy when offline,
+//  - read-only API GETs used by the main screens: network first, cached copy when offline
+//    or when a proxy answers for a server that is away,
 //    so the last-seen day stays readable without a connection
 // Writes are queued by the app itself (src/lib/client/outbox.ts), not here: iOS has no
 // background sync, so the page sends them when it is open and online again.
@@ -80,11 +81,20 @@ self.addEventListener('activate', (e) => {
   )
 })
 
+/** A proxy says the server is not there (restarting, being updated). The server itself always names its error. */
+async function away(res) {
+  const s = res.status
+  if (!((s >= 502 && s <= 504) || (s >= 520 && s <= 530))) return false
+  const data = await res.clone().json().catch(() => null)
+  return typeof data?.error?.code !== 'string'
+}
+
 async function networkFirst(req, cacheName, fallback) {
   const cache = await caches.open(cacheName)
   try {
     const res = await fetch(req)
     if (res.ok) cache.put(req, res.clone())
+    else if (await away(res)) return (await cache.match(req)) ?? res
     return res
   } catch {
     const hit = await cache.match(req)
@@ -102,6 +112,7 @@ async function navigate(req) {
     const res = await fetch(req)
     // one copy per screen (the page reads ?date= itself), so the cache stays small
     if (res.ok && !res.redirected) cache.put(url.pathname, res.clone())
+    else if (await away(res)) return (await cache.match(url.pathname)) ?? res
     return res
   } catch {
     return (await cache.match(url.pathname)) ?? (await cache.match('/offline')) ?? Response.error()
