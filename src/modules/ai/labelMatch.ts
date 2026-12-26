@@ -41,6 +41,8 @@ const content = (w: string) => w.length > 1 && !JOIN.has(w) && !ARTICLE.has(w) &
 function same(a: string, b: string, locale?: string): boolean {
   if (a === b) return true
   if (isVi(locale)) return false
+  // a pear is no pea
+  if (locale === 'en') return singular(a).some((x) => singular(b).includes(x))
   let n = 0
   while (n < a.length && n < b.length && a[n] === b[n]) n++
   const [x, y] = [a.slice(n), b.slice(n)]
@@ -205,7 +207,7 @@ const bare = (s: string) =>
   s
     .replace(/\([^)]*\)|（[^）]*）/g, ' ')
     .replace(/(?<!\p{L})(?:no|nr)\.?\s*\d+/giu, ' ')
-    .replace(/[x×]?\s*\d+(?:[.,]\d+)?\s*(?:(?:%|ml|cl|dl|l|g|kg|oz|kcal)(?!\p{L}))?(?:\s*(?:fat|fett|mg|x)(?!\p{L}))?/giu, ' ')
+    .replace(/[x×]?\s*\d+(?:[.,]\d+)?\s*(?:(?:%|ml|cl|dl|l|g|gr|kg|oz|kcal|ct|pcs|pack|stk|stück|er)(?!\p{L}))?(?:\s*(?:fat|fett|mg|x)(?!\p{L}))?/giu, ' ')
     // salted butter is butter
     .replace(/\s(?:con|com|avec|mit|with)\s+(?:sal|sel|sale|salz|salt|zucchero|az[uú]car|a[cç][uú]car|sucre|zucker)(?!\p{L})/giu, ' ')
     .replace(/\s+/g, ' ')
