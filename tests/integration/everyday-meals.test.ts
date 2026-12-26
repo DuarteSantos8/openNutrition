@@ -1,0 +1,61 @@
+// Lines that filled in a wrong food or amount without anyone noticing: dry for cooked, a squash for spaghetti,
+// cayenne for penne, a leek for a portion.
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { freshDb, signUp } from '../helpers'
+import { eq } from 'drizzle-orm'
+import { foods } from '@/db/schema'
+import { resetRateLimits } from '@/server/ratelimit'
+import { matchLine } from '@/modules/foods/match'
+import { upsertFoods } from '@/modules/foods/service'
+import type { NormalizedFood } from '@/modules/sources/types'
+
+const FOODS: [string, number, { id: string; label: string; quantity: number; unit: string }[]?][] = [
+  ['Pasta, cooked', 157], ['Pasta, dry, enriched', 371], ['Pasta, whole grain, cooked', 148], ['Spaghetti squash, cooked', 49], ['Spaghetti, spinach, dry', 372], ['Spices, pepper, red or cayenne', 318],
+  ['Rice, white, medium-grain, raw, enriched', 360], ['Rice, cooked, NFS', 129], ['Pudding, rice', 108], ['Stew, beef', 95], ['Cherries, raw', 63],
+  ['Wine, red', 85, [{ id: 'glass', label: '1 glass', quantity: 148, unit: 'g' }]], ['Doughnut, jelly', 390, [{ id: 'one', label: '1 doughnut', quantity: 80, unit: 'g' }]], ['Sausage, Berliner, pork, beef', 230],
+  ['Egg, whole, cooked, hard-boiled', 155, [{ id: 'large', label: '1 large', quantity: 50, unit: 'g' }]], ['Egg, whole, cooked, omelet', 154, [{ id: 'large', label: '1 large', quantity: 61, unit: 'g' }]], ['Beer', 43, [{ id: 'cup', label: '1 cup', quantity: 240, unit: 'g' }]],
+  ['Pasta, fresh-refrigerated, plain, as purchased', 288], ['Fish, carp, raw', 127], ['Cheese, Swiss', 393],
+  ['Leeks, (bulb and lower leaf-portion), raw', 61, [{ id: 'leek', label: '1 leek', quantity: 89, unit: 'g' }]],
+  ['Fish, fish sticks, frozen, prepared', 277, [{ id: 'stick', label: '1 stick (4" x 1" x 1/2")', quantity: 57, unit: 'g' }]],
+  ['Dumpling, no meat', 125, [{ id: 'dumpling', label: '1 dumpling', quantity: 25, unit: 'g' }]],
+  ['Egg omelet or scrambled egg, with potatoes and/or onions, no added fat', 130, [{ id: 'egg', label: '1 egg', quantity: 80, unit: 'g' }]],
+]
+describe('lines of every day', () => {
+  let h: Awaited<ReturnType<typeof freshDb>>
+  let me = ''
+  beforeAll(async () => {
+    h = await freshDb()
+    me = (await signUp()).id
+    const base = { brand: null, category: null, barcode: null, barcodeAliases: [], basisUnit: 'g' as const, nutrientFlags: {}, density: null, defaultServingId: null, packageQuantity: null, packageUnit: null, ingredientsText: null, imageUrl: null, imageLicense: null, license: 'CC0', attribution: 'USDA', sourceUrl: null, language: 'en', qualityFlags: [], sourceUpdatedAt: null }
+    await upsertFoods(h.db, FOODS.map(([name, energy, servings], i) => ({ ...base, source: 'usda', sourceId: `e${i}`, name, servings: servings ?? [], nutrients: { energy } })) as unknown as NormalizedFood[])
+  }, 60_000)
+  beforeEach(resetRateLimits)
+  afterAll(() => h.close())
+
+  it.each([
+    // on a plate it is cooked, in a recipe dry
+    ['200 g Spaghetti', 'de', true, 'Pasta, cooked', 200], ['200 g Spaghetti', 'de', false, 'Pasta, dry', 200], ['200 g Penne', 'de', true, 'Pasta, cooked', 200], ['400 g pâtes', 'fr', false, 'Pasta, dry', 400], ['320 g di spaghetti', 'it', false, 'Pasta, dry', 320], ['250 g Vollkornnudeln', 'de', true, 'Pasta, whole grain', 250],
+    ['200 g Milchreis', 'de', false, 'Rice, white', 200], ['200 g Milchreis', 'de', true, 'Pudding, rice', 200],
+    // a plate or a portion is not part of the name, and nobody knows what it weighs
+    ['1 Portion Gulasch', 'de', true, 'Stew, beef', null], ['1 Teller Spaghetti', 'de', true, 'Pasta, cooked', null], ['une portion de riz', 'fr', true, 'Rice, cooked', null], ['a serving of rice', 'en', true, 'Rice, cooked', null], ['una ración de arroz', 'es', true, 'Rice, cooked', null],
+    // one in the records is not the size people have
+    ['5 Fischstäbchen', 'de', true, 'Fish, fish sticks', null], ['2 Knödel', 'de', true, 'Dumpling', null], ['1 tortilla española', 'es', true, 'Egg omelet', null], ['3 fish sticks', 'en', true, 'Fish, fish sticks', 3],
+    ['un verre de vin rouge', 'fr', true, 'Wine, red', 1], ['1 Berliner', 'de', true, 'Doughnut', 1], ['1 Ei gekocht', 'de', true, 'Egg, whole, cooked, hard', 1], ['a pint of beer', 'en', true, 'Beer', 480],
+    // the line says how it is
+    ['250 g Nudeln, gekocht', 'de', false, 'Pasta, cooked', 250], ['8 oz pasta, cooked and drained', 'en', false, 'Pasta, cooked', 8], ['200 g ungekochte Nudeln', 'de', false, 'Pasta, dry', 200], ['500 g frische Tagliatelle', 'de', false, 'Pasta, fresh', 500], ['200 g pasta, with fresh basil', 'en', false, 'Pasta, dry', 200],
+    ['200 g Karpfen', 'de', false, 'Fish, carp', 200], ["50 g d'emmental râpé", 'fr', false, 'Cheese, Swiss', 50], ['1 pint of ale', 'en', true, 'Beer', 480],
+  ] as const)('%s (%s, plate: %s)', async (line, locale, plate, name, amount) => {
+    const m = await matchLine(h.db, me, line, { locale, plate })
+    expect(m.food?.name.slice(0, name.length)).toBe(name)
+    expect(m.amount).toBe(amount)
+  })
+  it.each([['2 EL Kirsch', 'de'], ['1 portion', 'en'], ['1 plate', 'en']])('%s (%s) is no food we know', async (line, locale) => {
+    expect(await matchLine(h.db, me, line, { locale, plate: true })).toMatchObject({ food: null, amount: null })
+  })
+  it.each([['200 g Penne', false], ['200 g Penne', true], ['2 EL Kirsch', true]] as const)('%s (plate: %s) is the food the person made', async (line, plate) => {
+    const name = line.split(' ').at(-1)!
+    const [mine] = await h.db.insert(foods).values({ source: 'custom', sourceId: `mine-${name}-${plate}`, createdBy: me, name, searchText: name.toLowerCase(), basisUnit: 'g', nutrients: { energy: 222 }, license: 'own', attribution: 'me' } as never).returning()
+    expect((await matchLine(h.db, me, line, { locale: 'de', plate })).food?.id).toBe(mine.id)
+    await h.db.delete(foods).where(eq(foods.id, mine.id))
+  })
+})

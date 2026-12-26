@@ -15,7 +15,8 @@ import * as schema from './schema'
 export type Db = PostgresJsDatabase<typeof schema>
 
 interface DbHandle {
-  db: Db
+  /** ask for it each time: after a lost connection it is a new one */
+  readonly db: Db
   close: () => Promise<void>
 }
 
@@ -40,16 +41,95 @@ export async function createDb(url: string, opts: { migrate?: boolean } = {}): P
     return { db, close: () => client.close() }
   }
 
-  const postgres = (await import('postgres')).default
-  const client = postgres(safeDatabaseUrl(url), { max: Number(process.env.DATABASE_POOL_MAX ?? 10), onnotice: () => {} })
-  const db = drizzlePostgres(client, { schema })
+  const pool = await openPool(safeDatabaseUrl(url))
   if (opts.migrate) {
     const { migrate } = await import('drizzle-orm/postgres-js/migrator')
-    await migrate(db, { migrationsFolder: MIGRATIONS })
+    await migrate(pool.db, { migrationsFolder: MIGRATIONS })
   } else {
-    await warnIfBehind(client)
+    await warnIfBehind(pool.client)
   }
-  return { db, close: () => client.end() }
+  return pool
+}
+
+/**
+ * The connections to a PostgreSQL server. When one is cut while something is being saved (the database restarts, a
+ * network drops), postgres.js may never answer that transaction and never give its place back: after a few of those
+ * the server answers nobody any more until it is restarted. So the next request gets new connections at once. The old
+ * ones come back when everything that was being saved went through (the database only had no room for one more), and
+ * are closed otherwise.
+ */
+async function openPool(url: string) {
+  const postgres = (await import('postgres')).default
+  let made = 0
+  interface Pool {
+    no: number
+    client: ReturnType<typeof postgres>
+    db: Db
+    saving: number
+    failedAt: number
+    watched: boolean
+    done: boolean
+  }
+  const live = new Set<Pool>()
+  function connect(): Pool {
+    const client = postgres(url, {
+      max: Number(process.env.DATABASE_POOL_MAX ?? 10),
+      onnotice: () => {},
+      onclose: () => {
+        if (pool.saving > 0) replace(pool)
+      },
+    })
+    const begin = client.begin.bind(client) as (...a: unknown[]) => Promise<unknown>
+    client.begin = (async (...a: unknown[]) => {
+      pool.saving++
+      try {
+        return await begin(...a)
+      } catch (e) {
+        // 53…: no room for another connection, nothing was cut
+        if (!String((e as { code?: unknown } | null)?.code).startsWith('53')) pool.failedAt = Date.now()
+        throw e
+      } finally {
+        pool.saving--
+      }
+    }) as typeof client.begin
+    const pool: Pool = { no: made++, client, db: drizzlePostgres(client, { schema }) as Db, saving: 0, failedAt: 0, watched: false, done: false }
+    live.add(pool)
+    return pool
+  }
+  let now = connect()
+  function replace(pool: Pool) {
+    if (pool.watched || pool.done) return
+    pool.watched = true
+    if (now === pool) now = connect()
+    const from = Date.now()
+    const look = setInterval(() => {
+      const failed = pool.failedAt > from - 1000
+      if (!pool.done && !failed && pool.saving > 0 && Date.now() < from + 60_000) return
+      clearInterval(look)
+      pool.watched = false
+      if (pool.done) return
+      // one that came back before this stays: two would hold twice the connections
+      if (failed || pool.saving > 0 || now.no < pool.no) return retire(pool)
+      const spare = now
+      now = pool
+      if (spare !== pool) retire(spare)
+    }, 100)
+    look.unref()
+  }
+  function retire(pool: Pool) {
+    pool.done = true
+    // a minute for work that still asks it for more, another for what runs; what has no answer by then gets an error
+    setTimeout(() => void pool.client.end({ timeout: 60 }).catch(() => {}).finally(() => live.delete(pool)), 60_000).unref()
+  }
+  return {
+    get client() {
+      return now.client
+    },
+    get db() {
+      return now.db
+    },
+    close: async () => void (await Promise.all([...live].map((p) => p.client.end({ timeout: 10 }).catch(() => {})))),
+  }
 }
 
 /** How many migrations (by their folder time, as Drizzle orders them) come after the last one applied. */

@@ -27,6 +27,10 @@ describe('which portion one of a food is', () => {
     expect(pick(pizza, '2 slices of pizza', true)).toEqual(['1 piece, NFS', 1])
     expect(pick(food('Butter', { '1 pat': 5, '1 stick': 113 }), '1 stick butter')).toEqual(['1 stick', 1])
     expect(pick(food('Garlic, raw', { '1 clove': 3 }), '1 head of garlic')).toBe(null)
+    const tuna = food('Fish, tuna, canned', { '1 large can': 255, '1 standard can': 115, '1 small can': 75 })
+    expect(pick(tuna, '1 can tuna')).toEqual(['1 standard can', 1])
+    expect(pick(tuna, '1 large can of tuna')).toEqual(['1 large can', 1])
+    expect(pick(food('Energy drink (Red Bull)', { '1 can (16.9 fl oz)': 524, '1 can (8.4 fl oz)': 260, '1 fl oz': 31 }), '1 Red Bull')).toEqual(['1 can (8.4 fl oz)', 1])
     expect(pick(food('Fish, fish sticks', { '1 stick': 28 }), '3 fish sticks')).toEqual(['1 stick', 1])
   })
   it('knows bars by their usual size and drinks by theirs', () => {

@@ -73,6 +73,7 @@ const UNITS: [RegExp, string, number][] = [
   [/^(tbsp|tbs|tablespoons?|el|essl(ö|oe)ffel?)\.?$/i, 'tbsp', 1],
   [/^(tsp|teaspoons?|tl|teel(ö|oe)ffel?)\.?$/i, 'tsp', 1],
   [/^(oz|ounces?)$/i, 'oz', 1],
+  [/^pints?$/i, 'ml', 473],
   [/^(lbs?|pounds?)$/i, 'lb', 1],
 ]
 // Vietnamese: units are often two words ("thìa canh") and a count takes a classifier ("2 quả trứng",
@@ -181,13 +182,15 @@ const HOW = '(?:thick|thin|large|small|big|medium|dicken?|dünnen?|grossen?|klei
 const OF = "(?:\\s+(?:of|von|de|di|du)\\s+|\\s+d['’]\\s*)"
 // "2 fette spesse di pane", but "2 slices thin crust pizza": behind the slice such a word is only about it before an "of".
 // And "fette biscottate" are rusks
-const PIECE = new RegExp(`^(?:(?:${HOW}\\s+)?(slices?|scheiben?|tranches?|rebanadas?|fatias?|fett[ae](?!\\s+biscottat))(?:\\s+${HOW}${OF}|${OF}|\\s+)|(?:pieces?|st(?:ü|ue)cke?|morceaux?|pezz[oi]|piezas?|trozos?|peda(?:ç|c)os?)(?:${OF}|\\s+))(?=\\S)`, 'i')
+const PIECE = new RegExp(`^(?:(?:${HOW}\\s+)?(slices?|scheiben?|tranches?|rebanadas?|fatias?|fett[ae](?!\\s+biscottat))(?:\\s+${HOW}${OF}|${OF}|\\s+)|(?:pieces?|st(?:ü|ue)cke?|morceaux?|pezz[oi]|piezas?|trozos?|peda(?:ç|c)os?|parts?(?=\\s+(?:de\\s|d['’])))(?:${OF}|\\s+))(?=\\S)`, 'i')
 // "a bottle of beer", "1 Glas Wein", "un verre de vin": what it comes in is not its name either. "glass noodles" are, so
 // English needs its "of"
-const VESSEL = /^(?:(?:glass(?:es)?|bottles?|cans?|bowls?|mugs?|handfuls?|heads?|bunch(?:es)?|scoops?|cloves?|bars?|packets?|bags?)\s+of\s+|(?:gl(?:a|ä)s(?:er)?|flaschen?|dosen?|schalen?|schüsseln?|becher|handvoll|kugeln?|riegel|zehen?)\s+|(?:verres?|bouteilles?|canettes?|boîtes?|bols?|poignées?|boules?|gousses?|bicchier[ei]|bottigli[ae]|lattin[ae]|ciotol[ae]|manciat[ae]|pallin[ae]|spicchi?o?|vasos?|copas?|botellas?|latas?|cuenco|puñados?|dientes?|copos?|garrafas?|tigelas?|punhados?|dentes?|taças?)(?:\s+(?:de|di|du)\s+|\s+d['’]\s*))(?=\S)/iu
+const VESSEL = /^(?:(?:glass(?:es)?|bottles?|cans?|bowls?|mugs?|handfuls?|heads?|bunch(?:es)?|scoops?|cloves?|bars?|packets?|bags?)\s+of\s+|(?:gl(?:a|ä)s(?:er)?|flaschen?|dosen?|schalen?|schüsseln?|becher|handvoll|kugeln?|riegel|zehen?|tafeln?)\s+|(?:tablettes?|tavolett[ae]|tabletas?|tabletes?|verres?|bouteilles?|canettes?|boîtes?|bols?|poignées?|boules?|gousses?|bicchier[ei]|bottigli[ae]|lattin[ae]|ciotol[ae]|manciat[ae]|pallin[ae]|spicchi?o?|vasos?|copas?|botellas?|latas?|cuenco|puñados?|dientes?|copos?|garrafas?|tigelas?|punhados?|dentes?|taças?)(?:\s+(?:de|di|du)\s+|\s+d['’]\s*))(?=\S)/iu
+// "1 Portion Gulasch", "una ración de paella", "a plate of pasta": neither is that
+const PORTION = new RegExp(`^(?:${HOW}\\s+)?(?:(?:servings?|portions?|plates?|helpings?)\\s+of\\s+|(?:portion(?:en)?|teller)\\s+(?!(?:of|de|di|du)\\s|d['’])|(?:portions?|assiettes?|porzion[ei]|piatt[oi]|raci(?:ó|o)n(?:es)?|porci(?:ó|o)n(?:es)?|platos?|por(?:ç|c)(?:ão|ao|ões|oes)|pratos?)${OF})(?=\\S)`, 'iu')
 /** The same where the count takes a word anyway: "3 lát bánh mì", "3片面包", but 片 can also start a name. */
 const SLICE_CLASSIFIER = /^(?:lát\s+|片\s*(?=\S))/i
-const ONLY_COUNTED = /^(?:slices?|scheiben?|tranches?|fett[ae]|rebanadas?|fatias?|pieces?|st(?:ü|ue)cke?|morceaux?|pezz[oi]|piezas?|trozos?|peda(?:ç|c)os?|lát|miếng|片|个|個|块|塊)$/i
+const ONLY_COUNTED = /^(?:slices?|scheiben?|tranches?|fett[ae]|rebanadas?|fatias?|pieces?|st(?:ü|ue)cke?|morceaux?|pezz[oi]|piezas?|trozos?|peda(?:ç|c)os?|servings?|portion(?:en|s)?|helpings?|plates?|teller|assiettes?|porzion[ei]|piatt[oi]|raci[óo]n(?:es)?|porci[óo]n(?:es)?|platos?|por[çc](?:ão|ao|ões|oes)|pratos?|lát|miếng|片|个|個|块|塊)$/i
 /** "2 cups", "200 g", "3 slices": how much, but not of what. */
 export function onlyAmount(p: ParsedLine): boolean {
   return p.amount !== null && (!p.food || !!readUnit(p.food) || ONLY_COUNTED.test(p.food))
@@ -203,7 +206,7 @@ export function slicesIn(label: string): number | null {
   return n > 0 ? n : null
 }
 const DOZENS = [/^(an?|one|eine?|une|una|uma)$/, /^(two|zwei|deux|due|dos|duas)$/, /^(three|drei|trois|tre|tres|três)$/, /^(four|vier|quatre|quattro|cuatro|quatro)$/]
-const NOISE = /\b(to taste|softened|melted|(?:finely |freshly )?(?:grated|shredded|crushed(?! tomato))|gehackte[mnrs]?(?! (?:rind|schwein|kalb|poulet|fleisch|lamm|puten))|geriebene[mnrs]?|weiche[mnrs]?|gemahlene[mnrs]?|geschmolzene[mnrs]?|hach(?:é|e)e?s?|r(?:â|a)p(?:é|e)e?s?|tritat[oaei]|grattugiat[oaei]|(?<!carne )picad[oa]s?|(?<!pan )rallad[oa]s?|(?<!p[ãa]o )ralad[oa]s?|nach belieben|optional|for serving|zum servieren|finely|fein|chopped|gehackt|diced|gewürfelt|sliced|geschnitten|minced|fresh|frisch|large|gross(?:e[nrs]?)?|small|klein(?:e[nrs]?)?|medium|mittel(?:gross(?:e[nrs]?)?)?|mittlere[nrs]?|gro(?:ß|ss)e[mnrs]?|median[oa]s?|moyen(?:ne)?s?|médi[oa]s?|extra[- ](?:large|small)|jumbo|grand(?:e?s?|i)(?! marnier)|gros(?:ses?)?|petite?s?(?! (?:pois|pains?|beurres?|suisses?|d[ée]jeuner|[ée]peautre|sal[ée]))|piccol[aoei]|peque[ñn][ao]s?|about|etwa|of)\b|\bca\./gi
+const NOISE = /\b(to taste|softened|melted|(?:finely |freshly )?(?:grated|shredded|crushed(?! tomato))|gehackte[mnrs]?(?! (?:rind|schwein|kalb|poulet|fleisch|lamm|puten))|geriebene[mnrs]?|weiche[mnrs]?|festkochend(?:e[nrs]?)?|mehlig ?kochend(?:e[nrs]?)?|gemahlene[mnrs]?|geschmolzene[mnrs]?|hach(?:é|e)e?s?|r(?:â|a)p(?:é|e)e?s?|tritat[oaei]|grattugiat[oaei]|(?<!carne )picad[oa]s?|(?<!pan )rallad[oa]s?|(?<!p[ãa]o )ralad[oa]s?|nach belieben|optional|for serving|zum servieren|finely|fein|chopped|gehackt|diced|gewürfelt|sliced|geschnitten|minced|fresh|frisch|large|gross(?:e[nrs]?)?|small|klein(?:e[nrs]?)?|medium|mittel(?:gross(?:e[nrs]?)?)?|mittlere[nrs]?|gro(?:ß|ss)e[mnrs]?|median[oa]s?|moyen(?:ne)?s?|médi[oa]s?|extra[- ](?:large|small)|jumbo|grand(?:e?s?|i)(?! marnier)|gros(?:ses?)?|petite?s?(?! (?:pois|pains?|beurres?|suisses?|d[ée]jeuner|[ée]peautre|sal[ée]))|piccol[aoei]|peque[ñn][ao]s?|about|etwa|of)\b|\bca\./gi
 
 /** `locale`: in French "cc" is the small spoon, elsewhere the cubic centimetre. */
 export function parseIngredientLine(line: string, locale?: string): ParsedLine {
@@ -339,14 +342,15 @@ export function parseIngredientLine(line: string, locale?: string): ParsedLine {
     amount *= hit[2]
     s = glued![3]
   }
+  if (amount !== null) s = s.replace(/^(?:large|small|big|regular|standard)\s+(?=(?:cans?|tins?|jars?|bottles?|glass(?:es)?)\s)/i, '')
   const tin = amount !== null && /^(?:cans?|tins?|dosen?|boîtes?|latt[ae]|latas?|scatol[ae]|barattol[oi]|botes?)(?:\s+(?:de|di|of)\s+|\s+d['’]\s*|\s+)(?=\S)/iu.exec(s)
   if (tin) s = unit ? s.slice(tin[0].length) : s
   // a word behind the unit too: "400 g can chickpeas"
   if (amount !== null) s = s.replace(unit ? /^(?:cans?|tins?|jars?)\s+(?:of\s+)?(?=\S)/i : BOUGHT, '')
-  if (amount !== null && !unit) s = s.replace(VESSEL, '')
+  if (amount !== null && !unit) s = s.replace(PORTION, '').replace(VESSEL, '')
   const piece = amount !== null && !unit ? PIECE.exec(s) : null
   if (piece) s = s.slice(piece[0].length)
   if (piece?.[1]) slices = true
-  const food = s.replace(NOISE, ' ').replace(ZH_NOISE, ' ').replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim()
+  const food = s.replace(/(?<!\p{L})r[âa]pé(?!\p{L})/giu, ' ').replace(NOISE, ' ').replace(ZH_NOISE, ' ').replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim()
   return { line, amount: amount === null ? null : Math.round(amount * (amount < 0.1 ? 10000 : 100)) / (amount < 0.1 ? 10000 : 100), unit, food, ...(slices ? { slices: true } : {}), ...(tin ? { tin: true } : {}) }
 }

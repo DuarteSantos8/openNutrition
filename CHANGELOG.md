@@ -41,6 +41,9 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Fixed: if the server stopped in the very moment it saved an entry, sending it again could log it twice. An entry and the note that it has arrived are now saved together.
 - Fixed: after a session ran out, the next person to sign in on the same browser could see days of the account before while the server was not reachable.
 - Fixed: a wrong password when changing the password or deleting the account sent you to the sign-in page. Now it says that the password is not right. Deleting the account also removes the days kept on the device.
+- Fixed: describing a meal or importing a recipe no longer takes spaghetti for a squash, penne for cayenne pepper or "1 portion" for a leek, and a recipe's pasta counts as dry. A can of tuna is the usual can, a Red Bull the small one, and red wine, peeled tomatoes, pizza salami, diet coke and a hard-boiled egg are found in more languages.
+- Search finds more of what people eat every day: goulash, fish fingers, rice pudding, dumplings, strawberry jam, scrambled eggs in Portuguese, a boiled egg in Italian, and "strawberry" starts with the fruit instead of a milkshake.
+- Fixed: if the database restarted while somebody was saving, the server could stop answering until it was restarted too. Now it opens new connections by itself.
 - Fixed: one entry that your server could not save held up everything logged after it. Now the rest is sent, and that one is tried again.
 - Signing out without a connection to the server says that it did not work, instead of looking signed out.
 - When your server has a problem, the app says so instead of "Something went wrong", also at the start and in your own language.
