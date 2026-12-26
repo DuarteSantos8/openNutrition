@@ -16,6 +16,7 @@ import { NumberInput, Segmented, Switch, toast, errorText } from '@/components/u
 import { LOCALES } from '@/i18n'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { addDays, goBack, localISO } from '@/lib/client/format'
+import { MEAL_TINT, mealIcon } from '@/lib/client/icons'
 import type { Supplement, User } from '@/lib/client/types'
 import { PACE_PCT_PER_WEEK, paceKgPerWeek, suggestTargets, type Everyday, type Goal, type Pace, type Sex } from '@/lib/targets'
 import type { MessageKey } from '@/i18n'
@@ -433,8 +434,8 @@ export default function WelcomePage() {
             <div className="sect-b stagger" style={{ '--i': 0 } as React.CSSProperties}>
               {MEAL_OPTIONS.map((m) => (
                 <div key={m} className="lrow">
-                  <span className="lrow-i" style={{ '--tint': m.includes('workout') ? 'var(--green)' : 'var(--orange)' } as React.CSSProperties}>
-                    <Icon name={m.includes('workout') ? 'bolt' : m === 'snacks' ? 'leaf' : 'utensils'} />
+                  <span className="lrow-i" style={{ '--tint': MEAL_TINT[mealIcon(m)] } as React.CSSProperties}>
+                    <Icon name={mealIcon(m)} />
                   </span>
                   <span className="lrow-m"><span className="lrow-t">{t(`welcome.meal.${m}` as MessageKey)}</span></span>
                   <Switch checked={meals.includes(m)} onChange={(on) => setMeals((x) => (on ? [...x, m] : x.filter((y) => y !== m)))} label={t(`welcome.meal.${m}` as MessageKey)} />

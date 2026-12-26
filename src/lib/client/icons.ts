@@ -25,7 +25,8 @@ export function mealIcon(id: string, name = '', chosen?: string): string {
   const known: Record<string, string> = { breakfast: 'sunrise', lunch: 'sun', dinner: 'moon', snacks: 'cookie', drinks: 'glass' }
   if (known[id]) return known[id]
   const n = name.toLowerCase()
-  if (/train|workout|gym|sport/.test(n)) return 'dumbbell'
+  // by its id as well: "Avant l'entraînement" from the welcome has none of these words
+  if (id.includes('workout') || /train|workout|gym|sport/.test(n)) return 'dumbbell'
   const kind = mealKind(name)
   return kind ? known[kind] : 'utensils'
 }

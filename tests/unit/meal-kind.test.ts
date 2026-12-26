@@ -37,3 +37,9 @@ describe('mealKind', () => {
     expect(mealIcon('m5', 'Meal 5')).toBe('utensils')
   })
 })
+
+it('the training meals of the welcome have their icon in every language', () => {
+  expect(mealIcon('pre_workout', "Avant l'entraînement")).toBe('dumbbell')
+  expect(mealIcon('post_workout', '训练后')).toBe('dumbbell')
+  expect(mealIcon('m-1', 'Abends')).not.toBe('dumbbell')
+})
