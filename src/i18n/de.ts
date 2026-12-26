@@ -940,6 +940,8 @@ const de: Record<MessageKey, string> = {
   'recipe.foodGone': "Das Lebensmittel dahinter wurde gelöscht. Es zählt mit den alten Werten, bis du ein anderes wählst.",
   'recipe.find': 'Suchen',
   'recipe.setAmount': 'Menge eintragen',
+  'recipe.open': "Noch offen: {n}. Eine Zutat ohne Lebensmittel oder Menge wird nicht mitgespeichert.",
+  'recipe.openShow': "Hinspringen",
   'recipe.addIngredient': 'Zutat hinzufügen',
   'recipe.total': 'Ganzes Rezept',
   'recipe.perPortion': 'Pro Portion',

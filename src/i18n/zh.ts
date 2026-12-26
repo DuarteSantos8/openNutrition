@@ -943,6 +943,8 @@ const zh: Record<MessageKey, string> = {
   'recipe.foodGone': "对应的食物已被删除。在你选择其他食物之前，仍按原来的数值计算。",
   'recipe.find': '查找',
   'recipe.setAmount': '设置用量',
+  'recipe.open': "还差 {n} 项。没有选好食物或没填用量的食材不会随食谱保存。",
+  'recipe.openShow': "去填写",
   'recipe.addIngredient': '添加配料',
   'recipe.total': '整份食谱',
   'recipe.perPortion': '每份',
