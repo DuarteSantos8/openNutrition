@@ -158,7 +158,7 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
   const c = user.settings.dayTargets ?? DEFAULT_DAY_TARGETS
   const set = (next: Partial<typeof c>) => patch({ settings: { dayTargets: { ...c, ...next } } }).then((ok) => ok && invalidate('/api/v1/me/targets', '/api/v1/analytics/'))
   const targets = useApi<{ perWeek?: number | null }>('/api/v1/me/targets')
-  const perWeek = c.source === 'weekdays' ? c.weekdays.length : targets.data?.perWeek ?? user.settings.profile?.trainingDays ?? 3
+  const perWeek = c.source === 'weekdays' ? c.weekdays.length : targets.data?.perWeek ?? (og.data?.linked === false ? c.weekdays.length : user.settings.profile?.trainingDays ?? 3)
   const restLess = restDayLess(c.extraKcal, perWeek, base?.energy)
   const evens = perWeek > 0 && perWeek < 7 && restLess === Math.round((c.extraKcal * perWeek) / (7 - perWeek))
   const dayName = (d: number, weekday: 'short' | 'long' = 'short') => new Intl.DateTimeFormat(intlLocale(user.locale), { weekday, timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 9, 18 + d)))
@@ -227,7 +227,7 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
         )}
       </div>
       <div className="sect-f">
-        {!base?.energy ? t('dayT.needEnergy') : c.enabled && custom ? (off === 0 ? t('dayT.customFit') : t(off > 0 ? 'dayT.customOver' : 'dayT.customUnder', { kcal: fmt.energy(Math.abs(off)) })) : c.enabled ? `${t(evens || restLess === 0 ? 'dayT.summary' : 'dayT.capped', { plus: fmt.energy(c.extraKcal), minus: fmt.energy(restLess), n: perWeek, more: fmt.energy(c.extraKcal * perWeek - restLess * (7 - perWeek)) })} ${t('dayT.swapTip')}` : t('dayT.off')}
+        {!base?.energy ? t('dayT.needEnergy') : c.enabled && custom ? (off === 0 ? t('dayT.customFit') : t(off > 0 ? 'dayT.customOver' : 'dayT.customUnder', { kcal: fmt.energy(Math.abs(off)) })) : c.enabled && (perWeek <= 0 || perWeek >= 7) ? t('dayT.same', { n: perWeek }) : c.enabled ? `${t(evens || restLess === 0 ? 'dayT.summary' : 'dayT.capped', { plus: fmt.energy(c.extraKcal), minus: fmt.energy(restLess), n: perWeek, more: fmt.energy(c.extraKcal * perWeek - restLess * (7 - perWeek)) })} ${t('dayT.swapTip')}` : t('dayT.off')}
       </div>
     </section>
   )

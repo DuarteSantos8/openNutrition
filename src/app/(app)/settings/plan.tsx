@@ -122,7 +122,11 @@ export function PlanPage() {
               type="button"
               className="btn tinted"
               disabled={!pick || !slot || !days.length || plan.length >= MAX_PLAN}
-              onClick={() => void save([...plan, { id: newPlanId(), mealId: pick, slot, days }])}
+              onClick={() => {
+                // the same meal stays chosen, for a second slot
+                setMealId(pick)
+                void save([...plan, { id: newPlanId(), mealId: pick, slot, days }])
+              }}
             >
               <Icon name="plus" /> {t('mplan.addGo', { days: days.length ? daysText(days) : '…' })}
             </button>
