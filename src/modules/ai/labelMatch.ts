@@ -134,6 +134,7 @@ export function sameInGerman(label: string, locale?: string): string[] {
 const HOW = set(
   'hausgemacht hausgemachter hausgemachte hausgemachtes selbstgemacht selbstgemachter selbstgemachte natur nature naturel naturell light fettarm fettarmer fettarme mager klassisch klassischer frisch frischer frische klein kleiner kleine gross grosser grosse gekocht gekochter gekochte gekochtes gebraten gebratener gebratene gebratenes grilliert grillierter grilliertes grillierte ' +
     'oma omas opas mama mamas mein meine maison fait leger mamie fatto casa nonna casero casera abuela caseiro caseira grelhado grigliato grille grillee roti rotis ' +
+    'madre padre zia zio tia tio abuelo avo mae pai papa papi papas maman mamma nonno papi tante onkel dad dads grandpa grandpas pepe mi meu minha mon ma bio organico biologico ecologico ' +
     'my mom moms mum mums grandma grandmas homemade home made plain fresh small large cooked boiled steamed fried stir grilled roasted baked braised stewed poached sliced chopped diced boneless skinless organic',
 )
 /** changes the food, not only how it was heated: fried rice, baked beans */
@@ -180,8 +181,22 @@ const CUT = set('filet filets filetto filetti filete filetes file')
 const DISH: Record<string, Set<string>> = {
   en: set('sandwich sandwiches cookie cookies cake cakes soup salad bread pie sauce curry burger wrap toast bar bars shake smoothie cream pancake pancakes muffin muffins roll rolls bowl pasta pizza stew casserole chips crisps juice butter cheese milk yogurt yoghurt powder oil rice chicken puree paste ketchup jam pudding cereal porridge tart crumble noodles beans latte'),
   de: set('chips riegel saft sauce drink joghurt jogurt activia shake smoothie glace eis kuchen suppe salat brot tee schorle konfi konfiture marmelade pudding quark muesli musli pizza wahe waffeln'),
-  other: set('compote jus sirop glace tarte sauce soupe gateau salade creme yaourt succo torta tarta sopa ensalada zumo suco bolo batido batida vitamina gelato insalata zuppa crema mermelada confiture marmellata geleia helado sorvete galette galletas biscuits barre barretta barrita chips pan pain pane'),
+  other: set('compote jus sirop glace tarte sauce soupe gateau salade creme yaourt succo torta tarta sopa ensalada zumo suco bolo batido batida vitamina gelato insalata zuppa crema mermelada confiture marmellata geleia helado sorvete galette galletas biscuits barre barretta barrita chips pan pain pane jamon jambon prosciutto presunto'),
 }
+/**
+ * Plain ingredients, in English because the model always gives that name. Dishes and products made of them have no end
+ * ("Apple turnover", "Ravioli ricotta spinaci"), so for these the food has to be named first or, in English, last.
+ */
+const INGREDIENT = set(
+  'apple pear banana orange lemon lime grapefruit mandarin clementine tangerine peach nectarine apricot plum cherry grape strawberry raspberry blueberry blackberry currant cranberry berry fig date kiwi mango pineapple papaya melon watermelon pomegranate coconut avocado olive raisin prune passionfruit lychee persimmon rhubarb quince ' +
+    'tomato potato carrot onion garlic leek celery fennel cucumber zucchini courgette eggplant aubergine pepper paprika chili chilli jalapeno spinach chard kale cabbage cauliflower broccoli lettuce arugula rocket radish beet beetroot turnip parsnip pumpkin squash corn sweetcorn pea bean lentil chickpea edamame asparagus artichoke mushroom shallot ginger vegetable greens sprout okra ' +
+    'basil parsley cilantro coriander mint rosemary thyme oregano sage dill chive herb cinnamon ' +
+    'almond hazelnut walnut cashew pistachio peanut pecan nut chestnut seed sesame ' +
+    'chicken turkey duck beef pork lamb veal ham bacon meat salami fish salmon tuna trout cod sardine anchovy herring mackerel shrimp prawn crab lobster mussel clam squid octopus seafood egg tofu ' +
+    'cheese ricotta mozzarella feta parmesan honey sugar cocoa',
+)
+const singular = (w: string) => [w, w.replace(/s$/, ''), w.replace(/es$/, ''), w.replace(/ies$/, 'y')]
+const PLAIN = /^(?:natur|plain)/
 /** plant milks and flavoured ones are not what "milk" on its own means */
 const MILK = /(?:milk|milch|lait|latte|leche|leite)$|牛奶$/
 const NOT_MILK = /coconut|kokos|coco|almond|mandel|amand|mandorl|almendr|amendoa|\boat|hafer|avoine|avena|aveia|so[jy]|soia|rice|reis|choco|schoko|ciocc|butter|cashew|hazel|hasel|vanill|strawb|erdbeer|banan|[ck]ondens|香蕉|草莓|巧克力|豆|椰|燕麦|杏仁/
@@ -191,6 +206,8 @@ const bare = (s: string) =>
     .replace(/\([^)]*\)|（[^）]*）/g, ' ')
     .replace(/(?<!\p{L})(?:no|nr)\.?\s*\d+/giu, ' ')
     .replace(/[x×]?\s*\d+(?:[.,]\d+)?\s*(?:(?:%|ml|cl|dl|l|g|kg|oz|kcal)(?!\p{L}))?(?:\s*(?:fat|fett|mg|x)(?!\p{L}))?/giu, ' ')
+    // salted butter is butter
+    .replace(/\s(?:con|com|avec|mit|with)\s+(?:sal|sel|sale|salz|salt|zucchero|az[uú]car|a[cç][uú]car|sucre|zucker)(?!\p{L})/giu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
 
@@ -198,9 +215,10 @@ const bare = (s: string) =>
  * Whether `name` (a food somebody saved) really is the food called `label`: the same head word, and nothing that makes it
  * another one. Which word is the head follows from the language: the end of it in German, English and Chinese
  * ("Vollkornbrot" is bread, "Apfelwähe" no apple), the first one elsewhere ("tarte aux pommes" is a tart). A brand in front
- * and a size or variety behind change nothing: "Bonne Maman Confiture de fraises", "Oat Milk Barista".
+ * and a size or variety behind change nothing: "Bonne Maman Confiture de fraises", "Oat Milk Barista". `english` is the
+ * model's own name for it, which tells a plain ingredient from everything else.
  */
-export function sameFood(labelIn: string, nameIn: string, locale?: string): boolean {
+export function sameFood(labelIn: string, nameIn: string, locale?: string, english?: string): boolean {
   const [label, name] = [bare(labelIn), bare(nameIn)]
   if (MILK.test(fold(label).trim()) && NOT_MILK.test(fold(name)) && !NOT_MILK.test(fold(label))) return false
   if (HAN.test(label) || HAN.test(name)) {
@@ -223,6 +241,11 @@ export function sameFood(labelIn: string, nameIn: string, locale?: string): bool
   const nb = kept(first.length ? first : b)
   if (!la.length) return false
   const single = a.filter(says).length === 1
+  const en = wordsOf(english ?? (locale === 'en' ? label : ''), 'en').filter((w) => content(w) && says(w))
+  // "cheddar cheese" is a kind of its own, only "cheese" is the ingredient
+  const strict = single && en.length > 0 && !(en.length > 1 && en[en.length - 1] === 'cheese') && singular(en[en.length - 1]).some((w) => INGREDIENT.has(w))
+  // "Naturjoghurt" is not the strawberry one
+  const flavoured = (at: number) => a.some((w) => PLAIN.test(w)) && !b.some((w) => PLAIN.test(w)) && nb.slice(at + 1).some((x) => !a.some((w) => same(w, x, locale)))
   if (locale === 'de') {
     const w = la[la.length - 1]
     const end = (x: string, y: string) => {
@@ -231,18 +254,20 @@ export function sameFood(labelIn: string, nameIn: string, locale?: string): bool
     }
     const head = (x: string) => same(w, x, locale) || end(w, x)
     if (!nb.some(head) && !la.some((y) => same(y, nb[0], locale))) return false
+    if ((strict && !head(nb[0])) || flavoured(nb.findIndex(head))) return false
     // "Chips Paprika" are chips
     if (nb.some((x) => DISH.de.has(x) && !head(x) && !la.some((y) => same(y, x, locale) || compound(y, x)))) return false
     if (single && nb.includes('milchreis') && w === 'reis') return false
   } else if (locale === 'en') {
     const at = nb.findLastIndex((x) => same(la[la.length - 1], x, locale))
-    if (at < 0 || nb.slice(at + 1).some((x) => DISH.en.has(x))) return false
+    if (at < 0 || (strict && at < nb.length - 1) || flavoured(at) || nb.slice(at + 1).some((x) => DISH.en.has(x))) return false
     // fried rice and baked beans are dishes of their own
     if (single && /\b(?:fried (?:rice|noodles?)|baked beans)\b/.test(b.join(' ')) && !a.some((w) => OTHER_FOOD.has(w))) return false
   } else {
     const at = nb.findIndex((x) => same(la[0], x, locale))
-    if (at < 0) return false
-    const raw = wordsOf(name, locale)
+    if (at < 0 || (strict && at > 0) || flavoured(at)) return false
+    // the "De" of De Cecco joins nothing
+    const raw = wordsOf(name, locale).filter((w, i) => i > 0 || !JOIN.has(w))
     const ahead = raw.slice(0, raw.indexOf(nb[at]))
     // "filet de cabillaud"
     const before = ahead.some((x) => CUT.has(x)) ? ahead.filter((x) => !CUT.has(x) && !JOIN.has(x)) : ahead
@@ -260,11 +285,11 @@ export function sameFood(labelIn: string, nameIn: string, locale?: string): bool
 function afterJoin(name: string, locale?: string): string[] {
   const [head, ...rest] = name.split(WITH)
   const w = wordsOf(head, locale)
-  const i = w.findIndex((x) => JOIN.has(x))
+  const i = w.findIndex((x, n) => n > 0 && JOIN.has(x))
   return [...(i < 0 ? [] : w.slice(i + 1)), ...wordsOf(rest.join(' '), locale)].filter(content)
 }
 /** "Jus d'orange" is not an English name whose last word says what it is. */
-export const notEnglish = (name: string, locale?: string) => !!locale && /^(fr|it|es|pt)/.test(locale) && (WITH.test(name) || wordsOf(name, locale).some((w) => JOIN.has(w)))
+export const notEnglish = (name: string, locale?: string) => !!locale && /^(fr|it|es|pt)/.test(locale) && (WITH.test(name) || wordsOf(name, locale).some((w, i) => i > 0 && JOIN.has(w)))
 /** What to search for besides the whole label: "Zucchine alla griglia" are saved as "Zucchine". */
 export function foodWords(label: string): string {
   const w = bare(label).split(WITH)[0].split(/\s+/).filter((x) => says(fold(x)))

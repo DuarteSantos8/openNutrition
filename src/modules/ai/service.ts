@@ -202,7 +202,7 @@ export async function matchCandidate(db: Db, userId: string, c: Pick<AiCandidate
   const single = new Set(c.searchTerms.filter((x) => plainWords(x).length === 1).map((x) => x.trim().toLowerCase()))
   const sure = (f: Food) => {
     const all = [f.name, ...Object.values(f.names ?? {})].filter((n): n is string => !!n)
-    return all.some((n) => everyday.some((l) => sameFood(l, n, opts.locale ?? 'en')) || single.has(n.trim().toLowerCase()) || (!notEnglish(n, opts.locale) && [c.name, ...terms].some((x) => sameFood(x, n, 'en'))))
+    return all.some((n) => everyday.some((l) => sameFood(l, n, opts.locale ?? 'en', c.name)) || single.has(n.trim().toLowerCase()) || (!notEnglish(n, opts.locale) && [c.name, ...terms].some((x) => sameFood(x, n, 'en'))))
   }
   const own = new Map<string, Food>()
   const alike = new Map<string, Food>()

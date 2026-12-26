@@ -165,6 +165,20 @@ describe('own foods that only share a word (#182)', () => {
     expect(YES.filter((x) => !is(x)).map((x) => x.join(' | '))).toEqual([])
     expect(NO.filter(is).map((x) => x.join(' | '))).toEqual([])
   })
+  it('a plain ingredient does not take the products made of it', () => {
+    const NO: [string, string, string, string][] = [
+      ['chicken', 'chicken', 'Chicken nuggets Tyson', 'en'], ['apple', 'apple', 'Apple turnover', 'en'], ['mushrooms', 'mushrooms', 'Mushroom risotto', 'en'], ['cheese', 'cheese', 'Cheese crackers Goldfish', 'en'], ['fish', 'fish', 'Fish tacos', 'en'], ['potatoes', 'potatoes', 'Potato gnocchi', 'en'],
+      ['apricot', 'Abricot', 'Nectar abricot', 'fr'], ['salmon', 'Saumon', 'Blinis saumon', 'fr'], ['ham', 'Jambon', 'Crêpe jambon fromage', 'fr'], ['spinach', 'Spinaci', 'Ravioli ricotta spinaci', 'it'], ['tuna', 'Tonno', 'Tramezzino tonno', 'it'], ['peach', 'Melocotón', 'Néctar melocotón', 'es'], ['shrimp', 'Camarão', 'Rissol camarão', 'pt'],
+      ['hazelnuts', 'Haselnuss', 'Ragusa Haselnuss', 'de'], ['mixed vegetables', 'Gemüse', 'Knorr Bouillon Gemüse', 'de'], ['spinach', 'Spinat', 'Ravioli Spinat', 'de'], ['pumpkin', 'Kürbis', 'Gnocchi Kürbis', 'de'], ['plain yogurt', 'Naturjoghurt', 'Joghurt Erdbeer', 'de'], ['chickpea stew', 'Cocido', 'ElPozo Jamón cocido', 'es'],
+    ]
+    const YES: [string, string, string, string][] = [
+      ['apple', 'apple', 'Organic apple', 'en'], ['chicken', 'chicken', 'Roasted chicken', 'en'], ['eggs', 'Eier', 'Bio Eier 6 x 53 g', 'de'], ['tomatoes', 'Tomaten', 'Cherrytomaten', 'de'], ['carrots', 'Rüebli', 'Rüebli', 'de'], ['banana', 'Banane', 'Banane (mittel)', 'de'], ['potatoes', 'Pommes de terre', 'Pommes de terre', 'fr'],
+      ['fusilli', 'Fusilli', 'De Cecco Fusilli n. 34', 'it'], ['butter', 'Manteiga', 'Mimosa Manteiga com sal 250 gr', 'pt'], ['chickpea stew', 'Cocido', 'Cocido de mi madre', 'es'], ['ragu', 'Ragù', 'Ragù della zia', 'it'], ['plain yogurt', 'Naturjoghurt', 'Emmi Joghurt Nature', 'de'], ['spaghetti', 'Spaghetti', 'Barilla Spaghetti No. 5', 'de'],
+    ]
+    const is = ([en, l, n, loc]: [string, string, string, string]) => sameInGerman(l, loc).some((x) => sameFood(x, n, loc, en))
+    expect(NO.filter(is).map((x) => x.join(' | '))).toEqual([])
+    expect(YES.filter((x) => !is(x)).map((x) => x.join(' | '))).toEqual([])
+  })
   it('a grilled vegetable is found as itself, and orange juice is no orange', async () => {
     const it_ = await mine('grill', ['Zucchine', "Jus d'orange"])
     expect((await it_('grilled zucchini', 'Zucchine alla griglia', [], 'it'))[0]).toBe('Zucchine')
