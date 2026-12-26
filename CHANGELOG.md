@@ -20,6 +20,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - Put your meals in your own order and give each one an icon: Settings, Meals. (#119, thanks @victorjagu)
 - A product from Open Food Facts can be updated by hand: open it, Estimate & source, "Get the latest from Open Food Facts".
 - Barcode scanner: a light for dark kitchens and shelves, in the apps and in browsers that allow it.
+- No product for a barcode? Besides adding it for yourself there is now a link to add it to Open Food Facts, so others find it too. (#188, thanks @unabomberlive)
 - The "usually with" suggestions on Today can be switched off. (#143 by @Borgna02, thanks!)
 - A drink's strength from Open Food Facts counts as grams of alcohol. (#146 by @Borgna02, thanks!)
 

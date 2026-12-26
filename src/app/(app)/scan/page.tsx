@@ -126,11 +126,17 @@ export default function ScanPage() {
             <div className="grid gap-2">
               <Link className="btn tinted" href={`/contribute?barcode=${state.code}&date=${date}&meal=${meal}`}><Icon name="plusCircle" /> {t('add.contribute')}</Link>
               <Link className="btn" href={`/add?date=${date}&meal=${meal}`}><Icon name="magnifier" /> {t('add.tab.search')}</Link>
-              <div className="grid grid-cols-2 gap-2">
+              <div className={state.errors.length > 0 ? 'grid grid-cols-2 gap-2' : 'grid'}>
                 {state.errors.length > 0 && <button className="btn" onClick={() => lookup(state.code)}>{t('common.retry')}</button>}
                 <button className="btn" onClick={again}>{t('scan.again')}</button>
               </div>
             </div>
+            {state.errors.length === 0 && !state.supplement && (
+              <p className="small muted mt-4">
+                <a className="text-acc-ink inline-block py-1" href={`https://world.openfoodfacts.org/cgi/product.pl?type=add&code=${state.code}`} target="_blank" rel="noreferrer noopener">{t('scan.toOff')}</a>
+                <br />{t('scan.toOffHint')}
+              </p>
+            )}
           </div>
         )}
       </div>

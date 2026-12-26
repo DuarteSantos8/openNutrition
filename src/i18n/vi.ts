@@ -453,6 +453,8 @@ const vi: Record<MessageKey, string> = {
   'scan.searching': 'Đang tra cứu {code}…',
   'scan.notFound': 'Không tìm thấy sản phẩm cho mã {code}.',
   'scan.notFoundHint': 'Kiểm tra lại dãy số, tìm theo tên, hoặc thêm sản phẩm để lần sau có sẵn.',
+  'scan.toOff': "Thêm vào Open Food Facts",
+  'scan.toOffHint': "Người khác cũng sẽ tìm thấy. Trang web của họ sẽ mở, bạn cần một tài khoản miễn phí ở đó.",
   'scan.invalid': 'Đây không phải mã vạch EAN hoặc UPC hợp lệ.',
   'scan.providerError': 'Tra cứu trực tuyến bị lỗi: {error}. Có thể thử lại hoặc thêm thực phẩm thủ công.',
   'scan.again': 'Quét mã khác',
