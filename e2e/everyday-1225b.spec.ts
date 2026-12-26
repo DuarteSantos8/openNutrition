@@ -169,3 +169,12 @@ test('a dose that was logged is corrected by a tap, and a changed plan is not lo
   await page.locator('.toast').getByRole('button', { name: 'Save' }).click()
   await expect.poll(async () => (await (await page.request.get(`/api/v1/stack?date=${day()}`)).json()).items[0].schedule?.servings).toBe(2)
 })
+
+test('seven training days: the settings say that every day is the same', async ({ page }) => {
+  await start(page, 'seven')
+  await page.request.put('/api/v1/me/targets', { data: { effectiveFrom: day(-9), targets: { energy: 2000 } } })
+  await page.request.patch('/api/v1/me', { data: { settings: { dayTargets: { enabled: true, source: 'weekdays', weekdays: [0, 1, 2, 3, 4, 5, 6], extraKcal: 300 } } } })
+  await page.goto('/settings/targets')
+  await expect(page.getByText('With 7 training days a week, every day has the same targets.')).toBeVisible()
+  await expect(page.getByText('The week adds up to the same')).toHaveCount(0)
+})

@@ -417,7 +417,7 @@ export function Empty({ icon = 'leaf', title, children, action }: { icon?: strin
 
 type AiErr = 'unavailable' | 'timeout' | 'bad_response' | 'auth' | 'billing' | 'rate_limit' | 'overloaded' | 'too_large' | 'refused' | 'model'
 const AI_ERRS: AiErr[] = ['unavailable', 'timeout', 'bad_response', 'auth', 'billing', 'rate_limit', 'overloaded', 'too_large', 'refused', 'model']
-type ErrT = (k: 'common.offline' | 'common.error' | 'error.server' | 'common.retry' | 'error.provider' | 'error.rateLimited' | 'error.notFound' | 'error.invalid' | 'error.ai' | `error.ai.${AiErr}`) => string
+type ErrT = (k: 'common.offline' | 'common.error' | 'error.server' | 'error.recipePage' | 'common.retry' | 'error.provider' | 'error.rateLimited' | 'error.notFound' | 'error.invalid' | 'error.ai' | `error.ai.${AiErr}`) => string
 
 /**
  * A message people can read: server texts are English and technical ("Open Food Facts answered
@@ -431,8 +431,12 @@ export function errorText(e: unknown, t: ErrT, locale?: string): string {
   // photo analysis says what went wrong (a bad key, no credit, a busy provider), not just "failed"
   const ai = e.code.startsWith('ai_') ? (e.code.slice(3) as AiErr) : null
   if (ai && AI_ERRS.includes(ai)) return t(`error.ai.${ai}`)
+  // a page someone else runs: say what to do instead
+  if (e.code === 'fetch_failed') return t('error.recipePage')
+  // not our server's words (a Wi-Fi sign-in page, a proxy in between)
+  if (e.code === 'bad_answer') return t('common.error')
   if (e.status === 429 || e.code.endsWith('rate_limited')) return t('error.rateLimited')
-  if (e.code.startsWith('provider_') || e.code === 'opengym_unreachable' || e.code.startsWith('off_') || e.code === 'upstream') return t('error.provider')
+  if (e.code.startsWith('provider_') || e.code === 'opengym_unreachable' || e.code === 'opengym_error' || (e.code === 'pair_invalid' && e.status >= 500) || e.code.startsWith('off_') || e.code === 'upstream') return t('error.provider')
   if (e.code.startsWith('ai_')) return t('error.ai')
   // on the phone alone there is no server to blame
   if (e.status >= 500) return t(IS_LOCAL ? 'common.error' : 'error.server')

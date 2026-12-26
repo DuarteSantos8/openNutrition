@@ -242,7 +242,7 @@ export default function StatsPage() {
               />
             </section>
           ),
-          averages: ranged && (
+          averages: ranged && avgs.some((a) => a.loggedDays > 0) && (
             <section className="card" aria-labelledby="avg-h">
               <h2 id="avg-h" className="h-ic"><Icon name="chart" />{Number(range) > 90 ? t('insights.monthly') : t('insights.weekly')}</h2>
               {avgs.filter((a) => a.loggedDays > 0).map((a) => {
@@ -261,7 +261,7 @@ export default function StatsPage() {
                 )
               })}
               {/* only what can be seen above is explained */}
-              <p className="small muted mt-2">{[t('insights.avgNote'), avgs.some((a) => a.loggedDays > 0 && a.incompleteDays) && t('insights.avgOpen'), lastTargets?.energy && t('insights.avgGoal')].filter(Boolean).join(' ')}</p>
+              <p className="small muted mt-2">{[t('insights.avgNote'), avgs.some((a) => a.loggedDays > 0 && a.incompleteDays) && t('insights.avgOpen'), lastTargets?.energy && t('insights.avgGoal')].filter(Boolean).join(user.locale.startsWith('zh') ? '' : ' ')}</p>
             </section>
           ),
           drinks: ranged && (

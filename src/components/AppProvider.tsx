@@ -173,7 +173,7 @@ function NotStarted({ error, retry }: { error: ApiError; retry: () => void }) {
   return (
     <div className="app">
       <div className="empty" style={{ marginTop: '30vh' }}>
-        <b>{error.offline ? t('common.offlineShort') : errorText(error, t)}</b>
+        <b>{error.offline ? t('common.offlineShort') : error.status === 404 ? t('error.server') : errorText(error, t)}</b>
         <button className="btn tinted sm" style={{ marginTop: 12 }} onClick={retry}>
           {t('common.retry')}
         </button>
