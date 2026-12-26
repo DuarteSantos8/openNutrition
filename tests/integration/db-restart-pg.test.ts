@@ -44,18 +44,23 @@ it.skipIf(!server)('a server with few connections: some saves are refused, the n
   const [{ name }] = (await (await getDb()).execute(sql`select current_database() as name`)) as unknown as { name: string }[]
   const admin = postgres(`${server}/${name}`, { max: 1, onnotice: () => {} })
   await admin.unsafe('create table few_test (a int)')
-  await admin.unsafe('drop role if exists on_few')
-  await admin.unsafe('create role on_few login connection limit 8')
-  await admin.unsafe('grant all on few_test to on_few')
-  const few = await createDb(`${server!.replace(/\/\/[^@]*@/, '//on_few@')}/${name}`)
+  const role = `on_few_${Date.now()}`
+  await admin.unsafe(`create role ${role} login connection limit 8`)
+  await admin.unsafe(`grant all on few_test to ${role}`)
+  const few = await createDb(`${server!.replace(/\/\/[^@]*@/, `//${role}@`)}/${name}`)
   const save = (n: number) => Promise.all(Array.from({ length: n }, () => few.db.transaction((tx) => tx.execute(sql`insert into few_test values (1)`)).then(() => true, () => false)))
   expect(await save(12)).toContain(true)
   for (let i = 0; i < 6; i++) {
     await new Promise((r) => setTimeout(r, 400))
     expect(await save(4)).toEqual([true, true, true, true])
   }
+  // many at once for a second, then a few: the ones that got no room do not take the good connections away
+  const until = Date.now() + 1000
+  await Promise.all(Array.from({ length: 12 }, async () => { while (Date.now() < until) await few.db.transaction((tx) => tx.execute(sql`select pg_sleep(0.02)`)).catch(() => new Promise((r) => setTimeout(r, 20))) }))
+  await new Promise((r) => setTimeout(r, 1000))
+  expect(await save(3)).toEqual([true, true, true])
   await few.close()
-  await admin.unsafe('drop owned by on_few')
-  await admin.unsafe('drop role on_few')
+  await admin.unsafe(`drop owned by ${role}`)
+  await admin.unsafe(`drop role ${role}`)
   await admin.end()
 }, 60_000)

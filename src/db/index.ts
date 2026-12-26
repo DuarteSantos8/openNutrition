@@ -60,7 +60,9 @@ export async function createDb(url: string, opts: { migrate?: boolean } = {}): P
  */
 async function openPool(url: string) {
   const postgres = (await import('postgres')).default
+  let made = 0
   interface Pool {
+    no: number
     client: ReturnType<typeof postgres>
     db: Db
     saving: number
@@ -90,7 +92,7 @@ async function openPool(url: string) {
         pool.saving--
       }
     }) as typeof client.begin
-    const pool: Pool = { client, db: drizzlePostgres(client, { schema }) as Db, saving: 0, failedAt: 0, watched: false, done: false }
+    const pool: Pool = { no: made++, client, db: drizzlePostgres(client, { schema }) as Db, saving: 0, failedAt: 0, watched: false, done: false }
     live.add(pool)
     return pool
   }
@@ -106,7 +108,8 @@ async function openPool(url: string) {
       clearInterval(look)
       pool.watched = false
       if (pool.done) return
-      if (failed || pool.saving > 0) return retire(pool)
+      // one that came back before this stays: two would hold twice the connections
+      if (failed || pool.saving > 0 || now.no < pool.no) return retire(pool)
       const spare = now
       now = pool
       if (spare !== pool) retire(spare)
