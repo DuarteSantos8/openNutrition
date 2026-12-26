@@ -140,6 +140,8 @@ function fill() {
 
 // The sheets, one over the other: closed by a tap beside them or Esc, and standing on the keyboard.
 const sheets: string[] = []
+// counts the sheets closed, so that a check still running when its sheet goes away changes nothing
+let closed = 0
 function openSheet(id: string, focus?: HTMLElement) {
   if (sheets.includes(id)) return
   sheets.push(id)
@@ -151,6 +153,7 @@ function openSheet(id: string, focus?: HTMLElement) {
 function closeSheet() {
   const id = sheets.pop()
   if (id) $(id).hidden = true
+  closed++
   stack()
 }
 /** Only the topmost sheet, or the page without one, can be reached. */
@@ -349,10 +352,13 @@ async function start() {
     const save = $<HTMLButtonElement>('access-save')
     save.disabled = true
     save.textContent = t('checking')
+    const before = closed
     const r = await signIn(saved, token)
     save.disabled = false
     save.textContent = t('save')
-    if (r === 'token' || r === 'strict') return fail(accessError, t(`err.${r}`, { host: hostOf(saved) }))
+    if (closed !== before) return
+    // the token there is stays until a new one has worked
+    if (r !== 'ok') return fail(accessError, t(`err.${r}` as MessageKey, { host: hostOf(saved) }))
     try {
       await saveServer(saved, token)
     } catch (e) {
@@ -399,10 +405,12 @@ async function start() {
       live.hidden = true
       button.disabled = true
       button.textContent = t('checking')
+      const before = closed
       const result = await ask(addr.url)
       button.disabled = false
       button.textContent = t('connect')
       if (waiting !== mine) return changed()
+      if (closed !== before) return
       if (result !== 'ok') return fail(error, t(`err.${result}` as MessageKey, { host: hostOf(addr.url) }))
     }
     const token = mine?.origin === addr.url ? mine.token : null
