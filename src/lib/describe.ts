@@ -53,7 +53,7 @@ const HAS_NUMBER = /\d|[½⅓⅔¼¾⅛]|[一二两兩三四五六七八九十�
 /** "2 eggs and toast", "200 g rice": something with an amount in it, or null for an ordinary search. */
 export function typedMeal(text: string, locale?: string): TypedMeal | null {
   const parts = splitMeal(text, locale)
-  const read = parts.map(parseIngredientLine)
+  const read = parts.map((l) => parseIngredientLine(l))
   const counted = (p: (typeof read)[number]) => p.amount !== null && p.amount > 0 && !onlyAmount(p) && p.food.length >= (/[㐀-鿿豈-﫿]/.test(p.food) ? 1 : 2) && !NAME.test(p.line)
   // a number word alone is no sign of an amount: "one pot pasta", "half fat milk", "media luna", "un café con leche"
   if (!read.some((p) => counted(p) && HAS_NUMBER.test(p.line))) return null

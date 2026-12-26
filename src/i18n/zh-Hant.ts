@@ -927,6 +927,8 @@ const zhHant: Record<MessageKey, string> = {
   'recipe.foodGone': "對應的食物已被刪除。在你選擇其他食物之前，仍按原來的數值計算。",
   'recipe.find': '尋找',
   'recipe.setAmount': '設定份量',
+  'recipe.open': "還差 {n} 項。沒有選好食物或沒填用量的食材不會隨食譜儲存。",
+  'recipe.openShow': "去填寫",
   'recipe.addIngredient': '新增食材',
   'recipe.total': '整份食譜',
   'recipe.perPortion': '每份',

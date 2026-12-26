@@ -940,6 +940,8 @@ const pt: Record<MessageKey, string> = {
   'recipe.foodGone': "O alimento foi eliminado. Continua a contar com os valores antigos até escolheres outro.",
   'recipe.find': 'Procurar',
   'recipe.setAmount': 'Indica uma quantidade',
+  'recipe.open': "Ainda por completar: {n}. Um ingrediente sem alimento ou sem quantidade não é guardado com a receita.",
+  'recipe.openShow': "Ir até lá",
   'recipe.addIngredient': 'Adicionar ingrediente',
   'recipe.total': 'Receita inteira',
   'recipe.perPortion': 'Por porção',

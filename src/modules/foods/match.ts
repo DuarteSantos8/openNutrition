@@ -3,6 +3,7 @@
 // the same search people use, so results are as good (and as fast) as typing it in.
 import type { Db } from '@/db'
 import { nutrientsFor } from '@/lib/nutrients/calc'
+import { isVolumeUnit, VOLUME_UNITS, type VolumeUnit } from '@/lib/nutrients/units'
 import { parseIngredientLine } from '@/lib/import/recipe'
 import { basisFromSnapshot, snapshotFromFood } from '../diary/snapshot'
 import { foodDto, searchFoods, type Food, type SearchInput } from './service'
@@ -22,9 +23,36 @@ const eatenCooked = (food: string, locale?: string) => {
   return !!en && EATEN_COOKED.test(en) && !NOT_BOILED.test(en)
 }
 
+const SPOONFUL: Record<string, VolumeUnit> = { cup: 'cup', tbsp: 'tbsp', tablespoon: 'tbsp', tsp: 'tsp', teaspoon: 'tsp', 'fl oz': 'fl_oz' }
+/**
+ * What a volume of this food weighs, read from a portion of its own: "1 cup = 244 g" of milk makes 150 ml 155 g. A cup
+ * that says how it was filled only counts when nothing changed its weight ("1 cup, whipped" is mostly air).
+ */
+function weighed(food: Food, amount: number, unit: string): number | null {
+  if (food.basisUnit !== 'g' || !isVolumeUnit(unit)) return null
+  // a cup of chocolate is a drink, not a cup full of candy
+  if (/^(?:candies|candy|chocolate candy)\b/i.test(food.name)) return null
+  // half a litre of broth is not half a litre of the powder
+  if (amount * VOLUME_UNITS[unit] >= 50 && /\b(?:soup|broth|bouillon)\b.*\b(?:dry|powder|cubes?|cubed|condensed)\b/i.test(food.name)) return null
+  let best: { rank: number; perMl: number } | null = null
+  for (const s of food.servings) {
+    const m = /^\s*1 (cup|tbsp|tablespoon|tsp|teaspoon|fl oz)(?![\p{L}])\s*(.*)$/iu.exec(s.label)
+    if (!m || s.unit !== 'g' || !(s.quantity > 0)) continue
+    const is = SPOONFUL[m[1].toLowerCase()]
+    const how = m[2].replace(/^[,(\s]+|[)\s]+$/g, '').toLowerCase()
+    const plain = !how
+    if (!plain && !/^(?:cooked$|fluid|chopped|sliced|diced|grated|shredded|ground|packed|spooned|unsifted)/.test(how)) continue
+    const rank = (plain ? 2 : 0) + (is === unit ? 1 : 0)
+    if (!best || rank > best.rank) best = { rank, perMl: s.quantity / VOLUME_UNITS[is] }
+  }
+  if (!best) return null
+  const g = amount * VOLUME_UNITS[unit] * best.perMl
+  return g < 10 ? Math.round(g * 100) / 100 : Math.round(g)
+}
+
 /** `plate`: the line describes food as eaten (describe your meal), not a recipe ingredient. `mine`: only the person's own foods. */
 export async function matchLine(db: Db, userId: string, line: string, opts: { plate?: boolean; locale?: string; mine?: boolean } = {}) {
-  const p = parseIngredientLine(line)
+  const p = parseIngredientLine(line, opts.locale)
   // one Chinese character is a whole word (蛋, 饭, 茶); one Latin letter is not. The ranges are the
   // ones searchKey keeps, so a character it would fold away cannot trigger a one-character search.
   const find = async (q: string) => (q.length >= 2 || /[々㐀-䶿一-鿿豈-﫿]/.test(q) ? (await searchFoods(db, userId, { q, page: 1, pageSize: 1, complete: false, mine: opts.mine } as SearchInput, opts.locale)).items[0] : undefined)
@@ -37,10 +65,26 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
     const plain = await find(p.food)
     if (!found || (plain && isMainly(plain, p.food, opts.locale) && pieceOf(plain, line, p.slices))) found = plain
   }
-  const hit = found && reliable(found, p.food) ? found : undefined
+  let hit = found && reliable(found, p.food) ? found : undefined
+  // out of a tin: the canned one, if there is one. Dried pulses weigh a third of what is in it, so then the person is asked
+  let dry = false
+  if (hit && p.tin && !hit.createdBy && !/\bcanned\b/i.test(hit.name)) {
+    const en = englishFor(searchKey(p.food), opts.locale)[0] ?? searchKey(p.food)
+    const list = (await searchFoods(db, userId, { q: `${en} canned`, page: 1, pageSize: 30, complete: false, mine: opts.mine } as SearchInput, 'en')).items.filter((f) => /\bcanned\b/i.test(f.name) && sameKind(f, en, 'en'))
+    const canned = list.find((f) => !/\b(?:fat added|syrup|soup|stew|reduced|low)\b/i.test(f.name)) ?? list[0]
+    if (canned) hit = canned
+    else dry = /\b(?:beans?|chickpeas?|lentils?|peas)\b/i.test(hit.name)
+  }
+  // "2 tbsp olive oil": the first olive oil may not say what a spoon weighs, the next one does
+  if (hit && p.unit && isVolumeUnit(p.unit) && hit.basisUnit === 'g' && !hit.density && !hit.createdBy && weighed(hit, 1, p.unit) === null) {
+    const first = hit
+    const kcal = first.nutrients.energy ?? 0
+    const more = (await searchFoods(db, userId, { q: p.food, page: 1, pageSize: 40, complete: false, mine: opts.mine } as SearchInput, opts.locale)).items
+    hit = more.find((f) => weighed(f, 1, p.unit!) !== null && reliable(f, p.food) && sameKind(f, p.food, opts.locale) && Math.abs((f.nutrients.energy ?? 0) - kcal) <= Math.max(5, kcal * 0.1)) ?? first
+  }
   let amount: number | null = null
   let unit = 'g'
-  if (hit && p.amount !== null) {
+  if (hit && p.amount !== null && !dry) {
     const basis = basisFromSnapshot(snapshotFromFood(hit))
     const fits = (u: string, a: number) => {
       try {
@@ -54,15 +98,33 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
     const piece = p.unit ? null : pieceOf(hit, line, p.slices)
     const count = piece ? Math.round((p.amount / piece.per) * 100) / 100 : p.amount
     // "1 cup of milk" where a cup is one of its portions
-    const cup = p.unit === 'cup' ? (hit.servings.find((s) => /^\s*1 cup\s*(, cooked|\(.*\))?$/i.test(s.label)) ?? null) : null
+    const cup = p.unit === 'cup' && !/^(?:candies|candy|chocolate candy)\b/i.test(hit.name) ? (hit.servings.find((s) => /^\s*1 cup\s*(, cooked|\(.*\))?$/i.test(s.label)) ?? null) : null
     const kcal = piece ? ((hit.nutrients.energy ?? 0) * piece.serving.quantity * count) / 100 : 0
     if (p.unit && fits(p.unit, p.amount)) [amount, unit] = [p.amount, p.unit]
     else if (cup && fits(`serving:${cup.id}`, p.amount)) [amount, unit] = [p.amount, `serving:${cup.id}`]
+    else if (p.unit && weighed(hit, p.amount, p.unit) !== null) [amount, unit] = [weighed(hit, p.amount, p.unit)!, 'g']
     // more than a meal: rather the wrong food or portion, or a whole pie where a slice was meant, so the person is asked
     else if (piece && !(hit.basisUnit !== 'serving' && kcal > (p.amount > 1 ? 1200 : 3000)) && fits(`serving:${piece.serving.id}`, count)) [amount, unit] = [count, `serving:${piece.serving.id}`]
     else if (!p.unit && !p.slices && hit.basisUnit === 'serving' && hit.servings[0]) [amount, unit] = [p.amount, `serving:${hit.servings[0].id}`]
   }
   return { line, query: p.food, food: hit ? foodDto(hit) : null, amount, unit }
+}
+
+/** Whether a food has every word of what was typed, or of its translation: buckwheat flour is no stand-in for flour. */
+function sameKind(hit: Food, query: string, locale?: string): boolean {
+  const words = new Set(searchKey(hit.name).split(/[^\p{L}]+/u))
+  const key = searchKey(query)
+  const en = englishFor(key, locale)[0] ?? key
+  // rolled or not, oats weigh the same by the cup
+  const said = en.split(/[^\p{L}]+/u).filter((w) => w && w !== 'rolled')
+  // "Fish, tuna, ..." and "Nuts, coconut milk, ...": the food comes after the group
+  const parts = hit.name.split(',')
+  const main = searchKey(parts.slice(0, /^(?:fish|nuts|seeds|spices|beans)$/i.test(parts[0]) ? 2 : 1).join(' ')).split(/[^\p{L}]+/u)
+  const asked = new Set([...said, ...key.split(' ')])
+  // a dish or a paste made of it is another food
+  if ([...words].some((w) => /^(?:with|creamed|mashed|butter|spread|style|fried|juice)$/.test(w) && !asked.has(w)) || /fat added/i.test(hit.name)) return false
+  if (!main.filter(Boolean).every((w) => asked.has(w) || asked.has(w.replace(/s$/, '')) || asked.has(w + 's') || /^(?:products?|nuts?|seeds?|spices?|fish|beans)$/.test(w))) return false
+  return said.some((w) => main.includes(w) || main.includes(w + 's')) && said.every((w) => words.has(w) || words.has(w + 's') || words.has(w.replace(/s$/, '')))
 }
 
 /** Whether the food itself is what was typed, not something that goes with it: what stands before the first comma. */

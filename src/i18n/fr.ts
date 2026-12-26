@@ -940,6 +940,8 @@ const fr: Record<MessageKey, string> = {
   'recipe.foodGone': "L'aliment a été supprimé. Il compte avec ses anciennes valeurs jusqu'à ce que tu en choisisses un autre.",
   'recipe.find': 'Trouver',
   'recipe.setAmount': 'Indique une quantité',
+  'recipe.open': "Encore à compléter : {n}. Un ingrédient sans aliment ou sans quantité n'est pas enregistré avec la recette.",
+  'recipe.openShow': "Y aller",
   'recipe.addIngredient': 'Ajouter un ingrédient',
   'recipe.total': 'Recette entière',
   'recipe.perPortion': 'Par portion',

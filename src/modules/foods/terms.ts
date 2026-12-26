@@ -10,7 +10,7 @@ const DE: Record<string, string[]> = {
   haferflocken: ['oats'], hafer: ['oats'], musli: ['muesli', 'granola'], granola: ['granola'], cornflakes: ['corn flakes'],
   brot: ['bread'], vollkornbrot: ['bread whole wheat'], toast: ['bread white', 'toast'], brotchen: ['roll'], semmel: ['roll'], weggli: ['roll'], gipfeli: ['croissant'], gipfel: ['croissant'],
   zopf: ['bread egg', 'challah'], knackebrot: ['crispbread'], reis: ['rice'], basmati: ['rice basmati'], vollkornreis: ['rice brown'], naturreis: ['rice brown'],
-  nudeln: ['pasta', 'noodles'], teigwaren: ['pasta'], spaghetti: ['spaghetti'], mehl: ['flour'], vollkornmehl: ['flour whole wheat'], couscous: ['couscous'], quinoa: ['quinoa'],
+  nudeln: ['pasta', 'noodles'], teigwaren: ['pasta'], spaghetti: ['spaghetti'], mehl: ['flour wheat all purpose', 'flour'], vollkornmehl: ['flour whole wheat'], couscous: ['couscous'], quinoa: ['quinoa'],
   hirse: ['millet'], gerste: ['barley'], mais: ['corn'], polenta: ['cornmeal', 'polenta'], kartoffel: ['potato'], kartoffeln: ['potatoes'], susskartoffel: ['sweet potato'],
   pommes: ['french fries'], rosti: ['hash brown', 'potato'], gnocchi: ['gnocchi'], pizza: ['pizza'], lasagne: ['lasagna'], burger: ['hamburger', 'burger'],
   // meat, fish, eggs
@@ -21,8 +21,8 @@ const DE: Record<string, string[]> = {
   ei: ['egg'], eier: ['egg'], eiweiss: ['egg white'], eigelb: ['egg yolk'], tofu: ['tofu'], tempeh: ['tempeh'],
   // dairy
   milch: ['milk'], vollmilch: ['milk whole'], magermilch: ['milk fat free skim', 'milk nonfat'], joghurt: ['yogurt'], jogurt: ['yogurt'], griechischer: ['greek'], quark: ['quark', 'cottage cheese'],
-  kase: ['cheese'], hartkase: ['cheese hard'], frischkase: ['cream cheese'], huttenkase: ['cottage cheese'], mozzarella: ['cheese mozzarella'], parmesan: ['parmesan'], emmentaler: ['swiss cheese'], gruyere: ['gruyere'],
-  butter: ['butter'], sahne: ['cream'], rahm: ['cream'], schlagrahm: ['cream whipping'], saurer: ['sour'], kefir: ['kefir'], molke: ['whey'], milchpulver: ['milk dry'],
+  kase: ['cheese nfs', 'cheese'], hartkase: ['cheese hard'], frischkase: ['cream cheese'], huttenkase: ['cottage cheese'], mozzarella: ['cheese mozzarella'], parmesan: ['parmesan'], emmentaler: ['swiss cheese'], gruyere: ['gruyere'],
+  butter: ['butter'], sahne: ['cream'], rahm: ['cream'], schlagrahm: ['cream whipping'], saurer: ['sour'], kefir: ['kefir'], molke: ['whey'], milchpulver: ['milk dry whole'],
   // vegetables
   gemuse: ['vegetables'], salat: ['lettuce', 'salad'], kopfsalat: ['lettuce'], tomate: ['tomato'], tomaten: ['tomatoes'], gurke: ['cucumber'], karotte: ['carrot'], karotten: ['carrots'], rubli: ['carrot'], mohre: ['carrot'],
   zwiebel: ['onion'], zwiebeln: ['onions'], knoblauch: ['garlic'], paprika: ['pepper sweet', 'peppers'], peperoni: ['peppers sweet', 'pepper'], brokkoli: ['broccoli'], broccoli: ['broccoli'], blumenkohl: ['cauliflower'],
@@ -36,8 +36,8 @@ const DE: Record<string, string[]> = {
   mango: ['mango'], kiwi: ['kiwifruit', 'kiwi'], melone: ['melon'], wassermelone: ['watermelon'], datteln: ['dates'], feigen: ['figs'], rosinen: ['raisins'], granatapfel: ['pomegranate'],
   // nuts, seeds, oils
   nusse: ['nuts'], mandeln: ['almonds'], baumnusse: ['walnuts'], walnusse: ['walnuts'], haselnusse: ['hazelnuts'], cashew: ['cashew'], erdnusse: ['peanuts'], erdnussbutter: ['peanut butter'],
-  pistazien: ['pistachio'], sonnenblumenkerne: ['sunflower seeds'], kurbiskerne: ['pumpkin seeds'], leinsamen: ['flaxseed'], chiasamen: ['chia seeds'], sesam: ['sesame'],
-  ol: ['oil'], olivenol: ['oil olive'], rapsol: ['oil canola', 'oil rapeseed'], kokosol: ['oil coconut'], margarine: ['margarine'], mayonnaise: ['mayonnaise'],
+  pistazien: ['pistachio'], sonnenblumenkerne: ['sunflower seeds'], kurbiskerne: ['pumpkin seeds'], leinsamen: ['seeds flaxseed', 'flaxseed'], chiasamen: ['chia seeds'], sesam: ['seeds sesame', 'sesame seeds'],
+  ol: ['oil'], olivenol: ['olive oil'], rapsol: ['oil canola', 'oil rapeseed'], kokosol: ['oil coconut'], margarine: ['margarine'], mayonnaise: ['mayonnaise'],
   // sweets, spreads, drinks
   zucker: ['sugar'], honig: ['honey'], konfiture: ['jam'], marmelade: ['jam', 'marmalade'], schokolade: ['chocolate'], kakao: ['cocoa'], nutella: ['hazelnut spread'], glace: ['ice cream'], eis: ['ice cream'],
   kuchen: ['cake'], keks: ['cookie'], kekse: ['cookies'], guetzli: ['cookies'], chips: ['potato chips'], popcorn: ['popcorn'], gummibarchen: ['gummy'],
@@ -53,6 +53,62 @@ const DE: Record<string, string[]> = {
 // French, Italian, Spanish and Portuguese food words -> English, for the same reason. Keys are
 // search keys too (accents removed: "pâtes" -> "pates", "maçã" -> "maca").
 const ROMANCE: Record<string, string[]> = {
+  // what a recipe asks for besides the food itself
+  vollmilchpulver: ['milk dry whole'], lait_en_poudre: ['milk dry whole'], latte_in_polvere: ['milk dry whole'], leche_en_polvo: ['milk dry whole'], leite_em_po: ['milk dry whole'],
+  magermilchpulver: ['milk dry nonfat'],
+  tomatensauce: ['tomato sauce for use'], tomatensosse: ['tomato sauce for use'], sauce_tomate: ['tomato sauce for use'], salsa_di_pomodoro: ['tomato sauce for use'], sugo_di_pomodoro: ['tomato sauce for use'], salsa_de_tomate: ['tomato sauce for use'], molho_de_tomate: ['tomato sauce for use'],
+  salatsauce: ['salad dressing italian commercial regular'], salatsosse: ['salad dressing italian commercial regular'], vinaigrette: ['salad dressing italian commercial regular'], vinagreta: ['salad dressing italian commercial regular'], vinagrete: ['salad dressing italian commercial regular'], sauce_salade: ['salad dressing italian commercial regular'],
+  ranch: ['ranch dressing'],
+  caesar: ['caesar dressing'],
+  safflower: ['safflower oil'],
+  heisse_schokolade: ['hot chocolate'], heise_schokolade: ['hot chocolate'], chocolat_chaud: ['hot chocolate'], cioccolata_calda: ['hot chocolate'], chocolate_caliente: ['hot chocolate'], chocolate_quente: ['hot chocolate'],
+  farinha_de_trigo: ['flour wheat all purpose'], harina_de_trigo: ['flour wheat all purpose'], farine_de_ble: ['flour wheat all purpose'], farina_di_grano_tenero: ['flour wheat all purpose'], farina_di_frumento: ['flour wheat all purpose'],
+  sonnenblumenol: ['oil sunflower'], huile_de_tournesol: ['oil sunflower'], olio_di_girasole: ['oil sunflower'], aceite_de_girasol: ['oil sunflower'], oleo_de_girassol: ['oil sunflower'], reibkase: ['cheese shredded'], weissmehl: ['flour wheat all purpose'], weizenmehl: ['flour wheat all purpose'], ruchmehl: ['flour wheat all purpose'], halbweissmehl: ['flour wheat all purpose'],
+  huile_d_olive: ['olive oil'], huile_olive: ['olive oil'], olio_d_oliva: ['olive oil'], olio_di_oliva: ['olive oil'], olio_extravergine_d_oliva: ['olive oil'], aceite_de_oliva: ['olive oil'], aceite_oliva: ['olive oil'], azeite_de_oliva: ['olive oil'],
+  gemusebouillon: ['soup vegetable broth ready'], gemusebruhe: ['soup vegetable broth ready'], bouillon_de_legumes: ['soup vegetable broth ready'], brodo_vegetale: ['soup vegetable broth ready'], caldo_de_verduras: ['soup vegetable broth ready'], caldo_de_legumes: ['soup vegetable broth ready'],
+  huhnerbouillon: ['soup chicken broth ready'], huhnerbruhe: ['soup chicken broth ready'], bouillon_de_poule: ['soup chicken broth ready'], bouillon_de_volaille: ['soup chicken broth ready'], brodo_di_pollo: ['soup chicken broth ready'], caldo_de_pollo: ['soup chicken broth ready'], caldo_de_galinha: ['soup chicken broth ready'],
+  rindsbouillon: ['soup beef broth ready'], rinderbruhe: ['soup beef broth ready'], fleischbruhe: ['soup beef broth ready'], bouillon_de_boeuf: ['soup beef broth ready'], brodo_di_carne: ['soup beef broth ready'], caldo_de_carne: ['soup beef broth ready'],
+  zitronensaft: ['lemon juice raw'],
+  limettensaft: ['lime juice raw'], jus_de_citron_vert: ['lime juice raw'], succo_di_lime: ['lime juice raw'], zumo_de_lima: ['lime juice raw'], suco_de_lima: ['lime juice raw'],
+  knoblauchzehe: ['garlic raw'], knoblauchzehen: ['garlic raw'],
+  pouletbrustchen: ['chicken breast raw'], hahnchenbrustfilet: ['chicken breast raw'], hahnchenbrustfilets: ['chicken breast raw'],
+  rote_peperoni: ['peppers sweet red raw'], rote_paprika: ['peppers sweet red raw'], poivron_rouge: ['peppers sweet red raw'], peperone_rosso: ['peppers sweet red raw'], peperoni_rossi: ['peppers sweet red raw'], pimiento_rojo: ['peppers sweet red raw'], pimentao_vermelho: ['peppers sweet red raw'],
+  lauchzwiebel: ['onions spring'], lauchzwiebeln: ['onions spring'], fruhlingszwiebel: ['onions spring'], fruhlingszwiebeln: ['onions spring'], oignon_nouveau: ['onions spring'], cipollotto: ['onions spring'], cipollotti: ['onions spring'], cebolleta: ['onions spring'], cebolletas: ['onions spring'],
+  schalotte: ['shallots'], schalotten: ['shallots'], echalote: ['shallots'], echalotes: ['shallots'], scalogno: ['shallots'], scalogni: ['shallots'], chalota: ['shallots'], chalotas: ['shallots'], chalote: ['shallots'], chalotes: ['shallots'],
+  thon_en_boite: ['tuna canned water'], tonno_in_scatola: ['tuna canned water'], atun_en_lata: ['tuna canned water'], lata_de_atun: ['tuna canned water'], atum_em_lata: ['tuna canned water'],
+  hackfleisch_gemischt: ['beef ground raw'], gemischtes_hackfleisch: ['beef ground raw'],
+  backpulver: ['leavening baking powder double'], levure_chimique: ['leavening baking powder double'], poudre_a_lever: ['leavening baking powder double'], lievito_per_dolci: ['leavening baking powder double'], lievito_in_polvere: ['leavening baking powder double'], levadura_quimica: ['leavening baking powder double'], levadura_en_polvo: ['leavening baking powder double'], polvo_de_hornear: ['leavening baking powder double'], polvo_para_hornear: ['leavening baking powder double'], fermento_em_po: ['leavening baking powder double'], fermento_quimico: ['leavening baking powder double'],
+  hefe: ['leavening yeast baker'], frischhefe: ['leavening yeast baker'], trockenhefe: ['leavening yeast baker'], levure: ['leavening yeast baker'], levure_de_boulanger: ['leavening yeast baker'], levure_boulangere: ['leavening yeast baker'], lievito: ['leavening yeast baker'], lievito_di_birra: ['leavening yeast baker'], levadura: ['leavening yeast baker'], levadura_fresca: ['leavening yeast baker'], levadura_seca: ['leavening yeast baker'], fermento_biologico: ['leavening yeast baker'], fermento_de_padeiro: ['leavening yeast baker'],
+  natron: ['leavening baking soda'], backnatron: ['leavening baking soda'], bicarbonate: ['leavening baking soda'], bicarbonate_de_soude: ['leavening baking soda'], bicarbonato: ['leavening baking soda'], bicarbonato_di_sodio: ['leavening baking soda'], bicarbonato_de_sodio: ['leavening baking soda'],
+  zimt: ['spices cinnamon ground'], zimtpulver: ['spices cinnamon ground'], cannelle: ['spices cinnamon ground'], cannella: ['spices cinnamon ground'], canela: ['spices cinnamon ground'], canela_em_po: ['spices cinnamon ground'], canela_en_polvo: ['spices cinnamon ground'],
+  muskat: ['spices nutmeg ground'], muskatnuss: ['spices nutmeg ground'], muscade: ['spices nutmeg ground'], noix_de_muscade: ['spices nutmeg ground'], noce_moscata: ['spices nutmeg ground'], nuez_moscada: ['spices nutmeg ground'], noz_moscada: ['spices nutmeg ground'],
+  kreuzkummel: ['spices cumin seed'], comino: ['spices cumin seed'], cominho: ['spices cumin seed'], cominos: ['spices cumin seed'], cumino: ['spices cumin seed'],
+  kurkuma: ['spices turmeric'], curcuma: ['spices turmeric'], acafrao_da_terra: ['spices turmeric'],
+  currypulver: ['spices curry powder'], curry_en_poudre: ['spices curry powder'], curry_in_polvere: ['spices curry powder'], curry_en_polvo: ['spices curry powder'], curry_em_po: ['spices curry powder'],
+  paprikapulver: ['spices paprika'], pimenton: ['spices paprika'], paprika_en_poudre: ['spices paprika'], paprika_in_polvere: ['spices paprika'], pimentao_doce: ['spices paprika'], colorau: ['spices paprika'],
+  lorbeer: ['spices bay leaf'], lorbeerblatt: ['spices bay leaf'], lorbeerblatter: ['spices bay leaf'], laurier: ['spices bay leaf'], feuille_de_laurier: ['spices bay leaf'], feuilles_de_laurier: ['spices bay leaf'], alloro: ['spices bay leaf'], laurel: ['spices bay leaf'], louro: ['spices bay leaf'], folha_de_louro: ['spices bay leaf'], hoja_de_laurel: ['spices bay leaf'],
+  thymian: ['spices thyme dried'], thym: ['spices thyme dried'], timo: ['spices thyme dried'], tomillo: ['spices thyme dried'], tomilho: ['spices thyme dried'],
+  rosmarin: ['rosemary'], romarin: ['rosemary'], rosmarino: ['rosemary'], romero: ['rosemary'], alecrim: ['rosemary'],
+  schnittlauch: ['chives'], ciboulette: ['chives'], erba_cipollina: ['chives'], cebollino: ['chives'], cebollinho: ['chives'], cebolinha: ['chives'],
+  tomatenmark: ['tomato paste canned'], tomatenpuree: ['tomato paste canned'], concentre_de_tomate: ['tomato paste canned'], concentre_de_tomates: ['tomato paste canned'], concentrato_di_pomodoro: ['tomato paste canned'], tomate_concentrado: ['tomato paste canned'], concentrado_de_tomate: ['tomato paste canned'], extrato_de_tomate: ['tomato paste canned'],
+  passata: ['tomato puree canned'], passierte_tomaten: ['tomato puree canned'], passata_di_pomodoro: ['tomato puree canned'], tomate_triturado: ['tomato puree canned'], polpa_de_tomate: ['tomato puree canned'], coulis_de_tomate: ['tomato puree canned'],
+  puderzucker: ['sugars powdered'], staubzucker: ['sugars powdered'], sucre_glace: ['sugars powdered'], zucchero_a_velo: ['sugars powdered'], azucar_glas: ['sugars powdered'], azucar_glass: ['sugars powdered'], azucar_impalpable: ['sugars powdered'], acucar_de_confeiteiro: ['sugars powdered'], acucar_em_po: ['sugars powdered'],
+  vanillezucker: ['sugar white'], vanillinzucker: ['sugar white'], sucre_vanille: ['sugar white'], zucchero_vanigliato: ['sugar white'], azucar_avainillado: ['sugar white'], acucar_baunilhado: ['sugar white'],
+  rohrzucker: ['sugar brown'], rohzucker: ['sugar brown'], brauner_zucker: ['sugar brown'], sucre_roux: ['sugar brown'], cassonade: ['sugar brown'], zucchero_di_canna: ['sugar brown'], azucar_moreno: ['sugar brown'], acucar_mascavo: ['sugar brown'],
+  paniermehl: ['bread crumbs dry'], semmelbrosel: ['bread crumbs dry'], chapelure: ['bread crumbs dry'], pangrattato: ['bread crumbs dry'], pan_rallado: ['bread crumbs dry'], farinha_de_rosca: ['bread crumbs dry'], pao_ralado: ['bread crumbs dry'],
+  speisestarke: ['cornstarch'], maisstarke: ['cornstarch'], maizena: ['cornstarch'], maicena: ['cornstarch'], fecule_de_mais: ['cornstarch'], amido_di_mais: ['cornstarch'], amido_de_milho: ['cornstarch'], fecula_de_maiz: ['cornstarch'],
+  essig: ['vinegar'], weissweinessig: ['vinegar'], rotweinessig: ['vinegar'], vinaigre: ['vinegar'], aceto: ['vinegar'], vinagre: ['vinegar'], vinaigre_de_vin: ['vinegar'], aceto_di_vino: ['vinegar'], vinagre_de_vino: ['vinegar'],
+  sojasauce: ['soy sauce'], sojasosse: ['soy sauce'], sauce_soja: ['soy sauce'], salsa_di_soia: ['soy sauce'], salsa_de_soja: ['soy sauce'], molho_de_soja: ['soy sauce'], molho_shoyu: ['soy sauce'], shoyu: ['soy sauce'],
+  kokosmilch: ['nuts coconut milk'], lait_de_coco: ['nuts coconut milk'], latte_di_cocco: ['nuts coconut milk'], leche_de_coco: ['nuts coconut milk'], leite_de_coco: ['nuts coconut milk'],
+  kakaopulver: ['cocoa dry powder unsweetened'], backkakao: ['cocoa dry powder unsweetened'], cacao_en_poudre: ['cocoa dry powder unsweetened'], cacao_amaro: ['cocoa dry powder unsweetened'], cacao_in_polvere: ['cocoa dry powder unsweetened'], cacao_en_polvo: ['cocoa dry powder unsweetened'], cacau_em_po: ['cocoa dry powder unsweetened'], poudre_de_cacao: ['cocoa dry powder unsweetened'],
+  gemahlene_mandeln: ['almonds'], mandelmehl: ['flour almond', 'almonds'], poudre_d_amande: ['almonds'], poudre_d_amandes: ['almonds'], amandes_en_poudre: ['almonds'], farina_di_mandorle: ['almonds'], almendra_molida: ['almonds'], farinha_de_amendoa: ['almonds'],
+  sultaninen: ['raisins'], raisins_secs: ['raisins'], uvetta: ['raisins'], pasas: ['raisins'], uvas_passas: ['raisins'],
+  kuverture: ['chocolate dark'], chocolat_patissier: ['chocolate dark'],
+  griess: ['semolina'], weizengriess: ['semolina'], hartweizengriess: ['semolina'], semola: ['semolina'], semolino: ['semolina'], semoule_de_ble: ['semolina'],
+  kondensmilch: ['milk canned condensed sweetened'], lait_concentre: ['milk canned condensed sweetened'], lait_concentre_sucre: ['milk canned condensed sweetened'], latte_condensato: ['milk canned condensed sweetened'], leche_condensada: ['milk canned condensed sweetened'], leite_condensado: ['milk canned condensed sweetened'],
+  creme_de_leite: ['cream'], nata_para_cozinhar: ['cream'], panna_da_cucina: ['cream'],
+  unsalted_butter: ['butter without salt'], ungesalzene_butter: ['butter without salt'], beurre_doux: ['butter without salt'], burro_non_salato: ['butter without salt'], mantequilla_sin_sal: ['butter without salt'], manteiga_sem_sal: ['butter without salt'],
+  pinch_of_salt: ['salt table'], sea_salt: ['salt table'], kosher_salt: ['salt table'], meersalz: ['salt table'], fleur_de_sel: ['salt table'], sel_fin: ['salt table'], sale_fino: ['salt table'], sale_grosso: ['salt table'], sal_marina: ['salt table'], sal_marinho: ['salt table'],
   // names of more than one word that mean something else than their words, or nothing word by word
   // herbs and spices: the plant first, pepper as the spice
   koriander: ['cilantro', 'coriander'], coriandre: ['cilantro', 'coriander'], coriandolo: ['cilantro', 'coriander'], coentro: ['cilantro', 'coriander'], persil: ['parsley'], prezzemolo: ['parsley'], perejil: ['parsley'], salsinha: ['parsley'],
@@ -80,7 +136,7 @@ const ROMANCE: Record<string, string[]> = {
   pate: ['pate'],
   poulet_: ['chicken'], blanc: ['white', 'breast'], dinde: ['turkey'], boeuf: ['beef'], porc: ['pork'], jambon: ['ham'], lard: ['bacon'], saucisse: ['sausage'], agneau: ['lamb'], veau: ['veal'],
   poisson: ['fish'], saumon: ['salmon'], thon: ['tuna'], truite: ['trout'], cabillaud: ['cod'], crevettes: ['shrimp'], oeuf: ['egg'], oeufs: ['egg'],
-  lait: ['milk'], yaourt: ['yogurt'], fromage: ['cheese'], beurre: ['butter'], creme: ['cream'], fromage_blanc: ['cottage cheese', 'quark'], chocolat_noir: ['chocolate dark'], chocolat_au_lait: ['candies milk chocolate', 'milk chocolate candy'],
+  lait: ['milk'], yaourt: ['yogurt'], fromage: ['cheese nfs', 'cheese'], beurre: ['butter'], creme: ['cream'], fromage_blanc: ['cottage cheese', 'quark'], chocolat_noir: ['chocolate dark'], chocolat_au_lait: ['candies milk chocolate', 'milk chocolate candy'],
   pain: ['bread'], riz: ['rice'], pates: ['pasta'], flocons: ['flakes', 'oats'], avoine: ['oats'], pomme: ['apple'], pommes: ['apples'], pomme_de_terre: ['potato'], patate: ['potato'],
   legumes: ['vegetables'], salade: ['lettuce', 'salad'], tomate: ['tomato'], concombre: ['cucumber'], carotte: ['carrot'], oignon: ['onion'], ail: ['garlic'], poivron: ['pepper sweet'], brocoli: ['broccoli'],
   epinards: ['spinach'], champignons: ['mushrooms'], petits_pois: ['peas'], haricots: ['beans'], lentilles: ['lentils'], pois_chiches: ['chickpeas'], chou: ['cabbage'], courgette: ['zucchini'],
@@ -91,7 +147,7 @@ const ROMANCE: Record<string, string[]> = {
   // Italian
   pollo: ['chicken'], petto: ['breast'], tacchino: ['turkey'], manzo: ['beef'], maiale: ['pork'], prosciutto: ['ham'], salsiccia: ['sausage'], agnello: ['lamb'], vitello: ['veal'],
   pesce: ['fish'], salmone: ['salmon'], tonno: ['tuna'], trota: ['trout'], merluzzo: ['cod'], gamberi: ['shrimp'], uovo: ['egg'], uova: ['egg'],
-  latte: ['milk'], yogurt: ['yogurt'], formaggio: ['cheese'], burro: ['butter'], panna: ['cream'], ricotta: ['ricotta'],
+  latte: ['milk'], yogurt: ['yogurt'], formaggio: ['cheese nfs', 'cheese'], burro: ['butter'], panna: ['cream'], ricotta: ['ricotta'],
   pane: ['bread'], riso: ['rice'], pasta: ['pasta'], fiocchi: ['flakes', 'oats'], avena: ['oats'], mela: ['apple'], mele: ['apples'], patata: ['potato'], patate_: ['potatoes'],
   verdure: ['vegetables'], insalata: ['lettuce', 'salad'], pomodoro: ['tomato'], pomodori: ['tomatoes'], cetriolo: ['cucumber'], carota: ['carrot'], carote: ['carrots'], cipolla: ['onion'], aglio: ['garlic'],
   peperone: ['pepper sweet'], spinaci: ['spinach'], funghi: ['mushrooms'], piselli: ['peas'], fagioli: ['beans'], lenticchie: ['lentils'], ceci: ['chickpeas'], cavolo: ['cabbage'], zucchine: ['zucchini'],
@@ -102,7 +158,7 @@ const ROMANCE: Record<string, string[]> = {
   // Spanish
   pechuga: ['breast', 'chicken breast'], pavo: ['turkey'], ternera: ['beef', 'veal'], carne: ['meat', 'beef'], cerdo: ['pork'], jamon: ['ham'], salchicha: ['sausage'], cordero: ['lamb'],
   pescado: ['fish'], salmon: ['salmon'], atun: ['tuna'], bacalao: ['cod'], gambas: ['shrimp'], huevo: ['egg'], huevos: ['egg'],
-  leche: ['milk'], queso: ['cheese'], mantequilla: ['butter'], nata: ['cream'], pan: ['bread'], arroz: ['rice'], copos: ['flakes', 'oats'], manzana: ['apple'], patatas: ['potatoes'],
+  leche: ['milk'], queso: ['cheese nfs', 'cheese'], mantequilla: ['butter'], nata: ['cream'], pan: ['bread'], arroz: ['rice'], copos: ['flakes', 'oats'], manzana: ['apple'], patatas: ['potatoes'],
   verduras: ['vegetables'], lechuga: ['lettuce'], pepino: ['cucumber'], zanahoria: ['carrot'], cebolla: ['onion'], ajo: ['garlic'], pimiento: ['pepper sweet'], espinacas: ['spinach'], setas: ['mushrooms'],
   guisantes: ['peas'], judias: ['beans'], alubias: ['beans'], garbanzos: ['chickpeas'], lentejas: ['lentils'], calabacin: ['zucchini'], platano: ['banana'], pera_: ['pear'], naranja: ['orange'], limon: ['lemon'],
   fresas: ['strawberries'], frambuesas: ['raspberries'], arandanos: ['blueberries'], cerezas: ['cherries'], melocoton: ['peach'], nueces: ['walnuts', 'nuts'], almendras: ['almonds'], cacahuetes_: ['peanuts'],
@@ -111,16 +167,16 @@ const ROMANCE: Record<string, string[]> = {
   // Portuguese
   frango: ['chicken'], peito: ['breast'], peru: ['turkey'], vaca: ['beef'], porco: ['pork'], fiambre: ['ham'], presunto: ['ham'], linguica: ['sausage'], borrego: ['lamb'],
   peixe: ['fish'], salmao: ['salmon'], atum: ['tuna'], bacalhau: ['cod'], camarao: ['shrimp'], ovo: ['egg'], ovos: ['egg'],
-  leite: ['milk'], iogurte: ['yogurt'], queijo: ['cheese'], manteiga: ['butter'], natas: ['cream'], pao: ['bread'], massa: ['pasta'], flocos: ['flakes', 'oats'], aveia: ['oats'], maca: ['apple'],
+  leite: ['milk'], iogurte: ['yogurt'], queijo: ['cheese nfs', 'cheese'], manteiga: ['butter'], natas: ['cream'], pao: ['bread'], massa: ['pasta'], flocos: ['flakes', 'oats'], aveia: ['oats'], maca: ['apple'],
   batata: ['potato'], batatas: ['potatoes'], legumes_: ['vegetables'], alface: ['lettuce'], tomate_: ['tomato'], cenoura: ['carrot'], cebola: ['onion'], alho: ['garlic'], espinafres: ['spinach'],
   cogumelos: ['mushrooms'], ervilhas: ['peas'], feijao: ['beans'], grao: ['chickpeas'], lentilhas: ['lentils'], couve: ['cabbage'], banana: ['banana'], laranja: ['orange'], morangos: ['strawberries'],
-  framboesas: ['raspberries'], mirtilos: ['blueberries'], cerejas: ['cherries'], uvas: ['grapes'], pessego: ['peach'], amendoas: ['almonds'], amendoins: ['peanuts'], azeite: ['oil olive'], oleo: ['oil'],
+  framboesas: ['raspberries'], mirtilos: ['blueberries'], cerejas: ['cherries'], uvas: ['grapes'], pessego: ['peach'], amendoas: ['almonds'], amendoins: ['peanuts'], azeite: ['olive oil'], oleo: ['oil'],
   acucar: ['sugar'], mel: ['honey'], compota: ['jam'], bolo: ['cake'], bolachas: ['cookies'], agua_: ['water'], cha: ['tea'], sumo: ['juice'], cozido: ['cooked', 'boiled'], cru_: ['raw'], grelhado: ['grilled'],
   // more everyday words (all four languages)
-  ananas: ['pineapple'], pasteque: ['watermelon'], avocat: ['avocado'], aubergine: ['eggplant'], semoule: ['semolina', 'couscous'], mais: ['corn'], canard: ['duck'], miel_: ['honey'], potiron: ['pumpkin'], citrouille: ['pumpkin'], betterave: ['beets'], poireau: ['leeks'], celeri: ['celery'], radis: ['radishes'], laitue: ['lettuce'], roquette: ['arugula'], mangue: ['mango'], pamplemousse: ['grapefruit'], figue: ['figs'], datte: ['dates'], noisette: ['hazelnuts'], farine: ['flour'], frites: ['french fries'], crepe: ['crepe', 'pancakes'], glace: ['ice cream'], soupe: ['soup'], sel: ['salt'], moutarde: ['mustard'],
-  anguria: ['watermelon'], cocomero: ['watermelon'], melanzana: ['eggplant'], melanzane: ['eggplant'], fagiolini: ['beans snap green'], spada: ['swordfish'], zucca: ['pumpkin', 'squash'], barbabietola: ['beets'], sedano: ['celery'], finocchio: ['fennel'], carciofi: ['artichokes'], asparagi: ['asparagus'], broccoli: ['broccoli'], farina: ['flour'], gelato: ['ice cream'], minestra: ['soup'], fichi: ['figs'], datteri: ['dates'], pompelmo: ['grapefruit'], anatra: ['duck'], coniglio: ['rabbit'], sale: ['salt'], senape: ['mustard'], patatine: ['potato chips'],
-  sandia: ['watermelon'], pina: ['pineapple'], aguacate: ['avocado'], palta: ['avocado'], calabaza: ['pumpkin', 'squash'], maiz: ['corn'], frijoles: ['beans'], frijol: ['beans'], molida: ['ground'], picada: ['ground'], papa: ['potato'], papas: ['potatoes'], batata_: ['sweet potato'], camote: ['sweet potato'], boniato: ['sweet potato'], yogur: ['yogurt'], berenjena: ['eggplant'], brocoli_: ['broccoli'], coliflor: ['cauliflower'], repollo: ['cabbage'], remolacha: ['beets'], apio: ['celery'], esparragos: ['asparagus'], uva_: ['grapes'], uvas_: ['grapes'], ciruela: ['plum'], higos: ['figs'], datiles: ['dates'], pomelo: ['grapefruit'], toronja: ['grapefruit'], pinones: ['pine nuts'], avellanas: ['hazelnuts'], harina: ['flour'], helado: ['ice cream'], sopa: ['soup'], sal: ['salt'], mostaza: ['mustard'], tocino: ['bacon'], pato: ['duck'], conejo: ['rabbit'], camarones: ['shrimp'], trigo: ['wheat'], cacahuates: ['peanuts'], mani: ['peanuts'], blanco: ['white'], frito: ['fried'], tostada: ['toast'],
-  azeitonas: ['olives'], batata_doce: ['sweet potato'], grao_de_bico: ['chickpeas'], melancia: ['watermelon'], abacate: ['avocado'], abacaxi: ['pineapple'], milho: ['corn'], moida: ['ground'], macarrao: ['pasta', 'noodles'], abobora: ['pumpkin', 'squash'], beringela: ['eggplant'], berinjela: ['eggplant'], couve_flor: ['cauliflower'], repolho: ['cabbage'], beterraba: ['beets'], aipo: ['celery'], espargos: ['asparagus'], pepino_: ['cucumber'], manga: ['mango'], ameixa: ['plum'], figos: ['figs'], tamaras: ['dates'], toranja: ['grapefruit'], limao: ['lemon'], avelas: ['hazelnuts'], nozes: ['walnuts', 'nuts'], castanha: ['nuts'], farinha: ['flour'], gelado: ['ice cream'], sorvete: ['ice cream'], sopa_: ['soup'], mostarda: ['mustard'], pato_: ['duck'], coelho: ['rabbit'], trigo_: ['wheat'], frito_: ['fried'], inteiro: ['whole'],
+  ananas: ['pineapple'], pasteque: ['watermelon'], avocat: ['avocado'], aubergine: ['eggplant'], semoule: ['semolina', 'couscous'], mais: ['corn'], canard: ['duck'], miel_: ['honey'], potiron: ['pumpkin'], citrouille: ['pumpkin'], betterave: ['beets'], poireau: ['leeks'], celeri: ['celery'], radis: ['radishes'], laitue: ['lettuce'], roquette: ['arugula'], mangue: ['mango'], pamplemousse: ['grapefruit'], figue: ['figs'], datte: ['dates'], noisette: ['hazelnuts'], farine: ['flour wheat all purpose', 'flour'], frites: ['french fries'], crepe: ['crepe', 'pancakes'], glace: ['ice cream'], soupe: ['soup'], sel: ['salt'], moutarde: ['mustard'],
+  anguria: ['watermelon'], cocomero: ['watermelon'], melanzana: ['eggplant'], melanzane: ['eggplant'], fagiolini: ['beans snap green'], spada: ['swordfish'], zucca: ['pumpkin', 'squash'], barbabietola: ['beets'], sedano: ['celery'], finocchio: ['fennel'], carciofi: ['artichokes'], asparagi: ['asparagus'], broccoli: ['broccoli'], farina: ['flour wheat all purpose', 'flour'], gelato: ['ice cream'], minestra: ['soup'], fichi: ['figs'], datteri: ['dates'], pompelmo: ['grapefruit'], anatra: ['duck'], coniglio: ['rabbit'], sale: ['salt'], senape: ['mustard'], patatine: ['potato chips'],
+  sandia: ['watermelon'], pina: ['pineapple'], aguacate: ['avocado'], palta: ['avocado'], calabaza: ['pumpkin', 'squash'], maiz: ['corn'], frijoles: ['beans'], frijol: ['beans'], molida: ['ground'], picada: ['ground'], papa: ['potato'], papas: ['potatoes'], batata_: ['sweet potato'], camote: ['sweet potato'], boniato: ['sweet potato'], yogur: ['yogurt'], berenjena: ['eggplant'], brocoli_: ['broccoli'], coliflor: ['cauliflower'], repollo: ['cabbage'], remolacha: ['beets'], apio: ['celery'], esparragos: ['asparagus'], uva_: ['grapes'], uvas_: ['grapes'], ciruela: ['plum'], higos: ['figs'], datiles: ['dates'], pomelo: ['grapefruit'], toronja: ['grapefruit'], pinones: ['pine nuts'], avellanas: ['hazelnuts'], harina: ['flour wheat all purpose', 'flour'], helado: ['ice cream'], sopa: ['soup'], sal: ['salt'], mostaza: ['mustard'], tocino: ['bacon'], pato: ['duck'], conejo: ['rabbit'], camarones: ['shrimp'], trigo: ['wheat'], cacahuates: ['peanuts'], mani: ['peanuts'], blanco: ['white'], frito: ['fried'], tostada: ['toast'],
+  azeitonas: ['olives'], batata_doce: ['sweet potato'], grao_de_bico: ['chickpeas'], melancia: ['watermelon'], abacate: ['avocado'], abacaxi: ['pineapple'], milho: ['corn'], moida: ['ground'], macarrao: ['pasta', 'noodles'], abobora: ['pumpkin', 'squash'], beringela: ['eggplant'], berinjela: ['eggplant'], couve_flor: ['cauliflower'], repolho: ['cabbage'], beterraba: ['beets'], aipo: ['celery'], espargos: ['asparagus'], pepino_: ['cucumber'], manga: ['mango'], ameixa: ['plum'], figos: ['figs'], tamaras: ['dates'], toranja: ['grapefruit'], limao: ['lemon'], avelas: ['hazelnuts'], nozes: ['walnuts', 'nuts'], castanha: ['nuts'], farinha: ['flour wheat all purpose', 'flour'], gelado: ['ice cream'], sorvete: ['ice cream'], sopa_: ['soup'], mostarda: ['mustard'], pato_: ['duck'], coelho: ['rabbit'], trigo_: ['wheat'], frito_: ['fried'], inteiro: ['whole'],
 }
 // Vietnamese food words -> English. Search keys drop the tone marks and fold đ to d, so many syllables collide
 // ("ca" is cá fish and cà eggplant, "bo" is bò beef and bơ butter/avocado, "dua" is dứa, dừa and dưa);
@@ -128,6 +184,7 @@ const ROMANCE: Record<string, string[]> = {
 // so an English "bun" or a German "mit" is never read as Vietnamese. One deliberate collision: tone-less "sua"
 // means milk (sữa), not jellyfish (sứa); a food diary asks for milk far more often.
 const VI: Record<string, string[]> = {
+  'mat ong': ['honey'],
   ga: ['chicken'], uc: ['breast'], dui: ['thigh', 'leg'], vit: ['duck'], heo: ['pork'], thit: ['meat'], tom: ['shrimp'], cua: ['crab'], muc: ['squid'], oc: ['snail'], trung: ['egg'],
   sua: ['milk'], gao: ['rice'], com: ['rice cooked'], bun: ['rice noodles'], mien: ['noodles cellophane'], rau: ['vegetables'], hanh: ['onion'], toi: ['garlic'],
   gung: ['ginger'], nam: ['mushrooms'], mit: ['jackfruit'], chuoi: ['banana'], tao: ['apple'], cam: ['orange'], xoai: ['mango'], oi: ['guava'], nho: ['grapes'], chanh: ['lemon', 'lime'],
@@ -185,7 +242,7 @@ const ZH: Record<string, string[]> = {
   寿司: ['sushi'], 三明治: ['sandwich'], 煎蛋: ['egg fried'], 荷包蛋: ['egg fried'], 水煮蛋: ['egg boiled'], 蒸蛋: ['egg steamed'],
   // preparation and diet words
   生: ['raw'], 熟: ['cooked'], 煮: ['boiled'], 炒: ['fried'], 烤: ['roasted', 'grilled'], 蒸: ['steamed'], 炸: ['fried'],
-  新鲜: ['fresh'], 冷冻: ['frozen'], 干: ['dried'], 脱脂: ['skim', 'nonfat'], 全脂: ['whole'], 低脂: ['low fat'], 无糖: ['unsweetened'], 加糖: ['sweetened'], 盐: ['salt'],
+  新鲜: ['fresh'], 酱油: ['soy sauce'], 沙拉酱: ['salad dressing'], 醬油: ['soy sauce'], 生抽: ['soy sauce'], 老抽: ['soy sauce'], 冷冻: ['frozen'], 干: ['dried'], 脱脂: ['skim', 'nonfat'], 全脂: ['whole'], 低脂: ['low fat'], 无糖: ['unsweetened'], 加糖: ['sweetened'], 盐: ['salt'],
 }
 
 // Traditional (Taiwan) words; a word written the same in both scripts keeps the entry above
@@ -253,7 +310,7 @@ for (const [k, v] of Object.entries(ALIAS)) {
 
 // English names of several words the records call something else
 const ENGLISH: Record<string, string[]> = {
-  'brown rice flour': ['flour rice brown'], 'rice flour': ['flour rice white'], 'semi skimmed milk': ['milk reduced fat'], 'nonfat milk': ['milk fat free skim'], 'skim milk': ['milk fat free skim'], 'skimmed milk': ['milk fat free skim'], 'raw sugar': ['sugar turbinado', 'sugar brown'], 'mint tea': ['tea herbal'], 'herbal tea': ['tea herbal'],
+  'cooking spray': ['oil pam'], 'pasta sauce': ['sauce pasta spaghetti marinara'], 'tomato sauce': ['tomato sauce for use'], 'chili flakes': ['spices pepper red'], 'chicken broth': ['soup chicken broth ready'], 'chicken stock': ['soup chicken broth ready'], 'beef broth': ['soup beef broth ready'], 'beef stock': ['soup beef broth ready'], 'vegetable broth': ['soup vegetable broth ready'], 'vegetable stock': ['soup vegetable broth ready'], 'unsalted butter': ['butter without salt'], 'butter unsalted': ['butter without salt'], 'brown rice flour': ['flour rice brown'], 'rice flour': ['flour rice white'], 'semi skimmed milk': ['milk reduced fat'], 'nonfat milk': ['milk fat free skim'], 'skim milk': ['milk fat free skim'], 'skimmed milk': ['milk fat free skim'], 'raw sugar': ['sugar turbinado', 'sugar brown'], 'mint tea': ['tea herbal'], 'herbal tea': ['tea herbal'],
 }
 export const englishNames = (name: string): string[] => (Object.hasOwn(ENGLISH, name) ? ENGLISH[name] : [])
 

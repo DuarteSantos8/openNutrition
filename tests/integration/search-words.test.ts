@@ -165,3 +165,47 @@ describe('food search, the words people type', () => {
     expect(await all('tua')).toContain('Tuna, meat only')
   })
 })
+
+describe('recipe lines', () => {
+  let r: Awaited<ReturnType<typeof freshDb>>
+  let me: string
+  beforeAll(async () => {
+    r = await freshDb()
+    me = (await signUp('recipes')).id
+    const g = (label: string, quantity: number) => ({ id: label, label, quantity, unit: 'g' as const })
+    const FOODS: [string, number | null, ReturnType<typeof g>[]][] = [
+      ['Oil, olive, extra light', null, []], ['Olive oil', 900, [g('1 cup', 224), g('1 tablespoon', 14)]], ['Mayonnaise, reduced fat, with olive oil', 361, [g('1 tbsp', 15)]],
+      ['Milk, whole', 61, [g('1 cup', 244), g('1 fl oz', 30.5)]], ['Cream, fluid, heavy whipping', 340, [g('1 cup, whipped', 120), g('1 cup, fluid (yields 2 cups whipped)', 238)]],
+      ['Flour, wheat, all-purpose, enriched, bleached', 366, [g('1 reference serving', 30)]], ['Wheat flour, white, all-purpose, enriched, bleached', 364, [g('1 cup', 125)]], ['Buckwheat flour, whole-groat', 335, [g('1 cup', 120)]],
+      ['Soup, chicken broth or bouillon, dry', 267, [g('1 cube', 5), g('1 cup', 96)]], ['Salt, table', 0, [g('1 tsp', 6)]], ['Pork, cured, salt pork, raw', 748, []], ['Turkey breast, low salt, luncheon meat', 109, []],
+      ['Chickpeas, dry', 378, [g('1 cup', 200)]], ['Chickpeas, from canned, fat added', 160, [g('1 cup', 165)]], ['Chickpeas, from canned, no added fat', 139, [g('1 cup', 165)]], ['Lentils, dry', 352, [g('1 cup', 192)]],
+      ['Celery, raw', 14, [g('1 stalk, large (11"-12" long)', 64), g('1 stalk, medium (7-1/2" - 8" long)', 40), g('1 strip (4" long)', 4)]], ['Game meat, muskrat, raw', 162, []], ['Spices, nutmeg, ground', 525, [g('1 tsp', 2.2)]],
+    ]
+    const base = { brand: null, category: null, barcode: null, barcodeAliases: [], basisUnit: 'g' as const, nutrientFlags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, packageUnit: null, ingredientsText: null, imageUrl: null, imageLicense: null, license: 'CC0', attribution: 'USDA', sourceUrl: null, language: 'en', qualityFlags: [], sourceUpdatedAt: null }
+    await upsertFoods(r.db, FOODS.map(([name, energy, servings], i) => ({ ...base, source: 'usda', sourceId: `r${i}`, name, servings, nutrients: energy === null ? { fat: 92.9 } : { energy } })) as unknown as NormalizedFood[])
+  })
+  beforeEach(resetRateLimits)
+  afterAll(() => r.close())
+  it('a food that does not know its calories never stands first', async () => {
+    for (const [q, loc] of [['Olivenöl', 'de'], ["huile d'olive", 'fr'], ['olive oil', 'en']] as const) expect((await searchFoods(r.db, me, searchSchema.parse({ q }), loc)).items[0]?.name, q).toBe('Olive oil')
+  })
+  it.each([
+    ['150 ml Milch', 'de', 'Milk, whole', 155], ['3 EL Olivenöl', 'de', 'Olive oil', 42], ['2 dl Rahm', 'de', 'Cream, fluid', 201], ['2 cucchiai di farina', 'it', 'Wheat flour', 16],
+    ['1 Prise Salz', 'de', 'Salt, table', 0.38], ['1 Msp. Muskat', 'de', 'Spices, nutmeg', 0.14],
+  ])('%s (%s) is %s, weighed by its own cup', async (line, locale, name, grams) => {
+    const m = await matchLine(r.db, me, line, { locale })
+    expect(m.food?.name.startsWith(name), m.food?.name).toBe(true)
+    expect(m.unit).toBe('g')
+    expect(m.amount).toBeCloseTo(grams, 1)
+  })
+  it('half a litre of broth is not half a litre of the powder', async () => {
+    expect(await matchLine(r.db, me, '5 dl Bouillon', { locale: 'de' })).toMatchObject({ amount: null })
+  })
+  it('a tin holds cooked chickpeas, not dry ones, and asks where the catalogue has no tinned ones', async () => {
+    expect(await matchLine(r.db, me, '1 Dose (400 g) Kichererbsen', { locale: 'de' })).toMatchObject({ amount: 400, unit: 'g', food: { name: 'Chickpeas, from canned, no added fat' } })
+    expect(await matchLine(r.db, me, '1 can (400 g) lentils', { locale: 'en' })).toMatchObject({ amount: null })
+  })
+  it('counts the stalks of celery', async () => {
+    expect(await matchLine(r.db, me, '3 stalks celery', { locale: 'en' })).toMatchObject({ amount: 3, unit: expect.stringContaining('medium') })
+  })
+})

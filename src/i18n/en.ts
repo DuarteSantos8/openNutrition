@@ -939,6 +939,8 @@ const en = {
   'recipe.foodGone': "The food behind it was deleted. It still counts with its old numbers until you pick another.",
   'recipe.find': 'Find',
   'recipe.setAmount': 'Set an amount',
+  'recipe.open': "Still open: {n}. An ingredient without a food or an amount is not saved with the recipe.",
+  'recipe.openShow': "Go there",
   'recipe.addIngredient': 'Add ingredient',
   'recipe.total': 'Whole recipe',
   'recipe.perPortion': 'Per portion',

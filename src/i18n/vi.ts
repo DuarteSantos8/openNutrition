@@ -846,6 +846,8 @@ const vi: Record<MessageKey, string> = {
   'recipe.foodGone': "Thực phẩm này đã bị xóa. Nó vẫn được tính theo số liệu cũ cho đến khi bạn chọn món khác.",
   'recipe.find': 'Tìm',
   'recipe.setAmount': 'Đặt lượng',
+  'recipe.open': "Còn thiếu: {n}. Nguyên liệu chưa có món hoặc chưa có lượng sẽ không được lưu cùng công thức.",
+  'recipe.openShow': "Tới đó",
   'recipe.addIngredient': 'Thêm nguyên liệu',
   'recipe.total': 'Cả công thức',
   'recipe.perPortion': 'Mỗi phần ăn',

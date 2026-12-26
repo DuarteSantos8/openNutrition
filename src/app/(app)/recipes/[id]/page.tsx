@@ -33,6 +33,8 @@ interface Ing {
   unit: string
   /** the recipe page's own words for it, when imported from a link */
   line?: string
+  /** what was searched for it then */
+  query?: string
   /** the diary entry it came from, when made from a meal */
   entryId?: string
 }
@@ -131,6 +133,8 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
     back?.unplaced ?? (base?.ingredients ?? []).filter((i) => !i.foodId).map((i) => ({ line: `${i.amount} ${unitOptions({ ...i.snapshot }, t, imperial).find((u) => u.value === i.unit)?.label ?? i.unit} ${i.name}`, query: i.name, amount: i.amount, unit: i.unit, keep: i.id, basis: { ...i.snapshot } })),
   )
   const [placing, setPlacing] = useState<Unplaced | null>(null)
+  // the ingredient that gets another food, in its place and with its amount
+  const [swapping, setSwapping] = useState<Ing | null>(null)
   const kept = unplaced.filter((u) => u.keep)
   const [notes, setNotes] = useState<string | null>(back ? back.notes : ((recipe ?? copyOf)?.notes ?? null))
 
@@ -142,7 +146,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
       if (r.servings) setServings(r.servings)
       if (r.url) setNotes((n) => (n?.includes(r.url!) ? n : [n?.trim().slice(0, 3999 - r.url!.length), r.url].filter(Boolean).join('\n')))
       const matched = r.ingredients.filter((i) => i.food)
-      setIngs((s) => [...s, ...matched.map((i) => ({ key: uuid(), foodId: i.food!.id, name: i.food!.name, brand: i.food!.brand, basis: sheetFoodFromFood(i.food!).basis, amount: i.amount, unit: i.unit, line: i.line }))])
+      setIngs((s) => [...s, ...matched.map((i) => ({ key: uuid(), foodId: i.food!.id, name: i.food!.name, brand: i.food!.brand, basis: sheetFoodFromFood(i.food!).basis, amount: i.amount, unit: i.unit, line: i.line, query: i.query }))])
       setUnplaced(r.ingredients.filter((i) => !i.food).map((i) => ({ line: i.line, query: i.query })))
       setLink('')
       toast(t('recipe.imported', { n: matched.length, of: r.ingredients.length }))
@@ -173,7 +177,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   }
 
   /** The old quantity for another food. A "scoop" or a "pack" of the old food is no measure of the new one: its weight is. */
-  function sameQuantity(u: Unplaced, basis: NutritionBasis): { amount: number; unit: string } | null {
+  function sameQuantity(u: { amount?: number | null; unit?: string; basis?: NutritionBasis }, basis: NutritionBasis): { amount: number; unit: string } | null {
     const has = (unit: string) => unitOptions(basis, t, imperial).some((o) => o.value === unit)
     if (!/^(serving|package)/.test(u.unit!)) return has(u.unit!) ? { amount: u.amount!, unit: u.unit! } : null
     try {
@@ -190,6 +194,15 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
     let q: { amount: number | null; unit: string } = { amount: d.unit.startsWith('serving') ? 1 : d.amount, unit: d.unit }
     // the replacement takes the old quantity; if it has no such unit, the amount is asked for rather than guessed
     if (placing?.amount) q = sameQuantity(placing, basis) ?? { amount: null, unit: d.unit }
+    if (swapping) {
+      // what the old food had no amount for is filled in like for a new one, unless the recipe's own line asks for it
+      if (swapping.amount) q = sameQuantity(swapping, basis) ?? { amount: null, unit: d.unit }
+      else if (swapping.line) q = { amount: null, unit: d.unit }
+      setIngs((s) => s.map((x) => (x.key === swapping.key ? { ...x, foodId: f.id, name: f.name, brand: f.brand, basis, ...q } : x)))
+      setPicking(false)
+      setSwapping(null)
+      return
+    }
     const key = uuid()
     setFresh(key)
     setIngs((s) => [...s, { key, foodId: f.id, name: f.name, brand: f.brand, basis, ...q, line: placing?.line }])
@@ -203,6 +216,16 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   const [saved] = useState(back?.saved ?? now)
   const unsaved = useUnsaved<Draft>(path, now === saved ? null : { saved, name, servings, cooked, ings, tags, tagDraft, link, unplaced, notes, replace })
   const canSave = !busy && !!name.trim() && !!servings && (ings.some((i) => i.amount) || kept.length > 0)
+
+  // what a save would leave out: it is said, with the way there, instead of missing later
+  const left = ings.filter((i) => !i.amount)
+  const lost = unplaced.filter((u) => !u.keep)
+  function goToOpen() {
+    const el = document.getElementById(left.length ? `ing-${left[0].key}` : 'ing-unplaced')
+    show(el)
+    // on a phone the keyboard opens with it, so the next thing to do is typing
+    el?.querySelector('input')?.focus({ preventScroll: true })
+  }
 
   async function save() {
     if (!servings) return
@@ -292,13 +315,16 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
         {ings.map((i) => {
           const part = partOf(i)
           return (
-          <div key={i.key} className="lrow flex-wrap" data-tour="recipe-ing" ref={i.key === fresh ? show : undefined}>
-            <span className="lrow-m basis-full">
+          <div key={i.key} id={`ing-${i.key}`} className="lrow flex-wrap" data-tour="recipe-ing" ref={i.key === fresh ? show : undefined}>
+            <div className="flex items-start gap-2 w-full">
+            <span className="lrow-m">
               <span className="lrow-t clamp2">{i.name}</span>
               {(i.brand || i.line) && <span className="lrow-s truncate">{[i.line ? `“${i.line}”` : null, i.brand].filter(Boolean).join(' · ')}</span>}
               {!i.amount && <span className="lrow-s miss">{t('recipe.setAmount')}</span>}
               {part && <Macros n={part} lead={part.energy !== undefined ? fmt.energy(part.energy) : '?'} />}
             </span>
+            <button className="iconbtn flex-none" onClick={() => { setSwapping(i); setPicking(true) }} aria-label={`${t('lib.pickOther')}: ${i.name}`}><Icon name="arrowsCycle" /></button>
+            </div>
             <div className="flex gap-2 w-full items-center">
               <NumberInput className="field on2 !py-2" value={i.amount} onChange={(v) => setIngs((s) => s.map((x) => (x.key === i.key ? { ...x, amount: v } : x)))} ariaLabel={t('food.amount')} />
               <select className="field on2 !py-2" value={i.unit} aria-label={t('food.unit')} onChange={(e) => setIngs((s) => s.map((x) => (x.key === i.key ? { ...x, unit: e.target.value } : x)))}>
@@ -317,7 +343,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
           {kept.length > 0 && <p className="small muted mb-2">{t('recipe.foodGone')}</p>}
           <section className="sect-b mb-3">
             {unplaced.map((u) => (
-              <div key={u.line} className="lrow">
+              <div key={u.line} id={u.keep ? undefined : 'ing-unplaced'} className="lrow">
                 <span className="lrow-m"><span className="lrow-t">{u.line}</span></span>
                 <button className="btn tinted xs" onClick={() => { setPlacing(u); setPicking(true) }}>{t('recipe.find')}</button>
                 <button className="iconbtn flex-none" onClick={() => setUnplaced((x) => x.filter((y) => y !== u))} aria-label={t('common.delete')}><Icon name="xmark" /></button>
@@ -346,6 +372,12 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
       )}
       {!ings.length && !kept.length && <p className="small muted mb-3">{t('recipe.empty')}</p>}
 
+      {left.length + lost.length > 0 && (
+        <div className="card flex items-center gap-3" role="status">
+          <p className="small flex-1">{t('recipe.open', { n: left.length + lost.length })}</p>
+          <button className="btn tinted xs flex-none" onClick={goToOpen}>{t('recipe.openShow')}</button>
+        </div>
+      )}
       {recipe ? (
         <div className={'save-bar' + (now !== saved ? ' show' : '')}>
           <button className="btn primary" onClick={save} disabled={!canSave || now === saved}>{t('common.save')}</button>
@@ -355,7 +387,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
       )}
       {recipe && <button className="btn mb-2" onClick={() => router.push(`/recipes/new?copy=${recipe.id}`)}><Icon name="copy" /> {t('common.duplicate')}</button>}
       {recipe && <button className="btn danger" onClick={remove}><Icon name="trash" /> {t('common.delete')}</button>}
-      <FoodPicker open={picking} onClose={() => { setPicking(false); setPlacing(null) }} onPick={add} initialQuery={placing?.query ?? ''} scan />
+      <FoodPicker open={picking} onClose={() => { setPicking(false); setPlacing(null); setSwapping(null) }} onPick={add} initialQuery={swapping ? (swapping.query ?? swapping.name) : (placing?.query ?? '')} scan />
     </>
   )
 }
