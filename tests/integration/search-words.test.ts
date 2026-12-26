@@ -218,13 +218,16 @@ describe('a dish or a drink by its everyday word', () => {
     me = (await signUp('dishes')).id
     const base = { brand: null, category: null, barcode: null, barcodeAliases: [], basisUnit: 'g' as const, nutrients: { energy: 100 }, nutrientFlags: {}, density: null, servings: [], defaultServingId: null, packageQuantity: null, packageUnit: null, ingredientsText: null, imageUrl: null, imageLicense: null, license: 'CC0', attribution: 'USDA', sourceUrl: null, language: 'en', qualityFlags: [], sourceUpdatedAt: null }
     const names = ['Vodka and lemonade', 'Lemonade, fruit juice drink', 'Steak tartare', 'Beef, steak, NFS', 'Cookie, batter or dough, raw', 'Cookie, NFS', 'Peanut butter, vitamin and mineral fortified', 'Water, carbonated, plain', 'Water, bottled, plain',
-      'Cereal or granola bar (Nature Valley)', 'Cereal, granola', 'Carrots, raw, salad', 'Mixed salad greens, raw', 'Potato, home fries, from fresh', 'Potato, french fries, NFS', 'Milk, whole', 'Milk, NFS', 'Potatoes, flesh and skin, raw', 'Potato, mashed, from fresh, NFS', 'Noodles, egg, enriched, cooked', 'Oil, oat', 'Oil or table fat, NFS']
+      'Cereal or granola bar (Nature Valley)', 'Cereal, granola', 'Carrots, raw, salad', 'Mixed salad greens, raw', 'Potato, home fries, from fresh', 'Potato, french fries, NFS', 'Milk, whole', 'Milk, NFS', 'Potatoes, flesh and skin, raw', 'Potato, mashed, from fresh, NFS', 'Noodles, egg, enriched, cooked', 'Oil, oat', 'Oil or table fat, NFS', 'Potato salad, home-prepared', 'Soup, tomato', 'Soup, lentil', 'Turkey, breast, meat only, raw', 'Cake, chocolate', 'Lettuce, raw', 'Tomatoes, red, raw', 'Fish, salmon, raw', 'Beef, tenderloin steak, raw', 'Candy, gummy', 'Beans, great northern, raw', 'Coffee, Latte', 'Bread, white with whole wheat swirl', 'Bread, white']
     await upsertFoods(r.db, names.map((name, i) => ({ ...base, source: 'usda', sourceId: `d${i}`, name })) as NormalizedFood[])
   })
   afterAll(() => r.close())
   it.each([
     ['lemonade', 'en', 'Lemonade, fruit juice drink'], ['steak', 'en', 'Beef, steak, NFS'], ['cookie', 'en', 'Cookie, NFS'], ['muesli', 'en', 'Cereal, granola'], ['salad', 'en', 'Mixed salad greens, raw'], ['fries', 'en', 'Potato, french fries, NFS'], ['oil', 'en', 'Oil or table fat, NFS'],
     ['Mineralwasser', 'de', 'Water, carbonated, plain'], ['Müesli', 'de', 'Cereal, granola'], ['Spätzle', 'de', 'Noodles, egg, enriched, cooked'], ['eau gazeuse', 'fr', 'Water, carbonated, plain'], ['bistecca', 'it', 'Beef, steak, NFS'], ['agua con gas', 'es', 'Water, carbonated, plain'],
+    // German joins its words
+    ['Kartoffelsalat', 'de', 'Potato salad, home-prepared'], ['Tomatensuppe', 'de', 'Soup, tomato'], ['Linsensuppe', 'de', 'Soup, lentil'], ['Trutenbrust', 'de', 'Turkey, breast, meat only, raw'], ['Schokoladenkuchen', 'de', 'Cake, chocolate'], ['Lachsfilet', 'de', 'Fish, salmon, raw'], ['Rindsfilet', 'de', 'Beef, tenderloin steak, raw'], ['Weissbrot', 'de', 'Bread, white'],
+    ['Salat', 'de', 'Lettuce, raw'], ['gummy bears', 'en', 'Candy, gummy'], ['latte', 'en', 'Coffee, Latte'], ['latte', 'it', 'Milk, whole'],
     // what is no dish stays the plain food
     ['milk', 'en', 'Milk, whole'], ['potato', 'en', 'Potatoes, flesh and skin, raw'],
   ])('%s (%s) is %s', async (q, locale, name) => {

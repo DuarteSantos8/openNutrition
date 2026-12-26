@@ -54,7 +54,7 @@ const DE: Record<string, string[]> = {
 // search keys too (accents removed: "pâtes" -> "pates", "maçã" -> "maca").
 const ROMANCE: Record<string, string[]> = {
   // drinks and dishes whose own word finds something else
-  ensalada: ['lettuce', 'salad'], salada: ['lettuce', 'salad'], mineralwasser: ['water carbonated plain'], sprudel: ['water carbonated plain'], wienerli: ['frankfurter meat'], wurstchen: ['frankfurter meat'], spatzle: ['noodles egg enriched cooked'], spatzli: ['noodles egg enriched cooked'], schnitzel: ['pork cutlet breaded', 'pork breaded', 'chicken fillet breaded'], toastbrot: ['bread white toasted'], polpette: ['meatballs sauce'], albondigas: ['meatballs sauce'], almondegas: ['meatballs sauce'], bistecca: ['beef steak nfs'], bife: ['beef steak nfs'], bistec: ['beef steak nfs'], hackballchen: ['meatballs sauce'], frikadelle: ['meatballs sauce'], fleischballchen: ['meatballs sauce'], acqua_minerale: ['water carbonated plain'], acqua_frizzante: ['water carbonated plain'], eau_gazeuse: ['water carbonated plain'], eau_petillante: ['water carbonated plain'], agua_con_gas: ['water carbonated plain'], agua_com_gas: ['water carbonated plain'], agua_mineral: ['water bottled plain'], eau_minerale: ['water bottled plain'],
+  weissbrot: ['bread white'], kalbsschnitzel: ['veal cutlet'], ziegen: ['goat'], roggen: ['rye'], vanille: ['vanilla'], schokoladen: ['chocolate'], schokoglace: ['ice cream chocolate'], gurken: ['cucumber'], zitronen: ['lemon'], pilz: ['mushroom'], kasekuchen: ['cheesecake plain'], apfelkuchen: ['pie apple'], apfelwahe: ['pie apple'], reiswaffel: ['rice cake'], reiswaffeln: ['rice cake'], laugenbrezel: ['pretzel soft'], bratkartoffeln: ['potato home fries'], rindshackfleisch: ['beef ground raw'], rinderhackfleisch: ['beef ground raw'], gehacktes_rindfleisch: ['beef ground raw'], gekochtes_ei: ['egg whole cooked hard boiled'], gekochte_eier: ['egg whole cooked hard boiled'], hartgekochtes_ei: ['egg whole cooked hard boiled'], huhner: ['chicken'], truten: ['turkey'], puten: ['turkey'], rinds: ['beef'], schweins: ['pork'], kalbs: ['veal'], nudel: ['pasta'], gersten: ['barley'], ensalada: ['lettuce', 'salad'], salada: ['lettuce', 'salad'], mineralwasser: ['water carbonated plain'], sprudel: ['water carbonated plain'], wienerli: ['frankfurter meat'], wurstchen: ['frankfurter meat'], spatzle: ['noodles egg enriched cooked'], spatzli: ['noodles egg enriched cooked'], schnitzel: ['pork cutlet breaded', 'pork breaded', 'chicken fillet breaded'], toastbrot: ['bread white toasted'], polpette: ['meatballs sauce'], albondigas: ['meatballs sauce'], almondegas: ['meatballs sauce'], bistecca: ['beef steak nfs'], bife: ['beef steak nfs'], bistec: ['beef steak nfs'], hackballchen: ['meatballs sauce'], frikadelle: ['meatballs sauce'], fleischballchen: ['meatballs sauce'], acqua_minerale: ['water carbonated plain'], acqua_frizzante: ['water carbonated plain'], eau_gazeuse: ['water carbonated plain'], eau_petillante: ['water carbonated plain'], agua_con_gas: ['water carbonated plain'], agua_com_gas: ['water carbonated plain'], agua_mineral: ['water bottled plain'], eau_minerale: ['water bottled plain'],
   // what a recipe asks for besides the food itself
   vollmilchpulver: ['milk dry whole'], lait_en_poudre: ['milk dry whole'], latte_in_polvere: ['milk dry whole'], leche_en_polvo: ['milk dry whole'], leite_em_po: ['milk dry whole'],
   magermilchpulver: ['milk dry nonfat'],
@@ -313,6 +313,7 @@ for (const [k, v] of Object.entries(ALIAS)) {
 // English names of several words the records call something else
 const ENGLISH: Record<string, string[]> = {
   'lemonade': ['lemonade fruit juice drink'], 'sparkling water': ['water carbonated plain'], 'fizzy water': ['water carbonated plain'], 'soda water': ['water carbonated plain'], 'fries': ['potato french fries nfs'], 'french fries': ['potato french fries nfs'], 'granola': ['cereal granola'], 'muesli': ['cereal granola'], 'porridge': ['oatmeal nfs'], 'oatmeal': ['oatmeal nfs'], 'cookie': ['cookie nfs'], 'cookies': ['cookie nfs'], 'steak': ['beef steak nfs'], 'meatballs': ['meatballs sauce'], 'meatball': ['meatballs sauce'], 'toast': ['bread white toasted'], 'wrap': ['sandwich wrap nfs'], 'salad': ['mixed salad greens'], 'side salad': ['mixed salad greens'], 'quesadilla': ['quesadilla nfs'], 'lasagna': ['lasagna with meat'],
+  latte: ['coffee latte'], 'gummy bears': ['candy gummy'], 'boiled egg': ['egg whole cooked hard boiled'], 'boiled eggs': ['egg whole cooked hard boiled'], 'hard boiled egg': ['egg whole cooked hard boiled'], 'hard boiled eggs': ['egg whole cooked hard boiled'],
   'cooking spray': ['oil pam'], 'pasta sauce': ['sauce pasta spaghetti marinara'], 'tomato sauce': ['tomato sauce for use'], 'chili flakes': ['spices pepper red'], 'chicken broth': ['soup chicken broth ready'], 'chicken stock': ['soup chicken broth ready'], 'beef broth': ['soup beef broth ready'], 'beef stock': ['soup beef broth ready'], 'vegetable broth': ['soup vegetable broth ready'], 'vegetable stock': ['soup vegetable broth ready'], 'unsalted butter': ['butter without salt'], 'butter unsalted': ['butter without salt'], 'brown rice flour': ['flour rice brown'], 'rice flour': ['flour rice white'], 'semi skimmed milk': ['milk reduced fat'], 'nonfat milk': ['milk fat free skim'], 'skim milk': ['milk fat free skim'], 'skimmed milk': ['milk fat free skim'], 'raw sugar': ['sugar turbinado', 'sugar brown'], 'mint tea': ['tea herbal'], 'herbal tea': ['tea herbal'],
 }
 export const englishNames = (name: string): string[] => (Object.hasOwn(ENGLISH, name) ? ENGLISH[name] : [])
@@ -345,6 +346,27 @@ function otherNumber(w: string): string[] {
   return out
 }
 
+// what German joins to the end of a food. "salat" on its own is the lettuce, behind a potato it is the dish
+const TAILS: Record<string, string> = {
+  suppe: 'soup', cremesuppe: 'soup', salat: 'salad', kuchen: 'cake', torte: 'cake', brust: 'breast', bruste: 'breast', brustchen: 'breast', schenkel: 'thigh', leber: 'liver', filet: 'fillet', steak: 'steak', hackfleisch: 'ground', gehacktes: 'ground', wurst: 'sausage', nuggets: 'nuggets', sauce: 'sauce', sosse: 'sauce',
+  saft: 'juice', brot: 'bread', kase: 'cheese', joghurt: 'yogurt', milch: 'milk', mehl: 'flour', butter: 'butter', tee: 'tea', chips: 'chips', pizza: 'pizza', curry: 'curry', sandwich: 'sandwich', glace: 'ice cream', eis: 'ice cream', pudding: 'pudding', konfiture: 'jam', marmelade: 'jam', gratin: 'gratin', auflauf: 'casserole', eintopf: 'stew', guetzli: 'cookie', kekse: 'cookie', keks: 'cookie', sprossen: 'sprouts', flocken: 'flakes', kerne: 'seeds', samen: 'seeds',
+}
+/** "kartoffelsalat" is potato + salad, "huhnersuppe" chicken + soup: German joins words no list can hold all of. */
+function compound(token: string): string[] {
+  for (let i = 3; i <= token.length - 3; i++) {
+    const tail = Object.hasOwn(TAILS, token.slice(i)) ? TAILS[token.slice(i)] : undefined
+    if (!tail) continue
+    const front = token.slice(0, i)
+    const head = [front, front.replace(/(?:s|n|en|er)$/, ''), front + 'e', front + 'n'].find((w) => w.length > 2 && Object.hasOwn(DE, w))
+    if (!head) continue
+    // "Soup, tomato" and "Cake, chocolate" are named after one of them, and not after the raw or the sweet kind
+    const one = DE[head].slice(0, 2).map((en) => en.replace(/ (?:raw|candy|nfs)\b/g, '').replace(/ies$/, 'y').replace(/oes$/, 'o').replace(/([^s])s$/, '$1'))
+    const joined = tail === 'fillet' ? (en: string) => (/^(?:beef|pork|veal|lamb)\b/.test(en) ? `${en.split(' ')[0]} tenderloin` : en) : (en: string) => `${en} ${tail}`
+    return [...new Set(one.map(joined))]
+  }
+  return []
+}
+
 /** The English alternatives for one search word, or none. `locale` 'vi' adds the Vietnamese words, a Chinese locale the Chinese ones. */
 export function englishFor(token: string, locale?: string): string[] {
   if (locale === 'vi' && VI[token]) return VI[token]
@@ -357,7 +379,8 @@ export function englishFor(token: string, locale?: string): string[] {
   const known = DE[token] ?? DE[plain(token)]
   if (known || !locale || locale === 'en' || locale === 'vi') return known ?? []
   const other = otherNumber(token).find((w) => DE[w])
-  return other ? DE[other] : []
+  if (other) return DE[other]
+  return locale === 'de' ? compound(plain(token)) : []
 }
 
 /** 0 when `typed` lacks one letter of `word`, 1 two letters swapped, 2 one too many, 3 one wrong; null further off. */

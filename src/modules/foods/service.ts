@@ -227,7 +227,7 @@ const STOPWORDS = new Set(['of', 'the', 'and', 'with', 'a', 'an', 'de', 'di', 'd
 // Left out on purpose: "an" (ăn, to eat: "đồ ăn vặt") and "a" (à/á).
 const STOPWORDS_VI = new Set(['va', 'voi', 'of', 'the', 'and', 'with'])
 // Whole words (plural and -d forms too), so "pie" never hits "pieces".
-const UNUSUAL = ['pretzel', 'oil', 'dressing', 'dried', 'dehydrated', 'powder', 'freeze', 'frozen', 'canned', 'babyfood', 'infant', 'imitation', 'juice', 'nectar', 'sauce', 'chip', 'overripe', 'unripe', 'sweetened', 'concentrate', 'strained', 'fried', 'coated', 'breaded', 'cake', 'patty', 'patties', 'sandwich', 'salad', 'stick', 'scalloped', 'flavored', 'pie', 'soup', 'casserole', 'dip', 'melon', 'nugget', 'alaska', 'getrocknet', 'gedorrt', 'paniert', 'frittiert', 'pickled', 'fries', 'topping', 'sprouted', 'snack', 'cracker', 'glutinous', 'decaffeinated', 'baby']
+const UNUSUAL = ['pretzel', 'swirl', 'oil', 'dressing', 'dried', 'dehydrated', 'powder', 'freeze', 'frozen', 'canned', 'babyfood', 'infant', 'imitation', 'juice', 'nectar', 'sauce', 'chip', 'overripe', 'unripe', 'sweetened', 'concentrate', 'strained', 'fried', 'coated', 'breaded', 'cake', 'patty', 'patties', 'sandwich', 'salad', 'stick', 'scalloped', 'flavored', 'pie', 'soup', 'casserole', 'dip', 'melon', 'nugget', 'alaska', 'getrocknet', 'gedorrt', 'paniert', 'frittiert', 'pickled', 'fries', 'topping', 'sprouted', 'snack', 'cracker', 'glutinous', 'decaffeinated', 'baby']
 // Words that mark the everyday version of a food; more of them ranks higher (English and Swiss German).
 const STAPLE = ['raw', 'whole', 'plain', 'fresh', 'breast', 'rolled', 'ripe', 'skinless', 'boneless', 'brewed', 'roh', 'nature', 'naturell']
 // what is meant where a word stands alone (or only with how it was made): the bean of that country, wheat flour, black tea
@@ -264,7 +264,7 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
   // one letter off, and nothing here is called what was typed: "aple" means apple, not maple. In English a food has to
   // have a word that starts like it; elsewhere words are joined ("nuss" in "Haselnuss"), so anywhere will do
   // (a name of several words that is known as a whole is spelled right: "yogurt bianco")
-  const fixes = new Map((locale && locale !== 'en' && englishFor(key, locale).length ? [] : key.split(' ')).flatMap((w) => { const r = respell(w, locale); return r ? [[w, r] as const] : [] }))
+  const fixes = new Map(((locale && locale !== 'en' ? englishFor(key, locale) : englishNames(key)).length ? [] : key.split(' ')).flatMap((w) => { const r = respell(w, locale); return r ? [[w, r] as const] : [] }))
   for (const w of fixes.keys()) {
     const named = !locale || locale === 'en' ? sql`${foods.searchText} ~ ${'\\m' + w}` : sql`${foods.searchText} like ${'%' + w + '%'}`
     if ((await db.select({ id: foods.id }).from(foods).where(and(...where, named)).limit(1)).length) fixes.delete(w)
@@ -295,7 +295,7 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
     // each word, or its English equivalent ("haferflocken" -> "oats"), must appear. A name of several words is one
     // thing ("fromage blanc" is no white cheese, "pomme de terre" no apple), also with more around it ("yaourt nature sucré")
     const named = (w: string) => (locale && locale !== 'en' ? englishFor(w, locale) : englishNames(w))
-    const whole = words.length > 1 ? named(key) : []
+    const whole = words.length > 1 || !locale || locale === 'en' ? named(key) : []
     const parts: { typed: string[]; en: string[] }[] = []
     if (whole.length) parts.push({ typed: tokens, en: whole })
     else if (locale === 'vi' || locale?.startsWith('zh')) parts.push(...tokens.map((t) => ({ typed: [t], en: englishFor(t, locale) })))
