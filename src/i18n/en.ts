@@ -70,6 +70,7 @@ const en = {
   'error.screen.offlineBody': 'This screen has never been opened on this device. Today, logging and your entries keep working offline.',
   'error.screen.today': 'Go to Today',
   'error.provider': 'The online service is not answering right now. Try again in a moment.',
+  'error.server': "The server has a problem right now. Try again in a moment.",
   'error.rateLimited': 'Too many requests. Give it a minute.',
   'error.notFound': 'That no longer exists. Reload the page.',
   'error.invalid': 'Something in the input is not right.',

@@ -71,6 +71,7 @@ const it: Record<MessageKey, string> = {
   'error.screen.offlineBody': 'Questa schermata non è mai stata aperta su questo dispositivo. Oggi, la registrazione e le tue voci funzionano offline.',
   'error.screen.today': 'Vai a Oggi',
   'error.provider': 'Il servizio online non risponde in questo momento. Riprova tra poco.',
+  'error.server': "Il server ha un problema in questo momento. Riprova tra poco.",
   'error.rateLimited': 'Troppe richieste. Dagli un minuto.',
   'error.notFound': 'Non esiste più. Ricarica la pagina.',
   'error.invalid': "C'è qualcosa che non va nei dati inseriti.",

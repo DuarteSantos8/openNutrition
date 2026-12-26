@@ -71,6 +71,7 @@ const pt: Record<MessageKey, string> = {
   'error.screen.offlineBody': 'Este ecrã nunca foi aberto neste dispositivo. Hoje, o registo e as tuas entradas continuam a funcionar sem ligação.',
   'error.screen.today': 'Ir para Hoje',
   'error.provider': 'O serviço online não está a responder agora. Tenta de novo daqui a pouco.',
+  'error.server': "O servidor está com um problema neste momento. Tenta outra vez daqui a pouco.",
   'error.rateLimited': 'Demasiados pedidos. Dá-lhe um minuto.',
   'error.notFound': 'Isso já não existe. Recarrega a página.',
   'error.invalid': 'Alguma coisa no que escreveste não está certa.',

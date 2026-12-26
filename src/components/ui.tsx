@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { goBack } from '@/lib/client/format'
 import { haptic } from '@/lib/client/haptics'
+import { IS_LOCAL } from '@/lib/client/local'
 import Icon from './Icon'
 import { ApiError } from '@/lib/client/api'
 import { TipQueue } from '@/lib/client/tips'
@@ -416,7 +417,7 @@ export function Empty({ icon = 'leaf', title, children, action }: { icon?: strin
 
 type AiErr = 'unavailable' | 'timeout' | 'bad_response' | 'auth' | 'billing' | 'rate_limit' | 'overloaded' | 'too_large' | 'refused' | 'model'
 const AI_ERRS: AiErr[] = ['unavailable', 'timeout', 'bad_response', 'auth', 'billing', 'rate_limit', 'overloaded', 'too_large', 'refused', 'model']
-type ErrT = (k: 'common.offline' | 'common.error' | 'common.retry' | 'error.provider' | 'error.rateLimited' | 'error.notFound' | 'error.invalid' | 'error.ai' | `error.ai.${AiErr}`) => string
+type ErrT = (k: 'common.offline' | 'common.error' | 'error.server' | 'common.retry' | 'error.provider' | 'error.rateLimited' | 'error.notFound' | 'error.invalid' | 'error.ai' | `error.ai.${AiErr}`) => string
 
 /**
  * A message people can read: server texts are English and technical ("Open Food Facts answered
@@ -433,7 +434,8 @@ export function errorText(e: unknown, t: ErrT, locale?: string): string {
   if (e.status === 429 || e.code.endsWith('rate_limited')) return t('error.rateLimited')
   if (e.code.startsWith('provider_') || e.code === 'opengym_unreachable' || e.code.startsWith('off_') || e.code === 'upstream') return t('error.provider')
   if (e.code.startsWith('ai_')) return t('error.ai')
-  if (e.status >= 500) return t('common.error')
+  // on the phone alone there is no server to blame
+  if (e.status >= 500) return t(IS_LOCAL ? 'common.error' : 'error.server')
   if (e.status === 404) return t('error.notFound')
   if (e.code === 'invalid_input') return t('error.invalid')
   return locale === 'en' && e.message ? e.message : t('common.error')

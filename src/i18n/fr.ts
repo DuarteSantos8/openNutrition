@@ -71,6 +71,7 @@ const fr: Record<MessageKey, string> = {
   'error.screen.offlineBody': "Cet écran n'a jamais été ouvert sur cet appareil. Aujourd'hui, l'enregistrement et tes entrées fonctionnent hors ligne.",
   'error.screen.today': "Aller à Aujourd'hui",
   'error.provider': 'Le service en ligne ne répond pas pour le moment. Réessaie dans un instant.',
+  'error.server': "Le serveur a un problème en ce moment. Réessaie dans un instant.",
   'error.rateLimited': 'Trop de demandes. Laisse-lui une minute.',
   'error.notFound': "Ça n'existe plus. Recharge la page.",
   'error.invalid': "Quelque chose ne va pas dans la saisie.",

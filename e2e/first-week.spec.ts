@@ -340,3 +340,17 @@ test('with the largest text on a narrow phone a typed barcode and the save butto
   expect(await kcal.evaluate((el) => el.getClientRects().length)).toBe(1)
   expect(await kcal.evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).fontSize))).toBeLessThan(2)
 })
+
+test('a server in trouble is called that, in the language of the last visit', async ({ page }) => {
+  expect((await page.request.post('/api/v1/auth/register', { data: { email: `down-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Down' } })).ok()).toBe(true)
+  await page.request.patch('/api/v1/me', { data: { locale: 'de', settings: { onboarded: true, gettingStartedDone: true } } })
+  await page.goto('/')
+  await expect(page.getByText('Frühstück').first()).toBeVisible()
+  let down = true
+  await page.route('**/api/v1/**', (r) => (down ? r.fulfill({ status: 502, contentType: 'text/html', body: '<html>Bad gateway</html>' }) : r.continue()))
+  await page.reload()
+  await expect(page.getByText('Der Server hat gerade ein Problem.')).toBeVisible({ timeout: 20_000 })
+  down = false
+  await page.getByRole('button', { name: 'Nochmal versuchen' }).click()
+  await expect(page.getByText('Frühstück').first()).toBeVisible()
+})

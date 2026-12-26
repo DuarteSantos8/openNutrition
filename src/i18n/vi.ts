@@ -72,6 +72,7 @@ const vi: Record<MessageKey, string> = {
   'error.screen.offlineBody': 'Màn hình này chưa từng được mở trên thiết bị này. Hôm nay, việc ghi và các mục của bạn vẫn hoạt động khi ngoại tuyến.',
   'error.screen.today': 'Đến Hôm nay',
   'error.provider': 'Dịch vụ trực tuyến hiện không phản hồi. Thử lại sau một lát.',
+  'error.server': "Máy chủ đang gặp sự cố. Hãy thử lại sau giây lát.",
   'error.rateLimited': 'Quá nhiều yêu cầu. Đợi một phút nhé.',
   'error.notFound': 'Mục này không còn tồn tại. Hãy tải lại trang.',
   'error.invalid': 'Có gì đó chưa đúng trong dữ liệu nhập.',

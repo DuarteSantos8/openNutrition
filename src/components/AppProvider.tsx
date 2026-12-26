@@ -6,10 +6,10 @@ import { DiaryNotOpen } from './RestoreBackup'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { loadLocale, translator, type T } from '@/i18n'
-import { useLocaleLost, useLocaleReady } from '@/i18n/client'
+import { useLocaleLost, useLocaleReady, useT } from '@/i18n/client'
 import { api, ApiError, askAhead, invalidate } from '@/lib/client/api'
 import { onOutbox, setOutboxUser } from '@/lib/client/outbox'
-import { toast } from './ui'
+import { errorText, toast } from './ui'
 import { setMealTimesUser } from '@/lib/client/mealTimes'
 import { makeFormat, setDayStart, todayPaths, type Fmt } from '@/lib/client/format'
 import type { User } from '@/lib/client/types'
@@ -145,18 +145,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   if (!value) {
     if (failed) {
-      const t = translator(browserLocale())
-      if (IS_LOCAL && !failed.offline) return <DiaryNotOpen t={t} />
-      return (
-        <div className="app">
-          <div className="empty" style={{ marginTop: '30vh' }}>
-            <b>{failed.offline ? t('common.offlineShort') : t('common.error')}</b>
-            <button className="btn tinted sm" style={{ marginTop: 12 }} onClick={() => void load()}>
-              {t('common.retry')}
-            </button>
-          </div>
-        </div>
-      )
+      return <NotStarted error={failed} retry={() => void load()} />
     }
     return (
       <div className="app" aria-busy="true" data-boot-wait>
@@ -168,6 +157,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
     )
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+/** Nothing came back at the start. The account is not known then, but its language is from last time. */
+function NotStarted({ error, retry }: { error: ApiError; retry: () => void }) {
+  const [last] = useState(() => {
+    try {
+      return localStorage.getItem(LAST_LOCALE)
+    } catch {
+      return null
+    }
+  })
+  const t = useT(last ?? browserLocale())
+  if (IS_LOCAL && !error.offline) return <DiaryNotOpen t={t} />
+  return (
+    <div className="app">
+      <div className="empty" style={{ marginTop: '30vh' }}>
+        <b>{error.offline ? t('common.offlineShort') : errorText(error, t)}</b>
+        <button className="btn tinted sm" style={{ marginTop: 12 }} onClick={retry}>
+          {t('common.retry')}
+        </button>
+      </div>
+    </div>
+  )
 }
 
 export function useApp(): AppCtx {
