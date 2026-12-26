@@ -70,7 +70,7 @@ bound. No food names, photos or supplement details are exposed.
 openGym (1.4.5 and later, `frontend/src/lib/sister-nutrition.js`; contract in openGym's
 `docs/dev/SISTER_APPS.md`) reads the summary above. Instead of copying a token:
 
-1. openNutrition, Settings → Your data → Connected apps → **Link openGym** calls
+1. openNutrition, Settings → Your data → Connected apps → **Show food in openGym** calls
    `POST /api/v1/integration/pair` (session only) and shows the answer `{ code, expiresAt, scopes }`: 8
    characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, valid 10 minutes, single use, scope `summary:read`,
    stored as SHA-256 in `pair_codes` (migration 0016). A new code replaces the person's unused one.

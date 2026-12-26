@@ -41,3 +41,19 @@ test('pair openGym, see training on Today and strength in the check-in', async (
   await page.getByRole('button', { name: /^Slower pace/ }).click()
   await expect(page.getByRole('button', { name: /^Slower pace/ })).toHaveCount(0)
 })
+
+test('linking openGym says what is wrong, and it stays on screen', async ({ page }) => {
+  await page.request.post('/api/v1/auth/register', { data: { email: `oglink-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Link' } })
+  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true, gettingStartedDone: true } } })
+  let code = ''
+  await page.route('**/api/v1/integration/opengym', (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 400, json: { error: { code, message: 'x' } } }) : r.continue()))
+  await page.goto('/settings/data#opengym')
+  await page.getByLabel('openGym address').fill('http://192.168.1.20:3000')
+  await page.getByLabel('Pairing code').fill('GYM12345')
+  for (const [c, says] of [['https_needed', 'has to start with https'], ['not_opengym', 'No openGym answered'], ['pair_invalid', 'did not take this code']]) {
+    code = c
+    await page.getByRole('button', { name: 'Connect openGym' }).click()
+    await expect(page.getByRole('alert').filter({ hasText: says })).toBeVisible()
+  }
+  await expect(page.getByLabel('Pairing code')).toHaveValue('GYM12345')
+})

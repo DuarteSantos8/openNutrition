@@ -1307,6 +1307,8 @@ function OpenGymSection() {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [found, setFound] = useState<boolean | null>(null)
+  // stays under the button: it says what to change, and a message that goes away cannot be read again
+  const [linkError, setLinkError] = useState<string | null>(null)
   // most people come to this page for their export: the form opens on a tap, or for who was sent to it
   // (the address only changes after the first render, hence not a plain look at it)
   const sent = useSyncExternalStore(() => () => {}, () => window.location.hash === '#opengym', () => false)
@@ -1316,10 +1318,12 @@ function OpenGymSection() {
   const shownUrl = url ?? (data && !data.linked ? (data.suggestion ?? '') : '')
   const run = async (what: string, fn: () => Promise<unknown>) => {
     setBusy(what)
+    setLinkError(null)
     try {
       await fn()
     } catch (e) {
-      toast(errorText(e, t), true)
+      if (what === 'link') setLinkError(errorText(e, t))
+      else toast(errorText(e, t), true)
     } finally {
       setBusy(null)
     }
@@ -1365,6 +1369,7 @@ function OpenGymSection() {
             <button className="btn primary" disabled={busy !== null || !shownUrl.trim() || code.replace(/\s/g, '').length < 6} onClick={() => run('link', async () => { const r = await api<{ changed: number }>('/api/v1/integration/opengym', { body: { baseUrl: shownUrl, code } }); setCode(''); refresh(); toast(t('og.synced', { n: r.changed })) })}>
               {busy === 'link' ? t('common.loading') : t('og.connect')}
             </button>
+            {linkError && <p className="small miss mt-3" role="alert">{linkError}</p>}
           </div>
         )}
       </div>

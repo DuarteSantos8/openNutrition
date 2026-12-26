@@ -34,7 +34,7 @@ export function normalizeBase(raw: string): string {
   if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new HttpError(400, 'invalid_url', 'Use an http(s) address')
   // in production only https (an openGym server is public or behind TLS anyway), so the
   // server cannot be pointed at plain-http services on its own network
-  if (u.protocol !== 'https:' && process.env.NODE_ENV === 'production' && u.origin !== safeConfigured()) throw new HttpError(400, 'invalid_url', 'Use an https address')
+  if (u.protocol !== 'https:' && process.env.NODE_ENV === 'production' && u.origin !== safeConfigured()) throw new HttpError(400, 'https_needed', 'Use an https address, or set OPENGYM_URL on this server')
   return u.origin
 }
 

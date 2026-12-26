@@ -141,7 +141,7 @@ test('an offer goes with the tap, comes back when refused, and an unclear answer
     await new Promise((x) => setTimeout(x, 1500))
     if (answer === 'refuse') return r.fulfill({ status: 400, json: { error: { code: 'invalid', message: 'No' } } })
     await r.fetch() // saved, and then the answer gets lost in between
-    return r.fulfill({ status: 504, body: 'Gateway Timeout' })
+    return r.fulfill({ status: 500, body: 'broken' })
   })
   await offer.click()
   await page.waitForTimeout(400)
@@ -191,7 +191,7 @@ test('a planned meal is not overrun by the whole day before, and copying to days
   await page.route('**/api/v1/diary/copy', async (r) => {
     if (++calls !== 2) return r.continue()
     await r.fetch() // saved, but the answer gets lost
-    return r.fulfill({ status: 502, body: 'Bad Gateway' })
+    return r.fulfill({ status: 500, body: 'broken' })
   })
   const go = sheet.getByRole('button', { name: /^Copy to \d/ })
   await go.click()

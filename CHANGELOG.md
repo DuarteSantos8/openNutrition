@@ -39,6 +39,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - French: question marks and colons stay on the line of their word.
 - While your server restarts behind a proxy (502, 503, 504), the app works as it does without a connection: the last screens open, and what you log waits and is sent once.
 - When your server has a problem, the app says so instead of "Something went wrong", also at the start and in your own language.
+- Linking openGym says why it did not work (no https, no openGym at that address, an old code), and the message stays under the button. The code for the other direction is now called "Show food in openGym".
 - A recipe page that cannot be opened says what to do instead: copy the ingredients and paste them as a list.
 - New recipe: link, list and ingredients come right after the name and portions. Cooked weight and tags, both optional, moved below.
 - Own supplement: the name comes first, as with a food.
