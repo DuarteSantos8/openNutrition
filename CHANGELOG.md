@@ -30,6 +30,7 @@ The bugs you reported first, then the things you asked for most: your own recipe
 - The + sheet offers the meal you chose as it was yesterday, also when other meals are logged already. Before it only repeated the whole day, and only on an empty one.
 - Eat again goes by the day something was eaten: yesterday's dinner typed in this morning no longer counts as eaten today.
 - With the largest text on a narrow phone you can read the barcode you type, and the save button keeps to one line.
+- The summary API has the water of each day, so your own dashboard can read it. (#183, thanks @johnLee1501)
 - A recipe tells you which ingredients still need a food or an amount and takes you there. Before, they were left out on save without a word. The arrows next to an ingredient swap the food and keep its place and amount.
 - A recipe says what a portion has right at the top, and Save is in reach as soon as you change something.
 - Settings, Account: this device comes first, older ones are one tap away, and signing out the others asks before it does.

@@ -22,9 +22,9 @@ the other's database. They may talk later through documented, versioned HTTP API
   "schema": "opennutrition.summary.v1",
   "subject": { "id": "uuid" },
   "range": { "from": "2026-10-01", "to": "2026-10-07" },
-  "units": { "energy": "kcal", "mass": "g", "weight": "kg" },
+  "units": { "energy": "kcal", "mass": "g", "weight": "kg", "volume": "ml" },
   "days": [
-    { "date": "2026-10-05", "energy": 2512, "protein": 171, "carbohydrate": 280, "fat": 74, "fibre": 31.5,
+    { "date": "2026-10-05", "energy": 2512, "protein": 171, "carbohydrate": 280, "fat": 74, "fibre": 31.5, "water": 2750,
       "complete": true, "estimatedShare": 0.1, "targets": { "energy": 2600, "protein": 170, "fibre": 36 } }
   ],
   "bodyWeights": [{ "date": "2026-10-05", "weightKg": 82.1 }]
@@ -38,6 +38,10 @@ bound. No food names, photos or supplement details are exposed.
 
 - `days[].fibre` (grams, or `null` when no entry that day carried fibre) and `days[].targets.fibre` (grams,
   `null` when no fibre target is set). Added in 0.3.3; older servers leave both out.
+- `days[].water` (whole millilitres, the number of the water ring on Today: drinks with and between meals,
+  nothing with alcohol) and `units.volume` (`ml`). `null` when no drink was logged that day, which says nothing
+  about how much was drunk. A day with drinks and no food is listed too. Added in 0.4.0; older servers leave
+  both out.
 
 - `days[].proteinMeals` (integer 0 to 12): the meals that day (drinks left out) that reached the protein-meal
   threshold, the same count as the dots on Today: 0.4 g per kg of the latest weigh-in in the 90 days before

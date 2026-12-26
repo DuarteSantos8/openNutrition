@@ -876,7 +876,7 @@ const en = {
   'settings.tokensHint': 'Tokens let another app read your data. Each one only sees what you picked for it.',
   'settings.tokenScopes': 'What it can read',
   'settings.scopeSummary': 'Daily totals',
-  'settings.scopeSummarySub': 'Calories, macros, fibre, body weight and fasting timer. No foods.',
+  'settings.scopeSummarySub': 'Calories, macros, fibre, water, body weight and fasting timer. No foods.',
   'settings.scopeCoach': 'Coach view',
   'settings.scopeCoachSub': 'Totals plus the foods you ate, day notes, weight, measurements and check-ins. Read only.',
   'pair.row': 'Link openGym',

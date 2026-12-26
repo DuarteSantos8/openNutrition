@@ -793,7 +793,7 @@ const vi: Record<MessageKey, string> = {
   'settings.tokensHint': 'Token cho phép ứng dụng khác đọc dữ liệu của bạn. Mỗi token chỉ thấy những gì bạn đã chọn.',
   'settings.tokenScopes': 'Được đọc gì',
   'settings.scopeSummary': 'Tổng mỗi ngày',
-  'settings.scopeSummarySub': 'Calo, macro, chất xơ, cân nặng và hẹn giờ nhịn ăn. Không có món ăn.',
+  'settings.scopeSummarySub': 'Calo, macro, chất xơ, nước, cân nặng và hẹn giờ nhịn ăn. Không có món ăn.',
   'settings.scopeCoach': 'Chế độ xem cho HLV',
   'settings.scopeCoachSub': 'Các tổng, kèm món bạn đã ăn, ghi chú ngày, cân nặng, số đo và check-in. Chỉ đọc.',
   'pair.row': 'Liên kết openGym',

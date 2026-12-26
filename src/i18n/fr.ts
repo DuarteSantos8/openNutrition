@@ -877,7 +877,7 @@ const fr: Record<MessageKey, string> = {
   'settings.tokensHint': 'Les jetons permettent à une autre app de lire tes données. Chacun ne voit que ce que tu as choisi.',
   'settings.tokenScopes': 'Ce qu\'il peut lire',
   'settings.scopeSummary': 'Totaux du jour',
-  'settings.scopeSummarySub': 'Calories, macros, fibres, poids et minuteur de jeûne. Aucun aliment.',
+  'settings.scopeSummarySub': 'Calories, macros, fibres, eau, poids et minuteur de jeûne. Aucun aliment.',
   'settings.scopeCoach': 'Vue coach',
   'settings.scopeCoachSub': 'Totaux plus les aliments mangés, notes du jour, poids, mesures et bilans. Lecture seule.',
   'pair.row': 'Relier openGym',

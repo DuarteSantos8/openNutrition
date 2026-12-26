@@ -10,6 +10,7 @@ import { GET as summary, OPTIONS as summaryPreflight } from '@/app/api/v1/integr
 import { GET as listTokens, POST as createToken } from '@/app/api/v1/me/tokens/route'
 import { GET as share } from '@/app/api/v1/share/route'
 import { DELETE as revoke } from '@/app/api/v1/me/tokens/[id]/route'
+import { POST as addFood } from '@/app/api/v1/foods/route'
 import { POST as add } from '@/app/api/v1/diary/entries/route'
 import { POST as addWeight } from '@/app/api/v1/body-weights/route'
 import { PATCH as patchMe } from '@/app/api/v1/me/route'
@@ -269,6 +270,22 @@ describe('summary.v1 extras', () => {
     expect(d.targets).toEqual({ energy: 2200, protein: 120, fibre: 35 })
     // the existing fields are still there, unchanged
     for (const k of ['date', 'energy', 'protein', 'carbohydrate', 'fat', 'complete', 'estimatedShare']) expect(d).toHaveProperty(k)
+  })
+
+  it('days[].water: what the water ring shows, unknown without a drink, also on a day with drinks only', async () => {
+    const [FOOD, WATER, BEER] = ['2026-10-11', '2026-10-12', '2026-10-13']
+    const log = async (date: string, mealSlot: string, name: string, nutrients: Record<string, number>, ml: number) => {
+      const food = (await call(addFood, 'POST', '/x', { cookie: alice.cookie, body: { name, basisUnit: 'ml', nutrients } })).json.food
+      expect((await call(add, 'POST', '/x', { cookie: alice.cookie, body: { date, mealSlot, foodId: food.id, amount: ml, unit: 'ml' } })).status).toBeLessThan(300)
+    }
+    await call(add, 'POST', '/x', { cookie: alice.cookie, body: { date: FOOD, mealSlot: 'lunch', custom: { name: 'Meal', nutrients: { energy: 400 } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })
+    await log(WATER, 'drinks', 'Tap water', { energy: 0 }, 500)
+    await log(WATER, 'drinks', 'Lemon tea', { energy: 1 }, 250)
+    await log(BEER, 'dinner', 'Lager', { energy: 43, alcohol: 4 }, 330)
+    const s = (await read(FOOD, BEER)).json
+    expect(s.units).toMatchObject({ weight: 'kg', volume: 'ml' })
+    expect(s.days.map((d: { date: string; water: number | null }) => [d.date, d.water])).toEqual([[FOOD, null], [WATER, 750], [BEER, null]])
+    expect(JSON.stringify(s)).not.toMatch(/Tap water|Lemon tea|Lager/)
   })
 
   it('a day without any fibre data says null, not zero', async () => {
