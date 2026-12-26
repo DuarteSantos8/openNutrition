@@ -227,11 +227,11 @@ export default function TodayPage() {
     }
   }
 
-  const copyFrom = (fromDate: string, fromMeal?: string, toMeal?: string) => onceAtATime(`copy ${date} ${toMeal ?? ''}`, async () => {
+  const copyFrom = (fromDate: string, fromMeal?: string, toMeal?: string, missing?: boolean) => onceAtATime(`copy ${date} ${toMeal ?? ''}`, async () => {
     try {
-      const r = await api<Logged>('/api/v1/diary/copy', { body: { fromDate, toDate: date, fromMeal, toMeal } })
+      const r = await api<Logged>('/api/v1/diary/copy', { body: { fromDate, toDate: date, fromMeal, toMeal, missing } })
       foodChanged()
-      undoToast([r], r.queued ? t('sync.pending') : r.entries?.length === 0 ? t('meal.nothingToCopy') : t('meal.copied', { n: r.entries?.length ?? 0 }), t)
+      undoToast([r], r.queued ? t('sync.pending') : r.entries?.length === 0 ? t(missing ? 'meal.alreadyThere' : 'meal.nothingToCopy') : t('meal.copied', { n: r.entries?.length ?? 0 }), t)
     } catch (e) {
       toast(errorText(e, t), true)
     }
@@ -316,7 +316,7 @@ export default function TodayPage() {
         <div className="sec-t">
           <span className="h-ic"><Icon name="utensils" />{t('dash.meals')}</span>
           {day.data && day.data.meals.every((m) => m.entries.length === 0) && prevMeals > 0 && !foodWaiting(date) && (
-            <button className="btn plain xs" onClick={() => !foodWaiting(date) && copyFrom(addDays(date, -1))}>
+            <button className="btn plain xs" onClick={() => !foodWaiting(date) && copyFrom(addDays(date, -1), undefined, undefined, true)}>
               <Icon name="repeat" /> {t(date === today ? 'meal.repeatYesterday' : 'meal.likeDayBefore')}
             </button>
           )}
@@ -381,7 +381,7 @@ export default function TodayPage() {
               if (!was?.entries.length || foodWaiting(date, m.id)) return null
               const names = was.entries.map((e) => shortName(e.name)).slice(0, 2).join(', ') + (was.entries.length > 2 ? ` +${was.entries.length - 2}` : '')
               return (
-                <button className="lrow tap meal-again" onClick={() => !foodWaiting(date, m.id) && copyFrom(addDays(date, -1), m.id, m.id)}>
+                <button className="lrow tap meal-again" onClick={() => !foodWaiting(date, m.id) && copyFrom(addDays(date, -1), m.id, m.id, true)}>
                   <span className="meal-again-i" aria-hidden="true"><Icon name="repeat" /></span>
                   <span className="lrow-m">
                     <span className="lrow-t">{t(date === today ? 'meal.likeYesterday' : 'meal.likeDayBefore')}</span>
@@ -968,14 +968,18 @@ function MealMenu({ mealId, day, date, onClose, onCopyYesterday }: { mealId: str
               disabled={copying}
               onClick={async () => {
                 setCopying(true)
+                const done: Logged[] = []
                 try {
-                  const done: Logged[] = []
-                  for (const d of targets) done.push(await api<Logged>('/api/v1/diary/copy', { body: { fromDate: date, toDate: d, fromMeal: meal.id, toMeal: meal.id } }))
+                  for (const d of targets) {
+                    done.push(await api<Logged>('/api/v1/diary/copy', { body: { fromDate: date, toDate: d, fromMeal: meal.id, toMeal: meal.id } }))
+                    // done is done: a second try after an error is for the other days only
+                    setTargets((s) => s.filter((x) => x !== d))
+                  }
                   invalidate('/api/v1/diary/', '/api/v1/analytics/')
                   undoToast(done, done.some((r) => r.queued) ? t('sync.pending') : t('meal.copiedTo', { n: targets.length }), t)
-                  setTargets([])
                   onClose()
                 } catch (e) {
+                  if (done.length) invalidate('/api/v1/diary/', '/api/v1/analytics/')
                   toast(errorText(e, t), true)
                 } finally {
                   setCopying(false)

@@ -128,3 +128,67 @@ test('a slow copy is not offered a second time, by its meal or with the whole da
   await page.waitForTimeout(3000)
   expect(await names()).toEqual(['Porridge', 'Dal'])
 })
+
+test('an offer goes with the tap, comes back when refused, and an unclear answer never doubles the meal', async ({ page }) => {
+  expect((await page.request.post('/api/v1/auth/register', { data: { email: `offer-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Offer' } })).ok()).toBe(true)
+  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true, gettingStartedDone: true } } })
+  await page.request.post('/api/v1/diary/entries', { data: { date: day(-1), mealSlot: 'lunch', custom: { name: 'Dal', nutrients: { energy: 300 } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })
+  const names = async () => ((await (await page.request.get(`/api/v1/diary/${day(0)}`)).json()) as { meals: { entries: { name: string }[] }[] }).meals.flatMap((m) => m.entries.map((e) => e.name))
+  await page.goto('/')
+  const offer = page.locator('section[aria-label="Lunch"]').getByRole('button', { name: /Same as yesterday/ })
+  let answer: 'refuse' | 'break' = 'refuse'
+  await page.route('**/api/v1/diary/copy', async (r) => {
+    await new Promise((x) => setTimeout(x, 1500))
+    if (answer === 'refuse') return r.fulfill({ status: 400, json: { error: { code: 'invalid', message: 'No' } } })
+    await r.fetch() // saved, and then the answer gets lost in between
+    return r.fulfill({ status: 504, body: 'Gateway Timeout' })
+  })
+  await offer.click()
+  await page.waitForTimeout(400)
+  expect(await offer.count()).toBe(0)
+  await expect(offer).toBeVisible()
+  expect(await names()).toEqual([])
+  answer = 'break'
+  await page.waitForTimeout(700) // a tap right after the last one counts as a double tap
+  await offer.click()
+  await expect.poll(names).toEqual(['Dal'])
+  await expect(offer).toHaveCount(0)
+  await page.waitForTimeout(2000)
+  expect(await offer.count()).toBe(0)
+  expect(await names()).toEqual(['Dal'])
+})
+
+test('a planned meal is not overrun by the whole day before, and copying to days goes on where it stopped', async ({ page }) => {
+  expect((await page.request.post('/api/v1/auth/register', { data: { email: `plancopy-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Plan' } })).ok()).toBe(true)
+  const log = async (date: string, mealSlot: string, name: string) => (await (await page.request.post('/api/v1/diary/entries', { data: { date, mealSlot, custom: { name, nutrients: { energy: 300 } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })).json()).entry.id as string
+  await log(day(-1), 'breakfast', 'Porridge')
+  const dal = await log(day(-1), 'lunch', 'Dal')
+  const saved = (await (await page.request.post('/api/v1/saved-meals', { data: { name: 'Dal bowl', entryIds: [dal] } })).json()).meal.id
+  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true, gettingStartedDone: true, mealPlan: [{ id: 'p1', mealId: saved, slot: 'lunch', days: [0, 1, 2, 3, 4, 5, 6] }] } } })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Track', exact: true }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel('Meal').selectOption('breakfast')
+  const again = sheet.getByRole('button', { name: /Repeat yesterday|Same as yesterday/ })
+  await expect(again).toContainText('Porridge')
+  await sheet.getByLabel('Meal').selectOption('lunch')
+  await expect(sheet.getByRole('button', { name: /Dal bowl/ })).toBeVisible()
+  await expect(again).toHaveCount(0)
+
+  await log(day(0), 'breakfast', 'Toast')
+  await page.goto('/')
+  await page.locator('section[aria-label="Breakfast"]').getByRole('button', { name: /more|options/i }).first().click()
+  const chips = sheet.locator('.chips').filter({ has: page.locator('button[aria-pressed]') }).first().locator('button')
+  await chips.nth(0).click()
+  await chips.nth(1).click()
+  let calls = 0
+  await page.route('**/api/v1/diary/copy', (r) => (++calls === 2 ? r.fulfill({ status: 400, json: { error: { code: 'invalid', message: 'No' } } }) : r.continue()))
+  const go = sheet.getByRole('button', { name: /^Copy to \d/ })
+  await go.click()
+  await expect(chips.nth(0)).toHaveAttribute('aria-pressed', 'false')
+  await expect(chips.nth(1)).toHaveAttribute('aria-pressed', 'true')
+  await go.click()
+  await expect(sheet).toHaveCount(0)
+  const count = async (n: number) => ((await (await page.request.get(`/api/v1/diary/${day(n)}`)).json()) as { meals: { entries: unknown[] }[] }).meals.reduce((a, m) => a + m.entries.length, 0)
+  expect([await count(1), await count(2)]).toEqual([1, 1])
+})

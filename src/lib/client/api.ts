@@ -79,7 +79,10 @@ async function queued(method: string, path: string, opts: Opts) {
     done(true)
     return got
   } catch (e) {
-    done(false)
+    // the server, or something in front of it, broke off: it may have saved this, so the day is asked for again
+    const unsure = e instanceof ApiError && !e.offline && (e.status >= 500 || e.code === 'bad_answer')
+    done(unsure)
+    if (unsure) invalidate('/api/v1/diary/')
     // it may have arrived all the same, only the answer got lost
     if (e instanceof ApiError && e.offline) return enqueue({ ...op, tried: true })
     throw e

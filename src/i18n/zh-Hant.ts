@@ -184,6 +184,7 @@ const zhHant: Record<MessageKey, string> = {
   'meal.repeatYesterday': '重複昨天的',
   'meal.copied': '已複製 {n} 筆記錄',
   'meal.nothingToCopy': "那裡沒有可複製的紀錄",
+  'meal.alreadyThere': "日記裡已經有了",
   'meal.copyTo': '複製到其他天的同一餐',
   'meal.copyToGo': '複製到 {n} 天',
   'meal.copiedTo': '已複製到 {n} 天。備餐搞定。',

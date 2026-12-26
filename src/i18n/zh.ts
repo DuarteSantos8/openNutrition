@@ -189,6 +189,7 @@ const zh: Record<MessageKey, string> = {
   'meal.repeatYesterday': '重复昨天的',
   'meal.copied': '已复制 {n} 个记录项',
   'meal.nothingToCopy': "那里没有可复制的记录",
+  'meal.alreadyThere': "日记里已经有了",
   'meal.copyTo': '将这一餐复制到其他日期',
   'meal.copyToGo': '复制到 {n} 天',
   'meal.copiedTo': '已复制到 {n} 天。备餐搞定。',

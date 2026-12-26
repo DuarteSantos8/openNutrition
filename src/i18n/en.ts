@@ -187,6 +187,7 @@ const en = {
   'meal.repeatYesterday': 'Repeat yesterday',
   'meal.copied': 'Copied {n} {n|entry|entries}',
   'meal.nothingToCopy': "Nothing was logged there to copy",
+  'meal.alreadyThere': "That is in your diary already",
   'meal.copyTo': 'Same meal on other days',
   'meal.copyToGo': 'Copy to {n} {n|day|days}',
   'meal.copiedTo': 'Copied to {n} {n|day|days}. Meal prep sorted.',

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
+import { diaryEntries } from '@/db/schema'
 import { call, freshDb, signUp } from '../helpers'
 import { GET as day } from '@/app/api/v1/diary/[date]/route'
 import { POST as add } from '@/app/api/v1/diary/entries/route'
@@ -211,6 +212,24 @@ describe('meal plan', () => {
 })
 
 describe('data isolation', () => {
+  it('"same as yesterday" arrives once, however often and however quickly it is sent, and keeps what was added', async () => {
+    const [from, to] = ['2026-11-20', '2026-11-21']
+    const eat = (date: string, mealSlot: string, name: string, amount = 1) =>
+      call(add, 'POST', '/x', { cookie: alice.cookie, body: { date, mealSlot, custom: { name, nutrients: { energy: 100 } }, amount, unit: 'serving', sourceKind: 'custom' } })
+    for (const [m, n] of [['breakfast', 'Egg'], ['breakfast', 'Egg'], ['breakfast', 'Toast'], ['lunch', 'Dal']]) await eat(from, m, n)
+    const same = (meal?: string) => call(copy, 'POST', '/x', { cookie: alice.cookie, body: { fromDate: from, toDate: to, fromMeal: meal, toMeal: meal, missing: true } })
+    const there = async () => (await h.db.select().from(diaryEntries).where(and(eq(diaryEntries.userId, alice.id), eq(diaryEntries.date, to)))).map((e) => `${e.mealSlot} ${e.name} ${e.amount}`).sort()
+    await Promise.all([same('breakfast'), same('breakfast'), same('breakfast')])
+    expect(await there()).toEqual(['breakfast Egg 1', 'breakfast Egg 1', 'breakfast Toast 1'])
+    await eat(to, 'breakfast', 'Egg', 2)
+    expect((await same('breakfast')).json.entries).toEqual([])
+    expect((await same()).json.entries).toHaveLength(1)
+    expect(await there()).toEqual(['breakfast Egg 1', 'breakfast Egg 1', 'breakfast Egg 2', 'breakfast Toast 1', 'lunch Dal 1'])
+    // asked for by hand in the meal's menu it is a second helping
+    await call(copy, 'POST', '/x', { cookie: alice.cookie, body: { fromDate: from, toDate: to, fromMeal: 'lunch', toMeal: 'lunch' } })
+    expect((await there()).filter((x) => x === 'lunch Dal 1')).toHaveLength(2)
+  })
+
   it("another user cannot read, edit, copy or delete someone's diary", async () => {
     const d = await call(day, 'GET', '/x', { cookie: alice.cookie, params: { date: D } })
     const id = d.json.meals[0].entries[0].id
