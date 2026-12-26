@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
+import android.os.SystemClock;
+import android.webkit.CookieManager;
 import androidx.core.content.pm.PackageInfoCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -11,6 +13,8 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 /**
@@ -23,6 +27,10 @@ import java.util.regex.Pattern;
  * own rules (shouldOverrideLoad), and this one lets the saved server's origin load inside the app.
  * Any other web address the page opens at the top level goes to the browser, as Capacitor does by
  * default, so no other site ever runs with the native plugins in reach.
+ *
+ * A server behind Cloudflare Access: with a service token saved for it (AccessToken), the app signs in
+ * itself (AccessSession), before the shell opens the server, again when the app comes back after a
+ * while, and whenever Access sends a page to its sign-in because the session ran out.
  */
 @CapacitorPlugin(name = "OnServer")
 public class OnServerPlugin extends Plugin {
@@ -31,6 +39,16 @@ public class OnServerPlugin extends Plugin {
     static final String KEY = "serverURL";
     /** Saved instead of an address: no server at all, the app's own database on this phone. */
     static final String LOCAL = "local";
+
+    /**
+     * An Access session lasts from 15 minutes up. Coming back to the app after this long renews it, and
+     * one that Access refuses sooner than this does not work at all: to the picker, not round in circles.
+     */
+    private static final long RENEW_AFTER_MS = 10 * 60 * 1000;
+
+    private final ExecutorService network = Executors.newSingleThreadExecutor();
+    private volatile long renewedAt;
+    private boolean renewing;
 
     /** "Use on this phone only" was chosen (and this build carries the on-phone app). */
     static boolean isLocal(Context context) {
@@ -85,6 +103,9 @@ public class OnServerPlugin extends Plugin {
         result.put("shell", bridge.getLocalUrl());
         String saved = savedOrigin(getContext());
         if (saved != null) result.put("url", saved);
+        // the token's id only: the secret never goes back to a page
+        AccessToken token = AccessToken.of(getContext(), saved);
+        if (token != null) result.put("accessId", token.id);
         result.put("local", isLocal(getContext()));
         result.put("canLocal", OnWebViewClient.hasLocalApp(getContext()));
         String version = "";
@@ -111,6 +132,7 @@ public class OnServerPlugin extends Plugin {
                 return;
             }
             prefs(getContext()).edit().putString(KEY, LOCAL).apply();
+            AccessToken.clear(getContext());
             // no server, so no other origin gets the bridge
             allow(null, call);
             return;
@@ -125,6 +147,23 @@ public class OnServerPlugin extends Plugin {
             call.reject("plain http only on the home network", "insecure");
             return;
         }
+        // the token belongs to the address it came with: a server saved without one has none
+        String id = text(call, "accessId");
+        String secret = text(call, "accessSecret");
+        if (id != null && secret != null) {
+            if (!origin.startsWith("https://")) {
+                call.reject("an Access token needs https", "insecure");
+                return;
+            }
+            try {
+                AccessToken.save(getContext(), origin, id, secret);
+            } catch (Exception e) {
+                call.reject("the token could not be stored", "storage", e);
+                return;
+            }
+        } else {
+            AccessToken.clear(getContext());
+        }
         prefs(getContext()).edit().putString(KEY, origin).apply();
         // the bridge for that server must be in place before the shell navigates there
         allow(origin, call);
@@ -133,6 +172,7 @@ public class OnServerPlugin extends Plugin {
     @PluginMethod
     public void clear(PluginCall call) {
         prefs(getContext()).edit().remove(KEY).apply();
+        AccessToken.clear(getContext());
         allow(null, call);
     }
 
@@ -144,11 +184,120 @@ public class OnServerPlugin extends Plugin {
         });
     }
 
+    private static String text(PluginCall call, String key) {
+        String s = call.getString(key);
+        return s == null || s.trim().isEmpty() ? null : s.trim();
+    }
+
+    /**
+     * Signs in to the Access in front of `url`, with the token given (the picker trying one out) or the
+     * one saved for that address. Answers what the server's health check said (its manifest, with
+     * `manifest`), and whether Access gave a session.
+     */
+    @PluginMethod
+    public void accessSignIn(PluginCall call) {
+        String s = call.getString("url");
+        String origin = s == null ? null : originOf(Uri.parse(s));
+        String id = text(call, "accessId");
+        String secret = text(call, "accessSecret");
+        if (id == null || secret == null) {
+            AccessToken token = AccessToken.of(getContext(), origin);
+            id = token == null ? null : token.id;
+            secret = token == null ? null : token.secret;
+        }
+        if (origin == null || id == null) {
+            call.reject("no token for this address", "invalid");
+            return;
+        }
+        String path = Boolean.TRUE.equals(call.getBoolean("manifest")) ? AccessSession.MANIFEST : AccessSession.HEALTH;
+        signIn(origin, path, id, secret, (result) -> {
+            if (result == null) {
+                call.reject("no answer", "unreachable");
+                return;
+            }
+            JSObject answer = new JSObject();
+            answer.put("status", result.status);
+            answer.put("data", result.body);
+            answer.put("signedIn", !result.cookies.isEmpty());
+            call.resolve(answer);
+        });
+    }
+
+    private interface SignedIn {
+        /** On the main thread; null when nothing answered. */
+        void done(AccessSession.Result result);
+    }
+
+    private void signIn(String origin, String path, String id, String secret, SignedIn then) {
+        network.execute(() -> {
+            AccessSession.Result result = null;
+            try {
+                result = AccessSession.open(origin, path, id, secret);
+            } catch (Exception e) {
+                // no connection, or an id or secret that is no header value
+            }
+            final AccessSession.Result answer = result;
+            getBridge().executeOnMainThread(() -> {
+                if (answer != null && !answer.cookies.isEmpty()) {
+                    CookieManager jar = CookieManager.getInstance();
+                    for (String cookie : answer.cookies) jar.setCookie(origin, cookie);
+                    jar.flush();
+                    renewedAt = SystemClock.elapsedRealtime();
+                }
+                then.done(answer);
+            });
+        });
+    }
+
+    /** The app came back to the front: the session may have run out in the meantime. */
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        if (renewedAt == 0 || SystemClock.elapsedRealtime() - renewedAt < RENEW_AFTER_MS) return;
+        String origin = savedOrigin(getContext());
+        AccessToken token = AccessToken.of(getContext(), origin);
+        if (token != null) signIn(origin, AccessSession.HEALTH, token.id, token.secret, (result) -> {});
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        network.shutdown();
+        super.handleOnDestroy();
+    }
+
+    /** Access wants a sign-in for the saved server: do it with the token and open the server again. */
+    private void renewAndReload(String origin, AccessToken token) {
+        if (renewing) return;
+        // elapsedRealtime can be small right after a restart of the phone: 0 means "not yet"
+        boolean loop = renewedAt != 0 && SystemClock.elapsedRealtime() - renewedAt < RENEW_AFTER_MS;
+        String picker = bridge.getLocalUrl() + "/?change=1&access=1";
+        if (loop) {
+            bridge.getWebView().post(() -> bridge.getWebView().loadUrl(picker));
+            return;
+        }
+        renewing = true;
+        signIn(origin, AccessSession.HEALTH, token.id, token.secret, (result) -> {
+            renewing = false;
+            boolean refused = result != null && result.cookies.isEmpty();
+            // no answer at all: the server's address then brings up the offline screen
+            bridge.getWebView().loadUrl(refused ? picker : origin + "/");
+        });
+    }
+
     /** true cancels, false loads it in the app, null leaves it to Capacitor (the browser for other sites). */
     @Override
     public Boolean shouldOverrideLoad(Uri url) {
         String origin = originOf(url);
         if (origin == null) return null;
-        return origin.equals(savedOrigin(getContext())) ? Boolean.FALSE : null;
+        String saved = savedOrigin(getContext());
+        if (origin.equals(saved)) return Boolean.FALSE;
+        if (AccessSession.isSignInHost(url.getHost())) {
+            AccessToken token = AccessToken.of(getContext(), saved);
+            if (token != null) {
+                renewAndReload(saved, token);
+                return Boolean.TRUE;
+            }
+        }
+        return null;
     }
 }

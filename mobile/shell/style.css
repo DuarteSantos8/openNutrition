@@ -1,11 +1,11 @@
 /* The shell looks like the app it opens (src/app/globals.css): system font, iOS greys, the green accent. */
 :root {
-  --bg: #0c0e12; --surface: #1c1c1e; --label: #fff; --label-2: rgba(235, 235, 245, .6);
+  --bg: #0c0e12; --surface: #1c1c1e; --sheet: #0e0e10; --label: #fff; --label-2: rgba(235, 235, 245, .6);
   --sep: rgba(84, 84, 88, .6); --acc: #30d158; --on-acc: #000; --red: #ff453a;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
-  :root { --bg: #f2f2f7; --surface: #fff; --label: #000; --label-2: rgba(60, 60, 67, .6); --sep: rgba(60, 60, 67, .29); --acc: #1a7832; --on-acc: #fff; --red: #d70015; color-scheme: light; }
+  :root { --bg: #f2f2f7; --surface: #fff; --sheet: #f2f2f7; --label: #000; --label-2: rgba(60, 60, 67, .6); --sep: rgba(60, 60, 67, .29); --acc: #1a7832; --on-acc: #fff; --red: #d70015; color-scheme: light; }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--label); }
@@ -23,26 +23,22 @@ h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; margin: 0; }
 p { margin: 0; }
 .muted { color: var(--label-2); }
 .small { font-size: 13px; }
-form { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; text-align: left; }
-label { font-size: 13px; color: var(--label-2); text-transform: uppercase; letter-spacing: .02em; padding: 0 4px; }
 .field {
   font: inherit; color: inherit; background: var(--surface); border: 0; border-radius: 12px;
-  padding: 14px 16px; outline: 2px solid transparent; min-height: 50px;
+  padding: 12px 15px; outline: 2px solid transparent; outline-offset: -2px; min-height: 48px; width: 100%;
 }
 .field:focus { outline-color: var(--acc); }
-.btn { font: inherit; font-weight: 600; border: 0; border-radius: 14px; min-height: 50px; padding: 0 16px; cursor: pointer; }
+.btn { font: inherit; font-weight: 600; letter-spacing: -.012em; border: 0; border-radius: 12px; min-height: 50px; padding: 0 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; }
+.icn { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .btn.primary { background: var(--acc); color: var(--on-acc); }
-.btn.plain { background: transparent; color: var(--acc); }
+.btn.plain { background: transparent; color: var(--acc); font-weight: 400; }
+.btn.cancel { color: var(--label-2); }
 .btn:disabled { opacity: .6; }
 .error { color: var(--red); font-size: 15px; padding: 0 4px; }
 .foot { margin-top: 28px; }
 a { color: var(--acc); text-decoration: none; }
 @media (prefers-contrast: more) { .muted { color: var(--label); } }
 
-/* "or use on this phone only", under the server form */
-.or { text-align: center; margin: 18px 0 10px; opacity: .6; font-size: .875rem; }
-#local .btn { width: 100%; }
-#local .small { margin-top: 8px; }
 .btn.tinted { background: color-mix(in srgb, var(--acc) 16%, var(--surface)); color: var(--acc); }
 
 /* the server in use now, above the form for another one */
@@ -58,3 +54,22 @@ a { color: var(--acc); text-decoration: none; }
 .status.wait { color: var(--label-2); }
 @media (prefers-reduced-motion: no-preference) { .status.wait::before { animation: pulse 1s ease-in-out infinite alternate; } }
 @keyframes pulse { to { opacity: .3; } }
+
+/* the sheets, with the app's own measures (.sheet in src/app/globals.css) */
+#lead { margin-bottom: 14px; }
+.modal { position: fixed; inset: 0; z-index: 10; }
+.mback { position: absolute; inset: 0; background: rgba(0, 0, 0, .4); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+.sheet {
+  position: absolute; left: 0; right: 0; bottom: var(--kb, 0px); max-width: 640px; margin: 0 auto;
+  max-height: calc(100% - var(--kb, 0px) - env(safe-area-inset-top) - 8px); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--sheet); border-radius: 22px 22px 0 0; padding: 8px 18px calc(20px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 10px;
+}
+.sheet > * { flex: none; }
+.grab { width: 36px; height: 5px; border-radius: 99px; background: var(--sep); margin: 6px auto 4px; }
+.sheet h2 { font-size: 20px; font-weight: 600; letter-spacing: -.021em; margin: 0; }
+.sheet .hint { margin-bottom: 4px; }
+.sheet .field::placeholder { color: var(--label-2); opacity: .7; }
+#access-host { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) { .sheet { animation: sheetup .34s cubic-bezier(.32, .72, 0, 1); } }
+@keyframes sheetup { from { transform: translateY(100%); } }

@@ -22,29 +22,53 @@
     </section>
 
     <section id="picker" hidden>
-      <h1 data-t="title"></h1>
-      <p class="muted" data-t="lead"></p>
+      <h1>openNutrition</h1>
+      <p class="muted" id="lead"></p>
       <div id="current" class="card" hidden>
         <p class="small muted" data-t="current"></p>
         <p class="host" id="current-host"></p>
         <p class="status" id="current-status" role="status"></p>
         <button class="btn tinted" id="continue" type="button"></button>
       </div>
-      <form id="form" novalidate>
-        <label for="address" id="address-label" data-t="label"></label>
-        <input id="address" class="field" type="url" inputmode="url" autocomplete="url" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
-        <p id="live" class="status" role="status" hidden></p>
-        <p id="error" class="error" role="alert" hidden></p>
-        <button class="btn primary" id="connect" type="submit" data-t="connect"></button>
-      </form>
-      <div id="local" hidden>
-        <p class="or" data-t="or"></p>
-        <button class="btn tinted" id="use-local" type="button" data-t="local"></button>
-        <p class="small muted" data-t="localHint"></p>
-      </div>
+      <button class="btn primary" id="use-local" type="button" hidden><svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg><span data-t="local"></span></button>
+      <button class="btn plain" id="open-connect" type="button"><svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 9.6a4.5 4.5 0 0 1 .3 8.9z"/></svg><span id="open-connect-text"></span></button>
+      <p class="small muted" id="local-hint" data-t="localHint" hidden></p>
+      <button class="btn plain" id="open-settings" type="button"><svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h9M18.5 7.5H20M4 16.5h1.5M11 16.5h9"/><circle cx="15.7" cy="7.5" r="2.6"/><circle cx="8.3" cy="16.5" r="2.6"/></svg><span data-t="settings"></span></button>
       <p class="small muted foot"><span data-t="selfHost"></span> <a id="self-host" data-t="selfHostLink"></a></p>
     </section>
   </main>
+
+  <!-- the two sheets work like openGym's: the server, and the token for a server behind Cloudflare Access -->
+  <div class="modal" id="connect-sheet" hidden>
+    <div class="mback"></div>
+    <form class="sheet" id="form" role="dialog" aria-modal="true" aria-labelledby="connect-title" novalidate>
+      <div class="grab"></div>
+      <h2 id="connect-title" data-t="title"></h2>
+      <p class="small muted hint" data-t="lead"></p>
+      <input id="address" class="field" type="url" inputmode="url" autocomplete="url" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <p id="live" class="status" role="status" hidden></p>
+      <p id="error" class="error" role="alert" hidden></p>
+      <button class="btn primary" id="connect" type="submit" data-t="connect"></button>
+      <button class="btn plain" id="open-access" type="button"><svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="16" r="3.8"/><path d="m10.8 13.2 8.2-8.2M16.5 7.5l2 2M13.8 10.2l2 2"/></svg>Cloudflare Access</button>
+      <button class="btn plain cancel" type="button" data-t="cancel"></button>
+    </form>
+  </div>
+  <div class="modal" id="access-sheet" hidden>
+    <div class="mback"></div>
+    <form class="sheet" id="access-form" role="dialog" aria-modal="true" aria-labelledby="access-title" novalidate>
+      <div class="grab"></div>
+      <h2 id="access-title">Cloudflare Access</h2>
+      <p class="small muted hint" data-t="accessHint"></p>
+      <input id="access-address" class="field" type="url" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <p class="small muted" id="access-host" hidden></p>
+      <input id="access-id" class="field" type="text" placeholder="CF-Access-Client-Id" aria-label="CF-Access-Client-Id" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <input id="access-secret" class="field" type="password" placeholder="CF-Access-Client-Secret" aria-label="CF-Access-Client-Secret" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <p id="access-error" class="error" role="alert" hidden></p>
+      <button class="btn primary" id="access-save" type="submit" data-t="save"></button>
+      <button class="btn plain" id="access-remove" type="button" hidden><svg class="icn" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10 10.5v5.5M14 10.5v5.5"/></svg><span data-t="remove"></span></button>
+      <button class="btn plain cancel" type="button" data-t="cancel"></button>
+    </form>
+  </div>
   <script src="main.js"></script>
 </body>
 </html>
