@@ -24,6 +24,8 @@ const names = async () => {
 test('repeat yesterday from the + menu, then undo: only the copies go', async () => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Track', exact: true }).click()
+  // a meal with nothing the day before, whatever the clock says: lunch would offer its own copy
+  await page.getByRole('dialog').getByLabel('Meal').selectOption('dinner')
   await page.getByRole('dialog').getByRole('button', { name: /Repeat yesterday/ }).click()
   await expect.poll(names).toEqual(['Drunk today', 'Porridge', 'Soup'])
   await page.getByRole('button', { name: 'Undo' }).click()
