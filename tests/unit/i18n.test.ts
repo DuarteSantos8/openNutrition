@@ -8,10 +8,11 @@ import pt from '@/i18n/pt'
 import vi from '@/i18n/vi'
 import zh from '@/i18n/zh'
 import zhHant from '@/i18n/zh-Hant'
+import ru from '@/i18n/ru'
 import { translator } from '@/i18n'
 import { intlLocale, localName, pickLocale } from '@/i18n/locales'
 
-const PACKS = { de, fr, it: it_, es, pt, vi, 'zh-Hans': zh, 'zh-Hant': zhHant }
+const PACKS = { de, fr, it: it_, es, pt, vi, 'zh-Hans': zh, 'zh-Hant': zhHant, ru }
 
 describe('translations', () => {
   for (const [lang, pack] of Object.entries(PACKS)) {
@@ -29,9 +30,14 @@ describe('translations', () => {
   it('orders the Chinese weekdays Sunday first, as the supplement editor indexes them', () => {
     expect(zh['weekday.short']).toBe('周日,周一,周二,周三,周四,周五,周六')
   })
+  it('orders the Russian weekdays Sunday first too', () => {
+    expect(ru['weekday.short']).toBe('Вс,Пн,Вт,Ср,Чт,Пт,Сб')
+  })
   it('interpolates and falls back to English for unknown locales', () => {
     expect(translator('de')('add.logged', { name: 'Hafer' })).toBe('Hafer eingetragen')
     expect(translator('fr')('add.logged', { name: 'Avoine' })).toBe('Avoine enregistré')
+    expect(translator('ru')('add.logged', { name: 'Овсянка' })).toBe('Записано: Овсянка')
+    expect(translator('ru')('common.save')).toBe('Сохранить')
     expect(translator('xx')('common.save')).toBe('Save')
   })
   it('uses no em dashes in UI copy', () => {
@@ -43,6 +49,10 @@ describe('translations', () => {
     expect(pickLocale('vi-VN,vi;q=0.9,en;q=0.8')).toBe('vi')
     expect(pickLocale('zh-CN,zh;q=0.9,en;q=0.8')).toBe('zh-Hans')
     expect(pickLocale(['zh-Hans-CN'])).toBe('zh-Hans')
+    // Russian, with or without a region
+    expect(pickLocale(['ru'])).toBe('ru')
+    expect(pickLocale(['ru-RU'])).toBe('ru')
+    expect(pickLocale('ru-RU,ru;q=0.9,en;q=0.8')).toBe('ru')
     // Traditional by script or by region: Taiwan, Hong Kong and Macao
     expect(pickLocale(['zh-Hant-TW'])).toBe('zh-Hant')
     expect(pickLocale(['zh-Hant'])).toBe('zh-Hant')
@@ -59,6 +69,7 @@ describe('translations', () => {
     expect(localName({ 'zh-Hant': '雞胸肉(生)', 'zh-TW': '雞胸肉' }, 'zh-Hant')).toBe('雞胸肉(生)')
     expect(localName({ 'zh-TW': '雞胸肉' }, 'zh-Hans')).toBeUndefined()
     expect(intlLocale('fr')).toBe('fr-CH')
+    expect(intlLocale('ru')).toBe('ru-RU')
     expect(intlLocale('xx')).toBe('en-GB')
   })
 })
