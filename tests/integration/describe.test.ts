@@ -66,6 +66,23 @@ describe('describe your meal', () => {
     // one character is a whole food
     expect(splitMeal('蛋和飯', 'zh-Hant')).toEqual(['蛋', '飯'])
   })
+  it('splits a Russian sentence on «и» and commas', () => {
+    expect(splitMeal('2 яйца, банан и 200 г творога')).toEqual(['2 яйца', 'банан', '200 г творога'])
+    expect(splitMeal('200 г творога и 100 мл молока')).toEqual(['200 г творога', '100 мл молока'])
+    // case does not matter; a comma before a decimal stays part of the number
+    expect(splitMeal('2 яйца И 100 г риса, 1,5 л воды')).toEqual(['2 яйца', '100 г риса', '1,5 л воды'])
+    // «и» only splits as a whole word
+    expect(splitMeal('чиабатта')).toEqual(['чиабатта'])
+  })
+  it('matches a Russian meal, with amounts in г and мл', async () => {
+    await upsertFoods(h.db, [base({ sourceId: 'ru-avocado', name: 'Авокадо', nutrients: { energy: 160 } })])
+    const r = await call(describeMeal, 'POST', '/x', { cookie: alice.cookie, body: { text: '2 яйца, 1 банан и 200 г авокадо' } })
+    expect(r.status).toBe(200)
+    const [eggs, banana, avocado] = r.json.items
+    expect(eggs).toMatchObject({ food: { name: 'Egg, whole, raw' }, amount: 2, unit: 'serving:p1' })
+    expect(banana).toMatchObject({ food: { name: 'Bananas, ripe and slightly ripe, raw' }, amount: 1, unit: 'serving:p2' })
+    expect(avocado).toMatchObject({ food: { name: 'Авокадо' }, amount: 200, unit: 'g' })
+  })
   it('matches each part to a food with an amount it understands', async () => {
     const r = await call(describeMeal, 'POST', '/x', { cookie: alice.cookie, body: { text: '2 eggs, a banana and 200 g greek yogurt and a moon rock' } })
     expect(r.status).toBe(200)
