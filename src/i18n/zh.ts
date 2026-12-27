@@ -459,6 +459,8 @@ const zh: Record<MessageKey, string> = {
   'scan.searching': '正在查询 {code}…',
   'scan.notFound': '没有找到与 {code} 对应的产品。',
   'scan.notFoundHint': '核对一下数字，按名称搜索，或者添加这个产品，下次就能直接找到。',
+  'scan.toOff': "添加到 Open Food Facts",
+  'scan.toOffHint': "这样其他人也能找到。会打开对方网站，需要在那里注册免费账户。",
   'scan.invalid': '这不是有效的 EAN 或 UPC 条形码。',
   'scan.providerError': '在线查询失败：{error}。可以重试，或者手动添加食物。',
   'scan.again': '再扫一个',

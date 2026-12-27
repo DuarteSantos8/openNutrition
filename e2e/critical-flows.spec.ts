@@ -104,6 +104,8 @@ test('4b. an unknown barcode offers manual entry and contribution', async () => 
   await page.getByRole('button', { name: 'Look up' }).click()
   await expect(page.getByText('No product found for 4006381333931.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Add a missing product' })).toBeVisible()
+  // others can find it too, but only if the person opens the link
+  await expect(page.getByRole('link', { name: 'Add it to Open Food Facts' })).toHaveAttribute('href', 'https://world.openfoodfacts.org/cgi/product.pl?type=add&code=4006381333931')
 })
 
 test('5. photograph a meal and confirm the AI estimate', async () => {

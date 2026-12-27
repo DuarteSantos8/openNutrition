@@ -232,8 +232,11 @@ test('the supplement tutorial: one\'s own by name, one already on the stack, and
   const hit = find.locator('button.lrow, .lrow.tap', { hasText: 'Tour iron plus' }).first()
   await expect(hit).toBeVisible()
   // the last hit can be brought out from under the bar
-  await find.evaluate((e) => e.scrollTo(0, e.scrollHeight))
-  await expect.poll(async () => { const c = (await page.locator('.tour-card').boundingBox())!, b = (await hit.boundingBox())!; return b.y + b.height <= c.y }).toBe(true)
+  await expect.poll(async () => {
+    // again each time: the room under the list comes only once the bar has been measured
+    await find.evaluate((e) => e.scrollTo(0, e.scrollHeight))
+    const c = (await page.locator('.tour-card').boundingBox())!, b = (await hit.boundingBox())!; return b.y + b.height <= c.y
+  }).toBe(true)
   await hit.click()
   await page.locator('[data-tour="supp-save"]').click()
   await expect(stop(page)).toHaveAttribute('data-step', 's-stack')

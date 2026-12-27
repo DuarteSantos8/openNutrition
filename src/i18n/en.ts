@@ -456,6 +456,8 @@ const en = {
   'scan.searching': 'Looking up {code}…',
   'scan.notFound': 'No product found for {code}.',
   'scan.notFoundHint': 'Check the number, search by name, or add the product so it is there next time.',
+  'scan.toOff': "Add it to Open Food Facts",
+  'scan.toOffHint': "Then others find it too. Opens their website, you need a free account there.",
   'scan.invalid': 'That is not a valid EAN or UPC barcode.',
   'scan.providerError': 'The online lookup failed: {error}. You can try again or add the food manually.',
   'scan.again': 'Scan another',

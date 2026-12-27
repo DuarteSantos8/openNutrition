@@ -457,6 +457,8 @@ const es: Record<MessageKey, string> = {
   'scan.searching': 'Buscando {code}…',
   'scan.notFound': 'No se encontró ningún producto para {code}.',
   'scan.notFoundHint': 'Revisa el número, busca por nombre o añade el producto para la próxima vez.',
+  'scan.toOff': "Añadirlo a Open Food Facts",
+  'scan.toOffHint': "Así lo encuentran también los demás. Abre su web, allí necesitas una cuenta gratuita.",
   'scan.invalid': 'No es un código EAN o UPC válido.',
   'scan.providerError': 'La búsqueda en línea falló: {error}. Puedes reintentar o añadir la comida a mano.',
   'scan.again': 'Escanear otro',

@@ -449,6 +449,8 @@ const zhHant: Record<MessageKey, string> = {
   'scan.searching': '正在查詢 {code}…',
   'scan.notFound': '找不到 {code} 的產品。',
   'scan.notFoundHint': '請檢查號碼、改用名稱搜尋，或新增這個產品，下次就找得到了。',
+  'scan.toOff': "新增到 Open Food Facts",
+  'scan.toOffHint': "這樣其他人也能找到。會開啟對方網站，需要在那裡註冊免費帳號。",
   'scan.invalid': '這不是有效的 EAN 或 UPC 條碼。',
   'scan.providerError': '線上查詢失敗：{error}。你可以再試一次，或手動新增食物。',
   'scan.again': '掃描下一個',
