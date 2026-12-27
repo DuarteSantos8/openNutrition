@@ -1,9 +1,9 @@
 // A rough yearly price for photo analysis with a paid provider, so nobody is surprised by a bill.
-// List prices in US dollars per million tokens, as published in November 2026; providers change
+// List prices in US dollars per million tokens, as published in December 2026; providers change
 // them, so the app always says "about" and names the month.
 
 export const PHOTOS_PER_DAY = 4
-export const PRICES_AS_OF = '2026-11'
+export const PRICES_AS_OF = '2026-12'
 
 interface Price {
   /** matches the model id */
@@ -22,10 +22,11 @@ const PRICES: Price[] = [
   { match: /^claude-opus-5-5/, input: 4, output: 20, imageTokens: 2500 },
   { match: /^claude-sonnet-5(-5)?$/, input: 2, output: 10, imageTokens: 2500 },
   { match: /^claude-haiku-5-5/, input: 0.1, output: 0.5, imageTokens: 2500 },
-  // OpenAI counts a photo for its small model as many more tokens than for the large one
+  { match: /(^|\/)gpt-6-luna$/, input: 0.1, output: 0.5, imageTokens: 1440 },
+  // OpenAI counts a photo for this small model as many more tokens than for the large one
   { match: /(^|\/)gpt-4o-mini/, input: 0.15, output: 0.6, imageTokens: 25500 },
   { match: /(^|\/)gpt-4o$/, input: 2.5, output: 10, imageTokens: 765 },
-  { match: /(^|\/)gemini-2\.0-flash$/, input: 0.1, output: 0.4, imageTokens: 1032 },
+  { match: /(^|\/)gemini-3\.5-flash-lite$/, input: 0.3, output: 2.5, imageTokens: 1120 },
   { match: /(^|\/)gemini-2\.5-flash$/, input: 0.3, output: 2.5, imageTokens: 1032 },
 ]
 

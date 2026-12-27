@@ -207,6 +207,12 @@ function authHeaders(c: AiConfig): Record<string, string> {
   return /anthropic\.com/.test(c.baseUrl) ? { authorization: `Bearer ${c.apiKey}`, 'x-api-key': c.apiKey, 'anthropic-version': '2023-06-01' } : { authorization: `Bearer ${c.apiKey}` }
 }
 
+/** Models that turned down `temperature: 0` (reasoning models want their own), so only the first photo is sent twice. */
+const ownTemperature = new Set<string>()
+
+/** Whether the provider answered with this status and names `word` as the reason. */
+const answered = (e: unknown, status: number, word: string) => e instanceof AiProviderError && e.message.includes(`HTTP ${status} `) && e.message.toLowerCase().includes(word)
+
 function openaiCompatible(c: AiConfig): VisionProvider {
   const base = c.baseUrl.replace(/\/$/, '')
   const headers = authHeaders(c)
@@ -216,17 +222,30 @@ function openaiCompatible(c: AiConfig): VisionProvider {
     thirdParty: c.thirdParty,
     async analyze(img, signal, locale = 'en', task) {
       if (!base || !c.model) throw new AiProviderError('unavailable', 'The provider address and model must be set')
-      const r = await post(
+      const id = `${base} ${c.model}`
+      const ask = (temperature: { temperature?: 0 }) => post(
         `${base}/chat/completions`,
         {
           model: c.model,
-          temperature: 0,
+          ...temperature,
           response_format: { type: 'json_object' },
           messages: [{ role: 'user', content: [{ type: 'text', text: (task?.prompt ?? promptFor(locale)) + '\n\nJSON schema:\n' + JSON.stringify(task?.schema ?? analysisJsonSchema) }, ...(img ? [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${img}` } }] : [])] }],
         },
         signal,
         headers,
       )
+      let r: Record<string, unknown>
+      try {
+        r = await ask(ownTemperature.has(id) ? {} : { temperature: 0 }).catch((e) => {
+          if (!answered(e, 400, 'temperature')) throw e
+          ownTemperature.add(id)
+          return ask({})
+        })
+      } catch (e) {
+        // a retired model or a typo, not an address that cannot be reached
+        if (answered(e, 404, 'model')) throw new AiProviderError('model', (e as Error).message)
+        throw e
+      }
       const text = answerOf(r)
       if (!text) throw new AiProviderError('bad_response', 'The provider returned no message')
       return text
