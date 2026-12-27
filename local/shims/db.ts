@@ -156,6 +156,10 @@ const loadProgram = () =>
       return undefined
     }))
 
+// Left alone, Postgres takes a 160 MB page cache, several times the whole database, and a phone that
+// runs out of memory kills it
+const START_PARAMS = [...LivePGlite.defaultStartParams, '-c', 'shared_buffers=16MB']
+
 /** Postgres on the database of that name, as it is: nothing is migrated yet. */
 async function start(name: string, loadDataDir?: Blob, spare = 150): Promise<Started> {
   const compiled = loadProgram()
@@ -170,7 +174,7 @@ async function start(name: string, loadDataDir?: Blob, spare = 150): Promise<Sta
   const fs = where === 'opfs' ? new SafeFs(name, { initialPoolSize: 1250, maintainedPoolSize: spare }, mark) : null
   const pgliteWasmModule = await compiled
   mark('program compiled')
-  const client = new LivePGlite({ fs: fs ?? new QuickIdbFs(name), ...(pgliteWasmModule ? { pgliteWasmModule } : {}), extensions: { pg_trgm }, ...(loadDataDir ? { loadDataDir } : {}) })
+  const client = new LivePGlite({ fs: fs ?? new QuickIdbFs(name), startParams: START_PARAMS, ...(pgliteWasmModule ? { pgliteWasmModule } : {}), extensions: { pg_trgm }, ...(loadDataDir ? { loadDataDir } : {}) })
   const close = async () => {
     // one that died only lets go of its files and its memory: LivePGlite asks it nothing any more, and the next one
     // finds all that was saved in the log. Should it not even manage that, its files must not stay locked for the next try
@@ -489,7 +493,7 @@ export async function restore(file: Blob): Promise<void> {
   if (!(await looksLikeBackup(file))) throw new Error('not_a_backup')
   let probe: LivePGlite | null = null
   try {
-    probe = new LivePGlite({ extensions: { pg_trgm }, loadDataDir: file })
+    probe = new LivePGlite({ startParams: START_PARAMS, extensions: { pg_trgm }, loadDataDir: file })
     await probe.waitReady
     await probe.query('select 1 from users limit 1')
     await probe.query('select 1 from diary_entries limit 1')

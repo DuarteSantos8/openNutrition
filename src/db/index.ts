@@ -31,7 +31,9 @@ export async function createDb(url: string, opts: { migrate?: boolean } = {}): P
     const { drizzle } = await import('drizzle-orm/pglite')
     const target = url.slice('pglite:'.length)
     const dataDir = target === 'memory' || target === '' ? undefined : target
-    const client = new PGlite({ ...(dataDir ? { dataDir } : {}), extensions: { pg_trgm } })
+    // Left alone, PGlite's Postgres takes a 160 MB page cache, several times the bundled catalogue
+    const startParams = [...PGlite.defaultStartParams, '-c', 'shared_buffers=16MB']
+    const client = new PGlite({ ...(dataDir ? { dataDir } : {}), extensions: { pg_trgm }, startParams })
     await client.waitReady
     const db = drizzle(client, { schema }) as unknown as Db
     if (opts.migrate ?? true) {
