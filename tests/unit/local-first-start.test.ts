@@ -8,6 +8,7 @@ const w = vi.hoisted(() => ({
   files: new Map<string, string>(),
   dirs: new Map<string, { rows: number; diary: boolean; tables: boolean; broken?: boolean; fails?: number }>(),
   opened: [] as { name: string; spare: number; packed: boolean }[],
+  params: [] as (string[] | undefined)[],
   locked: 0, seed: true, storageDown: false, handleDown: false, lookupDown: false, removeDown: false, full: false,
   step: 0, die: 0, dead: false,
   clients: [] as { onDeath: () => void; died: boolean }[],
@@ -38,10 +39,12 @@ vi.mock('@electric-sql/pglite', () => ({
   IdbFs: class {},
   protocol: {},
   PGlite: class {
+    static defaultStartParams = ['--single']
     waitReady: Promise<void>
     name = ''
-    constructor(o: { fs?: { name: string; o: { maintainedPoolSize: number } }; loadDataDir?: Blob }) {
+    constructor(o: { fs?: { name: string; o: { maintainedPoolSize: number } }; loadDataDir?: Blob; startParams?: string[] }) {
       w.clients.push(this as never)
+      w.params.push(o.startParams)
       if (!o.fs) { this.waitReady = Promise.resolve(); this.name = '(probe)'; return }
       this.name = o.fs.name
       w.opened.push({ name: this.name, spare: o.fs.o.maintainedPoolSize, packed: !!o.loadDataDir })
@@ -93,7 +96,7 @@ const mine: Dir = { rows: 14500, diary: true, tables: true }
 const backup = () => new Blob([Uint8Array.from([0x1f, 0x8b]), 'diary'])
 
 beforeEach(() => {
-  Object.assign(w, { files: new Map(), dirs: new Map(), opened: [], locked: 0, seed: true, storageDown: false, handleDown: false, lookupDown: false, removeDown: false, full: false, die: 0, clients: [] })
+  Object.assign(w, { files: new Map(), dirs: new Map(), opened: [], params: [], locked: 0, seed: true, storageDown: false, handleDown: false, lookupDown: false, removeDown: false, full: false, die: 0, clients: [] })
   vi.useFakeTimers({ toFake: ['setTimeout', 'Date'], shouldAdvanceTime: true, advanceTimeDelta: 400 })
   vi.stubGlobal('navigator', {
     userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140',
@@ -194,6 +197,13 @@ describe('a diary on the phone stays', () => {
 })
 
 describe('restoring a backup', () => {
+  it('opens Postgres with a small page cache, also to look into the backup next to the open diary', async () => {
+    const m = await load()
+    await m.getDb()
+    await m.restore(backup())
+    expect(w.params.length).toBeGreaterThan(2)
+    for (const p of w.params) expect(p).toEqual(['--single', '-c', 'shared_buffers=16MB'])
+  })
   it.each([true, false])('closed at any step: the old diary or the restored one, never neither (noted: %s)', async (note) => {
     const seen = new Set<string>()
     for (let at = 1; at < 20; at++) {
