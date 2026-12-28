@@ -9,8 +9,7 @@ export const POST = route(async (req) => {
   limit('register', clientIp(req), LIMITS.register)
   const input = await body(req, registerSchema)
   const db = await getDb()
-  const user = await register(db, input)
-  const s = await createBrowserSession(db, user.id, req)
+  const { user, ...s } = await createBrowserSession(db, req, tx => register(tx, input))
   return json({ user: publicUser(user) }, {
     status: 201,
     headers: [

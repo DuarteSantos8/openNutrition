@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
-import { Header, Row, Section } from '@/components/ui'
+import { errorText, Header, Row, Section, toast } from '@/components/ui'
 import { LOCALES } from '@/i18n'
 import { pendingOps } from '@/lib/client/outbox'
 import { api, useApi } from '@/lib/client/api'
@@ -29,7 +29,12 @@ export default function SettingsPage() {
   async function signOut() {
     const waiting = pendingOps().length
     if (waiting && !window.confirm(t('sync.logoutPending', { n: waiting }))) return
-    await api('/api/v1/auth/logout', { method: 'POST' }).catch(() => {})
+    try {
+      await api('/api/v1/auth/logout', { method: 'POST' })
+    } catch (error) {
+      toast(errorText(error, t), true)
+      return
+    }
     // the next person on this phone must not see this account's days offline
     try {
       const reg = await navigator.serviceWorker?.getRegistration()

@@ -10,6 +10,8 @@ import { GET as finish } from '@/app/api/v1/auth/oidc/callback/route'
 import { GET as me } from '@/app/api/v1/me/route'
 import { DELETE as signOutOthers } from '@/app/api/v1/me/sessions/route'
 import { POST as logout } from '@/app/api/v1/auth/logout/route'
+import { POST as createDeviceCode } from '@/app/api/v1/auth/device-code/route'
+import { POST as redeemDeviceCode } from '@/app/api/v1/auth/device-code/redeem/route'
 import { POST as add } from '@/app/api/v1/diary/entries/route'
 import { GET as day } from '@/app/api/v1/diary/[date]/route'
 import { POST as options } from '@/app/api/v1/auth/passkey/register/options/route'
@@ -59,7 +61,7 @@ const failed = 'https://food.example/login?oidc=failed'
 const key = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const encode = (data: object) => Buffer.from(JSON.stringify(data)).toString('base64url')
 
-async function authorize(id: string, claims: object = {}, methods = ['S256'], wrongKey = false, metadata: object = {}, cookie?: string, next?: string) {
+async function authorize(id: string, claims: object = {}, methods = ['S256'], wrongKey = false, metadata: object = {}, cookie?: string, next?: string, headers?: Record<string, string>) {
   configure()
   vi.stubEnv('OIDC_USERS', JSON.stringify({ [issuer]: { subject: id } }))
   resetConfig()
@@ -88,7 +90,7 @@ async function authorize(id: string, claims: object = {}, methods = ['S256'], wr
   vi.stubGlobal('fetch', provider)
   const browser = cookie ?? cookieFrom(await call(config, 'GET', '/api/v1/auth/config'))
   const query = next ? '?next=' + encodeURIComponent(next) : ''
-  const response = await call(start, 'GET', '/api/v1/auth/oidc/start' + query, { cookie: browser })
+  const response = await call(start, 'GET', '/api/v1/auth/oidc/start' + query, { cookie: browser, headers })
   const target = new URL(response.headers.get('location')!)
   const params = target.searchParams
   const code = params.get('state')!
@@ -127,7 +129,7 @@ it('keeps the existing diary and passkey and issues a revocable session only onc
   const results = await Promise.all([1, 2].map(() => complete(a.path, a.cookie)))
   expect(results.filter(r => r.headers.get('location') === failed)).toHaveLength(1)
   expect(a.provider.mock.calls.filter(([url]) => new URL(url).pathname === '/token')).toHaveLength(1)
-  const cookie = cookieFrom(results.find(r => cookieFrom(r).startsWith('on_session='))!)
+  const cookie = cookieFrom(results.find(r => cookieFrom(r).startsWith('__Host-on_oidc_session_'))!)
   expect(cookie).not.toBe(cookieFrom(account))
   expect((await call(me, 'GET', '/x', { cookie })).json.user.role).toBe('user')
   expect((await call(day, 'GET', '/x', { cookie, params: { date } })).json.totals.food.totals.energy).toBe(650)
@@ -183,12 +185,12 @@ it('binds the callback to the browser and public origin without consuming other 
     expect((await complete(a.path, a.cookie, base)).headers.get('location')).toBe(failed)
   }
   expect(a.provider).toHaveBeenCalledTimes(1)
-  expect(cookieFrom(await complete(a.path, a.cookie))).toMatch(/^on_session=/)
+  expect(cookieFrom(await complete(a.path, a.cookie))).toMatch(/^__Host-on_oidc_session_/)
 })
 
 it('accepts a singleton audience array for this client', async () => {
   const a = await authorize((await signUp()).id, { aud: ['nutrition'], azp: 'nutrition' })
-  expect(cookieFrom(await complete(a.path, a.cookie))).toMatch(/^on_session=/)
+  expect(cookieFrom(await complete(a.path, a.cookie))).toMatch(/^__Host-on_oidc_session_/)
 })
 
 it('rejects mismatched discovery and insecure endpoints', async () => {
@@ -242,7 +244,7 @@ it('uses forwarded origin only behind a trusted proxy', async () => {
   }
   expect((await complete(a.path, a.cookie)).headers.get('location')).toBe(failed)
   expect(a.provider).toHaveBeenCalledTimes(1)
-  expect(cookieFrom(await complete(a.path, a.cookie, internal, headers))).toMatch(/^on_session=/)
+  expect(cookieFrom(await complete(a.path, a.cookie, internal, headers))).toMatch(/^__Host-on_oidc_session_/)
   vi.stubEnv('TRUST_PROXY', 'false')
   resetConfig()
 })
@@ -297,7 +299,7 @@ it('allows just one of two overlapping callbacks in one browser and refuses the 
     return (code && a.path.endsWith(code) ? a.provider : b.provider)(input, init)
   })
   const results = await Promise.all([complete(a.path, cookie), complete(b.path, cookie)])
-  const sessions = results.map(cookieFrom).filter(value => value.startsWith('on_session='))
+  const sessions = results.map(cookieFrom).filter(value => value.startsWith('__Host-on_oidc_session_'))
   expect(sessions).toHaveLength(1)
   expect(a.provider).toHaveBeenCalledTimes(1)
   expect((await call(me, 'GET', '/x', { cookie: sessions[0] })).json.user.id).toBe(second.id)
@@ -354,22 +356,226 @@ it('keeps the revocation record if a newer session arrives during a stale sessio
 })
 
 it('revokes a delayed callback session when logout is retried after a database failure', async () => {
-  const a = await authorize((await signUp()).id)
+  const account = await signUp()
+  const a = await authorize(account.id)
   const response = await complete(a.path, a.cookie)
-  const deletion = vi.spyOn(db.db, 'delete').mockImplementationOnce(() => { throw new Error('Database unavailable') })
-  try {
-    expect((await call(logout, 'POST', '/x', { cookie: a.cookie })).status).toBe(500)
-  } finally {
-    deletion.mockRestore()
-  }
+  const delayed = cookieFrom(response)
+  await withFailedRevocation(delayed, async () => {
+    const result = await call(logout, 'POST', '/x', { cookie: account.cookie + '; ' + a.cookie })
+    expect(result.status).toBe(500)
+    expect(cookieFrom(result)).toBe('on_session=')
+    expect((await call(me, 'GET', '/x', { cookie: account.cookie })).status).toBe(401)
+  })
   expect((await call(logout, 'POST', '/x', { cookie: a.cookie })).status).toBe(200)
-  expect((await call(me, 'GET', '/x', { cookie: cookieFrom(response) })).status).toBe(401)
+  expect((await call(me, 'GET', '/x', { cookie: delayed })).status).toBe(401)
+})
+
+async function withFailedRevocation(cookie: string, exercise: () => Promise<void>) {
+  const client = (db.db as unknown as { $client: PGlite }).$client
+  const id = createHash('sha256').update(cookie.slice(cookie.indexOf('=') + 1)).digest('hex')
+  await client.exec(`
+    CREATE FUNCTION fail_oidc_revocation() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF OLD.id = '${id}' THEN RAISE EXCEPTION 'Session deletion unavailable'; END IF;
+      RETURN OLD;
+    END $$;
+    CREATE TRIGGER fail_oidc_revocation BEFORE DELETE ON sessions
+      FOR EACH ROW EXECUTE FUNCTION fail_oidc_revocation();
+  `)
+  try {
+    await exercise()
+  } finally {
+    await client.exec('DROP TRIGGER fail_oidc_revocation ON sessions; DROP FUNCTION fail_oidc_revocation()')
+  }
+}
+
+it('allows retrying the same device code after an OIDC handoff failure', async () => {
+  const delayedAccount = await signUp()
+  const account = await signUp()
+  const a = await authorize(delayedAccount.id)
+  const delayed = cookieFrom(await complete(a.path, a.cookie))
+  const issued = await call(createDeviceCode, 'POST', '/x', { cookie: account.cookie })
+  expect(issued.status).toBe(200)
+  const input = { cookie: a.cookie, body: { code: issued.json.code } }
+  await withFailedRevocation(delayed, async () => {
+    const attempt = await call(redeemDeviceCode, 'POST', '/x', input)
+    expect(attempt.status).toBe(500)
+    expect(attempt.headers.has('set-cookie')).toBe(false)
+  })
+  const retry = await call(redeemDeviceCode, 'POST', '/x', input)
+  expect(retry.status).toBe(200)
+  expect((await call(me, 'GET', '/x', { cookie: cookieFrom(retry) })).json.user.id).toBe(account.id)
+  expect((await call(me, 'GET', '/x', { cookie: delayed })).status).toBe(401)
+  expect((await call(redeemDeviceCode, 'POST', '/x', input)).status).toBe(401)
+})
+
+it('keeps the device-code session when an older OIDC cookie arrives last', async () => {
+  const providerAccount = await signUp()
+  const account = await signUp()
+  const a = await authorize(providerAccount.id)
+  const delayed = cookieFrom(await complete(a.path, a.cookie))
+  const issued = await call(createDeviceCode, 'POST', '/x', { cookie: account.cookie })
+  expect(issued.status).toBe(200)
+  const response = await call(redeemDeviceCode, 'POST', '/x', { cookie: a.cookie, body: { code: issued.json.code } })
+  expect(response.status).toBe(200)
+  const jar = new Map<string, string>()
+  for (const cookie of [a.cookie, cookieFrom(response), delayed]) {
+    jar.set(cookie.slice(0, cookie.indexOf('=')), cookie)
+  }
+  const cookie = [...jar.values()].join('; ')
+  expect((await call(me, 'GET', '/x', { cookie })).json.user?.id).toBe(account.id)
+  expect((await call(me, 'GET', '/x', { cookie: delayed })).status).toBe(401)
+})
+
+it('allows a new OIDC sign-in after a session write fails', async () => {
+  const account = await signUp()
+  const a = await authorize(account.id)
+  const client = (db.db as unknown as { $client: PGlite }).$client
+  await client.exec(`
+    CREATE FUNCTION fail_session_cleanup() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'Session cleanup unavailable'; END $$;
+    CREATE TRIGGER fail_session_cleanup BEFORE DELETE ON sessions
+      FOR EACH STATEMENT EXECUTE FUNCTION fail_session_cleanup();
+  `)
+  try {
+    expect((await complete(a.path, a.cookie)).headers.get('location')).toBe(failed)
+  } finally {
+    await client.exec('DROP TRIGGER fail_session_cleanup ON sessions; DROP FUNCTION fail_session_cleanup()')
+  }
+  const retry = await authorize(account.id, {}, ['S256'], false, {}, a.cookie)
+  const result = await complete(retry.path, retry.cookie)
+  expect((await call(me, 'GET', '/x', { cookie: cookieFrom(result) })).json.user.id).toBe(account.id)
+})
+
+it('starts a new flow while an invalidated callback is finishing its session write', async () => {
+  const account = await signUp()
+  const a = await authorize(account.id)
+  const inserted = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const client = (db.db as unknown as { $client: PGlite }).$client
+  const transaction = client.transaction.bind(client)
+  const held = vi.spyOn(client, 'transaction').mockImplementation(async (...args) => {
+    const result = await transaction(...args)
+    inserted.resolve()
+    await release.promise
+    return result
+  })
+  const stale = complete(a.path, a.cookie)
+  await inserted.promise
+  const retry = call(start, 'GET', '/api/v1/auth/oidc/start', { cookie: a.cookie })
+  try {
+    // Let start reach its next database query, if it makes one before the write settles.
+    await Promise.race([retry, new Promise(resolve => setTimeout(resolve, 50))])
+  } finally {
+    release.resolve()
+    await stale
+    held.mockRestore()
+  }
+  expect((await stale).headers.get('location')).toBe(failed)
+  expect(new URL((await retry).headers.get('location')!).origin).toBe(issuer)
+})
+
+it('allows a same-origin retry when the callback never delivered its session cookie', async () => {
+  const a = await authorize((await signUp()).id)
+  const delayed = cookieFrom(await complete(a.path, a.cookie))
+  const retry = await call(start, 'GET', '/api/v1/auth/oidc/start?next=%2Fsettings', {
+    cookie: a.cookie, headers: { 'sec-fetch-site': 'same-origin' },
+  })
+  expect(new URL(retry.headers.get('location')!).origin).toBe(issuer)
+  expect((await call(me, 'GET', '/x', { cookie: delayed })).status).toBe(401)
+})
+
+it('keeps the newer OIDC session when a revoked callback cookie arrives last', async () => {
+  const first = await authorize((await signUp()).id)
+  const delayed = cookieFrom(await complete(first.path, first.cookie))
+  const account = await signUp()
+  const retry = await authorize(account.id, {}, ['S256'], false, {}, first.cookie, '/settings?tab=account', {
+    'sec-fetch-site': 'same-origin',
+  })
+  expect(retry.target.origin).toBe(issuer)
+  const completed = await complete(retry.path, retry.cookie)
+  expect(completed.headers.get('location')).toBe(origin + '/settings?tab=account')
+  const current = cookieFrom(completed)
+  const jar = new Map<string, string>()
+  for (const cookie of [retry.cookie, current, delayed]) {
+    jar.set(cookie.slice(0, cookie.indexOf('=')), cookie)
+  }
+  const cookie = [...jar.values()].join('; ')
+  expect((await call(me, 'GET', '/x', { cookie })).json.user?.id).toBe(account.id)
+  expect((await call(me, 'GET', '/x', { cookie: delayed })).status).toBe(401)
+  const stale = Array.from({ length: 20 }, (_, i) =>
+    '__Host-on_oidc_session_0000000000000_' + String(i).padStart(12, '0') + '=' + 'A'.repeat(43))
+  const crowded = [...stale, cookie].join('; ')
+  expect((await call(me, 'GET', '/x', { cookie: crowded })).json.user?.id).toBe(account.id)
+  const logoutResult = await call(logout, 'POST', '/x', { cookie: crowded })
+  expect(logoutResult.status).toBe(200)
+  const cleared = logoutResult.headers.getSetCookie().map(value => value.split('=')[0])
+  expect(cleared.length).toBeLessThanOrEqual(18)
+  expect(cleared).toContain(current.split('=')[0])
+  expect(cleared).toContain(delayed.split('=')[0])
+  expect((await call(me, 'GET', '/x', { cookie: current })).status).toBe(401)
+})
+
+it.each([true, false])('keeps the requested destination for an OIDC session with browser binding %j', async withBinding => {
+  const a = await authorize((await signUp()).id)
+  const session = cookieFrom(await complete(a.path, a.cookie))
+  const cookie = withBinding ? a.cookie + '; ' + session : session
+  for (const [next, expected] of [['/settings?tab=account#details', '/settings?tab=account#details'], ['//other.example/', '/']]) {
+    const result = await call(start, 'GET', '/api/v1/auth/oidc/start?next=' + encodeURIComponent(next), { cookie })
+    expect(result.headers.get('location')).toBe(origin + expected)
+    expect(result.headers.has('set-cookie')).toBe(false)
+  }
+})
+
+it('revokes an OIDC session beyond the authentication cookie limit at logout', async () => {
+  const a = await authorize((await signUp()).id)
+  const session = cookieFrom(await complete(a.path, a.cookie))
+  const newer = Array.from({ length: 16 }, (_, i) =>
+    '__Host-on_oidc_session_9999999999999_' + String(i).padStart(12, '0') + '=' + 'A'.repeat(43))
+  const cookie = [...newer, session].join('; ')
+  expect((await call(me, 'GET', '/x', { cookie })).status).toBe(401)
+  const result = await call(logout, 'POST', '/x', { cookie })
+  expect(result.status).toBe(200)
+  const cleared = result.headers.getSetCookie().map(value => value.split('=')[0])
+  const remaining = [...newer, session].filter(value => !cleared.includes(value.split('=')[0])).join('; ')
+  expect((await call(me, 'GET', '/x', { cookie: remaining })).status).toBe(401)
+  expect((await call(me, 'GET', '/x', { cookie: session })).status).toBe(401)
+})
+
+it('rejects a new provider attempt while logout revokes the browser sessions', async () => {
+  const account = await signUp()
+  const a = await authorize(account.id)
+  const delayed = cookieFrom(await complete(a.path, a.cookie))
+  const revoked = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const client = (db.db as unknown as { $client: PGlite }).$client
+  const query = client.query.bind(client)
+  const held = vi.spyOn(client, 'query').mockImplementationOnce(async (...args) => {
+    const result = await query(...args)
+    revoked.resolve()
+    await release.promise
+    return result
+  })
+  const leaving = call(logout, 'POST', '/x', { cookie: a.cookie })
+  await revoked.promise
+  try {
+    const retry = await call(start, 'GET', '/api/v1/auth/oidc/start', {
+      cookie: a.cookie, headers: { 'sec-fetch-site': 'same-origin' },
+    })
+    expect(retry.headers.get('location')).toBe(failed)
+  } finally {
+    release.resolve()
+    await leaving
+    held.mockRestore()
+  }
+  expect((await leaving).status).toBe(200)
+  expect((await call(me, 'GET', '/x', { cookie: delayed })).status).toBe(401)
 })
 
 it.each([0, 301])('revokes a delayed callback session after logout at %i seconds', async delay => {
   const a = await authorize((await signUp()).id)
   const response = await complete(a.path, a.cookie)
-  expect(cookieFrom(response)).toMatch(/^on_session=/)
+  expect(cookieFrom(response)).toMatch(/^__Host-on_oidc_session_/)
   const binding = a.startHeaders.get('set-cookie')!
   expect(Number(binding.match(/Max-Age=(\d+)/)?.[1])).toBeGreaterThan(delay)
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -469,5 +675,15 @@ it.each(['logout', 'password login', 'newer start'])('handles %s during discover
   const stale = await pending
   expect(stale.headers.get('location')).toBe(failed)
   expect(stale.headers.has('set-cookie')).toBe(false)
-  if (newer) expect(cookieFrom(await complete(newer.path, cookie))).toMatch(/^on_session=/)
+  if (newer) expect(cookieFrom(await complete(newer.path, cookie))).toMatch(/^__Host-on_oidc_session_/)
+})
+
+it('revokes a delayed callback session after the server process restarts', async () => {
+  const a = await authorize((await signUp()).id)
+  const delayed = cookieFrom(await complete(a.path, a.cookie))
+  expect((await call(me, 'GET', '/x', { cookie: delayed })).status).toBe(200)
+  vi.resetModules()
+  const { POST: restartedLogout } = await import('@/app/api/v1/auth/logout/route')
+  expect((await call(restartedLogout, 'POST', '/x', { cookie: a.cookie })).status).toBe(200)
+  expect((await call(me, 'GET', '/x', { cookie: delayed })).status).toBe(401)
 })

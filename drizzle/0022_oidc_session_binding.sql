@@ -1,0 +1,2 @@
+ALTER TABLE "sessions" ADD COLUMN "oidc_binding" text;--> statement-breakpoint
+CREATE INDEX "sessions_oidc_binding_idx" ON "sessions" USING btree ("oidc_binding") WHERE "sessions"."oidc_binding" is not null;

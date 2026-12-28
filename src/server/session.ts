@@ -1,13 +1,13 @@
 // Server-side sessions. The browser holds a random 256-bit token in an HttpOnly cookie; the
 // database holds only its SHA-256, so a leaked database cannot be replayed as cookies.
 import { createHash, randomBytes } from 'node:crypto'
-import { and, eq, gt, isNull, lt } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt } from 'drizzle-orm'
 import type { Db } from '@/db'
 import { apiTokens, sessions, users } from '@/db/schema'
+import { OIDC_SESSION_COOKIE_PREFIX, SESSION_COOKIE, oidcSessionCookies } from '@/lib/sessionCookies'
 import { config, cookieSecure } from './config'
 import { HttpError } from './http'
 
-export const SESSION_COOKIE = 'on_session'
 const DAY = 86_400_000
 
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
@@ -21,18 +21,18 @@ export function publicUser(u: User): PublicUser {
   return rest
 }
 
-export async function createSession(db: Db, userId: string, userAgent: string | null): Promise<{ token: string; expiresAt: Date }> {
+export async function createSession(db: Db, userId: string, userAgent: string | null, oidcBinding?: string): Promise<{ token: string; expiresAt: Date }> {
   const token = newToken()
   const expiresAt = new Date(Date.now() + config().SESSION_DAYS * DAY)
-  await db.insert(sessions).values({ id: sha256(token), userId, expiresAt, userAgent: userAgent?.slice(0, 300) ?? null })
   // opportunistic cleanup of expired sessions
   await db.delete(sessions).where(lt(sessions.expiresAt, new Date()))
+  await db.insert(sessions).values({ id: sha256(token), userId, expiresAt, userAgent: userAgent?.slice(0, 300) ?? null, oidcBinding })
   return { token, expiresAt }
 }
 
-export function sessionCookie(token: string, expiresAt: Date): string {
-  const parts = [`${SESSION_COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Expires=${expiresAt.toUTCString()}`]
-  if (cookieSecure()) parts.push('Secure')
+export function sessionCookie(token: string, expiresAt: Date, name = SESSION_COOKIE): string {
+  const parts = [`${name}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Expires=${expiresAt.toUTCString()}`]
+  if (name.startsWith(OIDC_SESSION_COOKIE_PREFIX) || cookieSecure()) parts.push('Secure')
   return parts.join('; ')
 }
 
@@ -47,9 +47,9 @@ export function setupCookie(pending: boolean): string {
   return parts.join('; ')
 }
 
-export function clearSessionCookie(): string {
-  const parts = [`${SESSION_COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0']
-  if (cookieSecure()) parts.push('Secure')
+export function clearSessionCookie(name = SESSION_COOKIE): string {
+  const parts = [`${name}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0']
+  if (name.startsWith(OIDC_SESSION_COOKIE_PREFIX) || cookieSecure()) parts.push('Secure')
   return parts.join('; ')
 }
 
@@ -87,8 +87,7 @@ export async function authenticate(db: Db, req: Request): Promise<AuthContext | 
     return { user: rows[0].user, via: 'token', scopes: rows[0].token.scopes }
   }
 
-  const token = readCookie(req, SESSION_COOKIE)
-  const viaCookie = token ? await sessionUser(db, token) : null
+  const viaCookie = await authenticateBrowser(db, req)
   if (viaCookie) return viaCookie
   // LOGIN_REQUIRED=false: nobody signs in, so whoever reaches the server is its one local user
   if (!config().LOGIN_REQUIRED) {
@@ -98,16 +97,25 @@ export async function authenticate(db: Db, req: Request): Promise<AuthContext | 
   return null
 }
 
-async function sessionUser(db: Db, token: string): Promise<AuthContext | null> {
-  const id = sha256(token)
+export async function authenticateBrowser(db: Db, req: Request): Promise<AuthContext | null> {
+  const token = readCookie(req, SESSION_COOKIE)
+  const current = token ? await sessionUser(db, [sha256(token)]) : null
+  if (current) return current
+  const oidc = oidcSessionCookies(req)
+  return oidc.length ? sessionUser(db, oidc.map(cookie => sha256(cookie.token)), true) : null
+}
+
+async function sessionUser(db: Db, ids: string[], oidcOnly = false): Promise<AuthContext | null> {
   const rows = await db
     .select({ user: users, session: sessions })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
-    .where(and(eq(sessions.id, id), gt(sessions.expiresAt, new Date())))
+    .where(and(inArray(sessions.id, ids), gt(sessions.expiresAt, new Date()), oidcOnly ? isNotNull(sessions.oidcBinding) : undefined))
+    .orderBy(desc(sessions.createdAt))
     .limit(1)
   const row = rows[0]
   if (!row) return null
+  const id = row.session.id
   // sliding expiry, written at most once an hour
   if (Date.now() - row.session.lastSeenAt.getTime() > 3_600_000) {
     await db

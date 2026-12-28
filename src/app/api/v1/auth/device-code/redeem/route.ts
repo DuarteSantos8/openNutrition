@@ -12,9 +12,11 @@ export const POST = route(async (req) => {
   limit('deviceRedeem', clientIp(req), LIMITS.deviceRedeem)
   const input = await body(req, redeemDeviceSchema)
   const db = await getDb()
-  const userId = await redeemDeviceCode(db, input.code)
-  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
-  if (!user) throw new HttpError(401, 'invalid_code', 'This code is wrong, used or expired')
-  const s = await createBrowserSession(db, user.id, req)
+  const { user, ...s } = await createBrowserSession(db, req, async tx => {
+    const userId = await redeemDeviceCode(tx, input.code)
+    const [user] = await tx.select().from(users).where(eq(users.id, userId)).limit(1)
+    if (!user) throw new HttpError(401, 'invalid_code', 'This code is wrong, used or expired')
+    return user
+  })
   return json({ user: publicUser(user) }, { headers: { 'set-cookie': sessionCookie(s.token, s.expiresAt) } })
 })

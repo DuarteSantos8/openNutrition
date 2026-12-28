@@ -52,6 +52,16 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const showPassword = withPassword || !canPasskey
 
   const target = returnPath(params.get('next'))
+  const oidcFailed = mode === 'login' && params.get('oidc') === 'failed' && (server.data?.oidc || server.error)
+
+  function clearError() {
+    setError(null)
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('oidc') === 'failed') {
+      url.searchParams.delete('oidc')
+      window.history.replaceState(null, '', url.href)
+    }
+  }
 
   useEffect(() => {
     // Returning from the provider can restore the form with its pending state.
@@ -64,7 +74,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
 
   async function signInWithProvider() {
     setBusy(true)
-    setError(null)
+    clearError()
     try {
       // The binding may have expired while the login page was open.
       await api('/api/v1/auth/config')
@@ -85,7 +95,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   async function submitCode(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
-    setError(null)
+    clearError()
     try {
       await api('/api/v1/auth/device-code/redeem', { body: { code } })
       router.replace(target)
@@ -100,7 +110,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
-    setError(null)
+    clearError()
     try {
       if (mode === 'login') await api('/api/v1/auth/login', { body: { email, password } })
       else {
@@ -129,7 +139,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   async function passkey(e?: React.FormEvent) {
     e?.preventDefault()
     setBusy(true)
-    setError(null)
+    clearError()
     try {
       if (mode === 'login') await signInWithPasskey()
       else await signUpWithPasskey(email, name, locale, needsInvite ? invite : undefined)
@@ -200,7 +210,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
             )}
           </Field>
         )}
-        {(error || mode === 'login' && server.data?.oidc && params.get('oidc') === 'failed') && (
+        {(error || oidcFailed) && (
           <div className="banner bad" role="alert">
             <Icon name="warning" />
             <span>{error ?? t('auth.oidcFailed')}</span>
@@ -222,7 +232,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
         )}
         {canPasskey && (
           <p className="text-center small mt-4">
-            <button type="button" className="text-acc-ink hit" onClick={() => { setWithPassword(!withPassword); setError(null) }}>
+            <button type="button" className="text-acc-ink hit" onClick={() => { setWithPassword(!withPassword); clearError() }}>
               {withPassword ? t('auth.usePasskey') : mode === 'login' ? t('auth.usePasswordLogin') : t('auth.usePassword')}
             </button>
           </p>
@@ -238,7 +248,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
           </form>
         ) : (
           <p className="text-center small mt-3">
-            <button type="button" className="text-acc-ink hit" onClick={() => { setWithCode(true); setError(null) }}>{t('auth.withCode')}</button>
+            <button type="button" className="text-acc-ink hit" onClick={() => { setWithCode(true); clearError() }}>{t('auth.withCode')}</button>
           </p>
         )
       )}
