@@ -12,6 +12,7 @@ import { sql } from 'drizzle-orm'
 import {
   type AnyPgColumn,
   boolean,
+  customType,
   date,
   index,
   integer,
@@ -450,6 +451,23 @@ export const recipeIngredients = pgTable(
   },
   (t) => [index('recipe_ingredients_recipe_idx').on(t.recipeId)],
 )
+
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => 'bytea' })
+
+/**
+ * The photo of a recipe, one at most. In a table of its own, so a list of recipes never reads the bytes;
+ * in the database and not in UPLOAD_DIR, so it goes with the recipe and is in every backup, the phone's too.
+ */
+export const recipePhotos = pgTable('recipe_photos', {
+  recipeId: uuid('recipe_id').primaryKey().references(() => recipes.id, { onDelete: 'cascade' }),
+  /** a new one with every photo, so a screen knows when to ask for the picture again */
+  id: uuid('id').notNull().defaultRandom(),
+  /** JPEG, at most 1280 px, no metadata */
+  image: bytea('image').notNull(),
+  /** the same at 256 px, for the list */
+  small: bytea('small').notNull(),
+  createdAt: createdAt(),
+})
 
 // --------------------------------------------------------------------- diary --
 

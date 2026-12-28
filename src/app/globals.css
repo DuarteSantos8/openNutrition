@@ -313,6 +313,9 @@ body {
 .lrow-m { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .lrow-t { font-size: 1.0625rem; letter-spacing: -0.012em; line-height: 1.25; }
 .lrow-s { font-size: 0.8125rem; color: var(--label-2); line-height: 1.3; }
+/* the photo of a recipe: in its row, and on top of the recipe */
+.recipe-thumb { width: 44px; height: 44px; border-radius: 8px; flex: none; object-fit: cover; background: var(--surface-2); }
+.recipe-photo { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-card); object-fit: cover; background: var(--surface-2); margin-bottom: 12px; }
 /* protein, carbs and fat of a food, a recipe or a meal, in one line (components/Macros.tsx) */
 .macros { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 0.8125rem; line-height: 1.35; color: var(--label-2); }
 .macros > span { white-space: nowrap; max-width: 100%; }
@@ -547,6 +550,8 @@ textarea.field { min-height: 92px; resize: vertical; line-height: 1.42; }
 .pill-date { position: relative; background: var(--surface-2); border-radius: 8px; padding: 6px 11px; font-size: 1rem; color: var(--label); white-space: nowrap; }
 .pill-date input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; font-size: 1rem; }
 .sel-plain { background: none; border: none; color: var(--label-2); font-size: 1.0625rem; text-align: end; outline: none; max-width: 50%; }
+/* a file button: the focus is on the input nobody sees */
+.btn:has(> input:focus-visible) { outline: 2.5px solid var(--acc-ink); outline-offset: 2px; }
 .sel-plain:focus-visible { outline: 2px solid var(--acc-ink); outline-offset: 2px; border-radius: 6px; } /* a select has no caret to show where the keyboard is */
 .save-bar { position: fixed; inset-inline: 16px; max-width: 608px; margin-inline: auto; bottom: calc(84px + var(--sab)); z-index: 40; transform: translateY(16px); opacity: 0; pointer-events: none; transition: transform var(--med) var(--ease), opacity var(--med); margin-bottom: 16px; }
 .save-bar.show { transform: none; opacity: 1; pointer-events: auto; }

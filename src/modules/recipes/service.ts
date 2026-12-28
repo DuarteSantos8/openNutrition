@@ -13,6 +13,7 @@ import { getFood } from '../foods/service'
 import { matchLine } from '../foods/match'
 import { aroundNow } from '../diary/days'
 import { basisFromSnapshot, snapshotFromFood } from '../diary/snapshot'
+import { copyRecipePhoto, photoIds } from './photo'
 
 export type Recipe = typeof recipes.$inferSelect
 export type RecipeIngredient = typeof recipeIngredients.$inferSelect
@@ -31,6 +32,8 @@ export const recipeSchema = z.object({
     .max(MAX_INGREDIENTS),
   /** ingredients (by their id, of a recipe of one's own) whose food has been deleted: they stay in with the values they had */
   keep: z.array(z.uuid()).max(MAX_INGREDIENTS).optional(),
+  /** for a new recipe: the recipe of one's own whose photo it starts with (Duplicate) */
+  photoFrom: z.uuid().optional(),
 })
 
 async function buildIngredients(db: Db, userId: string, recipeId: string, list: z.infer<typeof recipeSchema>['ingredients']) {
@@ -82,6 +85,7 @@ export async function insertRecipe(tx: Db, userId: string, input: z.infer<typeof
   const rows = await recipeRows(tx, userId, r.id, input)
   if (!rows.length) throw new HttpError(400, 'invalid', 'At least one ingredient')
   await tx.insert(recipeIngredients).values(rows)
+  if (input.photoFrom) await copyRecipePhoto(tx, userId, input.photoFrom, r.id)
   return r
 }
 
@@ -137,12 +141,13 @@ export async function listRecipes(db: Db, userId: string, ids?: string[]) {
     .selectDistinct({ recipeId: diaryEntries.recipeId, date: diaryEntries.date })
     .from(diaryEntries)
     .where(and(eq(diaryEntries.userId, userId), inArray(diaryEntries.recipeId, rs.map((r) => r.id)), aroundNow(diaryEntries.date)))
+  const photos = await photoIds(db, rs.map((r) => r.id))
   const lastOf = new Map(logged.map((l) => [l.recipeId, l]))
   return rs.map((r) => {
     const own = ings.filter((i) => i.recipeId === r.id).sort((a, b) => a.position - b.position)
     const l = lastOf.get(r.id)
     const last = l && { amount: l.amount, unit: l.unit, mealSlot: l.mealSlot }
-    const { ingredients, ...dto } = recipeDto(r, own)
+    const { ingredients, ...dto } = recipeDto(r, own, photos.get(r.id) ?? null)
     return { ...dto, ingredients: ingredients.map(({ snapshot: _s, ...i }) => i), ...(last && canLog(r, own, last) ? { last } : {}), ...(l ? { lastAt: l.createdAt.getTime(), days: around.filter((x) => x.recipeId === r.id).map((x) => x.date) } : {}) }
   })
 }
@@ -162,10 +167,17 @@ export async function deleteRecipe(db: Db, userId: string, id: string) {
   await db.delete(recipes).where(and(eq(recipes.id, id), eq(recipes.userId, userId)))
 }
 
-export function recipeDto(r: Recipe, ings: RecipeIngredient[]) {
+/** A recipe of one's own as the API gives it. */
+export async function ownRecipeDto(db: Db, userId: string, id: string) {
+  const { recipe, ingredients } = await getOwnRecipe(db, userId, id)
+  return recipeDto(recipe, ingredients, (await photoIds(db, [id])).get(id) ?? null)
+}
+
+function recipeDto(r: Recipe, ings: RecipeIngredient[], photoId: string | null) {
   const n = recipeNutrition(r, ings)
   return {
     ...r,
+    photoId,
     ingredients: ings.map((i) => ({ id: i.id, foodId: i.foodId, amount: i.amount, unit: i.unit, name: i.snapshot.name, brand: i.snapshot.brand, snapshot: i.snapshot })),
     nutrition: { total: n.total, perServing: n.perServing, flags: n.flags, missing: n.missing, rawWeightG: n.rawWeightG, weightG: n.weightG },
   }

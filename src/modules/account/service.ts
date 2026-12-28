@@ -28,6 +28,7 @@ import {
   nutritionTargets,
   recentSearches,
   recipeIngredients,
+  recipePhotos,
   recipes,
   savedMeals,
   sessions,
@@ -396,6 +397,8 @@ export async function exportUserData(db: Db, user: User) {
   const ingredients = myRecipes.length
     ? await db.select().from(recipeIngredients).where(inArray(recipeIngredients.recipeId, myRecipes.map((r) => r.id)))
     : []
+  const photos = await db.select({ recipeId: recipePhotos.recipeId, image: recipePhotos.image }).from(recipePhotos).innerJoin(recipes, eq(recipes.id, recipePhotos.recipeId)).where(eq(recipes.userId, uid))
+  const photoOf = new Map(photos.map((p) => [p.recipeId, { type: 'image/jpeg', base64: Buffer.from(p.image).toString('base64') }]))
   const mySupps = await db.select().from(supplements).where(eq(supplements.ownerId, uid))
   const suppIngr = mySupps.length
     ? await db.select().from(supplementIngredients).where(inArray(supplementIngredients.supplementId, mySupps.map((s) => s.id)))
@@ -416,7 +419,7 @@ export async function exportUserData(db: Db, user: User) {
     },
     targets: await db.select().from(nutritionTargets).where(eq(nutritionTargets.userId, uid)),
     diary: await db.select().from(diaryEntries).where(eq(diaryEntries.userId, uid)).orderBy(diaryEntries.date),
-    recipes: myRecipes.map((r) => ({ ...r, ingredients: ingredients.filter((i) => i.recipeId === r.id) })),
+    recipes: myRecipes.map((r) => ({ ...r, ingredients: ingredients.filter((i) => i.recipeId === r.id), photo: photoOf.get(r.id) ?? null })),
     savedMeals: await db.select().from(savedMeals).where(eq(savedMeals.userId, uid)),
     favouriteFoods: await db.select().from(favouriteFoods).where(eq(favouriteFoods.userId, uid)),
     servings: await db.select().from(userServings).where(eq(userServings.userId, uid)),

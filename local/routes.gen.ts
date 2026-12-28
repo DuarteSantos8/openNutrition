@@ -81,6 +81,7 @@ export const ROUTES: [string, () => Promise<unknown>][] = [
   ["/api/v1/push", () => import("../src/app/api/v1/push/route")],
   ["/api/v1/push/subscribe", () => import("../src/app/api/v1/push/subscribe/route")],
   ["/api/v1/push/test", () => import("../src/app/api/v1/push/test/route")],
+  ["/api/v1/recipes/[id]/photo", () => import("../src/app/api/v1/recipes/[id]/photo/route")],
   ["/api/v1/recipes/[id]", () => import("../src/app/api/v1/recipes/[id]/route")],
   ["/api/v1/recipes/import", () => import("../src/app/api/v1/recipes/import/route")],
   ["/api/v1/recipes", () => import("../src/app/api/v1/recipes/route")],
