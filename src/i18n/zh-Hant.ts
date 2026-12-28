@@ -118,6 +118,8 @@ const zhHant: Record<MessageKey, string> = {
   'settings.inviteUnnamed': '邀請',
   'settings.noLogin': '這台伺服器不需要登入。任何連得到它的人都能看到並修改這些資料，請只在家用網路或 VPN 內使用。',
   'settings.noLoginPassword': '之後想啟用登入嗎？請先在這裡設定密碼，再把 LOGIN_REQUIRED 開回來。你會以 {email} 登入。',
+  'auth.oidcSignIn': '透過身分提供者登入',
+  'auth.oidcFailed': '登入失敗。請再試一次或使用密碼。',
   'auth.passkeySignIn': '用通行密鑰登入',
   'auth.passkeyHint': '用臉部、指紋或螢幕鎖定來登入，不用再記密碼。',
   'auth.passkeySignUp': '用通行密鑰建立帳號',

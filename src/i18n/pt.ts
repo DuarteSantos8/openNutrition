@@ -120,6 +120,8 @@ const pt: Record<MessageKey, string> = {
   'settings.inviteUnnamed': 'Convite',
   'settings.noLogin': 'Este servidor funciona sem início de sessão. Quem chegar a ele vê e altera estes dados, por isso deixa-o na rede de casa ou atrás da VPN.',
   'settings.noLoginPassword': 'Queres início de sessão mais tarde? Define primeiro uma palavra-passe aqui e depois volta a ligar LOGIN_REQUIRED. Entras como {email}.',
+  'auth.oidcSignIn': 'Entrar com o teu fornecedor de identidade',
+  'auth.oidcFailed': 'Não foi possível entrar. Tenta de novo ou usa a tua palavra-passe.',
   'auth.passkeySignIn': 'Entrar com uma chave de acesso',
   'auth.passkeyHint': 'Rosto, impressão digital ou bloqueio do ecrã. Nenhuma palavra-passe para esquecer.',
   'auth.passkeySignUp': 'Criar conta com uma chave de acesso',

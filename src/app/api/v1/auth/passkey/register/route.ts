@@ -4,7 +4,8 @@ import { users } from '@/db/schema'
 import { ceremonySchema, signupVerify, storePasskey } from '@/modules/account/passkeys'
 import { createAccount } from '@/modules/account/service'
 import { body, json, route } from '@/server/http'
-import { createSession, publicUser, sessionCookie, setupCookie } from '@/server/session'
+import { createBrowserSession } from '@/server/oidc'
+import { publicUser, sessionCookie, setupCookie } from '@/server/session'
 
 /** Step 2 of a passkey sign-up: the new passkey in, a new account without a password out. */
 export const POST = route(async (req) => {
@@ -19,7 +20,7 @@ export const POST = route(async (req) => {
     await db.delete(users).where(eq(users.id, user.id))
     throw e
   }
-  const s = await createSession(db, user.id, req.headers.get('user-agent'))
+  const s = await createBrowserSession(db, user.id, req)
   return json(
     { user: publicUser(user) },
     { status: 201, headers: [['set-cookie', sessionCookie(s.token, s.expiresAt)], ['set-cookie', setupCookie(true)]] },

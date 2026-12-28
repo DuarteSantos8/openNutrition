@@ -121,6 +121,8 @@ const zh: Record<MessageKey, string> = {
   'settings.inviteUnnamed': '邀请',
   'settings.noLogin': '这台服务器无需登录即可使用。任何能访问它的人都能查看和修改这些数据，因此请将它放在家庭网络或 VPN 中。',
   'settings.noLoginPassword': '以后想启用登录？请先在这里设置密码，然后重新打开 LOGIN_REQUIRED。你将使用 {email} 登录。',
+  'auth.oidcSignIn': '通过身份提供商登录',
+  'auth.oidcFailed': '登录失败。请重试或使用密码。',
   'auth.passkeySignIn': '使用通行密钥登录',
   'auth.passkeyHint': '面容、指纹或屏幕锁定。不用担心忘记密码。',
   'auth.passkeySignUp': '使用通行密钥注册',

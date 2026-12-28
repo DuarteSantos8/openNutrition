@@ -120,6 +120,8 @@ const es: Record<MessageKey, string> = {
   'settings.inviteUnnamed': 'Invitación',
   'settings.noLogin': 'Este servidor funciona sin inicio de sesión. Cualquiera que llegue a él ve y cambia estos datos, así que déjalo en tu red de casa o detrás de la VPN.',
   'settings.noLoginPassword': '¿Quieres inicio de sesión más adelante? Pon primero una contraseña aquí y luego vuelve a activar LOGIN_REQUIRED. Entras como {email}.',
+  'auth.oidcSignIn': 'Entrar con tu proveedor de identidad',
+  'auth.oidcFailed': 'No se pudo iniciar sesión. Inténtalo de nuevo o usa tu contraseña.',
   'auth.passkeySignIn': 'Entrar con una llave de acceso',
   'auth.passkeyHint': 'Cara, huella o bloqueo de pantalla. Ninguna contraseña que olvidar.',
   'auth.passkeySignUp': 'Crear cuenta con una llave de acceso',

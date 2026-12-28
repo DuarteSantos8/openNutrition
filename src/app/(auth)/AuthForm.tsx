@@ -44,7 +44,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     () => '',
   )
   // what this server lets a stranger do: sign up freely, with an invite code, or not at all
-  const server = useApi<{ login: boolean; registration: 'open' | 'invite' | 'closed'; first: boolean }>('/api/v1/auth/config')
+  const server = useApi<{ login: boolean; registration: 'open' | 'invite' | 'closed'; first: boolean; oidc?: boolean }>('/api/v1/auth/config')
   const [invite, setInvite] = useState(() => params.get('invite') ?? '')
   const needsInvite = mode === 'register' && (server.data?.registration === 'invite' || (!server.data && !!invite))
   const closed = mode === 'register' && server.data?.registration === 'closed'
@@ -139,6 +139,9 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
           <p className="text-center small muted mt-2">{t('auth.passkeyHint')}</p>
         </>
       )}
+      {mode === 'login' && server.data?.oidc && !inApp && !IS_LOCAL && (
+        <a className="btn tinted mt-4" href="/api/v1/auth/oidc/start">{t('auth.oidcSignIn')}</a>
+      )}
       <form onSubmit={showPassword ? submit : passkey} noValidate className={mode === 'login' && canPasskey ? 'mt-6' : undefined}>
         {closed && (
           <div className="banner bad" role="alert">
@@ -166,10 +169,10 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
             )}
           </Field>
         )}
-        {error && (
+        {(error || mode === 'login' && server.data?.oidc && params.get('oidc') === 'failed') && (
           <div className="banner bad" role="alert">
             <Icon name="warning" />
-            <span>{error}</span>
+            <span>{error ?? t('auth.oidcFailed')}</span>
           </div>
         )}
         {showPassword ? (

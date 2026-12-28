@@ -183,6 +183,7 @@ read) and the two apps start talking about the same person:
 - **Day notes**: one line about the day ("dinner out"), on Today, in the export and on the coach link.
 - **Honest numbers**: unknown stays unknown, partial totals show as "≥ x", every entry keeps a snapshot.
 - **Passkeys, like openGym**: sign up and sign in with your face or fingerprint; passwords as a fallback.
+- [OpenID Connect](docs/oidc.md) for existing accounts on a self-hosted server.
 - **Import from MyFitnessPal, Cronometer, Lose It!, FatSecret** (food and weight CSVs; FatSecret's Detailed report in any app language), preview first, **undo** any import.
 - **Share with a coach**: a revocable read-only link with 4 weeks of totals, foods, notes, weight,
   measurements and check-ins, printable as a PDF report.

@@ -4,7 +4,8 @@ import { users } from '@/db/schema'
 import { redeemDeviceCode, redeemDeviceSchema } from '@/modules/account/deviceCode'
 import { HttpError, body, clientIp, json, limit, route } from '@/server/http'
 import { LIMITS } from '@/server/ratelimit'
-import { createSession, publicUser, sessionCookie } from '@/server/session'
+import { createBrowserSession } from '@/server/oidc'
+import { publicUser, sessionCookie } from '@/server/session'
 
 /** The other device trades the code for a session, like a sign-in (and rate limited like one). */
 export const POST = route(async (req) => {
@@ -14,6 +15,6 @@ export const POST = route(async (req) => {
   const userId = await redeemDeviceCode(db, input.code)
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
   if (!user) throw new HttpError(401, 'invalid_code', 'This code is wrong, used or expired')
-  const s = await createSession(db, user.id, req.headers.get('user-agent'))
+  const s = await createBrowserSession(db, user.id, req)
   return json({ user: publicUser(user) }, { headers: { 'set-cookie': sessionCookie(s.token, s.expiresAt) } })
 })
