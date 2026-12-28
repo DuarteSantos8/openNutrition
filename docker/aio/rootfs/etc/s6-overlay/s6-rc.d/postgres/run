@@ -1,0 +1,40 @@
+#!/command/with-contenv bash
+# Start Postgres, make sure the database exists, tell s6 it's ready (fd 3), then wait on it.
+source /etc/s6-overlay/scripts/env.sh
+started=/run/postgresql/.started
+touch "$started"
+s6-setuidgid app postgres -D "$PGDATA" &
+pid=$!
+stop() { kill -INT $pid 2>/dev/null; wait $pid; }
+trap 'stop; exit 0' TERM INT
+# Readiness from postmaster.pid (what pg_ctl -w checks), so no connection attempts get logged.
+# After a hard kill the old file still says "ready", often with the same PID in a fresh
+# container, so it only counts once this start has rewritten it.
+ready() { [ "$PGDATA/postmaster.pid" -nt "$started" ] &&
+          [ "$(sed -n 1p "$PGDATA/postmaster.pid" 2>/dev/null)" = "$pid" ] &&
+          [ "$(sed -n 8p "$PGDATA/postmaster.pid" 2>/dev/null | tr -d ' ')" = ready ]; }
+until ready; do
+  kill -0 $pid 2>/dev/null || exit 1
+  sleep 0.5
+done
+# Checked every start rather than with a marker, so a first start that stopped before this
+# point is finished on the next one.
+db_exists() { [ "$(s6-setuidgid app psql -d postgres -tAc \
+  "select 1 from pg_database where datname = '$1'" 2>/dev/null)" = 1 ]; }
+has_db() { db_exists opennutrition; }
+# A restore that stopped after removing the old database leaves the restored one under its
+# staging name (it was complete before the old one was dropped): put it in place.
+if ! has_db && db_exists opennutrition_restore; then
+  echo "[postgres] finishing an interrupted restore: opennutrition_restore becomes opennutrition"
+  s6-setuidgid app psql -d postgres -qc 'ALTER DATABASE opennutrition_restore RENAME TO opennutrition'
+fi
+for try in 1 2 3 4 5; do
+  has_db && break
+  s6-setuidgid app createdb opennutrition 2>&1 || sleep 2
+done
+if ! has_db; then
+  echo "[postgres] could not create the opennutrition database" >&2
+  stop; exit 1
+fi
+echo >&3; exec 3>&-
+wait $pid

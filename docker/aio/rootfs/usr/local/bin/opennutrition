@@ -1,0 +1,60 @@
+#!/command/with-contenv bash
+# docker exec -it openNutrition opennutrition <seed|invite [name] [days]|backup|restore <file>|psql>
+set -euo pipefail
+umask 077
+source /etc/s6-overlay/scripts/env.sh
+LOCK=/run/opennutrition.lock
+# seed, backup and restore never run at the same time; restore waits for the others to finish.
+locked() { exec 9>"$LOCK"; flock 9; }
+run_app() { cd /opt/opennutrition && s6-setuidgid app env DATABASE_URL="$DATABASE_URL" "$@"; }
+as_app() { s6-setuidgid app "$@"; }
+case "${1:-}" in
+  seed)   locked; run_app node seed.mjs ;;
+  invite) shift; run_app node invite.mjs "$@" ;;
+  backup)
+    locked
+    name=opennutrition-$(date +%F-%H%M%S)
+    f=/config/backups/$name.dump; n=1
+    while [ -e "$f" ]; do f=/config/backups/$name-$n.dump; n=$((n+1)); done
+    tmp=/config/backups/.$(basename "$f").partial
+    trap 'rm -f "$tmp"' EXIT
+    as_app pg_dump -Fc -f "$tmp" opennutrition
+    mv "$tmp" "$f"
+    find /config/backups -name 'opennutrition-*.dump' -mtime +"${BACKUP_KEEP_DAYS:-14}" -delete
+    find /config/backups -name '.*.partial' -mmin +60 -delete
+    echo "backup: $f ($(numfmt --to=iec "$(stat -c %s "$f")")B)" ;;
+  restore)
+    f=${2:?usage: opennutrition restore /config/backups/<file>.dump}
+    [ -r "$f" ] || { echo "restore: cannot read $f" >&2; exit 1; }
+    pg_restore -l "$f" >/dev/null || { echo "restore: $f is not a pg_dump archive" >&2; exit 1; }
+    locked
+    # Restore into a new database first: the current one is only replaced once that worked,
+    # and the app keeps running until then.
+    as_app dropdb --if-exists opennutrition_restore
+    as_app createdb opennutrition_restore
+    if ! as_app pg_restore -d opennutrition_restore --no-owner --exit-on-error --single-transaction "$f"; then
+      as_app dropdb --if-exists opennutrition_restore
+      echo "restore: $f could not be restored, nothing was changed" >&2; exit 1
+    fi
+    # Until the old database is gone, any failure or interruption just starts the app again on
+    # it. After that, the app stays down until the restored one is in place; the next container
+    # start finishes the rename by itself (postgres/run).
+    phase=keep
+    finish() {
+      if [ "$phase" = keep ]; then s6-svc -u /run/service/app
+      else
+        echo "restore: stopped after removing the old database. The restored data is in the" >&2
+        echo "restore: database opennutrition_restore; restart the container to put it in place." >&2
+      fi
+    }
+    trap finish EXIT
+    s6-svc -wD -T 60000 -d /run/service/app || true
+    as_app dropdb --force opennutrition
+    phase=swap
+    as_app psql -d postgres -qc "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'opennutrition_restore'" >/dev/null
+    as_app psql -d postgres -qc 'ALTER DATABASE opennutrition_restore RENAME TO opennutrition'
+    phase=keep
+    echo "restored $f" ;;
+  psql) shift; exec s6-setuidgid app psql "$@" ;;
+  *) echo "usage: opennutrition seed | invite [name] [days] | backup | restore <file> | psql" >&2; exit 2 ;;
+esac

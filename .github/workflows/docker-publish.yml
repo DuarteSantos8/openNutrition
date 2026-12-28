@@ -5,6 +5,7 @@ name: Publish Docker images
 # X.Y.Z, X.Y and latest. Re-running the workflow by hand on a vX.Y.Z tag republishes that version.
 #   ghcr.io/duartesantos8/opennutrition        the app (Dockerfile target "app")
 #   ghcr.io/duartesantos8/opennutrition-tools  seeding, imports and migrations (target "tools")
+#   ghcr.io/duartesantos8/opennutrition-aio    app + PostgreSQL in one container (target "aio")
 on:
   release:
     types: [published]
@@ -28,6 +29,8 @@ jobs:
             target: app
           - image: opennutrition-tools
             target: tools
+          - image: opennutrition-aio
+            target: aio
     steps:
       - uses: actions/checkout@v4
 

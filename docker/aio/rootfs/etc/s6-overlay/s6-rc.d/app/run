@@ -1,0 +1,5 @@
+#!/command/with-contenv bash
+source /etc/s6-overlay/scripts/env.sh
+unset PGHOST PGPORT PGUSER PGDATABASE PGPASSWORD
+cd /app
+exec s6-setuidgid app node server.js

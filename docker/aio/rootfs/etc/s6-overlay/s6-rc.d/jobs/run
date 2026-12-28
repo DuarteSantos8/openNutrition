@@ -1,0 +1,34 @@
+#!/command/with-contenv bash
+# First-run seed, then the nightly backup.
+source /etc/s6-overlay/scripts/env.sh
+health() { curl -fsS -m 5 http://127.0.0.1:3000/api/v1/health >/dev/null 2>&1; }
+if [ "${SEED_ON_FIRST_RUN:-true}" = "true" ] && [ ! -f /config/.seeded ]; then
+  until health; do sleep 3; done
+  echo "[jobs] first run: seeding bundled USDA foods and supplement labels"
+  if opennutrition seed; then touch /config/.seeded; chown app:app /config/.seeded; fi
+fi
+hour=${BACKUP_HOUR:-3}
+if ! [[ "$hour" =~ ^[0-9]{1,2}$ ]] || [ "$((10#$hour))" -gt 23 ]; then
+  echo "[jobs] BACKUP_HOUR=$hour is not an hour from 0 to 23, using 3" >&2
+  hour=3
+fi
+hour=$((10#$hour))
+# The next time the clock shows hour:00. A day where that hour does not exist (the clocks go
+# forward) gives no answer for that day, so try the next one.
+next_run() {
+  local now=$1 d t
+  for d in today tomorrow "2 days"; do
+    t=$(date -d "$d $hour:00" +%s 2>/dev/null) || continue
+    [ "$t" -gt "$now" ] && { echo "$t"; return 0; }
+  done
+  return 1
+}
+while true; do
+  now=$(date +%s)
+  if ! next=$(next_run "$now"); then
+    sleep 3600; continue
+  fi
+  sleep $(( next - now )) || { sleep 60; continue; }
+  [ "${BACKUP_KEEP_DAYS:-14}" = "0" ] && continue
+  opennutrition backup || echo "[jobs] backup FAILED" >&2
+done
