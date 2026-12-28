@@ -75,7 +75,9 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
       if (window.navigation) await window.navigation.navigate(start.href).finished
       else window.location.assign(start.href)
     } catch (err) {
-      setError(message(err))
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setError(t(err instanceof ApiError && err.offline ? 'common.offline' : 'auth.oidcFailed'))
+      }
       setBusy(false)
     }
   }
