@@ -24,6 +24,7 @@ export async function freshDb(): Promise<{ db: Db; close: () => Promise<void> }>
 type AnyHandler = (req: Request, ctx: never) => Promise<Response>
 
 export interface CallOpts {
+  baseUrl?: string
   body?: unknown
   cookie?: string
   headers?: Record<string, string>
@@ -40,7 +41,7 @@ export async function call(handler: AnyHandler, method: string, path: string, op
     body = JSON.stringify(opts.body)
     headers.set('content-type', 'application/json')
   }
-  const req = new Request(`http://localhost${path}`, { method, headers, body })
+  const req = new Request(`${opts.baseUrl ?? 'http://localhost'}${path}`, { method, headers, body })
   const res = await handler(req, { params: Promise.resolve(opts.params ?? {}) } as never)
   const text = await res.text()
   let json: any = null // eslint-disable-line @typescript-eslint/no-explicit-any

@@ -9,6 +9,7 @@ const bool = (def: boolean) =>
 
 const schema = z.object({
   APP_URL: z.string().default('http://localhost:3000'),
+  OIDC_ORIGIN: z.string().optional(),
   OIDC_ISSUER: z.string().optional(),
   OIDC_CLIENT_ID: z.string().optional(),
   OIDC_CLIENT_SECRET: z.string().optional(),

@@ -10,7 +10,7 @@ import { json, route } from '@/server/http'
  */
 export const GET = route(async (req) => {
   const { mode, first } = await registrationMode(await getDb())
-  const oidc = oidcEnabled()
+  const oidc = oidcEnabled(req)
   const cookie = oidc && oidcBrowserCookie(req)
   return json({ login: loginRequired(), registration: mode, first, ...(oidc && { oidc: true }) },
     cookie ? { headers: { 'set-cookie': cookie } } : {})

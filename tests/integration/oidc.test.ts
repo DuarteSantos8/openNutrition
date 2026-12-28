@@ -3,7 +3,7 @@ import { POST as passwordLogin } from '@/app/api/v1/auth/login/route'
 import { GET as config } from '@/app/api/v1/auth/config/route'
 import { resetRateLimits } from '@/server/ratelimit'
 import { resetConfig } from '@/server/config'
-import { call, freshDb, cookieFrom, signUp } from '../helpers'
+import { call as callRoute, freshDb, cookieFrom, signUp } from '../helpers'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { GET as start } from '@/app/api/v1/auth/oidc/start/route'
 import { GET as finish } from '@/app/api/v1/auth/oidc/callback/route'
@@ -41,6 +41,64 @@ it('offers provider sign-in only when configured', async () => {
   expect((await call(config, 'GET', path)).json.oidc).toBe(true)
 })
 
+it('omits provider sign-in when OIDC is disabled and the proxy origin is missing', async () => {
+  vi.stubEnv('OIDC_ISSUER', '')
+  vi.stubEnv('TRUST_PROXY', 'true')
+  resetConfig()
+  const result = await callRoute(config, 'GET', '/api/v1/auth/config')
+  expect(result.json.login).toBe(true)
+  expect(result.json.oidc).toBeUndefined()
+  expect(cookieFrom(result)).toBe('')
+  vi.unstubAllEnvs()
+  resetConfig()
+})
+
+it.each([false, true])('offers and starts OIDC only at the configured origin (trusted proxy: %s)', async (proxy) => {
+  configure()
+  vi.stubEnv('APP_URL', 'https://mobile.example:8443')
+  vi.stubEnv('OIDC_ORIGIN', origin)
+  vi.stubEnv('TRUST_PROXY', String(proxy))
+  resetConfig()
+  const provider = vi.fn(async () => Response.json({
+    issuer, authorization_endpoint: issuer + '/authorize', token_endpoint: issuer + '/token',
+    jwks_uri: issuer + '/keys', code_challenge_methods_supported: ['S256'],
+  }))
+  vi.stubGlobal('fetch', provider)
+
+  const request = (publicUrl: string) => {
+    const url = new URL(publicUrl)
+    const host = publicUrl === origin ? 'FOOD.EXAMPLE:443' : url.host
+    return proxy ? {
+      baseUrl: 'http://internal.example',
+      headers: { 'x-forwarded-host': host, 'x-forwarded-proto': url.protocol.slice(0, -1) },
+    } : { baseUrl: publicUrl }
+  }
+  const configPath = '/api/v1/auth/config'
+  const startPath = '/api/v1/auth/oidc/start'
+  const canonical = await callRoute(config, 'GET', configPath, request(origin))
+  expect(canonical.json.oidc).toBe(true)
+  const cookie = cookieFrom(canonical)
+  expect(cookie).toMatch(/^__Host-on_oidc_/)
+
+  for (const alternateOrigin of ['https://mobile.example:8443', origin + ':8443']) {
+    const alternateRequest = request(alternateOrigin)
+    const alternate = await callRoute(config, 'GET', configPath, alternateRequest)
+    expect(alternate.json.login).toBe(true)
+    expect(alternate.json.oidc).toBeUndefined()
+    expect(cookieFrom(alternate)).toBe('')
+    expect((await callRoute(start, 'GET', startPath, { ...alternateRequest, cookie })).status).toBe(404)
+  }
+  expect(provider).not.toHaveBeenCalled()
+
+  const started = await callRoute(start, 'GET', startPath, { ...request(origin), cookie })
+  expect(started.status).toBe(303)
+  const target = new URL(started.headers.get('location')!)
+  expect(target.searchParams.get('redirect_uri')).toBe(origin + callback)
+  expect(target.searchParams.get('code_challenge_method')).toBe('S256')
+  vi.unstubAllEnvs()
+  resetConfig()
+})
+
 function configure() {
   vi.stubEnv('APP_URL', 'https://food.example')
   vi.stubEnv('OIDC_ISSUER', 'https://id.example')
@@ -52,6 +110,8 @@ function configure() {
 
 const issuer = 'https://id.example'
 const origin = 'https://food.example'
+const call: typeof callRoute = (handler, method, path, opts) =>
+  callRoute(handler, method, path, { baseUrl: handler === config || handler === start ? origin : undefined, ...opts })
 async function complete(path: string, cookie: string, base = origin, forwarded = {}) {
   const response = await finish(new Request(base + path, { headers: { cookie, ...forwarded } }), undefined)
   return { headers: response.headers, status: response.status }
@@ -215,6 +275,7 @@ it('expires unused attempts before exchanging a code', async () => {
 it.each([
   ['OIDC_ISSUER', ''], ['OIDC_CLIENT_SECRET', ''], ['APP_URL', 'http://food.example'],
   ['LOGIN_REQUIRED', 'false'], ['COOKIE_SECURE', 'false'], ['OIDC_USERS', 'invalid'],
+  ['OIDC_ORIGIN', 'https://food.example/path'], ['OIDC_ORIGIN', 'http://food.example'],
 ])('disables both routes for %s=%s', async (name, value) => {
   configure()
   vi.stubEnv(name, value)
@@ -235,11 +296,17 @@ it('uses forwarded origin only behind a trusted proxy', async () => {
   const account = await signUp()
   const a = await authorize(account.id)
   const internal = 'http://internal.example'
-  const headers = { 'x-forwarded-host': 'food.example', 'x-forwarded-proto': 'https' }
+  const headers = { 'x-forwarded-host': 'FOOD.EXAMPLE:443', 'x-forwarded-proto': 'https' }
   expect((await complete(a.path, a.cookie, internal, headers)).headers.get('location')).toBe(failed)
   vi.stubEnv('TRUST_PROXY', 'true')
   resetConfig()
-  for (const bad of [{ ...headers, 'x-forwarded-host': 'gym.example' }, { ...headers, 'x-forwarded-proto': 'http' }, {}]) {
+  for (const bad of [
+    { ...headers, 'x-forwarded-host': 'gym.example' },
+    { ...headers, 'x-forwarded-host': 'food.example:443/' },
+    { ...headers, 'x-forwarded-host': 'gym.example@food.example' },
+    { ...headers, 'x-forwarded-proto': 'http' },
+    {},
+  ]) {
     expect((await complete(a.path, a.cookie, internal, bad)).headers.get('location')).toBe(failed)
   }
   expect((await complete(a.path, a.cookie)).headers.get('location')).toBe(failed)

@@ -5,7 +5,7 @@ import { getDb, type Db } from '@/db'
 import { sessions, users } from '@/db/schema'
 import { returnPath } from '@/lib/returnPath'
 import { OIDC_SESSION_COOKIE_LOOKUP_LIMIT, OIDC_SESSION_COOKIE_PREFIX, SESSION_COOKIE, oidcSessionCookies } from '@/lib/sessionCookies'
-import { config } from './config'
+import { config, cookieSecure } from './config'
 import { HttpError, clientIp, limit, notFound, route } from './http'
 import { LIMITS } from './ratelimit'
 import { authenticateBrowser, clearSessionCookie, createSession, newToken, readCookie, sessionCookie, sha256, type User } from './session'
@@ -17,11 +17,12 @@ const https = (url: URL) => url.protocol === 'https:' && !url.username && !url.p
 
 function settings() {
   const c = config()
-  if (!c.LOGIN_REQUIRED || !c.OIDC_ISSUER || !c.OIDC_CLIENT_ID || !c.OIDC_CLIENT_SECRET || !c.OIDC_USERS || c.COOKIE_SECURE === 'false') return
+  if (!c.LOGIN_REQUIRED || !c.OIDC_ISSUER || !c.OIDC_CLIENT_ID || !c.OIDC_CLIENT_SECRET || !c.OIDC_USERS || !cookieSecure()) return
   try {
     const issuer = new URL(c.OIDC_ISSUER)
-    const app = new URL(c.APP_URL)
-    if (!c.APP_URL.startsWith('https://') || !https(issuer) || issuer.search || !https(app) || app.href !== app.origin + '/') return
+    const publicUrl = c.OIDC_ORIGIN || c.APP_URL
+    const app = new URL(publicUrl)
+    if (!publicUrl.startsWith('https://') || !https(issuer) || issuer.search || !https(app) || app.href !== app.origin + '/') return
     const assignments = z.record(z.string(), z.record(z.string().min(1), z.uuid())).parse(JSON.parse(c.OIDC_USERS))
     const accounts = assignments[c.OIDC_ISSUER]
     if (!accounts || !Object.keys(accounts).length) return
@@ -31,7 +32,24 @@ function settings() {
   }
 }
 
-export const oidcEnabled = () => !!settings()
+function requestOrigin(req: Request) {
+  // Next can expose the internal URL behind a TLS terminator. Only use forwarded
+  // headers when the operator trusts a proxy that overwrites both on every request.
+  if (!config().TRUST_PROXY) return new URL(req.url).origin
+  const proto = req.headers.get('x-forwarded-proto')
+  const host = req.headers.get('x-forwarded-host')
+  if (proto !== 'https' || !host || /[\s,/@\\?#%]/.test(host)) return
+  try {
+    return new URL('https://' + host).origin
+  } catch {
+    // A malformed forwarded host cannot match the configured origin.
+  }
+}
+
+export function oidcEnabled(req: Request) {
+  const cfg = settings()
+  return !!cfg && requestOrigin(req) === cfg.origin
+}
 
 interface Attempt {
   expires: number
@@ -132,7 +150,7 @@ async function signedIn(req: Request) {
 
 export const start = route(async (req) => {
   const cfg = settings()
-  if (!cfg) throw notFound()
+  if (!cfg || requestOrigin(req) !== cfg.origin) throw notFound()
   limit('oidc-start', clientIp(req), LIMITS.login)
   const next = returnPath(new URL(req.url).searchParams.get('next'))
   const failed = cfg.origin + '/login?oidc=failed'
@@ -196,12 +214,7 @@ export const finish = route(async (req) => {
   const url = new URL(req.url)
   const query = url.searchParams
   const state = query.get('state')
-  // Next can expose the internal URL behind a TLS terminator. Only use forwarded
-  // headers when the operator trusts a proxy that overwrites both on every request.
-  const host = req.headers.get('x-forwarded-host')
-  const proto = req.headers.get('x-forwarded-proto')
-  const origin = config().TRUST_PROXY ? proto + '://' + host : url.origin
-  if (origin !== cfg.origin || url.pathname !== callback || !state) return redirect(failed)
+  if (requestOrigin(req) !== cfg.origin || url.pathname !== callback || !state) return redirect(failed)
   const binding = browserBindings(req).find(key => attempts.get(key)?.flow?.state === state)
   if (!binding) return redirect(failed)
   const attempt = attempts.get(binding)
