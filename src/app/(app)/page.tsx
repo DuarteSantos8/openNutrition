@@ -157,15 +157,17 @@ export default function TodayPage() {
   useEffect(() => {
     if (hasLogged) everLogged.write(user.id)
   }, [hasLogged, user.id])
-  // the meal plan: saved meals set to this weekday, each in its meal until eaten
+  // the meal plan: saved meals set to this weekday, each in its meal; once eaten, dimmed at its end
   const onPlan = plannedOn(user.settings.mealPlan, date, user.settings.mealPlanPause)
-  const savedMeals = useApi<{ items: { id: string; name: string; items: { name: string }[]; totals: Totals }[] }>(onPlan.length ? '/api/v1/saved-meals' : null)
+  const savedMeals = useApi<{ items: SavedMeal[] }>(onPlan.length ? '/api/v1/saved-meals' : null)
   const [ticking, setTicking] = useState<string | null>(null)
-  const openPlan = (slot: string) =>
+  const [mealFoods, setMealFoods] = useState<SavedMeal | null>(null)
+  const planIn = (slot: string, eaten: boolean) =>
     onPlan.flatMap((p) => {
-      const m = p.slot === slot && day.data && !isLogged(p, day.data.meals.flatMap((x) => x.entries)) ? savedMeals.data?.items.find((x) => x.id === p.mealId) : undefined
+      const m = p.slot === slot && day.data && isLogged(p, day.data.meals.flatMap((x) => x.entries)) === eaten ? savedMeals.data?.items.find((x) => x.id === p.mealId) : undefined
       return m ? [{ p, m }] : []
     })
+  const openPlan = (slot: string) => planIn(slot, false)
   // the server changes this one date only: the plan on this page may be older than the stored one
   async function skipPlanned(p: MealPlanItem, name: string) {
     const skip = async (on: boolean) => {
@@ -360,21 +362,7 @@ export default function TodayPage() {
                 <Icon name="plus" />
               </Link>
             </div>
-            {plan.map(({ p, m: sm }) => (
-              <div key={p.id} className="plan-wait">
-              <button className="lrow tap meal-again plan-row" disabled={ticking === p.id} onClick={() => void logPlanned(p, sm.name, sm.totals.totals)} aria-label={t('mplan.tick', { name: sm.name })}>
-                <span className="plan-tick" aria-hidden="true"><Icon name="check" /></span>
-                <span className="lrow-m">
-                  <span className="lrow-t clamp2">{sm.name}</span>
-                  <span className="lrow-s truncate">{t('mplan.planned')} · {sm.items.slice(0, 2).map((i) => shortName(i.name)).join(', ')}{sm.items.length > 2 ? ` +${sm.items.length - 2}` : ''}</span>
-                </span>
-                {sm.totals.totals.energy !== undefined && <span className="lrow-v num muted">{fmt.energy(sm.totals.totals.energy)}</span>}
-              </button>
-              <button className="iconbtn" disabled={ticking === p.id} onClick={() => void skipPlanned(p, sm.name)} aria-label={t('mplan.skip', { name: sm.name })}>
-                <Icon name="xmark" />
-              </button>
-              </div>
-            ))}
+            {plan.map(({ p, m: sm }) => <PlannedRow key={p.id} meal={sm} busy={ticking === p.id} onLog={() => void logPlanned(p, sm.name, sm.totals.totals)} onSkip={() => void skipPlanned(p, sm.name)} onOpen={() => setMealFoods(sm)} />)}
             {m.entries.length === 0 && !plan.length && (() => {
               // an empty meal offers what was eaten there the day before: one tap, done
               const was = prev.data?.meals.find((x) => x.id === m.id)
@@ -416,6 +404,8 @@ export default function TodayPage() {
                 {c.energy !== null && <span className="lrow-v num muted">{fmt.energy(c.energy)}</span>}
               </button>
             ))}
+            {/* eaten: it stays, dimmed, under what it logged */}
+            {planIn(m.id, true).map(({ p, m: sm }) => <PlannedRow key={p.id} meal={sm} eaten onOpen={() => setMealFoods(sm)} />)}
           </section>
           )
         })}
@@ -542,6 +532,7 @@ export default function TodayPage() {
           )
         }
       />
+      <PlannedMealSheet meal={mealFoods} onClose={() => setMealFoods(null)} />
       <MealMenu
         // each meal and day starts fresh: no name or weekday left from the one before
         key={`${date} ${mealMenu ?? ''}`}
@@ -558,7 +549,7 @@ export default function TodayPage() {
 /** `date foodId` of entries deleted here: not wanted, so not suggested a moment later */
 const dropped = new Set<string>()
 
-function formatAmount(e: Entry, fmt: ReturnType<typeof useApp>['fmt'], t: ReturnType<typeof useApp>['t']): string {
+function formatAmount(e: Pick<Entry, 'snapshot' | 'unit' | 'amount' | 'equivalentQuantity' | 'equivalentUnit'>, fmt: ReturnType<typeof useApp>['fmt'], t: ReturnType<typeof useApp>['t']): string {
   if (e.snapshot.source === 'custom') return t('source.custom')
   if (e.unit.startsWith('serving')) {
     const s = e.snapshot.servings.find((x) => `serving:${x.id}` === e.unit) ?? e.snapshot.servings.find((x) => x.id === e.snapshot.defaultServingId)
@@ -568,6 +559,77 @@ function formatAmount(e: Entry, fmt: ReturnType<typeof useApp>['fmt'], t: Return
   }
   if (e.unit === 'g' || e.unit === 'ml') return fmt.grams(e.amount, e.unit)
   return `${fmt.num(e.amount)} ${e.unit.replace('_', ' ')}`
+}
+
+interface SavedMeal {
+  id: string
+  name: string
+  items: { name: string; amount: number; unit: string; snapshot: Entry['snapshot'] }[]
+  totals: Totals
+}
+
+/** A planned meal on Today. The circle logs it, the row shows its foods, the x leaves it out on this day: buttons side by side, so none is hit by mistake. */
+function PlannedRow({ meal, eaten = false, busy = false, onLog, onSkip, onOpen }: { meal: SavedMeal; eaten?: boolean; busy?: boolean; onLog?: () => void; onSkip?: () => void; onOpen: () => void }) {
+  const { t, fmt } = useApp()
+  const foods = meal.items.slice(0, 2).map((i) => shortName(i.name)).join(', ') + (meal.items.length > 2 ? ` +${meal.items.length - 2}` : '')
+  return (
+    <div className={'meal-again plan-row ' + (eaten ? 'plan-eaten' : 'plan-wait')}>
+      <button className="plan-tick-b" disabled={eaten || busy} onClick={onLog} aria-label={eaten ? `${meal.name}: ${t('mplan.eaten')}` : t('mplan.tick', { name: meal.name })}>
+        <span className="plan-tick" aria-hidden="true"><Icon name="check" /></span>
+      </button>
+      <button className="lrow tap" onClick={onOpen} aria-haspopup="dialog" aria-label={t('mplan.foods', { name: meal.name })}>
+        <span className="lrow-m">
+          <span className="lrow-t clamp2">{meal.name}</span>
+          <span className="lrow-s truncate">{t(eaten ? 'mplan.eaten' : 'mplan.planned')} · {foods}</span>
+        </span>
+        {meal.totals.totals.energy !== undefined && <span className="lrow-v num muted">{fmt.energy(meal.totals.totals.energy)}</span>}
+      </button>
+      {onSkip && (
+        <button className="iconbtn" disabled={busy} onClick={onSkip} aria-label={t('mplan.skip', { name: meal.name })}>
+          <Icon name="xmark" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** What a planned meal is made of: every food with its amount and energy, and the total. Logs nothing. */
+function PlannedMealSheet({ meal, onClose }: { meal: SavedMeal | null; onClose: () => void }) {
+  const { t, fmt } = useApp()
+  if (!meal) return null
+  // a food that does not state a value makes the total a lower bound
+  const total = (c: NutrientCode, f: (v: number) => string) => {
+    const v = meal.totals.totals[c]
+    return v === undefined ? '?' : (meal.totals.flags[c] === 'partial' ? '≥ ' : '') + f(v)
+  }
+  const grams = (v: number) => fmt.num(v)
+  return (
+    <Sheet open onClose={onClose} title={meal.name}>
+      <div className="sect-b mb-3">
+        {meal.items.map((i, k) => {
+          const { nutrients, equivalent } = nutrientsFor(i.snapshot, { amount: i.amount, unit: i.unit })
+          return (
+            <div key={k} className="lrow">
+              <span className="lrow-m">
+                <span className="lrow-t">{i.name}</span>
+                <span className="lrow-s num">{formatAmount({ ...i, equivalentQuantity: equivalent?.quantity ?? null, equivalentUnit: equivalent?.unit ?? null }, fmt, t)}</span>
+              </span>
+              <span className="lrow-v num">{nutrients.energy !== undefined ? fmt.energy(nutrients.energy) : <span className="miss">?</span>}</span>
+            </div>
+          )
+        })}
+      </div>
+      <div className="sect-b">
+        <div className="lrow">
+          <span className="lrow-m">
+            <span className="lrow-t font-semibold">{t('mplan.total')}</span>
+            <span className="lrow-s num">{t('autoplan.macros', { p: total('protein', grams), c: total('carbohydrate', grams), f: total('fat', grams) })}</span>
+          </span>
+          <span className="lrow-v num">{total('energy', fmt.energy)}</span>
+        </div>
+      </div>
+    </Sheet>
+  )
 }
 
 /** What each ring stands for, how far it is today, and the way to change them. */
