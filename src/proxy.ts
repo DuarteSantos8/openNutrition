@@ -26,9 +26,11 @@ export function proxy(req: NextRequest) {
     return NextResponse.next()
   }
   if (PUBLIC.some((p) => pathname === p || pathname.startsWith(p + '/'))) return NextResponse.next()
-  if (req.cookies.has(SESSION_COOKIE) || oidcSessionCookies(req).length) {
-    // a brand new account goes to the setup survey before any app screen renders
-    if (req.cookies.has(SESSION_COOKIE) && req.cookies.get('on_setup')?.value === '1' && pathname !== '/welcome') {
+  const conventional = req.cookies.has(SESSION_COOKIE)
+  const oidc = oidcSessionCookies(req).length > 0
+  if (conventional || oidc) {
+    // OnboardGate checks the resolved account when OIDC cookies are present.
+    if (conventional && !oidc && req.cookies.get('on_setup')?.value === '1' && pathname !== '/welcome') {
       const url = req.nextUrl.clone()
       url.pathname = '/welcome'
       url.search = ''

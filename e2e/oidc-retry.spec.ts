@@ -42,19 +42,53 @@ test('can retry a provider sign-in after the browser stops navigation', async ({
   await expect(page.getByRole('heading', { name: 'Identity provider' })).toBeVisible()
 })
 
-test('settings reports a failed logout and can retry it', async ({ page }) => {
+test('settings clears cached account data and can retry a partial logout', async ({ page }) => {
   const account = await page.request.post('/api/v1/auth/register', {
     data: { email: `logout-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Logout test' },
   })
   expect(account.ok()).toBe(true)
   expect((await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true } } })).ok()).toBe(true)
-  await page.route('**/api/v1/auth/logout', route => route.fulfill({ status: 500 }), { times: 1 })
+  await page.route('**/api/v1/auth/logout', async route => {
+    const response = await route.fetch()
+    // Apply the server's standard-session revocation and cookie clear, but report a failure.
+    await route.fulfill({ response, status: 500, json: { error: { code: 'internal' } } })
+  }, { times: 1 })
   await page.goto('/settings')
   const signOut = page.getByRole('button', { name: 'Sign out', exact: true })
+  await signOut.waitFor()
+  await page.evaluate(async () => {
+    const cache = await caches.open('test-signout-api')
+    await cache.put('/api/v1/diary/2026-03-05', new Response('private diary'))
+  })
   await signOut.click()
   await expect(page.getByRole('status').getByText('Something went wrong', { exact: false })).toBeVisible()
   await expect(page).toHaveURL(/\/settings$/)
+  expect((await page.request.get('/api/v1/me')).status()).toBe(401)
+  await expect.poll(() => page.evaluate(() => caches.has('test-signout-api'))).toBe(false)
   await signOut.click()
   await expect(page).toHaveURL(/\/login/)
   expect((await page.request.get('/api/v1/me')).status()).toBe(401)
+})
+
+test('mixed session cookies let the signed-in account determine setup', async ({ page, context }) => {
+  const account = await page.request.post('/api/v1/auth/register', {
+    data: { email: `setup-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Setup test' },
+  })
+  expect(account.ok()).toBe(true)
+  expect((await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true } } })).ok()).toBe(true)
+  await page.goto('/settings')
+  const origin = new URL(page.url()).origin
+  await context.addCookies([
+    { name: 'on_setup', value: '1', url: origin },
+    {
+      name: '__Host-on_oidc_session_1700000000000_stalesession',
+      value: 'A'.repeat(43),
+      url: origin.replace(/^http:/, 'https:'),
+      secure: true,
+    },
+  ])
+  await expect.poll(async () => (await context.cookies(origin)).some(cookie => cookie.name.startsWith('__Host-on_oidc_session_'))).toBe(true)
+  await page.goto('/settings?tab=account')
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  await expect(page).toHaveURL(/\/settings\?tab=account$/)
 })
