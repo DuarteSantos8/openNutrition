@@ -36,10 +36,24 @@ case "${1:-}" in
       as_app dropdb --if-exists opennutrition_restore
       echo "restore: $f could not be restored, nothing was changed" >&2; exit 1
     fi
+    # Until the old database is gone, any failure or interruption just starts the app again on
+    # it. After that, the app stays down until the restored one is in place; the next container
+    # start finishes the rename by itself (postgres/run).
+    phase=keep
+    finish() {
+      if [ "$phase" = keep ]; then s6-svc -u /run/service/app
+      else
+        echo "restore: stopped after removing the old database. The restored data is in the" >&2
+        echo "restore: database opennutrition_restore; restart the container to put it in place." >&2
+      fi
+    }
+    trap finish EXIT
     s6-svc -wD -T 60000 -d /run/service/app || true
-    trap 's6-svc -u /run/service/app' EXIT
     as_app dropdb --force opennutrition
+    phase=swap
+    as_app psql -d postgres -qc "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'opennutrition_restore'" >/dev/null
     as_app psql -d postgres -qc 'ALTER DATABASE opennutrition_restore RENAME TO opennutrition'
+    phase=keep
     echo "restored $f" ;;
   psql) shift; exec s6-setuidgid app psql "$@" ;;
   *) echo "usage: opennutrition seed | invite [name] [days] | backup | restore <file> | psql" >&2; exit 2 ;;

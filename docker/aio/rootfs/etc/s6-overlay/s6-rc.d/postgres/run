@@ -19,8 +19,15 @@ until ready; do
 done
 # Checked every start rather than with a marker, so a first start that stopped before this
 # point is finished on the next one.
-has_db() { [ "$(s6-setuidgid app psql -d postgres -tAc \
-  "select 1 from pg_database where datname = 'opennutrition'" 2>/dev/null)" = 1 ]; }
+db_exists() { [ "$(s6-setuidgid app psql -d postgres -tAc \
+  "select 1 from pg_database where datname = '$1'" 2>/dev/null)" = 1 ]; }
+has_db() { db_exists opennutrition; }
+# A restore that stopped after removing the old database leaves the restored one under its
+# staging name (it was complete before the old one was dropped): put it in place.
+if ! has_db && db_exists opennutrition_restore; then
+  echo "[postgres] finishing an interrupted restore: opennutrition_restore becomes opennutrition"
+  s6-setuidgid app psql -d postgres -qc 'ALTER DATABASE opennutrition_restore RENAME TO opennutrition'
+fi
 for try in 1 2 3 4 5; do
   has_db && break
   s6-setuidgid app createdb opennutrition 2>&1 || sleep 2

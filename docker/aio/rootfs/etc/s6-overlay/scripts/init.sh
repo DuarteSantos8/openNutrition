@@ -6,13 +6,19 @@ PUID=${PUID:-99}; PGID=${PGID:-100}
 groupmod -o -g "$PGID" app
 usermod -o -u "$PUID" -g "$PGID" app
 mkdir -p /config/uploads /config/backups /config/imports /run/postgresql
-if [ ! -s /config/.db-password ]; then
-  head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /config/.db-password
-  chmod 600 /config/.db-password
-fi
 # A first start that was stopped half way leaves postgres.new behind; it never held data.
 rm -rf /config/postgres.new
 if [ -d /config/postgres ] && [ -z "$(ls -A /config/postgres)" ]; then rmdir /config/postgres; fi
+if [ ! -s /config/.db-password ]; then
+  if [ -e /config/postgres ]; then
+    # The cluster keeps the password from its first start; a new one would lock the app out.
+    echo "[init] /config/.db-password is missing but /config/postgres exists. Put the old file back," >&2
+    echo "[init] or move /config/postgres away and restore a backup into a new cluster." >&2
+    exit 1
+  fi
+  head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /config/.db-password
+  chmod 600 /config/.db-password
+fi
 chown -R app:app /config /run/postgresql
 # /app belongs to the build-time app user; re-own it once when PUID is different
 [ "$(stat -c %u /app/server.js)" = "$PUID" ] || chown -R app:app /app
