@@ -71,7 +71,9 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
       // The API redirects to an external provider, so use a full navigation.
       const start = new URL('/api/v1/auth/oidc/start', window.location.origin)
       start.searchParams.set('next', target)
-      window.location.assign(start.href)
+      // The navigation promise rejects if the browser stops this load.
+      if (window.navigation) await window.navigation.navigate(start.href).finished
+      else window.location.assign(start.href)
     } catch (err) {
       setError(message(err))
       setBusy(false)

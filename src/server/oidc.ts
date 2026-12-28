@@ -113,15 +113,20 @@ export const start = route(async (req) => {
     if (await signedIn(req)) return redirect(cfg.origin + '/')
     // A live callback response may still be in transit. Another device can
     // revoke its session without clearing this browser's binding.
-    const recorded = bindings.filter(key => issuedSessions.has(key))
-    if (recorded.length) {
-      const ids = recorded.map(key => issuedSessions.get(key)!.id)
+    const recorded = new Map<string, string>()
+    for (const key of bindings) {
+      const id = issuedSessions.get(key)?.id
+      if (id) recorded.set(key, id)
+    }
+    if (recorded.size) {
       const db = await getDb()
       const live = await db.select({ id: sessions.id }).from(sessions)
-        .where(and(inArray(sessions.id, ids), gt(sessions.expiresAt, new Date()))).limit(1)
+        .where(and(inArray(sessions.id, [...recorded.values()]), gt(sessions.expiresAt, new Date()))).limit(1)
       if (live.length) return redirect(cfg.origin + '/')
       if (attempts.get(binding) !== attempt) return redirect(failed)
-      for (const key of recorded) issuedSessions.delete(key)
+      for (const [key, id] of recorded) {
+        if (issuedSessions.get(key)?.id === id) issuedSessions.delete(key)
+      }
     }
     const provider = await oidc.discovery(cfg.issuer, cfg.clientId, {
       id_token_signed_response_alg: 'RS256',

@@ -16,6 +16,7 @@ import { POST as options } from '@/app/api/v1/auth/passkey/register/options/rout
 import { POST as register } from '@/app/api/v1/auth/passkey/register/route'
 import { POST as loginOptions } from '@/app/api/v1/auth/passkey/options/route'
 import { POST as login } from '@/app/api/v1/auth/passkey/route'
+import type { PGlite } from '@electric-sql/pglite'
 import { SoftPasskey } from '../webauthn-soft'
 
 
@@ -316,6 +317,40 @@ it('allows a new sign-in after another device revokes the previous session', asy
   expect((await call(me, 'GET', '/x', { cookie })).status).toBe(401)
   const retry = await call(start, 'GET', path, { cookie: browser })
   expect(new URL(retry.headers.get('location')!).origin).toBe(issuer)
+})
+
+it('keeps the revocation record if a newer session arrives during a stale session check', async () => {
+  const account = await signUp()
+  const a = await authorize(account.id)
+  await complete(a.path, a.cookie)
+  await call(signOutOthers, 'DELETE', '/api/v1/me/sessions', { cookie: account.cookie })
+  const b = cookieFrom(await call(config, 'GET', '/api/v1/auth/config'))
+
+  const checked = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const client = (db.db as unknown as { $client: PGlite }).$client
+  const query = client.query.bind(client)
+  const read = vi.spyOn(client, 'query').mockImplementationOnce(async (...args) => {
+    const rows = await query(...args)
+    checked.resolve()
+    await release.promise
+    return rows
+  })
+
+  const pending = call(start, 'GET', '/api/v1/auth/oidc/start', { cookie: b + '; ' + a.cookie })
+  let latest = ''
+  try {
+    await checked.promise
+    const retry = await authorize(account.id, {}, ['S256'], false, {}, a.cookie)
+    latest = cookieFrom(await complete(retry.path, retry.cookie))
+    expect((await call(me, 'GET', '/x', { cookie: latest })).status).toBe(200)
+  } finally {
+    release.resolve()
+    await pending
+    read.mockRestore()
+  }
+  await call(logout, 'POST', '/x', { cookie: a.cookie })
+  expect((await call(me, 'GET', '/x', { cookie: latest })).status).toBe(401)
 })
 
 it('revokes a delayed callback session when logout is retried after a database failure', async () => {
