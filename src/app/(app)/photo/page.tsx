@@ -13,6 +13,7 @@ import { foodChanged, undoToast, type Logged } from '@/components/undo'
 import { OwnFoodsSwitch } from '@/components/OwnFoodsSwitch'
 import { DatePill, ErrorBox, Header, NumberInput, Skeleton, toast, errorText } from '@/components/ui'
 import { api, ApiError, useApi } from '@/lib/client/api'
+import { shrinkPhoto } from '@/lib/client/shrink'
 import { foodName } from '@/lib/client/foodName'
 import { localISO, relDay } from '@/lib/client/format'
 import { nutrientsFor } from '@/lib/nutrients/calc'
@@ -118,20 +119,7 @@ async function keptPhoto(id: string): Promise<Blob> {
   return r.blob()
 }
 
-/** Shrink big phone photos before upload; the server validates and re-encodes anyway. */
-async function shrink(file: File): Promise<Blob> {
-  try {
-    const bmp = await createImageBitmap(file)
-    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height))
-    const c = document.createElement('canvas')
-    c.width = Math.round(bmp.width * scale)
-    c.height = Math.round(bmp.height * scale)
-    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
-    return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('encode'))), 'image/jpeg', 0.85))
-  } catch {
-    return file
-  }
-}
+const shrink = (file: File): Promise<Blob> => shrinkPhoto(file).catch(() => file)
 
 function unitFor(m: Match) {
   return m.basisUnit === 'serving' ? 'serving' : m.basisUnit

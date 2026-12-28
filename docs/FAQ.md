@@ -137,7 +137,7 @@ Yes. Everyone gets their own account and their own data. The first account becom
 
 ### How do I back it up?
 
-Dump the PostgreSQL database, and copy the uploads volume if people keep their meal photos. Both are one command each. [Backup and restore](https://opennutrition.ch/docs#backup)
+Dump the PostgreSQL database (recipe photos are in it), and copy the uploads volume if people keep their meal photos. Both are one command each. [Backup and restore](https://opennutrition.ch/docs#backup)
 
 Every user can also export their own data as JSON or CSV in Settings.
 

@@ -8,6 +8,7 @@ import { useApp } from './AppProvider'
 import { onceAtATime, portionOf, type SheetFood } from './FoodSheet'
 import Icon from './Icon'
 import { Macros } from './Macros'
+import { RecipePhoto } from './RecipePhoto'
 import { TagField, useKnownTags } from './TagField'
 import { Empty, ErrorBox, Sheet, Skeleton, toast, errorText } from './ui'
 import { foodChanged, undoToast, type Logged } from './undo'
@@ -27,6 +28,8 @@ export interface RecipeDto {
   /** missing in an answer the device cached before there were tags */
   tags?: string[]
   ingredients?: { name: string }[]
+  /** missing from an older server */
+  photoId?: string | null
   /** how much was logged last time; an older server does not say */
   last?: { amount: number; unit: string; mealSlot?: string }
   /** when that was (ms) */
@@ -84,6 +87,7 @@ export function RecipeRow({ r, date, meal, onPick, recent }: { r: RecipeDto; dat
   return (
     <div className="lrow-quick">
       <button className="lrow tap" onClick={() => onPick(food)}>
+        {!recent && r.photoId && <RecipePhoto small className="recipe-thumb" photo={{ recipeId: r.id, id: r.photoId }} />}
         <span className="lrow-m">
           <span className={'lrow-t' + (recent ? ' clamp2' : '')}>{r.name}</span>
           {recent ? <Macros n={p.nutrients} /> : <Macros n={p.nutrients} lead={energy !== undefined ? fmt.energy(energy) : '?'} after={label} />}

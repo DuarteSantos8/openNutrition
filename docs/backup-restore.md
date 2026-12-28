@@ -2,7 +2,7 @@
 
 What to back up:
 
-1. **PostgreSQL** (everything except photos).
+1. **PostgreSQL** (everything except meal photos; the photos of recipes are in it).
 2. The **`/data` volume** (`uploads/meal-photos`), only if users keep meal photos.
 
 ## PostgreSQL with Docker Compose
@@ -22,7 +22,7 @@ docker compose start app
 Automate it (cron or a systemd timer), keep several generations, and copy them off the machine. Test a restore
 now and then into a scratch database.
 
-## Photos
+## Meal photos
 
 ```bash
 docker run --rm -v opennutrition_uploads:/data -v "$PWD":/backup alpine tar czf /backup/uploads-$(date +%F).tgz -C /data .
@@ -34,7 +34,8 @@ Stop the server and copy the `DATABASE_URL` directory (e.g. `./data/pglite`). Ne
 
 ## Per-user export
 
-Users can download all their data as JSON in Settings (`/api/v1/me/export`). It is a portability format, not a
+Users can download all their data as JSON in Settings (`/api/v1/me/export`), the photos of their recipes included
+(base64). It is a portability format, not a
 restore mechanism for the whole server.
 
 ## Upgrades

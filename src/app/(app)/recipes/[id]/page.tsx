@@ -4,7 +4,7 @@
 import { takenUp, useResumed, useUnsaved } from '@/lib/client/unsaved'
 import { uuid } from '@/lib/client/uuid'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { tourOpen } from '@/lib/client/tour'
 import { reducedMotion } from '@/lib/client/display'
 import { useApp } from '@/components/AppProvider'
@@ -16,7 +16,9 @@ import { Macros } from '@/components/Macros'
 import { ErrorBox, Header, NumberInput, Skeleton, toast, errorText } from '@/components/ui'
 import { defaultAmount, unitOptions } from '@/components/units'
 import { sheetFoodFromFood } from '@/components/FoodSheet'
-import { api, invalidate, useApi } from '@/lib/client/api'
+import { RecipePhoto, type SavedPhoto } from '@/components/RecipePhoto'
+import { api, ApiError, invalidate, useApi } from '@/lib/client/api'
+import { shrinkPhoto } from '@/lib/client/shrink'
 import { computeRecipe, nutrientsFor, type NutritionBasis } from '@/lib/nutrients/calc'
 import { CORE_CODES } from '@/lib/nutrients/registry'
 import { addTags } from '@/lib/tags'
@@ -57,6 +59,7 @@ interface RecipeDto {
   cookedWeightG: number | null
   notes: string | null
   tags?: string[]
+  photoId?: string | null
   ingredients: { id: string; foodId: string | null; amount: number; unit: string; name: string; brand: string | null; snapshot: { basisUnit: 'g' | 'ml' | 'serving'; nutrients: Food['nutrients']; flags: Food['nutrientFlags']; density: number | null; servings: Food['servings']; defaultServingId: string | null; packageQuantity: { quantity: number; unit: 'g' | 'ml' } | null } }[]
 }
 
@@ -88,7 +91,10 @@ export default function RecipePage() {
 }
 
 /** What is kept when the page is left without saving (lib/client/unsaved.ts). */
-interface Draft { saved: string; name: string; servings: number | null; cooked: number | null; ings: Ing[]; tags: string[]; tagDraft: string; link: string; unplaced: Unplaced[]; notes: string | null; replace: boolean }
+interface Draft { saved: string; name: string; servings: number | null; cooked: number | null; ings: Ing[]; tags: string[]; tagDraft: string; link: string; unplaced: Unplaced[]; notes: string | null; replace: boolean; photo: Photo | null; made: { current: string | null } }
+
+/** The photo in the form: the saved one, or one just picked, which goes to the server with Save. */
+type Photo = SavedPhoto | { id: string; picked: Blob }
 
 type FromMeal = { date: string; id: string; name: string; entries: Day['meals'][number]['entries'] }
 
@@ -136,6 +142,12 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   // the ingredient that gets another food, in its place and with its amount
   const [swapping, setSwapping] = useState<Ing | null>(null)
   const kept = unplaced.filter((u) => u.keep)
+  const [photo, setPhoto] = useState<Photo | null>(back ? back.photo : base?.photoId ? { recipeId: base.id, id: base.photoId } : null)
+  // picked, and still being made smaller: Save waits for it
+  const [reading, setReading] = useState(false)
+  // the recipe that was saved without its photo (the connection went): the next Save goes to that one, not to a second
+  // (the draft holds the ref itself: the answer may come after the page was left)
+  const made = useRef<string | null>(back?.made.current ?? null)
   const [notes, setNotes] = useState<string | null>(back ? back.notes : ((recipe ?? copyOf)?.notes ?? null))
 
   async function importLink() {
@@ -212,10 +224,11 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
   }
 
   // what the form holds: a saved recipe shows Save as soon as that is something else
-  const now = JSON.stringify([name.trim(), servings, cooked, tags, tagDraft.trim(), notes?.trim() || null, ings.map((i) => [i.key, i.foodId, i.amount, i.unit]), unplaced.length])
-  const [saved] = useState(back?.saved ?? now)
-  const unsaved = useUnsaved<Draft>(path, now === saved ? null : { saved, name, servings, cooked, ings, tags, tagDraft, link, unplaced, notes, replace })
-  const canSave = !busy && !!name.trim() && !!servings && (ings.some((i) => i.amount) || kept.length > 0)
+  const now = JSON.stringify([name.trim(), servings, cooked, tags, tagDraft.trim(), notes?.trim() || null, ings.map((i) => [i.key, i.foodId, i.amount, i.unit]), unplaced.length, photo?.id ?? null])
+  // half saved, nobody knows for sure what the server has: that is never "nothing changed"
+  const [saved, setSaved] = useState(back?.made.current ? '' : (back?.saved ?? now))
+  const unsaved = useUnsaved<Draft>(path, now === saved ? null : { saved, name, servings, cooked, ings, tags, tagDraft, link, unplaced, notes, replace, photo, made })
+  const canSave = !busy && !reading && !!name.trim() && !!servings && (ings.some((i) => i.amount) || kept.length > 0)
 
   // what a save would leave out: it is said, with the way there, instead of missing later
   const left = ings.filter((i) => !i.amount)
@@ -227,16 +240,47 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
     el?.querySelector('input')?.focus({ preventScroll: true })
   }
 
+  async function pickPhoto(file: File | undefined) {
+    if (!file) return
+    setReading(true)
+    try {
+      setPhoto({ id: uuid(), picked: await shrinkPhoto(file) })
+    } catch {
+      toast(t('recipe.photoType'), true)
+    } finally {
+      setReading(false)
+    }
+  }
+
+  /** What the form says about the photo, once the recipe itself is saved. */
+  async function savePhoto(id: string) {
+    if (photo && 'picked' in photo) {
+      const form = new FormData()
+      form.append('photo', photo.picked, 'photo.jpg')
+      await api(`/api/v1/recipes/${id}/photo`, { method: 'PUT', form })
+    } else if (!photo && (recipe?.photoId || made.current)) await api(`/api/v1/recipes/${id}/photo`, { method: 'DELETE' })
+  }
+
   async function save() {
     if (!servings) return
     setBusy(true)
     unsaved.start()
     // made from a meal, the recipe takes the place of the foods still in it (one removed here keeps its entry)
-    const swap = meal && replace ? ings.filter((i) => i.amount && i.entryId).map((i) => i.entryId!) : []
-    const body = { name: name.trim(), servings, cookedWeightG: cooked, tags: addTags(tags, tagDraft, knownTags), notes: notes?.trim() || null, keep: kept.map((u) => u.keep!), ingredients: ings.filter((i) => i.amount).map((i) => ({ foodId: i.foodId, amount: i.amount!, unit: i.unit })), ...(meal && swap.length ? { replace: { date: meal.date, mealSlot: meal.id, entryIds: swap } } : {}) }
+    const swap = meal && replace && !made.current ? ings.filter((i) => i.amount && i.entryId).map((i) => i.entryId!) : []
+    const body = { name: name.trim(), servings, cookedWeightG: cooked, tags: addTags(tags, tagDraft, knownTags), notes: notes?.trim() || null, keep: kept.map((u) => u.keep!), ingredients: ings.filter((i) => i.amount).map((i) => ({ foodId: i.foodId, amount: i.amount!, unit: i.unit })), ...(meal && swap.length ? { replace: { date: meal.date, mealSlot: meal.id, entryIds: swap } } : {}), ...(copyOf && photo && 'recipeId' in photo ? { photoFrom: copyOf.id } : {}) }
+    let id = recipe?.id ?? made.current
+    let stored = false
     try {
-      if (recipe) await api(`/api/v1/recipes/${recipe.id}`, { method: 'PUT', body })
-      else await api('/api/v1/recipes', { body })
+      if (id)
+        await api(`/api/v1/recipes/${id}`, { method: 'PUT', body }).catch((e) => {
+          // the half saved one was deleted in the meantime: a new one then
+          if (recipe || !(e instanceof ApiError) || e.status !== 404) throw e
+          id = null
+        })
+      id ??= (await api<{ recipe: { id: string } }>('/api/v1/recipes', { body })).recipe.id
+      made.current = id
+      stored = true
+      await savePhoto(id)
       unsaved.done()
       invalidate('/api/v1/recipes')
       if (swap.length) invalidate('/api/v1/diary', '/api/v1/analytics/')
@@ -244,7 +288,12 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
       // its tutorial has one more card, and goes on to the list from there
       if (unsaved.here() && !tourOpen()) router.back()
     } catch (e) {
-      toast(errorText(e, t), true)
+      if (stored) {
+        setSaved('')
+        invalidate('/api/v1/recipes')
+        if (swap.length) invalidate('/api/v1/diary', '/api/v1/analytics/')
+      }
+      toast(stored ? `${t('recipe.photoNotSaved')} ${errorText(e, t)}` : errorText(e, t), true)
       unsaved.failed()
     } finally {
       unsaved.end()
@@ -270,6 +319,7 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
       {recipe && calc && !('error' in calc) && (
         <p className="small muted -mt-2 mb-3 flex flex-wrap items-baseline gap-x-2">{t('recipe.perPortion')} <Macros n={calc.perServing} lead={<b className="font-semibold">{calc.perServing.energy !== undefined ? fmt.energy(calc.perServing.energy) : '?'}</b>} /></p>
       )}
+      {photo && <RecipePhoto className="recipe-photo" photo={'picked' in photo ? photo.picked : photo} alt={t('recipe.photoOf', { name: name.trim() || t('recipe.new') })} />}
       <div className="card">
         <label className="lbl" htmlFor="r-name">{t('recipe.name')}</label>
         <input id="r-name" data-tour="recipe-name" className="field on2 mb-3" value={name} onChange={(e) => setName(e.target.value)} />
@@ -352,6 +402,20 @@ function Editor({ recipe, copyOf = null, meal }: { recipe: RecipeDto | null; cop
       </div>
 
       {/* what a recipe does fine without comes after what it is made of */}
+      <div className="card" role="group" aria-labelledby="r-photo" aria-busy={reading}>
+        <span className="lbl" id="r-photo">{t('recipe.photo')}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="btn tinted sm flex-auto whitespace-nowrap">
+            <Icon name="camera" /> {t('photo.take')}
+            <input type="file" accept="image/*" capture="environment" className="sr-only" disabled={busy || reading} onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = '' }} />
+          </label>
+          <label className="btn tinted sm flex-auto whitespace-nowrap">
+            <Icon name="image" /> {t('photo.choose')}
+            <input type="file" accept="image/*" className="sr-only" disabled={busy || reading} data-testid="recipe-photo-input" onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = '' }} />
+          </label>
+          {photo && <button className="btn danger sm flex-auto whitespace-nowrap" disabled={busy || reading} onClick={() => setPhoto(null)}><Icon name="trash" /> {t('recipe.photoRemove')}</button>}
+        </div>
+      </div>
       <div className="card">
         <label className="lbl" htmlFor="r-cooked">{t('recipe.cookedWeight')}</label>
         <NumberInput id="r-cooked" className="field on2" value={cooked} onChange={setCooked} placeholder={t('common.optional')} />
