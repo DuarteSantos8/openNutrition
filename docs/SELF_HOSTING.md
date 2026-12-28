@@ -115,12 +115,16 @@ makes a backup every night. On Unraid, use the template in `docker/aio/unraid/op
 Inside the container, `opennutrition` does the chores:
 
 ```bash
-docker exec openNutrition opennutrition invite "Name" [days]     # an invite code
+docker exec openNutrition opennutrition invite "Name"            # an invite code, valid 7 days
+docker exec openNutrition opennutrition invite "Name" 30         # the same, valid 30 days (1 to 30)
 docker exec openNutrition opennutrition backup                   # a backup now
-docker exec openNutrition opennutrition restore /config/backups/opennutrition-2026-12-27-0300.dump
+docker exec openNutrition opennutrition restore /config/backups/opennutrition-2026-12-27-030000.dump
 docker exec openNutrition opennutrition seed                     # the bundled data again
 docker exec -it openNutrition opennutrition psql                 # a database shell
 ```
+
+`restore` first loads the backup into a new database and only replaces the current one when that worked,
+so a wrong file changes nothing. It waits for a running backup to finish.
 
 The image stays on one PostgreSQL major version. If a later image moves to a newer one, it says so and
 does not start: move the old `postgres/` folder away and restore your latest backup into the new, empty one.

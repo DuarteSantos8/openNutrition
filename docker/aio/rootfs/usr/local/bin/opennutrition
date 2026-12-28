@@ -3,23 +3,44 @@
 set -euo pipefail
 umask 077
 source /etc/s6-overlay/scripts/env.sh
+LOCK=/run/opennutrition.lock
+# seed, backup and restore never run at the same time; restore waits for the others to finish.
+locked() { exec 9>"$LOCK"; flock 9; }
 run_app() { cd /opt/opennutrition && s6-setuidgid app env DATABASE_URL="$DATABASE_URL" "$@"; }
+as_app() { s6-setuidgid app "$@"; }
 case "${1:-}" in
-  seed)   run_app node seed.mjs ;;
+  seed)   locked; run_app node seed.mjs ;;
   invite) shift; run_app node invite.mjs "$@" ;;
   backup)
-    f=/config/backups/opennutrition-$(date +%F-%H%M).dump
-    s6-setuidgid app pg_dump -h /run/postgresql -Fc -f "$f" opennutrition
+    locked
+    name=opennutrition-$(date +%F-%H%M%S)
+    f=/config/backups/$name.dump; n=1
+    while [ -e "$f" ]; do f=/config/backups/$name-$n.dump; n=$((n+1)); done
+    tmp=/config/backups/.$(basename "$f").partial
+    trap 'rm -f "$tmp"' EXIT
+    as_app pg_dump -Fc -f "$tmp" opennutrition
+    mv "$tmp" "$f"
     find /config/backups -name 'opennutrition-*.dump' -mtime +"${BACKUP_KEEP_DAYS:-14}" -delete
+    find /config/backups -name '.*.partial' -mmin +60 -delete
     echo "backup: $f ($(numfmt --to=iec "$(stat -c %s "$f")")B)" ;;
   restore)
     f=${2:?usage: opennutrition restore /config/backups/<file>.dump}
-    s6-svc -d /run/service/app
-    s6-setuidgid app dropdb -h /run/postgresql --if-exists opennutrition
-    s6-setuidgid app createdb -h /run/postgresql opennutrition
-    s6-setuidgid app pg_restore -h /run/postgresql -d opennutrition --no-owner "$f"
-    s6-svc -u /run/service/app
+    [ -r "$f" ] || { echo "restore: cannot read $f" >&2; exit 1; }
+    pg_restore -l "$f" >/dev/null || { echo "restore: $f is not a pg_dump archive" >&2; exit 1; }
+    locked
+    # Restore into a new database first: the current one is only replaced once that worked,
+    # and the app keeps running until then.
+    as_app dropdb --if-exists opennutrition_restore
+    as_app createdb opennutrition_restore
+    if ! as_app pg_restore -d opennutrition_restore --no-owner --exit-on-error --single-transaction "$f"; then
+      as_app dropdb --if-exists opennutrition_restore
+      echo "restore: $f could not be restored, nothing was changed" >&2; exit 1
+    fi
+    s6-svc -wD -T 60000 -d /run/service/app || true
+    trap 's6-svc -u /run/service/app' EXIT
+    as_app dropdb --force opennutrition
+    as_app psql -d postgres -qc 'ALTER DATABASE opennutrition_restore RENAME TO opennutrition'
     echo "restored $f" ;;
-  psql) shift; exec s6-setuidgid app psql -h /run/postgresql "$@" ;;
+  psql) shift; exec s6-setuidgid app psql "$@" ;;
   *) echo "usage: opennutrition seed | invite [name] [days] | backup | restore <file> | psql" >&2; exit 2 ;;
 esac
