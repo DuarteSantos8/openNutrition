@@ -157,7 +157,7 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
   const patch = usePatchMe()
   const og = useApi<{ linked: boolean }>('/api/v1/integration/opengym')
   const c = user.settings.dayTargets ?? DEFAULT_DAY_TARGETS
-  const set = (next: Partial<typeof c>) => patch({ settings: { dayTargets: { ...c, ...next } } }).then((ok) => ok && invalidate('/api/v1/me/targets', '/api/v1/analytics/'))
+  const set = (next: Partial<typeof c>) => patch({ settings: { dayTargets: { ...c, ...next } } }).then((ok) => { if (ok) void invalidate('/api/v1/me/targets', '/api/v1/analytics/') })
   const targets = useApi<{ perWeek?: number | null }>('/api/v1/me/targets')
   const perWeek = c.source === 'weekdays' ? c.weekdays.length : targets.data?.perWeek ?? (og.data?.linked === false ? c.weekdays.length : user.settings.profile?.trainingDays ?? 3)
   const restLess = restDayLess(c.extraKcal, perWeek, base?.energy)

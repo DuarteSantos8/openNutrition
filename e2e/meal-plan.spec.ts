@@ -99,3 +99,37 @@ test('leaving out planned meals: two in a row, and Undo after the plan was chang
   await page.getByRole('button', { name: 'Undo' }).last().click()
   await expect.poll(stored).toEqual(['p1 0'])
 })
+
+test('a second tap before the diary is back logs a planned meal only once', async ({ page }) => {
+  await page.request.post('/api/v1/auth/register', { data: { email: `plan-tap-${Date.now()}@example.test`, password: 'correct horse battery staple', displayName: 'Tap' } })
+  await page.request.patch('/api/v1/me', { data: { settings: { onboarded: true, gettingStartedDone: true } } })
+  const mealPlan = []
+  for (const [i, name] of ['Oats', 'Eggs'].entries()) {
+    const e = await page.request.post('/api/v1/diary/entries', { data: { date: iso(-9), mealSlot: 'breakfast', custom: { name, nutrients: { energy: 200 } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })
+    const m = await page.request.post('/api/v1/saved-meals', { data: { name, entryIds: [(await e.json()).entry.id] } })
+    mealPlan.push({ id: `p${i}`, mealId: (await m.json()).meal.id, slot: 'breakfast', days: [0, 1, 2, 3, 4, 5, 6] })
+  }
+  await page.request.patch('/api/v1/me', { data: { settings: { mealPlan } } })
+
+  await page.goto('/')
+  const tick = (name: string) => page.getByRole('button', { name: `Eaten: log ${name}` })
+  await expect(tick('Oats')).toBeEnabled()
+  // a slow network: the diary answers only when let go
+  let letGo = () => {}
+  const held = new Promise<void>((done) => (letGo = done))
+  await page.route(`**/api/v1/diary/${iso(0)}`, async (route) => {
+    await held
+    await route.continue()
+  })
+  await tick('Oats').click()
+  await expect(page.getByText('Oats logged')).toBeVisible()
+  await expect(tick('Oats')).toBeDisabled()
+  // logging another meal meanwhile does not free the first one
+  await tick('Eggs').click()
+  await expect(page.getByText('Eggs logged')).toBeVisible()
+  await expect(tick('Oats')).toBeDisabled()
+
+  letGo()
+  await expect(tick('Oats')).toHaveCount(0)
+  await expect(tick('Eggs')).toHaveCount(0)
+})

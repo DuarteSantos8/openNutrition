@@ -234,16 +234,19 @@ export function dropCache() {
   notify()
 }
 
-/** Refetch every mounted path that starts with one of the prefixes; drop the others from the cache. */
-export function invalidate(...prefixes: string[]) {
+/** Refetch every mounted path that starts with one of the prefixes; drop the others from the cache.
+    Resolves once those refetches are back. */
+export async function invalidate(...prefixes: string[]): Promise<void> {
+  const refetches: Promise<void>[] = []
   // food logged, moved or deleted: the fasting card reads the last meal from the diary
   if (prefixes.some((p) => p.startsWith('/api/v1/diary'))) prefixes = [...prefixes, '/api/v1/fasts']
   // a first answer still on its way counts too: it was asked before the change and would show the old state
   for (const key of new Set([...entries.keys(), ...inflight.keys()])) {
     if (!prefixes.some((p) => key.startsWith(p))) continue
-    if (mounted.get(key)) void fetchPath(key, true)
+    if (mounted.get(key)) refetches.push(fetchPath(key, true))
     else entries.delete(key)
   }
+  await Promise.all(refetches)
 }
 
 if (typeof window !== 'undefined') {
