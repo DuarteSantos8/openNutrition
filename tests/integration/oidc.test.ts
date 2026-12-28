@@ -8,6 +8,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { GET as start } from '@/app/api/v1/auth/oidc/start/route'
 import { GET as finish } from '@/app/api/v1/auth/oidc/callback/route'
 import { GET as me } from '@/app/api/v1/me/route'
+import { DELETE as signOutOthers } from '@/app/api/v1/me/sessions/route'
 import { POST as logout } from '@/app/api/v1/auth/logout/route'
 import { POST as add } from '@/app/api/v1/diary/entries/route'
 import { GET as day } from '@/app/api/v1/diary/[date]/route'
@@ -57,7 +58,7 @@ const failed = 'https://food.example/login?oidc=failed'
 const key = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const encode = (data: object) => Buffer.from(JSON.stringify(data)).toString('base64url')
 
-async function authorize(id: string, claims: object = {}, methods = ['S256'], wrongKey = false, metadata: object = {}, cookie?: string) {
+async function authorize(id: string, claims: object = {}, methods = ['S256'], wrongKey = false, metadata: object = {}, cookie?: string, next?: string) {
   configure()
   vi.stubEnv('OIDC_USERS', JSON.stringify({ [issuer]: { subject: id } }))
   resetConfig()
@@ -85,7 +86,8 @@ async function authorize(id: string, claims: object = {}, methods = ['S256'], wr
   })
   vi.stubGlobal('fetch', provider)
   const browser = cookie ?? cookieFrom(await call(config, 'GET', '/api/v1/auth/config'))
-  const response = await call(start, 'GET', '/api/v1/auth/oidc/start', { cookie: browser })
+  const query = next ? '?next=' + encodeURIComponent(next) : ''
+  const response = await call(start, 'GET', '/api/v1/auth/oidc/start' + query, { cookie: browser })
   const target = new URL(response.headers.get('location')!)
   const params = target.searchParams
   const code = params.get('state')!
@@ -93,6 +95,17 @@ async function authorize(id: string, claims: object = {}, methods = ['S256'], wr
   const path = callback + '?state=' + code + '&code=' + code
   return { target, cookie: cookieFrom(response) || browser, startHeaders: response.headers, path, provider }
 }
+
+it.each([
+  ['/settings?tab=account&view=devices', '/settings?tab=account&view=devices'],
+  ['https://other.example/', '/'], ['//other.example/', '/'], ['/\\other.example/', '/'],
+  ['/\t/other.example/', '/'], ['/..//other.example/', '/'],
+])('returns to a safe local destination for %j', async (next, expected) => {
+  const a = await authorize((await signUp()).id, {}, ['S256'], false, {}, undefined, next)
+  expect(a.target.searchParams.has('next')).toBe(false)
+  const result = await complete(a.path + '&next=' + encodeURIComponent('//other.example/'), a.cookie)
+  expect(result.headers.get('location')).toBe(origin + expected)
+})
 
 it('keeps the existing diary and passkey and issues a revocable session only once', async () => {
   configure()
@@ -290,6 +303,32 @@ it('allows just one of two overlapping callbacks in one browser and refuses the 
   await call(logout, 'POST', '/x', { cookie: sessions[0] + '; ' + cookie })
   expect((await complete(a.path, cookie)).headers.get('location')).toBe(failed)
   expect((await call(me, 'GET', '/x', { cookie: sessions[0] })).status).toBe(401)
+})
+
+it('allows a new sign-in after another device revokes the previous session', async () => {
+  const account = await signUp()
+  const a = await authorize(account.id)
+  const cookie = cookieFrom(await complete(a.path, a.cookie))
+  const path = '/api/v1/auth/oidc/start'
+  const browser = a.cookie + '; ' + cookie
+  expect((await call(start, 'GET', path, { cookie: a.cookie })).headers.get('location')).toBe(origin + '/')
+  expect((await call(signOutOthers, 'DELETE', '/api/v1/me/sessions', { cookie: account.cookie })).status).toBe(200)
+  expect((await call(me, 'GET', '/x', { cookie })).status).toBe(401)
+  const retry = await call(start, 'GET', path, { cookie: browser })
+  expect(new URL(retry.headers.get('location')!).origin).toBe(issuer)
+})
+
+it('revokes a delayed callback session when logout is retried after a database failure', async () => {
+  const a = await authorize((await signUp()).id)
+  const response = await complete(a.path, a.cookie)
+  const deletion = vi.spyOn(db.db, 'delete').mockImplementationOnce(() => { throw new Error('Database unavailable') })
+  try {
+    expect((await call(logout, 'POST', '/x', { cookie: a.cookie })).status).toBe(500)
+  } finally {
+    deletion.mockRestore()
+  }
+  expect((await call(logout, 'POST', '/x', { cookie: a.cookie })).status).toBe(200)
+  expect((await call(me, 'GET', '/x', { cookie: cookieFrom(response) })).status).toBe(401)
 })
 
 it.each([0, 301])('revokes a delayed callback session after logout at %i seconds', async delay => {

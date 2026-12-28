@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useT } from '@/i18n/client'
 import { api, ApiError, useApi } from '@/lib/client/api'
 import { passkeyCancelled, passkeysSupported, signInWithPasskey, signUpWithPasskey } from '@/lib/client/passkey'
@@ -11,6 +11,7 @@ import Icon from '@/components/Icon'
 import { browserLocale } from '@/i18n/locales'
 import { openServerPicker, useHasPlugin } from '@/lib/client/native'
 import { IS_LOCAL } from '@/lib/client/local'
+import { returnPath } from '@/lib/returnPath'
 
 export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const locale = useSyncExternalStore(
@@ -50,8 +51,32 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const closed = mode === 'register' && server.data?.registration === 'closed'
   const showPassword = withPassword || !canPasskey
 
-  const next = params.get('next')
-  const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/'
+  const target = returnPath(params.get('next'))
+
+  useEffect(() => {
+    // Returning from the provider can restore the form with its pending state.
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) setBusy(false)
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => window.removeEventListener('pageshow', onPageShow)
+  }, [])
+
+  async function signInWithProvider() {
+    setBusy(true)
+    setError(null)
+    try {
+      // The binding may have expired while the login page was open.
+      await api('/api/v1/auth/config')
+      // The API redirects to an external provider, so use a full navigation.
+      const start = new URL('/api/v1/auth/oidc/start', window.location.origin)
+      start.searchParams.set('next', target)
+      window.location.assign(start.href)
+    } catch (err) {
+      setError(message(err))
+      setBusy(false)
+    }
+  }
 
   async function submitCode(e: React.FormEvent) {
     e.preventDefault()
@@ -140,7 +165,9 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
         </>
       )}
       {mode === 'login' && server.data?.oidc && !inApp && !IS_LOCAL && (
-        <a className="btn tinted mt-4" href="/api/v1/auth/oidc/start">{t('auth.oidcSignIn')}</a>
+        <button type="button" className="btn tinted mt-4" disabled={busy} onClick={signInWithProvider}>
+          {t('auth.oidcSignIn')}
+        </button>
       )}
       <form onSubmit={showPassword ? submit : passkey} noValidate className={mode === 'login' && canPasskey ? 'mt-6' : undefined}>
         {closed && (

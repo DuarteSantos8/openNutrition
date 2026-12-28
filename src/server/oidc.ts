@@ -1,8 +1,9 @@
 import * as oidc from 'openid-client'
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, gt, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb, type Db } from '@/db'
 import { sessions, users } from '@/db/schema'
+import { returnPath } from '@/lib/returnPath'
 import { config } from './config'
 import { clientIp, limit, notFound, route } from './http'
 import { LIMITS } from './ratelimit'
@@ -32,7 +33,7 @@ export const oidcEnabled = () => !!settings()
 
 interface Attempt {
   expires: number
-  flow?: { state: string; provider: oidc.Configuration; nonce: string; verifier: string }
+  flow?: { state: string; provider: oidc.Configuration; nonce: string; verifier: string; next: string }
 }
 
 // Claim synchronously, but keep the entry cancellable through the token exchange.
@@ -62,14 +63,20 @@ export async function createBrowserSession(db: Db, userId: string, req: Request)
 
 export async function cancelOidc(req: Request) {
   const bindings = browserBindings(req)
-  const issued: string[] = []
+  const issued = new Map<string, string>()
   for (const binding of bindings) {
     const id = issuedSessions.get(binding)?.id
-    if (id) issued.push(id)
-    issuedSessions.delete(binding)
+    if (id) issued.set(binding, id)
     attempts.delete(binding)
   }
-  if (issued.length) await (await getDb()).delete(sessions).where(inArray(sessions.id, issued))
+  // Keep the IDs available for a retry if the database is temporarily unreachable.
+  if (issued.size) {
+    const db = await getDb()
+    await db.delete(sessions).where(inArray(sessions.id, [...issued.values()]))
+    for (const [binding, id] of issued) {
+      if (issuedSessions.get(binding)?.id === id) issuedSessions.delete(binding)
+    }
+  }
   return bindings.map(binding => cookie(binding, 0))
 }
 
@@ -98,14 +105,24 @@ export const start = route(async (req) => {
   const now = Date.now()
   for (const [key, entry] of attempts) if (entry.expires <= now) attempts.delete(key)
   for (const [key, session] of issuedSessions) if (session.expiresAt.getTime() <= now) issuedSessions.delete(key)
-  // A start request must never revoke an already issued session.
-  if (bindings.some(key => issuedSessions.has(key))) return redirect(cfg.origin + '/')
   for (const key of bindings) attempts.delete(key)
   if (attempts.size >= 1000) return redirect(failed)
   const attempt: Attempt = { expires: now + ttl * 1000 }
   attempts.set(binding, attempt)
   try {
     if (await signedIn(req)) return redirect(cfg.origin + '/')
+    // A live callback response may still be in transit. Another device can
+    // revoke its session without clearing this browser's binding.
+    const recorded = bindings.filter(key => issuedSessions.has(key))
+    if (recorded.length) {
+      const ids = recorded.map(key => issuedSessions.get(key)!.id)
+      const db = await getDb()
+      const live = await db.select({ id: sessions.id }).from(sessions)
+        .where(and(inArray(sessions.id, ids), gt(sessions.expiresAt, new Date()))).limit(1)
+      if (live.length) return redirect(cfg.origin + '/')
+      if (attempts.get(binding) !== attempt) return redirect(failed)
+      for (const key of recorded) issuedSessions.delete(key)
+    }
     const provider = await oidc.discovery(cfg.issuer, cfg.clientId, {
       id_token_signed_response_alg: 'RS256',
     }, oidc.ClientSecretBasic(cfg.secret), { timeout: 5, execute: [oidc.enableNonRepudiationChecks] })
@@ -120,7 +137,8 @@ export const start = route(async (req) => {
       state, nonce, code_challenge_method: 'S256', code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
     })
     if (attempts.get(binding) !== attempt || attempt.expires <= Date.now()) return redirect(failed)
-    attempt.flow = { state, provider, nonce, verifier }
+    const next = returnPath(new URL(req.url).searchParams.get('next'))
+    attempt.flow = { state, provider, nonce, verifier, next }
     // Keep the binding available for logout until even a last-minute session expires.
     return redirect(target.href, cookie(binding, ttl + config().SESSION_DAYS * 86400))
   } catch {
@@ -174,7 +192,7 @@ export const finish = route(async (req) => {
     }
     // Logout can arrive before the browser receives this response and its session cookie.
     issuedSessions.set(binding, { id: sha256(session.token), expiresAt: session.expiresAt })
-    return redirect(cfg.origin + '/', sessionCookie(session.token, session.expiresAt), setupCookie(!user.settings.onboarded))
+    return redirect(cfg.origin + flow.next, sessionCookie(session.token, session.expiresAt), setupCookie(!user.settings.onboarded))
   } catch {
     return redirect(failed)
   } finally {
