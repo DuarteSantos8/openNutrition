@@ -1,0 +1,16 @@
+#!/command/with-contenv bash
+source /etc/s6-overlay/scripts/env.sh
+health() { curl -fsS -m 5 http://127.0.0.1:3000/api/v1/health >/dev/null 2>&1; }
+if [ "${SEED_ON_FIRST_RUN:-true}" = "true" ] && [ ! -f /config/.seeded ]; then
+  until health; do sleep 3; done
+  echo "[jobs] first run: seeding bundled USDA foods and supplement labels"
+  if opennutrition seed; then touch /config/.seeded; chown app:app /config/.seeded; fi
+fi
+while true; do
+  now=$(date +%s)
+  next=$(date -d "today ${BACKUP_HOUR:-3}:00" +%s)
+  [ "$next" -le "$now" ] && next=$(date -d "tomorrow ${BACKUP_HOUR:-3}:00" +%s)
+  sleep $(( next - now ))
+  [ "${BACKUP_KEEP_DAYS:-14}" = "0" ] && continue
+  opennutrition backup || echo "[jobs] backup FAILED" >&2
+done

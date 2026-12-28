@@ -27,3 +27,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build --target app -t opennutrition:ci .
+      - run: docker build --target aio -t opennutrition-aio:ci .
+      - name: The all-in-one image starts, seeds and makes an invite
+        run: |
+          docker run -d --name aio -p 3000:3000 -e APP_URL=http://localhost:3000 opennutrition-aio:ci
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:3000/api/v1/health && break; sleep 3; done
+          for i in $(seq 1 60); do docker exec aio test -f /config/.seeded && break; sleep 3; done
+          docker exec aio test -f /config/.seeded
+          docker exec aio opennutrition invite "CI" | grep 'Invite code:'
+          docker exec aio opennutrition backup
+      - if: failure()
+        run: docker logs aio

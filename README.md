@@ -222,6 +222,8 @@ docker compose --profile tools run --rm tools npm run db:seed   # bundled USDA f
 
 Open the app and create the first account; it becomes the admin. HTTPS, who gets in, more foods, updates
 and troubleshooting: [Self-hosting](docs/SELF_HOSTING.md). Every setting: [Configuration](docs/CONFIGURATION.md).
+On Unraid, or anywhere one container is easier, the all-in-one image has the database inside:
+[All in one](docs/SELF_HOSTING.md#all-in-one-unraid-and-similar).
 
 ## How it works
 

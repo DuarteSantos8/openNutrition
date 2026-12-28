@@ -87,6 +87,44 @@ services:
 
 Pin a version (`:0.3.0`) instead of `latest` if you want to decide when to update.
 
+## All in one (Unraid and similar)
+
+Some home servers, Unraid among them, expect one container per app. `ghcr.io/duartesantos8/opennutrition-aio`
+is the same app with PostgreSQL 17 in the same container. It needs one folder, `/config`, and no
+`.env` file:
+
+```bash
+docker run -d --name openNutrition -p 3000:3000 -v /path/to/opennutrition:/config \
+  -e APP_URL=https://nutrition.example.com -e REGISTRATION_OPEN=false \
+  --stop-timeout=30 --restart unless-stopped ghcr.io/duartesantos8/opennutrition-aio:latest
+```
+
+On first start it creates the database, loads the bundled foods and supplement labels, and from then on
+makes a backup every night. On Unraid, use the template in `docker/aio/unraid/opennutrition.xml`.
+
+| In `/config` | What |
+|---|---|
+| `postgres/` | The database. |
+| `backups/` | A `pg_dump` every night at `BACKUP_HOUR` (default 3), kept for `BACKUP_KEEP_DAYS` (default 14, 0 turns it off). |
+| `uploads/` | Meal photos, if people keep them. |
+| `imports/` | Put dataset files here for bigger food imports. |
+
+`PUID` and `PGID` (default 1000, 99 and 100 on Unraid) set who owns the files. Everything else works as in
+[CONFIGURATION.md](CONFIGURATION.md).
+
+Inside the container, `opennutrition` does the chores:
+
+```bash
+docker exec openNutrition opennutrition invite "Name" [days]     # an invite code
+docker exec openNutrition opennutrition backup                   # a backup now
+docker exec openNutrition opennutrition restore /config/backups/opennutrition-2026-12-27-0300.dump
+docker exec openNutrition opennutrition seed                     # the bundled data again
+docker exec -it openNutrition opennutrition psql                 # a database shell
+```
+
+The image stays on one PostgreSQL major version. If a later image moves to a newer one, it says so and
+does not start: move the old `postgres/` folder away and restore your latest backup into the new, empty one.
+
 ## Put it behind HTTPS
 
 Any TLS reverse proxy works. With [Caddy](https://caddyserver.com), which fetches the certificate by itself:

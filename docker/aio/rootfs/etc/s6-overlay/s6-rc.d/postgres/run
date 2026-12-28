@@ -1,0 +1,18 @@
+#!/command/with-contenv bash
+# Start Postgres, tell s6 it's ready once it accepts connections (fd 3), then wait on it.
+source /etc/s6-overlay/scripts/env.sh
+s6-setuidgid app postgres -D "$PGDATA" &
+pid=$!
+trap 'kill -INT $pid; wait $pid' TERM INT
+# readiness from postmaster.pid (what pg_ctl -w checks), so no connection attempts get logged
+ready() { [ "$(sed -n 1p "$PGDATA/postmaster.pid" 2>/dev/null)" = "$pid" ] &&
+          [ "$(sed -n 8p "$PGDATA/postmaster.pid" 2>/dev/null | tr -d ' ')" = ready ]; }
+until ready; do
+  kill -0 $pid 2>/dev/null || exit 1
+  sleep 0.5
+done
+if [ -f /config/.needs-createdb ]; then
+  s6-setuidgid app createdb -h /run/postgresql opennutrition && rm -f /config/.needs-createdb
+fi
+echo >&3; exec 3>&-
+wait $pid

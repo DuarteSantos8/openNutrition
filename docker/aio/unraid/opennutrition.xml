@@ -1,0 +1,47 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>openNutrition</Name>
+  <Repository>ghcr.io/duartesantos8/opennutrition-aio:latest</Repository>
+  <Registry>https://github.com/DuarteSantos8/openNutrition/pkgs/container/opennutrition-aio</Registry>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/DuarteSantos8/openNutrition/issues</Support>
+  <Project>https://opennutrition.ch</Project>
+  <Overview>openNutrition is an open-source food, supplement and body-weight tracker, the sister app of openGym. This is the all-in-one image: the app and PostgreSQL 17 in one container. It loads the bundled USDA foods and NIH supplement labels on first start and makes a backup every night into /config/backups.&#xD;
+&#xD;
+Set APP_URL to the exact https address people will open before anyone creates an account: passkeys and secure cookies are tied to it. The first account becomes the admin.&#xD;
+&#xD;
+Invite code: docker exec openNutrition opennutrition invite "Name"&#xD;
+Backup now: docker exec openNutrition opennutrition backup</Overview>
+  <Category>Productivity: Tools:</Category>
+  <WebUI>http://[IP]:[PORT:3000]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/DuarteSantos8/openNutrition/main/docker/aio/unraid/opennutrition.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/DuarteSantos8/openNutrition/main/public/icons/icon-512.png</Icon>
+  <ExtraParams>--stop-timeout=30</ExtraParams>
+  <PostArgs/>
+  <DonateText>Support openNutrition</DonateText>
+  <DonateLink>https://ko-fi.com/opengym</DonateLink>
+  <Requires>An https address through a reverse proxy (Nginx Proxy Manager, SWAG, a Cloudflare Tunnel) if phones connect from outside your home, or for the barcode camera and push reminders in the browser.</Requires>
+  <Config Name="WebUI port" Target="3000" Default="3000" Mode="tcp" Description="The port the web app and the phone apps connect to." Type="Port" Display="always" Required="true" Mask="false">3000</Config>
+  <Config Name="AppData" Target="/config" Default="/mnt/user/appdata/opennutrition" Mode="rw" Description="Database, uploads, backups and imports." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/opennutrition</Config>
+  <Config Name="APP_URL" Target="APP_URL" Default="" Mode="" Description="The exact address people open, for example https://nutrition.example.com. Decide before anyone creates an account." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="REGISTRATION_OPEN" Target="REGISTRATION_OPEN" Default="false|true" Mode="" Description="false: invite only, use this when the server is reachable from the internet. The first account is always allowed." Type="Variable" Display="always" Required="false" Mask="false">false</Config>
+  <Config Name="TRUST_PROXY" Target="TRUST_PROXY" Default="true|false" Mode="" Description="true behind a reverse proxy or Cloudflare, so rate limits see each person's own address." Type="Variable" Display="always" Required="false" Mask="false">true</Config>
+  <Config Name="OFF_USER_AGENT" Target="OFF_USER_AGENT" Default="" Mode="" Description="Open Food Facts asks every app to identify itself. Put a contact here, for example openNutrition (self-hosted; you@example.com)." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="OPENGYM_URL" Target="OPENGYM_URL" Default="" Mode="" Description="Your openGym server, to show strength next to the diet. Empty: guessed as gym.(your domain)." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="TZ" Target="TZ" Default="Etc/UTC" Mode="" Description="Time zone, for the nightly backup and the logs." Type="Variable" Display="advanced" Required="false" Mask="false">Etc/UTC</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User the files in AppData belong to." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group the files in AppData belong to." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="BACKUP_HOUR" Target="BACKUP_HOUR" Default="3" Mode="" Description="Hour (0 to 23) of the nightly backup into /config/backups." Type="Variable" Display="advanced" Required="false" Mask="false">3</Config>
+  <Config Name="BACKUP_KEEP_DAYS" Target="BACKUP_KEEP_DAYS" Default="14" Mode="" Description="Days of backups to keep. 0 turns the nightly backup off." Type="Variable" Display="advanced" Required="false" Mask="false">14</Config>
+  <Config Name="LOGIN_REQUIRED" Target="LOGIN_REQUIRED" Default="true|false" Mode="" Description="false: no sign-in at all. Only for a server that nothing but you can reach." Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
+  <Config Name="AI_PROVIDER" Target="AI_PROVIDER" Default="none|ollama|openai-compatible" Mode="" Description="AI meal photos: Ollama, or any OpenAI-compatible endpoint that reads images." Type="Variable" Display="advanced" Required="false" Mask="false">none</Config>
+  <Config Name="OLLAMA_BASE_URL" Target="OLLAMA_BASE_URL" Default="" Mode="" Description="For example http://192.168.1.10:11434" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="OLLAMA_MODEL" Target="OLLAMA_MODEL" Default="gemma3:4b" Mode="" Description="Any Ollama vision model." Type="Variable" Display="advanced" Required="false" Mask="false">gemma3:4b</Config>
+  <Config Name="OPENAI_COMPAT_BASE_URL" Target="OPENAI_COMPAT_BASE_URL" Default="" Mode="" Description="An OpenAI-compatible endpoint that accepts images (llama.cpp, vLLM, LM Studio)." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="OPENAI_COMPAT_MODEL" Target="OPENAI_COMPAT_MODEL" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="OPENAI_COMPAT_API_KEY" Target="OPENAI_COMPAT_API_KEY" Default="" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="PRIVACY_OPERATOR" Target="PRIVACY_OPERATOR" Default="" Mode="" Description="Who runs this server, shown on /privacy." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="PRIVACY_CONTACT" Target="PRIVACY_CONTACT" Default="" Mode="" Description="Contact shown on /privacy." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+</Container>

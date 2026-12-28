@@ -1,0 +1,25 @@
+#!/command/with-contenv bash
+# docker exec -it openNutrition opennutrition <seed|invite [name] [days]|backup|restore <file>|psql>
+set -euo pipefail
+umask 077
+source /etc/s6-overlay/scripts/env.sh
+run_app() { cd /opt/opennutrition && s6-setuidgid app env DATABASE_URL="$DATABASE_URL" "$@"; }
+case "${1:-}" in
+  seed)   run_app node seed.mjs ;;
+  invite) shift; run_app node invite.mjs "$@" ;;
+  backup)
+    f=/config/backups/opennutrition-$(date +%F-%H%M).dump
+    s6-setuidgid app pg_dump -h /run/postgresql -Fc -f "$f" opennutrition
+    find /config/backups -name 'opennutrition-*.dump' -mtime +"${BACKUP_KEEP_DAYS:-14}" -delete
+    echo "backup: $f ($(numfmt --to=iec "$(stat -c %s "$f")")B)" ;;
+  restore)
+    f=${2:?usage: opennutrition restore /config/backups/<file>.dump}
+    s6-svc -d /run/service/app
+    s6-setuidgid app dropdb -h /run/postgresql --if-exists opennutrition
+    s6-setuidgid app createdb -h /run/postgresql opennutrition
+    s6-setuidgid app pg_restore -h /run/postgresql -d opennutrition --no-owner "$f"
+    s6-svc -u /run/service/app
+    echo "restored $f" ;;
+  psql) shift; exec s6-setuidgid app psql -h /run/postgresql "$@" ;;
+  *) echo "usage: opennutrition seed | invite [name] [days] | backup | restore <file> | psql" >&2; exit 2 ;;
+esac
