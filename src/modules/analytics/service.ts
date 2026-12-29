@@ -7,6 +7,7 @@ import { findPatterns } from '@/lib/patterns'
 import { z } from 'zod'
 import type { Db } from '@/db'
 import { bodyMeasurements, bodyWeights, diaryEntries, foods, supplementIntakes, userSupplements } from '@/db/schema'
+import { historyTotals } from '@/lib/historyTotals'
 import { sumNutrients } from '@/lib/nutrients/calc'
 import { NUTRIENT_BY_CODE, type NutrientCode, type NutrientMap } from '@/lib/nutrients/registry'
 import { HttpError, notFound } from '@/server/http'
@@ -45,15 +46,6 @@ export function isoWeek(date: string): string {
 function pick(n: NutrientMap): NutrientMap {
   const out: NutrientMap = {}
   for (const c of TRACKED) if (n[c] !== undefined) out[c] = n[c]
-  return out
-}
-
-function combine(food: NutrientMap, supplements: NutrientMap): NutrientMap {
-  const out = { ...food }
-  for (const [code, value] of Object.entries(supplements)) {
-    const c = code as NutrientCode
-    out[c] = (out[c] ?? 0) + value
-  }
   return out
 }
 
@@ -133,7 +125,7 @@ export async function history(db: Db, user: User, from: string, to: string) {
       water: Math.round(list.reduce((a, e) => a + waterMl(e), 0)),
       food,
       supplements,
-      combined: combine(food, supplements),
+      combined: historyTotals({ food, supplements }),
       partial,
       incomplete: list.length > 0 && (t.totals.energy === undefined || partial.includes('energy')),
       estimatedShare: list.length ? list.filter((e) => e.estimated).length / list.length : 0,

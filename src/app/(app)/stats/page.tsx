@@ -20,20 +20,18 @@ import { api, invalidate, useApi } from '@/lib/client/api'
 import { addDays, localISO, relDay } from '@/lib/client/format'
 import { ringColor, userRings, type RingMetric, type RingValues } from '@/lib/client/rings'
 import type { User } from '@/lib/client/types'
+import { historyTotals, type HistoryTotals } from '@/lib/historyTotals'
 import { lbToKg } from '@/lib/nutrients/units'
 import type { NutrientCode, NutrientMap } from '@/lib/nutrients/registry'
 import type { MessageKey } from '@/i18n'
 import { intlLocale } from '@/i18n/locales'
 import { STATS_RANGED, statsVisible, type StatsCard } from '@/lib/statsLayout'
 
-interface DayRow {
+interface DayRow extends HistoryTotals {
   date: string
   logged: boolean
   entries: number
   meals: number
-  food: NutrientMap
-  supplements: NutrientMap
-  combined: NutrientMap
   partial: string[]
   incomplete: boolean
   targets: Record<string, number> | null
@@ -87,8 +85,9 @@ export default function StatsPage() {
 
   // today is not over yet: it would show as a dip at the end of every curve and pull averages down
   // (a brand-new account with only today keeps it, so the charts are not empty)
-  const before = (data?.days ?? []).filter((d) => d.date < to)
-  const past = before.some((d) => d.logged) ? before : (data?.days ?? [])
+  const days = useMemo(() => (data?.days ?? []).map((d) => ({ ...d, combined: historyTotals(d) })), [data])
+  const before = days.filter((d) => d.date < to)
+  const past = before.some((d) => d.logged) ? before : days
   const logged = past.filter((d) => d.logged)
   const energyDays = logged.filter((d) => d.combined.energy !== undefined)
   const avgEnergy = energyDays.length ? energyDays.reduce((a, d) => a + d.combined.energy!, 0) / energyDays.length : null
@@ -97,7 +96,7 @@ export default function StatsPage() {
   const lastTargets = [...(data?.days ?? [])].reverse().find((d) => d.targets)?.targets ?? null
 
   // ...but on the calorie chart today does show, as a dashed "so far" tail instead of a cliff
-  const todaySoFar = past === before ? (data?.days ?? []).find((d) => d.date === to && d.logged && d.combined.energy !== undefined) : undefined
+  const todaySoFar = past === before ? days.find((d) => d.date === to && d.logged && d.combined.energy !== undefined) : undefined
   const calPts: ChartPoint[] = [...energyDays, ...(todaySoFar ? [todaySoFar] : [])].map((d) => ({
     t: ms(d.date),
     y: fmt.energyValue(d.combined.energy!),

@@ -183,6 +183,10 @@ describe('supplements in daily totals', () => {
     const d = await call(day, 'GET', '/x', { cookie: bob.cookie, params: { date: '2026-10-07' } })
     expect(d.json.totals.combined.totals.protein).toBeUndefined()
     expect(d.json.supplementIntakes).toHaveLength(1)
+    const result = await call(historyRoute, 'GET', '/x?from=2026-10-07&to=2026-10-07', { cookie: bob.cookie })
+    expect(result.json.days[0].supplements).toEqual({})
+    expect(result.json.days[0].combined).toEqual({})
+    expect(result.json.weeks[0].loggedDays).toBe(0)
   })
   it('warns when the same product is logged as food and as a supplement', async () => {
     const whey = await call(getSupp, 'GET', '/x', { cookie: bob.cookie, params: { id: wheyId } })
