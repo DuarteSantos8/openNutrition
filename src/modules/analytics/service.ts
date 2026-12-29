@@ -48,6 +48,15 @@ function pick(n: NutrientMap): NutrientMap {
   return out
 }
 
+function combine(food: NutrientMap, supplements: NutrientMap): NutrientMap {
+  const out = { ...food }
+  for (const [code, value] of Object.entries(supplements)) {
+    const c = code as NutrientCode
+    out[c] = (out[c] ?? 0) + value
+  }
+  return out
+}
+
 export interface DayRow {
   date: string
   logged: boolean
@@ -55,6 +64,8 @@ export interface DayRow {
   meals: number
   food: NutrientMap
   supplements: NutrientMap
+  /** food plus supplement intakes that count toward the day's totals */
+  combined: NutrientMap
   /** nutrients whose total is a lower bound because some entries lacked them */
   partial: NutrientCode[]
   incomplete: boolean
@@ -75,7 +86,7 @@ function averages(days: DayRow[], key: (d: DayRow) => string) {
     const logged = list.filter((d) => d.logged)
     const avg: NutrientMap = {}
     for (const c of TRACKED) {
-      const vals = logged.map((d) => d.food[c]).filter((v): v is number => v !== undefined)
+      const vals = logged.map((d) => d.combined[c]).filter((v): v is number => v !== undefined)
       if (vals.length) avg[c] = vals.reduce((a, b) => a + b, 0) / vals.length
     }
     return { period, days: list.length, loggedDays: logged.length, incompleteDays: logged.filter((d) => d.incomplete).length, average: avg }
@@ -111,6 +122,8 @@ export async function history(db: Db, user: User, from: string, to: string) {
     const list = entriesBy.get(date) ?? []
     const t = sumNutrients(list.map((e) => ({ nutrients: e.nutrients, flags: e.flags })))
     const supp = sumNutrients((intakesBy.get(date) ?? []).filter((i) => i.countsTowardTotals).map((i) => ({ nutrients: i.nutrients })))
+    const food = pick(t.totals)
+    const supplements = pick(supp.totals)
     const partial = (Object.keys(t.flags) as NutrientCode[]).filter((c) => t.flags[c] === 'partial' && TRACKED.includes(c))
     return {
       date,
@@ -118,8 +131,9 @@ export async function history(db: Db, user: User, from: string, to: string) {
       entries: list.length,
       meals: new Set(list.filter((e) => e.mealSlot !== DRINKS_SLOT).map((e) => e.mealSlot)).size,
       water: Math.round(list.reduce((a, e) => a + waterMl(e), 0)),
-      food: pick(t.totals),
-      supplements: pick(supp.totals),
+      food,
+      supplements,
+      combined: combine(food, supplements),
       partial,
       incomplete: list.length > 0 && (t.totals.energy === undefined || partial.includes('energy')),
       estimatedShare: list.length ? list.filter((e) => e.estimated).length / list.length : 0,

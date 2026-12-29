@@ -1129,8 +1129,8 @@ function DayKindChip({ date, day }: { date: string; day: DayKind }) {
 function WeekPill({ today }: { today: string }) {
   const { t, fmt } = useApp()
   const from = mondayOf(today)
-  const r = useApi<{ days: { date: string; logged: boolean; incomplete: boolean; food: { energy?: number }; targets: { energy?: number } | null }[] }>(from < addDays(today, -1) ? `/api/v1/analytics/history?from=${from}&to=${addDays(today, -1)}` : null)
-  const b = r.data ? weekBalance(r.data.days.map((d) => ({ date: d.date, logged: d.logged, incomplete: d.incomplete, energy: d.food.energy, target: d.targets?.energy ?? null })), today) : null
+  const r = useApi<{ days: { date: string; logged: boolean; incomplete: boolean; combined: { energy?: number }; targets: { energy?: number } | null }[] }>(from < addDays(today, -1) ? `/api/v1/analytics/history?from=${from}&to=${addDays(today, -1)}` : null)
+  const b = r.data ? weekBalance(r.data.days.map((d) => ({ date: d.date, logged: d.logged, incomplete: d.incomplete, energy: d.combined.energy, target: d.targets?.energy ?? null })), today) : null
   if (!b) return null
   const v = `${fmt.energyNum(Math.abs(b.kcal))} ${fmt.energyUnit}`
   return (
