@@ -11,6 +11,7 @@ import { PATCH as patchStack } from '@/app/api/v1/stack/[id]/route'
 import { GET as intakes, POST as logIntake } from '@/app/api/v1/intakes/route'
 import { DELETE as delIntake } from '@/app/api/v1/intakes/[id]/route'
 import { GET as ringsRoute } from '@/app/api/v1/analytics/rings/route'
+import { GET as historyRoute } from '@/app/api/v1/analytics/history/route'
 import { GET as day } from '@/app/api/v1/diary/[date]/route'
 import { POST as addEntry } from '@/app/api/v1/diary/entries/route'
 import { normalizeDsldLabel } from '@/modules/sources/dsld'
@@ -164,18 +165,28 @@ describe('stack, schedule and intake history', () => {
 
 describe('supplements in daily totals', () => {
   it('adds supplement nutrients to the combined total, not to food totals', async () => {
+    await call(addEntry, 'POST', '/x', { cookie: bob.cookie, body: { date: D, mealSlot: 'lunch', custom: { name: 'Lunch', nutrients: { energy: 100 } }, amount: 1, unit: 'serving', sourceKind: 'custom' } })
     await call(logIntake, 'POST', '/x', { cookie: bob.cookie, body: { supplementId: wheyId, servings: 1, date: D } })
     const d = await call(day, 'GET', '/x', { cookie: bob.cookie, params: { date: D } })
     expect(d.json.totals.food.totals.protein).toBeUndefined()
+    expect(d.json.totals.food.totals.energy).toBe(100)
     expect(d.json.totals.supplements.totals.protein).toBe(20)
     expect(d.json.totals.combined.totals.protein).toBe(20)
-    expect(d.json.totals.combined.totals.energy).toBe(90)
+    expect(d.json.totals.combined.totals.energy).toBe(190)
+    const h = await call(historyRoute, 'GET', `/x?from=${D}&to=${D}`, { cookie: bob.cookie })
+    expect(h.json.days[0].food.energy).toBe(100)
+    expect(h.json.days[0].combined.energy).toBe(190)
+    expect(h.json.weeks[0].average.energy).toBe(190)
   })
   it('an intake marked as not counting stays out of the totals', async () => {
     await call(logIntake, 'POST', '/x', { cookie: bob.cookie, body: { supplementId: wheyId, servings: 1, date: '2026-10-07', countsTowardTotals: false } })
     const d = await call(day, 'GET', '/x', { cookie: bob.cookie, params: { date: '2026-10-07' } })
     expect(d.json.totals.combined.totals.protein).toBeUndefined()
     expect(d.json.supplementIntakes).toHaveLength(1)
+    const result = await call(historyRoute, 'GET', '/x?from=2026-10-07&to=2026-10-07', { cookie: bob.cookie })
+    expect(result.json.days[0].supplements).toEqual({})
+    expect(result.json.days[0].combined).toEqual({})
+    expect(result.json.weeks[0].loggedDays).toBe(0)
   })
   it('warns when the same product is logged as food and as a supplement', async () => {
     const whey = await call(getSupp, 'GET', '/x', { cookie: bob.cookie, params: { id: wheyId } })

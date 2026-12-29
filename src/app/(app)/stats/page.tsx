@@ -20,19 +20,18 @@ import { api, invalidate, useApi } from '@/lib/client/api'
 import { addDays, localISO, relDay } from '@/lib/client/format'
 import { ringColor, userRings, type RingMetric, type RingValues } from '@/lib/client/rings'
 import type { User } from '@/lib/client/types'
+import { historyTotals, type HistoryTotals } from '@/lib/historyTotals'
 import { lbToKg } from '@/lib/nutrients/units'
 import type { NutrientCode, NutrientMap } from '@/lib/nutrients/registry'
 import type { MessageKey } from '@/i18n'
 import { intlLocale } from '@/i18n/locales'
 import { STATS_RANGED, statsVisible, type StatsCard } from '@/lib/statsLayout'
 
-interface DayRow {
+interface DayRow extends HistoryTotals {
   date: string
   logged: boolean
   entries: number
   meals: number
-  food: NutrientMap
-  supplements: NutrientMap
   partial: string[]
   incomplete: boolean
   targets: Record<string, number> | null
@@ -86,20 +85,21 @@ export default function StatsPage() {
 
   // today is not over yet: it would show as a dip at the end of every curve and pull averages down
   // (a brand-new account with only today keeps it, so the charts are not empty)
-  const before = (data?.days ?? []).filter((d) => d.date < to)
-  const past = before.some((d) => d.logged) ? before : (data?.days ?? [])
+  const days = useMemo(() => (data?.days ?? []).map((d) => ({ ...d, combined: historyTotals(d) })), [data])
+  const before = days.filter((d) => d.date < to)
+  const past = before.some((d) => d.logged) ? before : days
   const logged = past.filter((d) => d.logged)
-  const energyDays = logged.filter((d) => d.food.energy !== undefined)
-  const avgEnergy = energyDays.length ? energyDays.reduce((a, d) => a + d.food.energy!, 0) / energyDays.length : null
+  const energyDays = logged.filter((d) => d.combined.energy !== undefined)
+  const avgEnergy = energyDays.length ? energyDays.reduce((a, d) => a + d.combined.energy!, 0) / energyDays.length : null
   const weights = data?.bodyWeights ?? []
   const wDelta = weights.length > 1 ? weights[weights.length - 1].weightKg - weights[0].weightKg : null
   const lastTargets = [...(data?.days ?? [])].reverse().find((d) => d.targets)?.targets ?? null
 
   // ...but on the calorie chart today does show, as a dashed "so far" tail instead of a cliff
-  const todaySoFar = past === before ? (data?.days ?? []).find((d) => d.date === to && d.logged && d.food.energy !== undefined) : undefined
+  const todaySoFar = past === before ? days.find((d) => d.date === to && d.logged && d.combined.energy !== undefined) : undefined
   const calPts: ChartPoint[] = [...energyDays, ...(todaySoFar ? [todaySoFar] : [])].map((d) => ({
     t: ms(d.date),
-    y: fmt.energyValue(d.food.energy!),
+    y: fmt.energyValue(d.combined.energy!),
     d: d.date,
     open: d === todaySoFar,
     note: d === todaySoFar ? t('insights.soFar') : d.incomplete ? t('insights.incomplete') : undefined,
@@ -108,11 +108,11 @@ export default function StatsPage() {
     t: ms(d.date),
     y: 0,
     d: d.date,
-    note: (['protein', 'carbohydrate', 'fat'] as const).map((c) => `${t(`nutrient.${c}` as MessageKey).slice(0, 1)} ${d.food[c] !== undefined ? fmt.num(d.food[c]!, 0) : '?'}`).join(' · ') + ' g',
+    note: (['protein', 'carbohydrate', 'fat'] as const).map((c) => `${t(`nutrient.${c}` as MessageKey).slice(0, 1)} ${d.combined[c] !== undefined ? fmt.num(d.combined[c]!, 0) : '?'}`).join(' · ') + ' g',
   }))
   const macroSeries = (['protein', 'carbohydrate', 'fat'] as const).map((c) => ({
     color: colorOf(c),
-    points: logged.filter((d) => d.food[c] !== undefined).map((d) => ({ t: ms(d.date), y: d.food[c]!, d: d.date })),
+    points: logged.filter((d) => d.combined[c] !== undefined).map((d) => ({ t: ms(d.date), y: d.combined[c]!, d: d.date })),
   }))
   const microPts: ChartPoint[] = past.flatMap((d) => {
     const f = d.food[micro]
@@ -208,7 +208,7 @@ export default function StatsPage() {
                 summary={t('insights.table')}
                 caption={t('insights.calories')}
                 columns={[t('common.date'), fmt.energyUnit, t('insights.target')]}
-                rows={logged.map((d) => [fmt.date(d.date), (d.food.energy !== undefined ? fmt.energyNum(d.food.energy) : '?') + (d.incomplete ? ` (${t('insights.incomplete')})` : ''), d.targets?.energy ? fmt.energyNum(d.targets.energy) : '–'])}
+                rows={logged.map((d) => [fmt.date(d.date), (d.combined.energy !== undefined ? fmt.energyNum(d.combined.energy) : '?') + (d.incomplete ? ` (${t('insights.incomplete')})` : ''), d.targets?.energy ? fmt.energyNum(d.targets.energy) : '–'])}
               />
             </section>
           ),
@@ -225,7 +225,7 @@ export default function StatsPage() {
                 summary={t('insights.table')}
                 caption={t('insights.macros')}
                 columns={[t('common.date'), t('nutrient.protein'), t('nutrient.carbohydrate'), t('nutrient.fat')]}
-                rows={logged.map((d) => [fmt.date(d.date), ...(['protein', 'carbohydrate', 'fat'] as const).map((c) => (d.food[c] !== undefined ? fmt.num(d.food[c]!, 0) : '?'))])}
+                rows={logged.map((d) => [fmt.date(d.date), ...(['protein', 'carbohydrate', 'fat'] as const).map((c) => (d.combined[c] !== undefined ? fmt.num(d.combined[c]!, 0) : '?'))])}
               />
             </section>
           ),
