@@ -20,27 +20,30 @@ test('dismisses the provider failure when choosing a device code', async ({ page
   await expect(page.getByRole('alert').getByText(failed)).toHaveCount(0)
 })
 
-test('can retry a provider sign-in after the browser stops navigation', async ({ page, context }) => {
-  await page.route('**/api/v1/auth/config', route => route.fulfill({
-    json: { login: true, registration: 'open', first: false, oidc: true },
-  }))
-  await page.route('**/api/v1/auth/oidc/start?**', () => {
-    // Leave the first document request pending until Chromium stops the load.
-  }, { times: 1 })
-  await page.goto('/login?oidc=failed')
-  await expect(page.getByRole('alert').getByText(failed)).toBeVisible()
-  const provider = page.getByRole('button', { name: 'Sign in with your identity provider' })
-  const start = page.waitForRequest(request => new URL(request.url()).pathname === '/api/v1/auth/oidc/start')
-  await provider.click({ noWaitAfter: true })
-  await start
-  const browser = await context.newCDPSession(page)
-  await browser.send('Page.stopLoading')
-  await expect(provider).toBeEnabled()
-  await expect(page.getByRole('alert').getByText(failed)).toHaveCount(0)
-  await page.route('**/api/v1/auth/oidc/start?**', route => route.fulfill({ contentType: 'text/html', body: '<h1>Identity provider</h1>' }))
-  await provider.click()
-  await expect(page.getByRole('heading', { name: 'Identity provider' })).toBeVisible()
-})
+for (const fallback of [false, true]) {
+  test(`can retry a provider sign-in after the browser stops navigation (fallback: ${fallback})`, async ({ page, context }) => {
+    if (fallback) await page.addInitScript(() => Object.defineProperty(window, 'navigation', { value: undefined }))
+    await page.route('**/api/v1/auth/config', route => route.fulfill({
+      json: { login: true, registration: 'open', first: false, oidc: true },
+    }))
+    await page.route('**/api/v1/auth/oidc/start?**', () => {
+      // Leave the first document request pending until Chromium stops the load.
+    }, { times: 1 })
+    await page.goto('/login?oidc=failed')
+    await expect(page.getByRole('alert').getByText(failed)).toBeVisible()
+    const provider = page.getByRole('button', { name: 'Sign in with your identity provider' })
+    const start = page.waitForRequest(request => new URL(request.url()).pathname === '/api/v1/auth/oidc/start')
+    await provider.click({ noWaitAfter: true })
+    await start
+    const browser = await context.newCDPSession(page)
+    await browser.send('Page.stopLoading')
+    await expect(provider).toBeEnabled()
+    await expect(page.getByRole('alert').getByText(failed)).toHaveCount(0)
+    await page.route('**/api/v1/auth/oidc/start?**', route => route.fulfill({ contentType: 'text/html', body: '<h1>Identity provider</h1>' }))
+    await provider.click()
+    await expect(page.getByRole('heading', { name: 'Identity provider' })).toBeVisible()
+  })
+}
 
 test('settings clears cached account data and can retry a partial logout', async ({ page }) => {
   const account = await page.request.post('/api/v1/auth/register', {

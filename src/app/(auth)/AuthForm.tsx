@@ -88,6 +88,8 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
         setError(t(err instanceof ApiError && err.offline ? 'common.offline' : 'auth.oidcFailed'))
       }
+    } finally {
+      // location.assign has no promise to reject if the user stops the load.
       setBusy(false)
     }
   }
