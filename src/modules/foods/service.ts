@@ -548,6 +548,8 @@ export async function contributeFood(db: Db, user: User, input: z.infer<typeof c
 }
 
 async function ownFood(db: Db, user: User, id: string) {
+  // Route parameters are untrusted; reject non-UUID ids before PostgreSQL casts them.
+  if (!z.uuid().safeParse(id).success) throw notFound('food')
   const [f] = await db.select().from(foods).where(and(eq(foods.id, id), eq(foods.source, 'user'))).limit(1)
   if (!f || (f.createdBy !== user.id && user.role !== 'admin')) throw new HttpError(404, 'not_found', 'No food of yours with this id')
   return f

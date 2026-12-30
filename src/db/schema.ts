@@ -44,6 +44,8 @@ export interface UserSettings {
   /** The user has read which provider receives their meal photos. */
   aiPhotoConsent: boolean
   showMicronutrients: string[]
+  /** Optional navigation profile; absent or disabled preserves the classic app. */
+  interfaceProfile?: { enabled: boolean; dashboard: 'original' | 'v2'; weekly: 'strategy' | 'checkin' }
   /** the setup survey was finished or skipped */
   onboarded?: boolean
   /** IANA time zone of the user's device, for reminders at local times */
@@ -54,6 +56,8 @@ export interface UserSettings {
   supplementReminders?: boolean
   /** more food on training days, less on rest days, same weekly total */
   dayTargets?: import('@/lib/dayTargets').DayTargetsConf
+  /** Separate manually entered training-day and rest-day calorie/macronutrient targets. */
+  manualDayTargets?: { training: { energy: number; protein: number; carbohydrate: number; fat: number; fibre: number }; rest: { energy: number; protein: number; carbohydrate: number; fat: number; fibre: number } }
   /** single days swapped by hand to training or rest, over the schedule (#91) */
   daySwaps?: import('@/lib/dayTargets').DaySwaps
   /** intermittent fasting: the goal, the running fast and the last few */
@@ -76,8 +80,8 @@ export interface UserSettings {
   today?: { order: string[]; hidden: string[] } | null
   /** Today's overview card (lib/overviewLayout.ts): extra tiles and the "More nutrients" list; absent or null = the default */
   overview?: { tiles: string[]; more?: string[]; compact?: false } | null
-  /** Stats cards (lib/statsLayout.ts), like today */
-  stats?: { order: string[]; hidden: string[] } | null
+  /** Stats cards and body-weight chart options (lib/statsLayout.ts), like today */
+  stats?: { order: string[]; hidden: string[]; showScaleWeight?: boolean; showWaist?: boolean } | null
   /** Open Food Facts country (ISO code) a search can stay in */
   offCountry?: string | null
   /** saved meals on certain weekdays (lib/mealPlan.ts) */

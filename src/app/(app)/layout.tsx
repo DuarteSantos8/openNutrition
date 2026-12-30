@@ -1,3 +1,4 @@
+import './log/foodlog.css'
 import { Suspense } from 'react'
 import { AppProvider } from '@/components/AppProvider'
 import { TabBar } from '@/components/TabBar'

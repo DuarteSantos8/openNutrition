@@ -62,7 +62,7 @@ export const TOUR: TourStep[] = [
   { id: 'search', route: '/add', anchor: ['add-search', 'add-actions'] },
   { id: 'tabs', route: '/add', anchor: 'add-tabs' },
   { id: 'supps', route: '/supplements', anchor: 'tab-supps' },
-  { id: 'stats', route: '/stats', anchor: 'tab-stats' },
+  { id: 'stats', route: '/stats', anchor: 'tab-dashboard' },
   { id: 'look', route: '/settings/look', anchor: 'look-today' },
   { id: 'done', route: null, anchor: null },
 ]

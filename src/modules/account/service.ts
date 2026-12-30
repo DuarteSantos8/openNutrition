@@ -174,6 +174,8 @@ export const updateMeSchema = z.object({
       photoRetentionDays: z.number().int().min(0).max(365).optional(),
       aiPhotoConsent: z.boolean().optional(),
       showMicronutrients: z.array(z.string().max(40)).max(20).optional(),
+      /** Optional navigation profile; absent or disabled preserves the classic app. */
+      interfaceProfile: z.object({ enabled: z.boolean(), dashboard: z.enum(['original', 'v2']), weekly: z.enum(['strategy', 'checkin']) }).optional(),
       onboarded: z.boolean().optional(),
       timezone: z.string().max(60).optional(),
       waterReminders: z
@@ -191,7 +193,8 @@ export const updateMeSchema = z.object({
       proteinNudge: z.object({ enabled: z.boolean(), time: z.string().regex(/^\d{2}:\d{2}$/) }).optional(),
       weighInReminder: z.object({ enabled: z.boolean(), time: z.string().regex(/^\d{2}:\d{2}$/) }).optional(),
       fasting: z.object({ enabled: z.boolean(), goalHours: z.number().min(8).max(72), startedAt: z.iso.datetime().nullable(), past: z.array(z.object({ start: z.iso.datetime(), end: z.iso.datetime() })).max(14) }).optional(),
-      dayTargets: z.object({ enabled: z.boolean(), source: z.enum(['weekdays', 'opengym', 'custom']), weekdays: z.array(z.number().int().min(0).max(6)).max(7).transform((w) => [...new Set(w)]), extraKcal: z.number().int().min(50).max(1000), perDay: z.array(z.number().int().min(-1500).max(1500)).length(7).optional() }).optional(),
+      dayTargets: z.object({ enabled: z.boolean(), source: z.enum(['weekdays', 'opengym', 'custom', 'manual']), weekdays: z.array(z.number().int().min(0).max(6)).max(7).transform((w) => [...new Set(w)]), extraKcal: z.number().int().min(50).max(1000), perDay: z.array(z.number().int().min(-1500).max(1500)).length(7).optional() }).optional(),
+      manualDayTargets: z.object({ training: z.object({ energy: z.number().positive(), protein: z.number().nonnegative(), carbohydrate: z.number().nonnegative(), fat: z.number().nonnegative(), fibre: z.number().nonnegative() }), rest: z.object({ energy: z.number().positive(), protein: z.number().nonnegative(), carbohydrate: z.number().nonnegative(), fat: z.number().nonnegative(), fibre: z.number().nonnegative() }) }).optional(),
       checkIn: z.object({ kgPerWeek: z.number().min(-1.5).max(1).optional(), pctPerWeek: z.number().min(-1.5).max(1).optional(), paused: z.boolean().optional(), taper: z.boolean().optional() }).optional(),
       dayStartHour: z.number().int().min(0).max(6).optional(),
       macroPerKg: z.object({ protein: z.number().min(0.5).max(4).optional(), fat: z.number().min(0.3).max(2.5).optional() }).nullable().optional(),
@@ -215,7 +218,7 @@ export const updateMeSchema = z.object({
         .optional(),
       /** Stats cards (#47): same shape and rules as today */
       stats: z
-        .object({ order: z.array(z.string().max(24)).max(24), hidden: z.array(z.string().max(24)).max(24) })
+        .object({ order: z.array(z.string().max(24)).max(24), hidden: z.array(z.string().max(24)).max(24), showScaleWeight: z.boolean().optional(), showWaist: z.boolean().optional() })
         .transform((v) => cleanStats(v))
         .nullable()
         .optional(),

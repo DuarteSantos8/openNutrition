@@ -315,7 +315,7 @@ export async function weeklyTick(db: Db, now = new Date()): Promise<number> {
     const parts = [t('push.week.logged', { n: s.logged, of: s.of })]
     if (s.avgKcal !== null) parts.push(t('push.week.avg', { kcal: s.avgKcal.toLocaleString(intlLocale(u.locale)) }))
     if (s.proteinDays) parts.push(t('push.week.protein', { n: s.proteinHit }))
-    const n = await sendTo(db, u.id, { title: s.logged >= 5 ? t('push.week.titleGood') : t('push.week.title'), body: parts.join(' · '), tag: `week-${local.date}`, url: '/stats' }, { now })
+    const n = await sendTo(db, u.id, { title: s.logged >= 5 ? t('push.week.titleGood') : t('push.week.title'), body: parts.join(' · '), tag: `week-${local.date}`, url: '/dashboard' }, { now })
     if (n) sent++
   }
   return sent
@@ -405,7 +405,7 @@ export async function weighInTick(db: Db, now = new Date()): Promise<number> {
     const [claimed] = await db.insert(idempotencyKeys).values({ userId: u.id, key: `push:weigh:${local.date}`, status: 200, response: null }).onConflictDoNothing().returning({ key: idempotencyKeys.key })
     if (!claimed) continue
     const t = translator(u.locale)
-    if (await sendTo(db, u.id, { title: t('push.weigh.title'), body: t('push.weigh.body'), tag: `weigh-${local.date}`, url: '/stats' }, { now })) sent++
+    if (await sendTo(db, u.id, { title: t('push.weigh.title'), body: t('push.weigh.body'), tag: `weigh-${local.date}`, url: '/dashboard' }, { now })) sent++
   }
   return sent
 }

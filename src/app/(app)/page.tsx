@@ -1,4 +1,5 @@
 'use client'
+import { FoodLogContent } from './log/FoodLogContent'
 import { unitWord } from '@/components/units'
 // Today: energy and macros against the user's own targets, the meal timeline, quick actions
 // and today's supplements. Tracked, estimated and missing values are always told apart.
@@ -456,12 +457,22 @@ export default function TodayPage() {
         {planned && <Link href="/shopping" className="train-chip done"><Icon name="bag" /> {t('plan.shopping')}</Link>}
         {!hiddenToday.has('training') && <TrainingChip date={date} weightKg={lastKg} />}
         {date === today && <WeekPill today={today} />}
-        {targets.data?.day && (targets.data.day.delta !== 0 || targets.data.day.swapped) && <DayKindChip date={date} day={targets.data.day} />}
+        {targets.data?.day && (targets.data.day.delta !== 0 || targets.data.day.swapped || user.settings.dayTargets?.source === 'manual') && <DayKindChip date={date} day={targets.data.day} />}
       </div>
       <PlanDaySheet key={date} open={planOpen} onClose={() => setPlanOpen(false)} date={date} />
-      {todayVisible(user.settings.today).map((id) => (
-        <Fragment key={id}>{blocks[id]}</Fragment>
-      ))}
+
+      {/* Food Log is a replaceable content compartment, not a replacement for Today.
+          Keep the day planner, training/rest switch, date navigation and all other Today tools
+          owned by this page. In Food Log mode, only its Overview + Meals compartments are swapped. */}
+      {(user.settings.interfaceProfile?.enabled ?? user.settings.foodLogStyle) && (
+        <FoodLogContent embedded />
+      )}
+      {todayVisible(user.settings.today)
+        .filter((id) =>
+          !(user.settings.interfaceProfile?.enabled ?? user.settings.foodLogStyle) ||
+          (id !== 'overview' && id !== 'meals')
+        )
+        .map((id) => <Fragment key={id}>{blocks[id]}</Fragment>)}
 
       <p className="small dim mt-4 flex flex-wrap gap-x-4 gap-y-1">
         <span><span className="est">●</span> {t('dash.legend.estimated')}</span>
@@ -1127,16 +1138,23 @@ function DayKindChip({ date, day }: { date: string; day: DayKind }) {
 
 /** The week so far against the target: room for Saturday, or a heads-up. */
 function WeekPill({ today }: { today: string }) {
-  const { t, fmt } = useApp()
+  const { t, fmt, user } = useApp()
+  const foodLogEnabled = !!(
+    user.settings.interfaceProfile?.enabled ??
+    user.settings.foodLogStyle
+  )
   const from = mondayOf(today)
   const r = useApi<{ days: { date: string; logged: boolean; incomplete: boolean; food: { energy?: number }; targets: { energy?: number } | null }[] }>(from < addDays(today, -1) ? `/api/v1/analytics/history?from=${from}&to=${addDays(today, -1)}` : null)
   const b = r.data ? weekBalance(r.data.days.map((d) => ({ date: d.date, logged: d.logged, incomplete: d.incomplete, energy: d.food.energy, target: d.targets?.energy ?? null })), today) : null
   if (!b) return null
   const v = `${fmt.energyNum(Math.abs(b.kcal))} ${fmt.energyUnit}`
   return (
-    <Link href="/stats" className={'train-chip' + (Math.abs(b.kcal) <= 100 ? ' done' : '')}>
-      <Icon name="calendar" /> {Math.abs(b.kcal) <= 100 ? t('week.onTarget') : b.kcal < 0 ? t('week.under', { v }) : t('week.over', { v })}
-    </Link>
+    <Link
+      href={foodLogEnabled ? '/log/dashboard' : '/stats'}
+      className={'train-chip' + (Math.abs(b.kcal) <= 100 ? ' done' : '')}
+    >
+  <Icon name="calendar" /> {Math.abs(b.kcal) <= 100 ? t('week.onTarget') : b.kcal < 0 ? t('week.under', { v }) : t('week.over', { v })}
+</Link>
   )
 }
 

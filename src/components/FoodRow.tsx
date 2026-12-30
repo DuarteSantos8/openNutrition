@@ -5,6 +5,7 @@ import { useApp } from './AppProvider'
 import { lastPortion } from './FoodSheet'
 import Icon from './Icon'
 import { foodName } from '@/lib/client/foodName'
+import { nutrientIcon } from '@/lib/client/icons'
 
 /**
  * One food in a list. A recent food shows the portion eaten last time; with `onQuick` it gets a
@@ -32,6 +33,19 @@ export function FoodRow({ food, onClick, onQuick, checked, showDensity }: { food
       <span className="lrow-v num text-[0.9375rem]">
         {e !== undefined ? fmt.energyNum(e) : <span className="miss">?</span>}
         <span className="block small dim truncate max-w-[110px]">{per}</span>
+        <span aria-label="Protein, carbohydrates, fat and fibre" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 5, marginTop: 4, fontSize: "0.66rem", lineHeight: 1.15, color: "var(--label-2)" }}>
+          {([
+            ['protein', 'protein'],
+            ['carbohydrate', 'carbohydrate'],
+            ['fat', 'fat'],
+            ['fibre', 'fibre'],
+          ] as const).map(([key, code]) => (
+            <span className="food-search-nutrient" key={key} title={t(`nutrient.${key}` as MessageKey)}>
+              <Icon name={nutrientIcon(code)} />
+              {food.nutrients[key] === undefined ? '—' : fmt.num(food.nutrients[key]!, 0)}
+            </span>
+          ))}
+        </span>
       </span>
     </button>
   )

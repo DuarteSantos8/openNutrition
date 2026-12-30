@@ -5,7 +5,7 @@ import type { MacroTargets } from '@/db/schema'
 export interface DayTargetsConf {
   enabled: boolean
   /** which days count as training: fixed weekdays, or what openGym says (done or planned) */
-  source: 'weekdays' | 'opengym' | 'custom'
+  source: 'weekdays' | 'opengym' | 'custom' | 'manual'
   /** 0 = Sunday .. 6 = Saturday */
   weekdays: number[]
   /** kcal more on a training day */
@@ -63,7 +63,7 @@ const weekday = (iso: string) => new Date(iso + 'T12:00:00Z').getUTCDay()
  * for that day (routine = training, 'rest' = rest); unknown days count as rest.
  */
 export function isTrainingDay(conf: DayTargetsConf, date: string, og?: { done: Set<string>; plan: Record<string, string> } | null): boolean | null {
-  if (!conf.enabled || conf.source === 'custom') return null
+  if (!conf.enabled || conf.source === 'custom' || conf.source === 'manual') return null
   if (conf.source === 'weekdays' || !og) return conf.weekdays.includes(weekday(date))
   if (og.done.has(date)) return true
   const p = og.plan[date]

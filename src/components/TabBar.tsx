@@ -8,11 +8,22 @@ import { AddSheet } from './AddSheet'
 import { tabOf } from '@/lib/client/pageStack'
 
 export function TabBar() {
-  const { t } = useApp()
+  const { t, user } = useApp()
   const path = usePathname()
   const [adding, setAdding] = useState(false)
   // a screen without a tab of its own lights the one it is opened from (Settings under Today)
-  const cur = tabOf(path)
+  const profile = user.settings.interfaceProfile
+  const enabled = !!(profile?.enabled ?? user.settings.foodLogStyle)
+  const destinations = enabled
+    ? {
+        weekly: profile?.weekly === 'checkin' ? '/checkin' : '/log/weekly',
+        dashboard: '/log/dashboard'
+      }
+    : {
+        weekly: '/dashboard',
+        dashboard: '/stats'
+      }
+  const cur = enabled && (path === '/log/weekly' || path.startsWith('/log/weekly/')) ? '/log/weekly' : enabled && (path === '/checkin' || path.startsWith('/checkin/')) ? '/checkin' : enabled && (path === '/log/dashboard' || path.startsWith('/log/dashboard/')) ? '/log/dashboard' : tabOf(path)
   const tab = (href: string, icon: string, label: string, tour: string) => (
     // Tabs are peers, not levels: switching replaces the entry (as in openGym), so Back never walks
     // through every tab visited. The tab you are on takes you to the top of its page instead.
@@ -36,16 +47,41 @@ export function TabBar() {
     <>
       <nav id="tabbar" aria-label="Main">
         {tab('/', 'house', t('tab.today'), 'tab-today')}
-        {tab('/supplements', 'pill', t('tab.supplements'), 'tab-supps')}
-        <button type="button" className="tab-add" data-tour="tab-add" onClick={() => setAdding(true)} aria-haspopup="dialog">
-          <span className="add-dot">
-            <Icon name="plus" />
-          </span>
-          <span>{t('tab.add')}</span>
-        </button>
-        {/* Stats sits where openGym has it, right of the centre button */}
-        {tab('/stats', 'chart', t('tab.insights'), 'tab-stats')}
-        {tab('/foods', 'utensils', t('tab.foods'), 'tab-foods')}
+        {enabled ? (
+          <>
+            {tab('/foods', 'utensils', t('tab.foods'), 'tab-foods')}
+            <button type="button" className="tab-add" data-tour="tab-add" onClick={() => setAdding(true)} aria-haspopup="dialog">
+              <span className="add-dot">
+                <Icon name="plus" />
+              </span>
+              <span>{t('tab.add')}</span>
+            </button>
+            {tab(destinations.weekly, 'calendar', 'Weekly', 'tab-dashboard')}
+            {tab(
+  destinations.dashboard,
+  'chart',
+  enabled ? t('tab.dashboard') : t('tab.insights'),
+  'tab-dashboard'
+)}
+          </>
+        ) : (
+          <>
+            {tab('/supplements', 'pill', t('tab.supplements'), 'tab-supps')}
+            <button type="button" className="tab-add" data-tour="tab-add" onClick={() => setAdding(true)} aria-haspopup="dialog">
+              <span className="add-dot">
+                <Icon name="plus" />
+              </span>
+              <span>{t('tab.add')}</span>
+            </button>
+            {tab(
+  destinations.dashboard,
+  'chart',
+  enabled ? t('tab.dashboard') : t('tab.insights'),
+  'tab-dashboard'
+)}
+            {tab('/foods', 'utensils', t('tab.foods'), 'tab-foods')}
+          </>
+        )}
       </nav>
       <AddSheet open={adding} onClose={() => setAdding(false)} />
     </>

@@ -1,5 +1,5 @@
 // Which cards Stats shows and in which order (Settings, Look & Today, Stats screen; #47).
-// Stored per account in settings.stats = { order, hidden }; nothing stored means the default order below.
+// Stored per account in settings.stats = { order, hidden, showScaleWeight, showWaist }.
 import { makeLayout } from './cardLayout'
 
 /**
@@ -18,5 +18,10 @@ export const statsOrder = L.order
 export const statsHidden = L.hidden
 export const statsVisible = L.visible
 export const moveStatsCard = L.move
-export const cleanStats = L.clean
-export const isDefaultStats = L.isDefault
+export const cleanStats = (conf?: { order?: string[]; hidden?: string[]; showScaleWeight?: boolean; showWaist?: boolean } | null) => ({
+  ...L.clean(conf),
+  showScaleWeight: conf?.showScaleWeight ?? true,
+  showWaist: conf?.showWaist ?? true,
+})
+export const isDefaultStats = (conf?: { order?: string[]; hidden?: string[]; showScaleWeight?: boolean; showWaist?: boolean } | null) =>
+  L.isDefault(conf) && conf?.showScaleWeight !== false && conf?.showWaist !== false

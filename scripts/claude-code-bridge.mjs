@@ -48,14 +48,14 @@ const sameSecret = (a, b) => {
   return timingSafeEqual(x, y)
 }
 
-function run(bin, args, { cwd, timeoutMs }) {
+function run(bin, args, { cwd, timeoutMs, binArgs = [] }) {
   return new Promise((resolve) => {
     let out = ''
     let err = ''
     let child
     try {
       // an array of arguments, never a shell: nothing in a prompt can become a command
-      child = spawn(bin, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: process.env })
+      child = spawn(bin, [...binArgs, ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: process.env })
     } catch (e) {
       resolve({ code: -1, out: '', err: String(e?.message ?? e), missing: true })
       return
@@ -124,7 +124,7 @@ export async function analyze(cfg, { image, prompt, schema }) {
       '--json-schema', JSON.stringify(schema),
     ]
     if (cfg.model) args.push('--model', cfg.model)
-    return readResult(await run(cfg.bin, args, { cwd: dir, timeoutMs: cfg.timeoutMs }))
+    return readResult(await run(cfg.bin, args, { cwd: dir, timeoutMs: cfg.timeoutMs, binArgs: cfg.binArgs }))
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -132,7 +132,7 @@ export async function analyze(cfg, { image, prompt, schema }) {
 
 /** Is Claude Code there, and which version? Asks nothing of the model. */
 export async function health(cfg) {
-  const r = await run(cfg.bin, ['--version'], { cwd: tmpdir(), timeoutMs: 10000 })
+  const r = await run(cfg.bin, ['--version'], { cwd: tmpdir(), timeoutMs: 10000, binArgs: cfg.binArgs })
   if (r.missing || r.code !== 0) return { ok: false, error: 'unavailable', message: 'Claude Code is not installed on this server' }
   return { ok: true, version: r.out.trim().split('\n')[0] }
 }

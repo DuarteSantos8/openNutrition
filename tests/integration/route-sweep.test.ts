@@ -18,7 +18,7 @@ function routes(dir = ROOT): string[] {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name)
     if (statSync(p).isDirectory()) out.push(...routes(p))
-    else if (name === 'route.ts') out.push(relative(ROOT, dir))
+    else if (name === 'route.ts') out.push(relative(ROOT, dir).replaceAll('\\', '/'))
   }
   return out.sort()
 }

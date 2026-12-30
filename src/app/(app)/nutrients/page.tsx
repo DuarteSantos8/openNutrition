@@ -46,7 +46,7 @@ export default function NutrientsPage() {
 
   return (
     <>
-      <Header title={t('nutr.title')} back={{ label: t('tab.insights'), to: '/stats' }} />
+      <Header title={t('nutr.title')} back={{ label: t('tab.insights'), to: '/dashboard' }} />
       <div className="seg-range mb-3">
         <Segmented value={range} onChange={setRange} options={[{ value: '7', label: t('nutr.week') }, { value: '30', label: t('nutr.month') }]} />
       </div>

@@ -16,7 +16,7 @@ test('expenditure from your own data, then accept the new targets', async ({ pag
   }
   await page.goto('/')
   await page.getByRole('link', { name: 'Your weekly check-in is ready' }).click()
-  await expect(page.getByRole('heading', { name: 'Weekly check-in' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Weekly check-in', level: 1 })).toBeVisible()
   await expect(page.getByRole('img', { name: 'What you burn' })).toBeVisible()
   await expect(page.getByText('You ate on average')).toBeVisible()
   await expect(page.locator('.lrow', { hasText: 'You ate on average' })).toContainText('2,000')

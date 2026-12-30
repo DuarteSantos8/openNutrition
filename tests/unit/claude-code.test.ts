@@ -1,6 +1,6 @@
 // Claude Code on the server, for the one person who signed it in: the bridge beside it, what the
 // app makes of its answers, and that nobody else's photos ever go that way.
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -15,7 +15,7 @@ const answer = { isFood: true, foods: [{ name: 'margherita pizza', label: null, 
 
 // a stand-in for the `claude` program: it must be asked the safe way, then prints what Claude Code prints
 const dir = mkdtempSync(path.join(tmpdir(), 'fake-claude-'))
-const fake = path.join(dir, 'claude')
+const fake = path.join(dir, 'claude.cjs')
 writeFileSync(
   fake,
   `#!/usr/bin/env node
@@ -31,14 +31,13 @@ if (mode === 'limit') { console.log(JSON.stringify({ is_error: true, subtype: 'e
 console.log(JSON.stringify({ is_error: false, subtype: 'success', result: 'text', structured_output: safe && photo ? ${JSON.stringify(answer)} : { isFood: false, foods: [], uncertainties: ['asked unsafely'] }, modelUsage: { 'claude-opus-5-5': {} } }))
 `,
 )
-chmodSync(fake, 0o755)
 
 const cfg = (over: Partial<AiConfig> = {}): AiConfig => ({ provider: 'ollama', ollamaBaseUrl: 'http://ollama:11434', ollamaModel: 'gemma3:4b', baseUrl: '', apiKey: '', model: '', anthropicApiKey: '', anthropicModel: '', claudeCodeUrl: '', claudeCodeSecret: '', claudeCodeUserId: '', claudeCodeUserIds: [], thirdParty: false, ...over })
 
 let server: ReturnType<typeof createBridge>
 let url = ''
 beforeAll(async () => {
-  server = createBridge({ secret: SECRET, bin: fake, model: '', timeoutMs: 20000 })
+  server = createBridge({ secret: SECRET, bin: process.execPath, binArgs: [fake], model: '', timeoutMs: 20000 })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 })

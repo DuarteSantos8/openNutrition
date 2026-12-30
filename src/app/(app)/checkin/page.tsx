@@ -2,10 +2,11 @@
 // The weekly check-in: what you really burn, why the number is what it is, and new targets to
 // accept, edit or skip. Nothing changes until you say so.
 import { useState } from 'react'
+import { usePathname } from 'next/navigation'
 import { useApp } from '@/components/AppProvider'
 import Icon from '@/components/Icon'
 import { LineChart } from '@/components/LineChart'
-import { Empty, ErrorBox, Header, NumberInput, Row, Section, Segmented, SelectRow, Sheet, Skeleton, Switch, toast, errorText } from '@/components/ui'
+import { Empty, ErrorBox, Header, NumberInput, Row, Section, Segmented, Sheet, Skeleton, Switch, toast, errorText } from '@/components/ui'
 import { api, invalidate, useApi } from '@/lib/client/api'
 import { addDays, localISO } from '@/lib/client/format'
 import type { User } from '@/lib/client/types'
@@ -43,15 +44,22 @@ export interface CheckInState {
   history: CheckInRow[]
 }
 
-const PACES = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5]
+const PACE_MIN = -1
+const PACE_MAX = 0.5
+const PACE_STEP = 0.05
+const snapPace = (v: number) => Math.round(v / PACE_STEP) * PACE_STEP
 const ms = (d: string) => Date.parse(d + 'T12:00:00Z')
 
 export default function CheckInPage() {
   const { t, fmt, user, setUser } = useApp()
+  const pathname = usePathname()
+  const strategyMode = pathname.startsWith('/strategy') || pathname.startsWith('/log/weekly')
+  const foodLogEnabled = user.settings.interfaceProfile?.enabled ?? user.settings.foodLogStyle
   const today = localISO()
   const r = useApi<CheckInState>(`/api/v1/checkin?date=${today}`)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<Macro | null>(null)
+  const [strategySection, setStrategySection] = useState<'goal' | 'energy' | 'targets' | 'review'>('goal')
   const s = r.data
 
   async function patchCheckIn(next: { kgPerWeek?: number; pctPerWeek?: number; paused?: boolean; taper?: boolean }) {
@@ -83,7 +91,7 @@ export default function CheckInPage() {
   const pctMode = user.settings.checkIn?.pctPerWeek !== undefined
   const bodyKg = s?.trendKg ?? null
   const pctLabel = (pct: number) => (pct === 0 ? t('checkin.pace.hold') : t(pct < 0 ? 'checkin.pace.losePct' : 'checkin.pace.gainPct', { pct: fmt.num(Math.abs(pct), 2) }))
-  const nearest = (v: number) => PACES.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a))
+  const nearest = (v: number) => Math.max(PACE_MIN, Math.min(PACE_MAX, snapPace(v)))
   const paceNow = !s || s.pace.reached ? 0 : pctMode ? user.settings.checkIn!.pctPerWeek! : (user.settings.checkIn?.kgPerWeek ?? s.pace.fullKgPerWeek ?? s.pace.kgPerWeek)
   const setPace = (v: number) => void patchCheckIn(pctMode ? { pctPerWeek: v, kgPerWeek: undefined } : { kgPerWeek: v, pctPerWeek: undefined })
   const setPaceUnit = (unit: 'kg' | 'pct') => {
@@ -95,7 +103,22 @@ export default function CheckInPage() {
 
   return (
     <>
-      <Header title={t('checkin.title')} back={{ label: t('tab.insights'), to: '/stats' }} />
+      <Header title={strategyMode ? t('tab.strategy') : t('checkin.title')} back={{ label: t('tab.insights'), to: strategyMode ? '/log/dashboard' : foodLogEnabled ? '/log/dashboard' : '/stats' }} />
+      {strategyMode && (
+        <div className="mb-3">
+          <Segmented
+            value={strategySection}
+            onChange={(v) => setStrategySection(v as typeof strategySection)}
+            label={t('tab.strategy')}
+            options={[
+              { value: 'goal', label: t('checkin.goal') },
+              { value: 'energy', label: t('checkin.expenditure') },
+              { value: 'targets', label: t('checkin.newTargets') },
+              { value: 'review', label: t('checkin.history') },
+            ]}
+          />
+        </div>
+      )}
       {r.error && <ErrorBox error={r.error} onRetry={r.reload} t={t} />}
       {!s && !r.error && <><Skeleton h={160} /><Skeleton h={120} /></>}
 
@@ -110,6 +133,7 @@ export default function CheckInPage() {
 
       {s && s.ready && (
         <>
+          {(!strategyMode || strategySection === 'energy') && (<>
           <section className="card" aria-labelledby="exp-h">
             <h2 id="exp-h" className="h-ic"><Icon name="flame" />{t('checkin.expenditure')}</h2>
             <div className="flex items-baseline gap-2 mt-1">
@@ -151,16 +175,39 @@ export default function CheckInPage() {
           {s.training && s.training.trends.length > 0 && (
             <StrengthCard training={s.training} pace={paceNow} onSlow={setPace} paceLabel={pctMode ? pctLabel : paceLabel} />
           )}
+          </>)}
 
-          <Section title={t('checkin.goal')} footer={s.pace.reached ? t('checkin.reached') : undefined}>
-            <SelectRow
-              icon="target"
-              tint="var(--green)"
-              title={t('checkin.pace')}
-              value={paceNow}
-              options={PACES.map((p) => ({ value: p, label: pctMode ? pctLabel(p) : paceLabel(p), subtitle: pctMode && p !== 0 && bodyKg ? t('checkin.pace.aboutKg', { kg: fmt.num(Math.abs((p * bodyKg) / 100), 2) }) : undefined }))}
-              onChange={setPace}
-            />
+          {(!strategyMode || strategySection === 'goal') && <Section title={t('checkin.goal')} footer={s.pace.reached ? t('checkin.reached') : undefined}>
+            {user.settings.targetWeightKg != null && (
+              <div className="lrow">
+                <span className="lrow-m"><span className="lrow-t">{t('insights.goal')}</span><span className="lrow-s">{t('checkin.goal')}</span></span>
+                <span className="lrow-v num">{fmt.weight(user.settings.targetWeightKg)}</span>
+              </div>
+            )}
+            <div className="lrow !block">
+              <div className="flex items-center justify-between gap-3">
+                <span className="lrow-t flex items-center gap-2"><Icon name="target" />{t('checkin.pace')}</span>
+                <strong className="num text-[1.05rem]">{pctMode ? pctLabel(paceNow) : paceLabel(paceNow)}</strong>
+              </div>
+              <input
+                aria-label={t('checkin.pace')}
+                className="w-full mt-4 accent-[var(--green)]"
+                type="range"
+                min={PACE_MIN}
+                max={PACE_MAX}
+                step={PACE_STEP}
+                value={paceNow}
+                onChange={(e) => setPace(Number(e.currentTarget.value))}
+              />
+              <div className="flex justify-between small muted mt-1 num">
+                <span>{pctMode ? '−1.00%' : '−1 kg'}</span>
+                <span>{pctMode ? '0%' : '0 kg'}</span>
+                <span>{pctMode ? '+0.50%' : '+0.5 kg'}</span>
+              </div>
+              {pctMode && bodyKg && paceNow !== 0 && (
+                <p className="small muted mt-2">{t('checkin.pace.aboutKg', { kg: fmt.num(Math.abs((paceNow * bodyKg) / 100), 2) })}</p>
+              )}
+            </div>
             <div className="lrow !flex-wrap">
               <span className="lrow-m"><span className="lrow-t">{t('checkin.paceUnit')}</span><span className="lrow-s">{pctMode && bodyKg && paceNow !== 0 ? t('checkin.pace.pctNow', { kg: fmt.num(Math.abs(s.pace.kgPerWeek), 2) }) : t('checkin.paceUnitSub')}</span></span>
               <div style={{ width: 190 }}>
@@ -181,9 +228,9 @@ export default function CheckInPage() {
               <Switch checked={s.paused} onChange={(v) => void patchCheckIn({ paused: v })} label={t('checkin.pause')} />
             </div>
             <Row icon="info" tint="var(--grey)" title={t('how.title')} chevron href="/how" />
-          </Section>
+          </Section>}
 
-          {s.proposal && (
+          {(!strategyMode || strategySection === 'targets') && s.proposal && (
             <section className="card" aria-labelledby="new-h">
               <h2 id="new-h" className="h-ic"><Icon name="sparkles" />{s.due ? t('checkin.newTargets') : t('checkin.preview')}</h2>
               {s.proposal.steady ? (
@@ -204,7 +251,18 @@ export default function CheckInPage() {
                 </tbody>
               </table>
               {!s.due && s.last && <p className="small muted mt-3">{t('checkin.notDue', { date: fmt.date(addDays(s.last.date, 7)) })}</p>}
-              <div className="grid gap-2 mt-4">
+            </section>
+          )}
+        </>
+      )}
+
+      {(!strategyMode || strategySection === 'review') && s && (
+        <>
+          {s.proposal && (
+            <section className="card">
+              <h2 className="h-ic"><Icon name="calendar" />{t('checkin.title')}</h2>
+              {!s.due && s.last && <p className="small muted mb-3">{t('checkin.notDue', { date: fmt.date(addDays(s.last.date, 7)) })}</p>}
+              <div className="grid gap-2">
                 <button className="btn primary" disabled={busy} onClick={() => void decide('accept')}>{s.proposal.steady ? t('checkin.keep') : t('checkin.accept')}</button>
                 <div className="grid grid-cols-2 gap-2">
                   <button className="btn" disabled={busy} onClick={() => setEditing({ energy: s.proposal!.energy, protein: s.proposal!.protein, carbohydrate: s.proposal!.carbohydrate, fat: s.proposal!.fat })}>{t('checkin.edit')}</button>
@@ -213,21 +271,18 @@ export default function CheckInPage() {
               </div>
             </section>
           )}
+          <Section title={t('checkin.history')}>
+            {s.history.length === 0 ? <Empty icon="calendar" title={t('checkin.history')} /> : s.history.map((h) => (
+              <div key={h.id} className="lrow">
+                <span className="lrow-m">
+                  <span className="lrow-t">{fmt.date(h.date)}</span>
+                  <span className="lrow-s">{t(`checkin.status.${h.status}`)} · {t('checkin.burnShort', { kcal: kcal(h.tdee) })}</span>
+                </span>
+                <span className="lrow-v num">{h.applied?.energy ? kcal(h.applied.energy) : '–'}</span>
+              </div>
+            ))}
+          </Section>
         </>
-      )}
-
-      {s && s.history.length > 0 && (
-        <Section title={t('checkin.history')}>
-          {s.history.map((h) => (
-            <div key={h.id} className="lrow">
-              <span className="lrow-m">
-                <span className="lrow-t">{fmt.date(h.date)}</span>
-                <span className="lrow-s">{t(`checkin.status.${h.status}`)} · {t('checkin.burnShort', { kcal: kcal(h.tdee) })}</span>
-              </span>
-              <span className="lrow-v num">{h.applied?.energy ? kcal(h.applied.energy) : '–'}</span>
-            </div>
-          ))}
-        </Section>
       )}
 
       <Sheet open={!!editing} onClose={() => setEditing(null)} title={t('checkin.edit')}>

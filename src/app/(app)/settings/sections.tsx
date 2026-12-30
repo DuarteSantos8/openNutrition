@@ -31,6 +31,7 @@ import type { MessageKey } from '@/i18n'
 import { ALLERGENS } from '@/lib/allergens'
 import { DEFAULT_DAY_TARGETS, balanceWeek, weekBalance } from '@/lib/dayTargets'
 import { intlLocale } from '@/i18n/locales'
+import InterfaceSettings from '../log/InterfaceSettings'
 
 export const PAGES = {
   targets: { title: 'settings.targets', icon: 'target', tint: 'var(--green)' },
@@ -44,6 +45,7 @@ export const PAGES = {
   // a page under Look & Today: its back button goes there, and the settings root does not list it
   today: { title: 'today.custom.title', icon: 'house', tint: 'var(--orange)', parent: 'look' },
   stats: { title: 'stats.custom.title', icon: 'chartLine', tint: 'var(--teal)', parent: 'look' },
+  foodlog: { title: 'look.foodLogStyle', icon: 'utensils', tint: 'var(--orange)', parent: 'look' },
   photos: { title: 'settings.ai', icon: 'sparkles', tint: 'var(--purple)' },
   data: { title: 'settings.data', icon: 'lock', tint: 'var(--blue)' },
   import: { title: 'import.title', icon: 'download', tint: 'var(--indigo)' },
@@ -77,6 +79,8 @@ export function SettingsPageBody({ page }: { page: PageId }) {
       return <TodaySettingsPage />
     case 'stats':
       return <StatsSettingsPage />
+    case 'foodlog':
+      return <InterfaceSettings />
     case 'notifications':
       return <NotificationsPage />
     case 'photos':
@@ -135,9 +139,10 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
   const restLess = perWeek > 0 && perWeek < 7 ? Math.round((c.extraKcal * perWeek) / (7 - perWeek)) : 0
   const dayName = (d: number, weekday: 'short' | 'long' = 'short') => new Intl.DateTimeFormat(intlLocale(user.locale), { weekday, timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 9, 18 + d)))
   const custom = c.source === 'custom'
+  const manual = c.source === 'manual'
   const perDay = Array.from({ length: 7 }, (_, i) => c.perDay?.[i] ?? 0)
   const off = weekBalance(perDay)
-  const sources = [...(og.data?.linked ? [{ value: 'opengym' as const, label: <span className="text-[0.8125rem]">openGym</span> }] : []), { value: 'weekdays' as const, label: <span className="text-[0.8125rem]">{t('dayT.weekdays')}</span> }, { value: 'custom' as const, label: <span className="text-[0.8125rem]">{t('dayT.custom')}</span> }]
+  const sources = [...(og.data?.linked ? [{ value: 'opengym' as const, label: <span className="text-[0.8125rem]">openGym</span> }] : []), { value: 'weekdays' as const, label: <span className="text-[0.8125rem]">{t('dayT.weekdays')}</span> }, { value: 'custom' as const, label: <span className="text-[0.8125rem]">{t('dayT.custom')}</span> }, { value: 'manual' as const, label: <span className="text-[0.8125rem]">Manual</span> }]
   return (
     <section className="sect">
       <span className="sect-t">{t('dayT.title')}</span>
@@ -155,6 +160,7 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
                 <Segmented value={c.source === 'opengym' && !og.data?.linked ? 'weekdays' : c.source} onChange={(v) => void set({ source: v })} label={t('dayT.source')} options={sources} />
               </div>
             </div>
+            {manual && <ManualDayTargetsEditor base={base} />}
             {custom &&
               WEEKDAYS.map((d) => (
                 <div key={d} className="lrow">
@@ -172,7 +178,7 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
                 <button className="btn sm" onClick={() => void set({ perDay: balanceWeek(perDay) })}>{t('dayT.balance')}</button>
               </div>
             )}
-            {!custom && (c.source === 'weekdays' || !og.data?.linked) && (
+            {!custom && !manual && (c.source === 'weekdays' || !og.data?.linked) && (
               <div className="lrow !flex-wrap gap-y-2">
                 <span className="lrow-m"><span className="lrow-t">{t('dayT.days')}</span></span>
                 <div className="chips !flex-wrap w-full">
@@ -184,7 +190,7 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
                 </div>
               </div>
             )}
-            {!custom && <div className="lrow">
+            {!custom && !manual && <div className="lrow">
               <span className="lrow-m"><span className="lrow-t">{t('dayT.extra')}</span></span>
               <div style={{ width: 170 }}><Stepper value={c.extraKcal} onChange={(v) => v && void set({ extraKcal: Math.round(v) })} step={50} min={50} max={1000} unit="kcal" ariaLabel={t('dayT.extra')} /></div>
             </div>}
@@ -192,10 +198,83 @@ function DayTargetsSection({ base }: { base: Targets | null }) {
         )}
       </div>
       <div className="sect-f">
-        {!base?.energy ? t('dayT.needEnergy') : c.enabled && custom ? (off === 0 ? t('dayT.customFit') : t(off > 0 ? 'dayT.customOver' : 'dayT.customUnder', { kcal: fmt.num(Math.abs(off)) })) : c.enabled ? `${t('dayT.summary', { plus: fmt.num(c.extraKcal), minus: fmt.num(restLess), n: perWeek })} ${t('dayT.swapTip')}` : t('dayT.off')}
+        {!base?.energy ? t('dayT.needEnergy') : c.enabled && custom ? (off === 0 ? t('dayT.customFit') : t(off > 0 ? 'dayT.customOver' : 'dayT.customUnder', { kcal: fmt.num(Math.abs(off)) })) : manual ? 'Have specific macro targets from a dietitian or coach? Set them here.' : c.enabled ? `${t('dayT.summary', { plus: fmt.num(c.extraKcal), minus: fmt.num(restLess), n: perWeek })} ${t('dayT.swapTip')}` : t('dayT.off')}
       </div>
     </section>
   )
+}
+
+/** Manual mode: independent training and rest targets, edited without changing target history. */
+function ManualDayTargetsEditor({ base }: { base: Targets | null }) {
+  const { t, user } = useApp()
+  const patch = usePatchMe()
+  const saved = user.settings.manualDayTargets
+  const defaults = { energy: base?.energy ?? 2000, protein: base?.protein ?? 150, carbohydrate: base?.carbohydrate ?? 200, fat: base?.fat ?? 65, fibre: base?.fibre ?? 30 }
+  const [training, setTraining] = useState({ ...defaults, ...(saved?.training ?? {}) })
+  const [rest, setRest] = useState({ ...defaults, ...(saved?.rest ?? {}) })
+  const [busy, setBusy] = useState(false)
+  const fields: { key: keyof typeof defaults; label: string; unit: string }[] = [
+    { key: 'energy', label: t('nutrient.energy'), unit: user.energyUnit === 'kj' ? 'kJ' : 'kcal' },
+    { key: 'protein', label: t('nutrient.protein'), unit: 'g' },
+    { key: 'carbohydrate', label: t('nutrient.carbohydrate'), unit: 'g' },
+    { key: 'fat', label: t('nutrient.fat'), unit: 'g' },
+    { key: 'fibre', label: 'Fibre', unit: 'g' },
+  ]
+  async function save() {
+    setBusy(true)
+    try {
+      await patch({ settings: { manualDayTargets: { training, rest } } })
+      invalidate('/api/v1/me/targets', '/api/v1/analytics/')
+      toast(t('common.saved'))
+    } catch (e) { toast(errorText(e, t), true) } finally { setBusy(false) }
+  }
+  const macroEnergy = (v: typeof training) => Math.round(v.protein * 4 + v.carbohydrate * 4 + v.fat * 9)
+  const column = (key: keyof typeof defaults, values: typeof training, update: (v: typeof training) => void) => {
+    const energy = key === 'energy'
+    const displayValue = energy && user.energyUnit === 'kj' ? Math.round(values.energy * 4.184) : values[key]
+    return <input
+      type="number"
+      inputMode="decimal"
+      min="0"
+      step={energy ? 10 : 1}
+      value={Number.isFinite(displayValue) ? displayValue : ''}
+      aria-label={`${key} ${energy ? (user.energyUnit === 'kj' ? 'kJ' : 'kcal') : 'g'}`}
+      className="h-11 w-full min-w-0 rounded-lg border border-[var(--sep-op)] bg-[var(--bg-el)] px-2.5 text-center text-base font-semibold tabular-nums text-[var(--label)] outline-none transition-colors focus-visible:border-[var(--acc-ink)] focus-visible:ring-2 focus-visible:ring-[var(--acc-line)]"
+      onChange={(e) => {
+        const n = e.currentTarget.value === '' ? 0 : Math.max(0, Number(e.currentTarget.value))
+        update({ ...values, [key]: energy && user.energyUnit === 'kj' ? n / 4.184 : n })
+      }}
+    />
+  }
+  const renderColumn = (kind: 'rest' | 'training') => {
+    const values = kind === 'rest' ? rest : training
+    const update = kind === 'rest' ? setRest : setTraining
+    return <div className="min-w-0">
+      <div className="mb-2 border-b border-[var(--sep-op)] pb-2.5 text-center text-base font-bold tracking-tight">{kind === 'rest' ? 'Rest day' : 'Training day'}</div>
+      <div className="space-y-2">
+        {fields.map(({ key, label, unit }) => <label key={key} className="grid min-h-[48px] grid-cols-[minmax(0,1fr)_7.25rem_2rem] items-center gap-1.5">
+          <span className="min-w-0 text-sm font-medium text-[var(--label-2)]">{label}</span>
+          {column(key, values, update)}
+          <span className="text-center text-xs text-[var(--label-dim)]">{unit}</span>
+        </label>)}
+      </div>
+      <div className="pt-3 text-center text-xs leading-5 text-[var(--muted)]">
+        <span className="block">The macros add up to {macroEnergy(values).toLocaleString(intlLocale(user.locale))} kcal</span>
+        {Math.abs(macroEnergy(values) - values.energy) <= 10
+          ? <span className="text-[var(--green)]">and match the energy goal.</span>
+          : <span>and {macroEnergy(values) > values.energy ? 'exceed' : 'are below'} the energy goal by {Math.abs(macroEnergy(values) - values.energy).toLocaleString(intlLocale(user.locale))} kcal.</span>}
+      </div>
+    </div>
+  }
+  return <div className="px-3.5 pb-3">
+    <div className="grid grid-cols-2 gap-4">
+      {renderColumn('rest')}
+      {renderColumn('training')}
+    </div>
+    <div className="mt-4 border-t border-[var(--sep-op)] pt-3">
+      <button className="btn sm" disabled={busy} onClick={() => void save()}>{t('common.save')}</button>
+    </div>
+  </div>
 }
 
 /** The usual way people spread a day, by slot id; other slots share what is left. */

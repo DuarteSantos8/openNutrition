@@ -1025,3 +1025,40 @@ body:has(.multi-bar) .app-stack > .page { padding-bottom: calc(170px + var(--sab
 .nt-warn { color: var(--orange-t); }
 .lrow.tap:disabled { opacity: 0.4; pointer-events: none; }
 .acct .lrow-s { overflow-wrap: anywhere; }
+
+
+
+/* Mobile Today macro island: keep actual / target values legible without
+   allowing the five nutrient columns to collide on narrow screens. */
+@media (max-width: 700px) {
+  .ov-stats {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    column-gap: 5px;
+    row-gap: 7px;
+  }
+  .ov-stats .ov-stat dt {
+    gap: 3px;
+    font-size: .68rem;
+  }
+  .ov-stats .ov-stat dt .icn {
+    font-size: .72rem;
+  }
+  .ov-stats .ov-v {
+    column-gap: 1px;
+    flex-wrap: nowrap;
+  }
+  .ov-stats .ov-v b {
+    font-size: .78rem;
+    letter-spacing: -.035em;
+  }
+  .ov-stats .ov-v span {
+    font-size: .66rem;
+  }
+}
+
+@media (max-width: 390px) {
+  .ov-stats { column-gap: 3px; }
+  .ov-stats .ov-stat dt { font-size: .63rem; }
+  .ov-stats .ov-v b { font-size: .72rem; }
+  .ov-stats .ov-v span { font-size: .61rem; }
+}

@@ -131,4 +131,5 @@ test('opened directly, back goes up to the parent and stays in the app', async (
   await page.goto('/checkin')
   await page.locator('.app-stack [data-back]').click()
   await expect(page).toHaveURL(/\/stats$/)
+  await expect(page.locator('.app-stack h1')).toHaveText('Stats')
 })

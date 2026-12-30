@@ -83,8 +83,11 @@ const de: Record<MessageKey, string> = {
 
   'tab.today': 'Heute',
   'tab.insights': 'Statistik',
+  'tab.dashboard': 'Dashboard',
+  'tab.strategy': 'Strategie',
   'tab.add': 'Erfassen',
   'tab.supplements': 'Supplements',
+  'tab.foodLog': 'Essensprotokoll',
   'tab.settings': 'Einstellungen',
 
   'auth.signIn': 'Anmelden',
@@ -1439,6 +1442,11 @@ const de: Record<MessageKey, string> = {
   'news.dayStartSub': "Späte Snacks zählen zum Abend davor",
   // 2026-11-17: accent colour, text size and motion, Today customisation, the Notifications page
   'look.title': "Aussehen & Heute",
+  'look.interface': 'Darstellungsstil',
+  'look.interfaceHint': 'Wechsle zwischen der klassischen openNutrition-Navigation und dem neuen Essensprotokoll-Layout.',
+  'look.foodLogStyle': 'Food-Log-Stil',
+  'look.foodLogStyleActive': 'Heute · Essensprotokoll · Statistiken · Lebensmittel',
+  'look.classicStyleActive': 'Klassische openNutrition-Navigation',
   'look.accent': "Akzentfarbe",
   'look.accentHint': "Knöpfe, Schalter und Fortschritt tragen sie. Deine Makro- und Ringfarben bleiben, wie sie sind.",
   'accent.lime': "Limette",

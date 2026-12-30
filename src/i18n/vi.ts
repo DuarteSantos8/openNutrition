@@ -84,8 +84,11 @@ const vi: Record<MessageKey, string> = {
 
   'tab.today': 'Hôm nay',
   'tab.insights': 'Thống kê',
+  'tab.dashboard': 'Bảng điều khiển',
+  'tab.strategy': 'Chiến lược',
   'tab.add': 'Ghi',
   'tab.supplements': 'Bổ sung',
+  'tab.foodLog': 'Nhật ký thực phẩm',
   'tab.settings': 'Cài đặt',
 
   'auth.signIn': 'Đăng nhập',
@@ -1398,6 +1401,11 @@ const vi: Record<MessageKey, string> = {
   'news.dayStartSub': "Ăn vặt khuya được tính cho tối hôm trước",
   // 2026-11-17: accent colour, text size and motion, Today customisation, the Notifications page
   'look.title': "Giao diện & Hôm nay",
+  'look.interface': 'Kiểu giao diện',
+  'look.interfaceHint': 'Chuyển giữa điều hướng openNutrition cổ điển và bố cục Nhật ký thực phẩm mới.',
+  'look.foodLogStyle': 'Kiểu Nhật ký thực phẩm',
+  'look.foodLogStyleActive': 'Hôm nay · Nhật ký · Thống kê · Thực phẩm',
+  'look.classicStyleActive': 'Điều hướng openNutrition cổ điển',
   'look.accent': "Màu nhấn",
   'look.accentHint': "Nút, công tắc và thanh tiến độ dùng màu này. Màu của các chất dinh dưỡng và vòng tròn vẫn giữ nguyên.",
   'accent.lime': "Xanh chanh",
