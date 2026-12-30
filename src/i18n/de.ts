@@ -120,6 +120,8 @@ const de: Record<MessageKey, string> = {
   'settings.inviteUnnamed': 'Einladung',
   'settings.noLogin': 'Dieser Server läuft ohne Anmeldung. Wer ihn erreicht, sieht und ändert diese Daten. Lass ihn also im Heimnetz oder hinter dem VPN.',
   'settings.noLoginPassword': 'Später doch mit Anmeldung? Setz hier zuerst ein Passwort und schalte dann LOGIN_REQUIRED wieder ein. Du meldest dich als {email} an.',
+  'auth.oidcSignIn': 'Mit deinem Identitätsanbieter anmelden',
+  'auth.oidcFailed': 'Anmeldung fehlgeschlagen. Versuch es nochmal oder nutze dein Passwort.',
   'auth.passkeySignIn': 'Mit Passkey anmelden',
   'auth.passkeyHint': 'Gesicht, Fingerabdruck oder Bildschirmsperre. Kein Passwort zum Vergessen.',
   'auth.passkeySignUp': 'Konto mit Passkey erstellen',

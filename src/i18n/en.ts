@@ -119,6 +119,8 @@ const en = {
   'settings.inviteUnnamed': 'Invite',
   'settings.noLogin': 'This server runs without sign-in. Anyone who can reach it sees and changes this data, so keep it on your home network or VPN.',
   'settings.noLoginPassword': 'Want sign-in later? Set a password here first, then turn LOGIN_REQUIRED back on. You sign in as {email}.',
+  'auth.oidcSignIn': 'Sign in with your identity provider',
+  'auth.oidcFailed': 'Could not sign in. Try again or use your password.',
   'auth.passkeySignIn': 'Sign in with a passkey',
   'auth.passkeyHint': 'Face, fingerprint or screen lock. No password to forget.',
   'auth.passkeySignUp': 'Create account with a passkey',

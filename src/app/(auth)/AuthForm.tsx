@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useT } from '@/i18n/client'
 import { api, ApiError, useApi } from '@/lib/client/api'
 import { passkeyCancelled, passkeysSupported, signInWithPasskey, signUpWithPasskey } from '@/lib/client/passkey'
@@ -11,6 +11,7 @@ import Icon from '@/components/Icon'
 import { browserLocale } from '@/i18n/locales'
 import { openServerPicker, useHasPlugin } from '@/lib/client/native'
 import { IS_LOCAL } from '@/lib/client/local'
+import { returnPath } from '@/lib/returnPath'
 
 export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const locale = useSyncExternalStore(
@@ -25,6 +26,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  const retryTimer = useRef<number | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   // passkeys first, like openGym; the password form is the fallback (and the only way without WebAuthn)
   const canPasskey = useSyncExternalStore(
@@ -44,19 +46,68 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     () => '',
   )
   // what this server lets a stranger do: sign up freely, with an invite code, or not at all
-  const server = useApi<{ login: boolean; registration: 'open' | 'invite' | 'closed'; first: boolean }>('/api/v1/auth/config')
+  const server = useApi<{ login: boolean; registration: 'open' | 'invite' | 'closed'; first: boolean; oidc?: boolean }>('/api/v1/auth/config')
   const [invite, setInvite] = useState(() => params.get('invite') ?? '')
   const needsInvite = mode === 'register' && (server.data?.registration === 'invite' || (!server.data && !!invite))
   const closed = mode === 'register' && server.data?.registration === 'closed'
   const showPassword = withPassword || !canPasskey
 
-  const next = params.get('next')
-  const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/'
+  const target = returnPath(params.get('next'))
+  const oidcFailed = mode === 'login' && params.get('oidc') === 'failed' && (server.data?.oidc || server.error)
+
+  function clearError() {
+    setError(null)
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('oidc') === 'failed') {
+      url.searchParams.delete('oidc')
+      window.history.replaceState(null, '', url.href)
+    }
+  }
+
+  useEffect(() => {
+    // Returning from the provider can restore the form with its pending state.
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) {
+        window.clearTimeout(retryTimer.current)
+        setBusy(false)
+      }
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => {
+      window.clearTimeout(retryTimer.current)
+      window.removeEventListener('pageshow', onPageShow)
+    }
+  }, [])
+
+  async function signInWithProvider() {
+    setBusy(true)
+    clearError()
+    try {
+      // The binding may have expired while the login page was open.
+      await api('/api/v1/auth/config')
+      // The API redirects to an external provider, so use a full navigation.
+      const start = new URL('/api/v1/auth/oidc/start', window.location.origin)
+      start.searchParams.set('next', target)
+      // The navigation promise rejects if the browser stops this load.
+      if (window.navigation) await window.navigation.navigate(start.href).finished
+      else {
+        // Older browsers give no signal when the user stops a navigation.
+        // Guard against double clicks, then allow a retry if the page is still here.
+        window.location.assign(start.href)
+        retryTimer.current = window.setTimeout(() => setBusy(false), 3000)
+      }
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setError(t(err instanceof ApiError && err.offline ? 'common.offline' : 'auth.oidcFailed'))
+      }
+      setBusy(false)
+    }
+  }
 
   async function submitCode(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
-    setError(null)
+    clearError()
     try {
       await api('/api/v1/auth/device-code/redeem', { body: { code } })
       router.replace(target)
@@ -71,7 +122,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
-    setError(null)
+    clearError()
     try {
       if (mode === 'login') await api('/api/v1/auth/login', { body: { email, password } })
       else {
@@ -100,7 +151,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   async function passkey(e?: React.FormEvent) {
     e?.preventDefault()
     setBusy(true)
-    setError(null)
+    clearError()
     try {
       if (mode === 'login') await signInWithPasskey()
       else await signUpWithPasskey(email, name, locale, needsInvite ? invite : undefined)
@@ -139,6 +190,11 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
           <p className="text-center small muted mt-2">{t('auth.passkeyHint')}</p>
         </>
       )}
+      {mode === 'login' && server.data?.oidc && !inApp && !IS_LOCAL && (
+        <button type="button" className="btn tinted mt-4" disabled={busy} onClick={signInWithProvider}>
+          {t('auth.oidcSignIn')}
+        </button>
+      )}
       <form onSubmit={showPassword ? submit : passkey} noValidate className={mode === 'login' && canPasskey ? 'mt-6' : undefined}>
         {closed && (
           <div className="banner bad" role="alert">
@@ -166,10 +222,10 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
             )}
           </Field>
         )}
-        {error && (
+        {(error || oidcFailed) && (
           <div className="banner bad" role="alert">
             <Icon name="warning" />
-            <span>{error}</span>
+            <span>{error ?? t('auth.oidcFailed')}</span>
           </div>
         )}
         {showPassword ? (
@@ -188,7 +244,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
         )}
         {canPasskey && (
           <p className="text-center small mt-4">
-            <button type="button" className="text-acc-ink hit" onClick={() => { setWithPassword(!withPassword); setError(null) }}>
+            <button type="button" className="text-acc-ink hit" onClick={() => { setWithPassword(!withPassword); clearError() }}>
               {withPassword ? t('auth.usePasskey') : mode === 'login' ? t('auth.usePasswordLogin') : t('auth.usePassword')}
             </button>
           </p>
@@ -204,7 +260,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
           </form>
         ) : (
           <p className="text-center small mt-3">
-            <button type="button" className="text-acc-ink hit" onClick={() => { setWithCode(true); setError(null) }}>{t('auth.withCode')}</button>
+            <button type="button" className="text-acc-ink hit" onClick={() => { setWithCode(true); clearError() }}>{t('auth.withCode')}</button>
           </p>
         )
       )}

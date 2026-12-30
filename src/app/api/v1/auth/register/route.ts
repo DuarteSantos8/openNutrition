@@ -2,14 +2,14 @@ import { getDb } from '@/db'
 import { register, registerSchema } from '@/modules/account/service'
 import { body, clientIp, json, limit, route } from '@/server/http'
 import { LIMITS } from '@/server/ratelimit'
-import { createSession, publicUser, sessionCookie, setupCookie } from '@/server/session'
+import { createBrowserSession } from '@/server/oidc'
+import { publicUser, sessionCookie, setupCookie } from '@/server/session'
 
 export const POST = route(async (req) => {
   limit('register', clientIp(req), LIMITS.register)
   const input = await body(req, registerSchema)
   const db = await getDb()
-  const user = await register(db, input)
-  const s = await createSession(db, user.id, req.headers.get('user-agent'))
+  const { user, ...s } = await createBrowserSession(db, req, tx => register(tx, input))
   return json({ user: publicUser(user) }, {
     status: 201,
     headers: [

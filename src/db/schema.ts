@@ -162,8 +162,9 @@ export const sessions = pgTable(
     createdAt: createdAt(),
     lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
     userAgent: text('user_agent'),
+    oidcBinding: text('oidc_binding'),
   },
-  (t) => [index('sessions_user_idx').on(t.userId)],
+  (t) => [index('sessions_user_idx').on(t.userId), index('sessions_oidc_binding_idx').on(t.oidcBinding).where(sql`${t.oidcBinding} is not null`)],
 )
 
 /** Personal access tokens for the versioned integration API (e.g. a future openGym link). */

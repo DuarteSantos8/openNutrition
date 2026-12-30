@@ -3,6 +3,7 @@
 // With LOGIN_REQUIRED=false there is no sign-in: nobody is sent to /login, and the sign-in screens
 // lead back to the app.
 import { NextResponse, type NextRequest } from 'next/server'
+import { SESSION_COOKIE, oidcSessionCookies } from '@/lib/sessionCookies'
 
 const PUBLIC = ['/login', '/register', '/privacy', '/about', '/offline', '/share']
 const AUTH_SCREENS = ['/login', '/register']
@@ -25,9 +26,11 @@ export function proxy(req: NextRequest) {
     return NextResponse.next()
   }
   if (PUBLIC.some((p) => pathname === p || pathname.startsWith(p + '/'))) return NextResponse.next()
-  if (req.cookies.has('on_session')) {
-    // a brand new account goes to the setup survey before any app screen renders
-    if (req.cookies.get('on_setup')?.value === '1' && pathname !== '/welcome') {
+  const conventional = req.cookies.has(SESSION_COOKIE)
+  const oidc = oidcSessionCookies(req).length > 0
+  if (conventional || oidc) {
+    // OnboardGate checks the resolved account when OIDC cookies are present.
+    if (conventional && !oidc && req.cookies.get('on_setup')?.value === '1' && pathname !== '/welcome') {
       const url = req.nextUrl.clone()
       url.pathname = '/welcome'
       url.search = ''

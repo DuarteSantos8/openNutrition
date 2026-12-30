@@ -121,6 +121,8 @@ const vi: Record<MessageKey, string> = {
   'settings.inviteUnnamed': 'Lời mời',
   'settings.noLogin': 'Máy chủ này chạy không cần đăng nhập. Ai truy cập được cũng có thể xem và thay đổi dữ liệu này, vì vậy hãy chỉ dùng nó trong mạng gia đình hoặc qua VPN.',
   'settings.noLoginPassword': 'Muốn bật đăng nhập sau này? Hãy đặt mật khẩu ở đây trước, rồi bật lại LOGIN_REQUIRED. Bạn sẽ đăng nhập bằng {email}.',
+  'auth.oidcSignIn': 'Đăng nhập qua nhà cung cấp danh tính',
+  'auth.oidcFailed': 'Không thể đăng nhập. Hãy thử lại hoặc dùng mật khẩu.',
   'auth.passkeySignIn': 'Đăng nhập bằng passkey',
   'auth.passkeyHint': 'Khuôn mặt, vân tay hoặc khóa màn hình. Không có mật khẩu nào để quên.',
   'auth.passkeySignUp': 'Tạo tài khoản bằng passkey',

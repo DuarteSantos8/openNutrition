@@ -120,6 +120,8 @@ const fr: Record<MessageKey, string> = {
   'settings.inviteUnnamed': 'Invitation',
   'settings.noLogin': 'Ce serveur tourne sans connexion. Toute personne qui y accède voit et modifie ces données, alors garde-le sur ton réseau local ou derrière ton VPN.',
   'settings.noLoginPassword': "Envie d'une connexion plus tard ? Définis d'abord un mot de passe ici, puis réactive LOGIN_REQUIRED. Tu te connectes avec {email}.",
+  'auth.oidcSignIn': 'Se connecter avec un fournisseur d’identité',
+  'auth.oidcFailed': 'Connexion impossible. Réessaie ou utilise ton mot de passe.',
   'auth.passkeySignIn': 'Se connecter avec une clé d’accès',
   'auth.passkeyHint': "Visage, empreinte ou verrouillage d'écran. Aucun mot de passe à oublier.",
   'auth.passkeySignUp': 'Créer un compte avec une clé d’accès',

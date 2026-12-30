@@ -10,6 +10,7 @@ Everything is in [`.env.example`](.env.example) with a comment per line. The one
 | `DATABASE_URL` | `pglite:./data/pglite` | `postgres://…` in production; `pglite:` runs Postgres in-process for dev and tests |
 | `POSTGRES_PASSWORD` | (required with Compose) | Database password Compose uses |
 | `APP_URL` | `http://localhost:3000` | Public URL; `https://` makes cookies `Secure`; passkeys are bound to it |
+| `OIDC_ORIGIN` | `APP_URL` | HTTPS origin for browser SSO. Use a root HTTPS URL for whichever setting supplies the origin. See [OIDC setup](oidc.md). |
 | `RP_ID` | host of `APP_URL` | Passkey domain. Set the shared parent domain (e.g. `example.org`) on openNutrition and openGym to use the same passkeys on both |
 | `PRIVACY_OPERATOR`, `PRIVACY_CONTACT`, `PRIVACY_BACKUP_RETENTION` | empty | Your name, contact and backup retention on the privacy page |
 | `REGISTRATION_OPEN` | `true` | New accounts allowed (the first one always is). `false` = only with an invite code from the admin |
