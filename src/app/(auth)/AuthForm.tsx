@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useT } from '@/i18n/client'
 import { api, ApiError, useApi } from '@/lib/client/api'
 import { passkeyCancelled, passkeysSupported, signInWithPasskey, signUpWithPasskey } from '@/lib/client/passkey'
@@ -26,6 +26,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  const retryTimer = useRef<number | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   // passkeys first, like openGym; the password form is the fallback (and the only way without WebAuthn)
   const canPasskey = useSyncExternalStore(
@@ -66,10 +67,16 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   useEffect(() => {
     // Returning from the provider can restore the form with its pending state.
     function onPageShow(event: PageTransitionEvent) {
-      if (event.persisted) setBusy(false)
+      if (event.persisted) {
+        window.clearTimeout(retryTimer.current)
+        setBusy(false)
+      }
     }
     window.addEventListener('pageshow', onPageShow)
-    return () => window.removeEventListener('pageshow', onPageShow)
+    return () => {
+      window.clearTimeout(retryTimer.current)
+      window.removeEventListener('pageshow', onPageShow)
+    }
   }, [])
 
   async function signInWithProvider() {
@@ -83,13 +90,16 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
       start.searchParams.set('next', target)
       // The navigation promise rejects if the browser stops this load.
       if (window.navigation) await window.navigation.navigate(start.href).finished
-      else window.location.assign(start.href)
+      else {
+        // Older browsers give no signal when the user stops a navigation.
+        // Guard against double clicks, then allow a retry if the page is still here.
+        window.location.assign(start.href)
+        retryTimer.current = window.setTimeout(() => setBusy(false), 3000)
+      }
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
         setError(t(err instanceof ApiError && err.offline ? 'common.offline' : 'auth.oidcFailed'))
       }
-    } finally {
-      // location.assign has no promise to reject if the user stops the load.
       setBusy(false)
     }
   }

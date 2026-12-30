@@ -33,10 +33,12 @@ for (const fallback of [false, true]) {
     await expect(page.getByRole('alert').getByText(failed)).toBeVisible()
     const provider = page.getByRole('button', { name: 'Sign in with your identity provider' })
     const start = page.waitForRequest(request => new URL(request.url()).pathname === '/api/v1/auth/oidc/start')
+    const browser = await context.newCDPSession(page)
     await provider.click({ noWaitAfter: true })
     await start
-    const browser = await context.newCDPSession(page)
     await browser.send('Page.stopLoading')
+    // Without a cancellation signal the initial click stays guarded briefly.
+    if (fallback) await expect(provider).toBeDisabled()
     await expect(provider).toBeEnabled()
     await expect(page.getByRole('alert').getByText(failed)).toHaveCount(0)
     await page.route('**/api/v1/auth/oidc/start?**', route => route.fulfill({ contentType: 'text/html', body: '<h1>Identity provider</h1>' }))
