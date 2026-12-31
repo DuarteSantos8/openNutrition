@@ -68,6 +68,7 @@ function stems(s: string): string[] {
   return s
     .toLowerCase()
     .replace(/đ/g, 'd')
+    .replace(/ı/g, 'i')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .split(/[^a-z]+/)
@@ -92,6 +93,7 @@ const plainWords = (s: string) =>
   s
     .toLowerCase()
     .replace(/đ/g, 'd')
+    .replace(/ı/g, 'i')
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .split(/[^a-z]+/)

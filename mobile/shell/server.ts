@@ -75,7 +75,7 @@ export function isOpenNutritionManifest(body: unknown): boolean {
   return !!b && [b.name, b.short_name].some((v) => typeof v === 'string' && /opennutrition/i.test(v))
 }
 
-export const LOCALES = ['en', 'de', 'fr', 'it', 'es', 'pt', 'vi', 'zh-Hans', 'zh-Hant'] as const
+export const LOCALES = ['en', 'de', 'fr', 'it', 'es', 'pt', 'tr', 'vi', 'zh-Hans', 'zh-Hant'] as const
 export type Locale = (typeof LOCALES)[number]
 
 /** The first of the phone's languages the picker speaks, English otherwise. */
@@ -305,6 +305,40 @@ const PACKS: Record<Locale, Pack> = {
     found: '{host} é um servidor openNutrition.',
     localNote: 'O teu diário fica neste telefone, sem servidor.',
     otherLabel: 'Outro servidor',
+  },
+  tr: {
+    title: 'Sunucuna bağlan',
+    lead: 'openNutrition günlüğünü kendi sunucunda tutar. Giriş yapmak için sunucu adresini gir.',
+    label: 'Sunucu adresi',
+    placeholder: 'beslenme.example.org',
+    connect: 'Bağlan',
+    checking: 'Kontrol ediliyor…',
+    opening: '{host} açılıyor…',
+    'err.empty': 'openNutrition sunucunun adresini gir.',
+    'err.invalid': 'Bu bir web adresine benzemiyor.',
+    'err.insecure': 'İnternet üzerindeki sunucular için https:// kullan. http:// yalnız ev ağında çalışır.',
+    'err.credentials': 'Adrese kullanıcı adı ve parola yazma, bir sonraki ekranda giriş yapacaksın.',
+    'err.unreachable': '{host} yanıt vermiyor. Adresi ve telefonun ona erişebildiğini (VPN, Wi-Fi) kontrol et.',
+    'err.down': '{host} bir openNutrition sunucusu, ama veritabanı yanıt vermiyor. Bir dakika sonra tekrar dene.',
+    'err.other': '{host} yanıt verdi, ama bir openNutrition sunucusu değil.',
+    offlineTitle: 'Sunucun yanıt vermiyor',
+    offlineLead: 'openNutrition, {host} adresine bağlanamadı. Ağını veya VPN bağlantını kontrol edip tekrar dene.',
+    retry: 'Tekrar dene',
+    change: 'Başka sunucu kullan',
+    or: 'veya',
+    local: 'Yalnız bu telefonda kullan',
+    localHint: 'Sunucu ve hesap gerekmez. Her şey bu telefonda kalır ve çevrimdışı çalışır. Diğer cihazlar göremez. Fotoğraf analizi için kendi AI anahtarın gerekir.',
+    localOpening: 'Telefonun hazırlanıyor…',
+    selfHost: 'Henüz sunucun yok mu? openNutrition özgür yazılımdır, Docker ile kendin kurabilirsin.',
+    selfHostLink: 'Nasıl kurulur',
+    current: 'Mevcut sunucu',
+    currentLocal: 'Yalnız bu telefonda',
+    continueTo: '{host} adresine devam et',
+    continueLocal: 'Bu telefonda devam et',
+    'st.ok': 'openNutrition yanıt veriyor.',
+    found: '{host} bir openNutrition sunucusu.',
+    localNote: 'Günlüğün sunucu olmadan bu telefonda kalır.',
+    otherLabel: 'Başka sunucu',
   },
   vi: {
     title: 'Kết nối máy chủ của bạn',

@@ -54,10 +54,10 @@ export function mealShare(slot: { id: string; name: string }, slots: { id: strin
     // a Chinese name counts only as a whole: 晚餐 is dinner, 晚餐後點心 (a snack after dinner) is not
     const zh = ZH_MEALS[s.name.trim()]
     if (zh) return zh
-    const w = `${s.id} ${s.name}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-    if (/breakfast|fruhstuck|zmorge|petit|dejeuner du matin|colazione|desayuno|pequeno|bua sang/.test(w)) return 'breakfast'
-    if (/lunch|mittag|zmittag|dejeuner|pranzo|almuerzo|comida|almoco|bua trua/.test(w)) return 'lunch'
-    if (/dinner|supper|abend|znacht|diner|cena|jantar|bua toi/.test(w)) return 'dinner'
+    const w = `${s.id} ${s.name}`.toLowerCase().replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    if (/breakfast|fruhstuck|zmorge|petit|dejeuner du matin|colazione|desayuno|pequeno|kahvalti|bua sang/.test(w)) return 'breakfast'
+    if (/lunch|mittag|zmittag|dejeuner|pranzo|almuerzo|comida|almoco|ogle|bua trua/.test(w)) return 'lunch'
+    if (/dinner|supper|abend|znacht|diner|cena|jantar|aksam|bua toi/.test(w)) return 'dinner'
     return 'other'
   }
   const MAIN: Record<string, number> = { breakfast: 0.25, lunch: 0.3, dinner: 0.3 }
