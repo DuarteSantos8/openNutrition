@@ -37,6 +37,7 @@ describe('describe your meal', () => {
     expect(splitMeal('zwei Eier mit Toast\n1,5 dl Milch')).toEqual(['zwei Eier', 'Toast', '1,5 dl Milch'])
     expect(splitMeal('2 œufs et une banane')).toEqual(['2 œufs', 'une banane'])
     expect(splitMeal('200 g de arroz con pollo y una manzana')).toEqual(['200 g de arroz', 'pollo', 'una manzana'])
+    expect(splitMeal('2 yumurta ve 1 muz ile 200 g yoğurt')).toEqual(['2 yumurta', '1 muz', '200 g yoğurt'])
     expect(splitMeal('2 quả trứng và 1 quả chuối')).toEqual(['2 quả trứng', '1 quả chuối'])
     // "com" splits Portuguese ("with") but is unaccented "cơm" (rice) in Vietnamese
     expect(splitMeal('frango com arroz', 'pt')).toEqual(['frango', 'arroz'])

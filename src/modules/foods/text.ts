@@ -13,8 +13,9 @@ export function searchKey(...parts: (string | null | undefined)[]): string {
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/ß/g, 'ss')
-    // đ has no accent to strip under NFD, so it would be dropped as punctuation ("đậu" -> " au")
+    // đ and Turkish dotless ı have no accent to strip under NFD, so they would be dropped as punctuation
     .replace(/đ/g, 'd')
+    .replace(/ı/g, 'i')
     // CJK names carry no separators, so dropping Han left the key empty and gave every Chinese name
     // the same (useless) key. Keep all of Han, including the astral extensions, not only the BMP.
     .replace(DROP, ' ')

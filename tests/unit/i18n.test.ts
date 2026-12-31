@@ -5,13 +5,14 @@ import fr from '@/i18n/fr'
 import it_ from '@/i18n/it'
 import es from '@/i18n/es'
 import pt from '@/i18n/pt'
+import tr from '@/i18n/tr'
 import vi from '@/i18n/vi'
 import zh from '@/i18n/zh'
 import zhHant from '@/i18n/zh-Hant'
 import { translator } from '@/i18n'
 import { intlLocale, localName, pickLocale } from '@/i18n/locales'
 
-const PACKS = { de, fr, it: it_, es, pt, vi, 'zh-Hans': zh, 'zh-Hant': zhHant }
+const PACKS = { de, fr, it: it_, es, pt, tr, vi, 'zh-Hans': zh, 'zh-Hant': zhHant }
 
 describe('translations', () => {
   for (const [lang, pack] of Object.entries(PACKS)) {
@@ -40,6 +41,7 @@ describe('translations', () => {
   it('picks the first browser language we speak, with Swiss formats for the Swiss languages', () => {
     expect(pickLocale(['it-CH', 'de-CH'])).toBe('it')
     expect(pickLocale('pt-BR,pt;q=0.9,en;q=0.8')).toBe('pt')
+    expect(pickLocale('tr-TR,tr;q=0.9,en;q=0.8')).toBe('tr')
     expect(pickLocale('vi-VN,vi;q=0.9,en;q=0.8')).toBe('vi')
     expect(pickLocale('zh-CN,zh;q=0.9,en;q=0.8')).toBe('zh-Hans')
     expect(pickLocale(['zh-Hans-CN'])).toBe('zh-Hans')
@@ -58,6 +60,7 @@ describe('translations', () => {
     expect(localName({ 'zh-TW': '雞胸肉' }, 'zh-Hant')).toBe('雞胸肉')
     expect(localName({ 'zh-Hant': '雞胸肉(生)', 'zh-TW': '雞胸肉' }, 'zh-Hant')).toBe('雞胸肉(生)')
     expect(localName({ 'zh-TW': '雞胸肉' }, 'zh-Hans')).toBeUndefined()
+    expect(intlLocale('tr')).toBe('tr-TR')
     expect(intlLocale('fr')).toBe('fr-CH')
     expect(intlLocale('xx')).toBe('en-GB')
   })

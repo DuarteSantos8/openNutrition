@@ -18,6 +18,7 @@ const loaders: Record<Locale, () => Promise<{ default: Dict }>> = {
   it: () => import('./it'),
   es: () => import('./es'),
   pt: () => import('./pt'),
+  tr: () => import('./tr'),
   vi: () => import('./vi'),
   'zh-Hans': () => import('./zh'),
   'zh-Hant': () => import('./zh-Hant'),

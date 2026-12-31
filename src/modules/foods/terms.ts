@@ -90,6 +90,22 @@ const ROMANCE: Record<string, string[]> = {
   framboesas: ['raspberries'], mirtilos: ['blueberries'], cerejas: ['cherries'], uvas: ['grapes'], pessego: ['peach'], amendoas: ['almonds'], amendoins: ['peanuts'], azeite: ['oil olive'], oleo: ['oil'],
   acucar: ['sugar'], mel: ['honey'], compota: ['jam'], bolo: ['cake'], bolachas: ['cookies'], agua_: ['water'], cha: ['tea'], sumo: ['juice'], cozido: ['cooked', 'boiled'], cru_: ['raw'], grelhado: ['grilled'],
 }
+// Turkish food words -> English (used for Turkish searches only so no word collides with other languages).
+const TR: Record<string, string[]> = {
+  tavuk: ['chicken'], gogus: ['breast'], gogsu: ['breast'], but: ['thigh', 'leg'], hindi: ['turkey'], dana: ['beef'], kuzu: ['lamb'], kiyma: ['ground beef', 'ground meat'], et: ['meat'],
+  balik: ['fish'], somon: ['salmon'], ton: ['tuna'], karides: ['shrimp'], yumurta: ['egg'],
+  sut: ['milk'], yogurt: ['yogurt'], ayran: ['yogurt drink'], peynir: ['cheese'], kasar: ['cheese'], lor: ['cottage cheese', 'ricotta'], tereyagi: ['butter'], krema: ['cream'],
+  ekmek: ['bread'], makarna: ['pasta'], pirinc: ['rice'], pilav: ['rice cooked'], bulgur: ['bulgur'], yulaf: ['oats'], un: ['flour'], patates: ['potato'],
+  mercimek: ['lentils'], fasulye: ['beans'], nohut: ['chickpeas'], bezelye: ['peas'],
+  sebze: ['vegetables'], marul: ['lettuce'], domates: ['tomato'], salatalik: ['cucumber'], havuc: ['carrot'], sogan: ['onion'], sarimsak: ['garlic'], ispanak: ['spinach'],
+  brokoli: ['broccoli'], karnabahar: ['cauliflower'], biber: ['pepper'], patlican: ['eggplant'], kabak: ['zucchini'], mantar: ['mushrooms'], lahana: ['cabbage'],
+  elma: ['apple'], muz: ['banana'], portakal: ['orange'], mandalina: ['mandarin', 'tangerine'], limon: ['lemon'], uzum: ['grapes'], cilek: ['strawberries'],
+  yabanmersini: ['blueberries'], kiraz: ['cherries'], seftali: ['peach'], armut: ['pear'], karpuz: ['watermelon'], kavun: ['melon'], incir: ['figs'], hurma: ['dates'], avokado: ['avocado'],
+  badem: ['almonds'], ceviz: ['walnuts'], findik: ['hazelnuts'], fistik: ['peanuts', 'pistachio'], kaju: ['cashew'], zeytinyagi: ['oil olive'], yag: ['oil'],
+  bal: ['honey'], seker: ['sugar'], tuz: ['salt'], recel: ['jam'], cikolata: ['chocolate'], su: ['water'], cay: ['tea'], kahve: ['coffee'],
+  pismis: ['cooked'], haslanmis: ['boiled'], izgara: ['grilled'], cig: ['raw'], tam: ['whole wheat', 'whole grain'],
+}
+
 // Vietnamese food words -> English. Search keys drop the tone marks and fold đ to d, so many syllables collide
 // ("ca" is cá fish and cà eggplant, "bo" is bò beef and bơ butter/avocado, "dua" is dứa, dừa and dưa);
 // only syllables that stay unambiguous without their marks are listed. Used for Vietnamese searches only,
@@ -212,8 +228,9 @@ export function vietnameseTokens(tokens: string[]): string[] {
   return tokens.filter((t, i) => !(t === 'thit' && VI_MEATS.has(tokens[i + 1] ?? '')))
 }
 
-/** The English alternatives for one search word, or none. `locale` 'vi' adds the Vietnamese words, a Chinese locale the Chinese ones. */
+/** The English alternatives for one search word, or none. `locale` 'tr'/'vi' adds Turkish/Vietnamese words, a Chinese locale the Chinese ones. */
 export function englishFor(token: string, locale?: string): string[] {
+  if (locale === 'tr' && TR[token]) return TR[token]
   if (locale === 'vi' && VI[token]) return VI[token]
   // a Chinese run is looked up whole: "鸡胸肉" finds 鸡胸肉, then 鸡胸
   if (locale && /^zh(-|$)/i.test(locale) && HAN.test(token)) return chineseFor(token)

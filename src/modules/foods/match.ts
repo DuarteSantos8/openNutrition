@@ -9,8 +9,8 @@ import { foodDto, searchFoods, type Food, type SearchInput } from './service'
 import { englishFor } from './terms'
 
 // On a plate these are cooked; "150 g rice" in a described meal is never 150 g of dry rice.
-const EATEN_COOKED = /\b(rice|reis|pasta|spaghetti|noodles?|nudeln|teigwaren|quinoa|couscous|bulgur|lentils?|linsen|beans|bohnen|potato(es)?|kartoffeln?|barley|millet)\b/i
-const SAYS_RAW = /\b(raw|dry|dried|uncooked|roh|trocken|ungekocht)\b/i
+const EATEN_COOKED = /\b(rice|reis|pirinc|pilav|pasta|makarna|spaghetti|noodles?|nudeln|teigwaren|quinoa|couscous|bulgur|lentils?|linsen|mercimek|beans|bohnen|fasulye|nohut|potato(es)?|kartoffeln?|patates|barley|millet)\b/i
+const SAYS_RAW = /\b(raw|dry|dried|uncooked|roh|trocken|ungekocht|cig|kuru)\b/i
 
 /** `plate`: the line describes food as eaten (describe your meal), not a recipe ingredient. */
 export async function matchLine(db: Db, userId: string, line: string, opts: { plate?: boolean; locale?: string } = {}) {
@@ -59,12 +59,12 @@ function reliable(hit: Food, query: string): boolean {
 
 /** "2 eggs, a banana and 200 g skyr" -> ["2 eggs", "a banana", "200 g skyr"] (and the same words in the other app languages). */
 // "com" is Portuguese for "with" but also unaccented Vietnamese "cơm" (rice), so Vietnamese gets its own list
-const SEPARATOR = /\n|;|,(?!\d)|\s+(?:and|und|with|mit|plus|et|avec|e|con|y|com|và|với|\+|&)\s+/i
+const SEPARATOR = /\n|;|,(?!\d)|\s+(?:and|und|with|mit|plus|et|avec|e|con|y|com|ve|ile|và|với|\+|&)\s+/i
 const SEPARATOR_VI = /\n|;|,(?!\d)|\s+(?:and|with|plus|và|với|\+|&)\s+/i
 // Chinese puts no spaces around a word, so the fullwidth marks carry the break. 和 / 与 / 跟 are
 // conjunctions too, but 和牛 (wagyu), 和面 (dough) and 和风 (Japanese style) keep theirs; splitMeal
 // protects those words before splitting and restores them. One character is a whole food ("鱼", "蛋").
-const SEPARATOR_ZH = /\n|;|；|,(?!\d)|，|、|。|以及|还有|還有|外加|[和与與跟]|\s+(?:and|und|with|mit|plus|et|avec|e|con|y|com|và|với|\+|&)\s+/i
+const SEPARATOR_ZH = /\n|;|；|,(?!\d)|，|、|。|以及|还有|還有|外加|[和与與跟]|\s+(?:and|und|with|mit|plus|et|avec|e|con|y|com|ve|ile|và|với|\+|&)\s+/i
 // "鸡蛋和牛奶" is two foods, not 和牛 + 奶: only protect 和牛 when 奶 does not follow.
 // The same in Traditional characters: 和麵 (dough) and 和風.
 const ZH_KEEP = /和牛(?!奶)|和面(?!包|粉|团|条|筋|饼|食|糊|酱)|和麵(?!包|粉|團|條|筋|餅|食|糊|醬)|和[风風]/g
