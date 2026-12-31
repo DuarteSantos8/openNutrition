@@ -10,7 +10,9 @@ import { englishFor } from './terms'
 
 // On a plate these are cooked; "150 g rice" in a described meal is never 150 g of dry rice.
 const EATEN_COOKED = /\b(rice|reis|pirinc|pilav|pasta|makarna|spaghetti|noodles?|nudeln|teigwaren|quinoa|couscous|bulgur|lentils?|linsen|mercimek|beans|bohnen|fasulye|nohut|potato(es)?|kartoffeln?|patates|barley|millet)\b/i
-const SAYS_RAW = /\b(raw|dry|dried|uncooked|roh|trocken|ungekocht|cig|kuru)\b/i
+// "kuru fasulye" is a cooked Turkish bean dish, not raw/dried beans
+const SAYS_RAW = /\b(raw|dry|dried|uncooked|roh|trocken|ungekocht|cig|kuru(?!\s+fasulye))\b/i
+const foldAscii = (s: string) => s.toLowerCase().replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 
 /** `plate`: the line describes food as eaten (describe your meal), not a recipe ingredient. */
 export async function matchLine(db: Db, userId: string, line: string, opts: { plate?: boolean; locale?: string } = {}) {
@@ -18,7 +20,7 @@ export async function matchLine(db: Db, userId: string, line: string, opts: { pl
   // one Chinese character is a whole word (蛋, 饭, 茶); one Latin letter is not. The ranges are the
   // ones searchKey keeps, so a character it would fold away cannot trigger a one-character search.
   const find = async (q: string) => (q.length >= 2 || /[々㐀-䶿一-鿿豈-﫿]/.test(q) ? (await searchFoods(db, userId, { q, page: 1, pageSize: 1, complete: false } as SearchInput, opts.locale)).items[0] : undefined)
-  const cookedFirst = opts.plate && EATEN_COOKED.test(p.food) && !SAYS_RAW.test(line)
+  const cookedFirst = opts.plate && EATEN_COOKED.test(foldAscii(p.food)) && !SAYS_RAW.test(foldAscii(line))
   const found = (cookedFirst ? await find(`${p.food} cooked`) : undefined) ?? (await find(p.food))
   const hit = found && reliable(found, p.food) ? found : undefined
   let amount: number | null = null
@@ -58,8 +60,10 @@ function reliable(hit: Food, query: string): boolean {
 }
 
 /** "2 eggs, a banana and 200 g skyr" -> ["2 eggs", "a banana", "200 g skyr"] (and the same words in the other app languages). */
-// "com" is Portuguese for "with" but also unaccented Vietnamese "cơm" (rice), so Vietnamese gets its own list
+// "com" is Portuguese for "with" but also unaccented Vietnamese "cơm" (rice); "et" is French "and"
+// but Turkish for "meat" ("et sote"), so Vietnamese and Turkish each get their own list
 const SEPARATOR = /\n|;|,(?!\d)|\s+(?:and|und|with|mit|plus|et|avec|e|con|y|com|ve|ile|và|với|\+|&)\s+/i
+const SEPARATOR_TR = /\n|;|,(?!\d)|\s+(?:and|with|plus|ve|ile|\+|&)\s+/i
 const SEPARATOR_VI = /\n|;|,(?!\d)|\s+(?:and|with|plus|và|với|\+|&)\s+/i
 // Chinese puts no spaces around a word, so the fullwidth marks carry the break. 和 / 与 / 跟 are
 // conjunctions too, but 和牛 (wagyu), 和面 (dough) and 和风 (Japanese style) keep theirs; splitMeal
@@ -80,7 +84,7 @@ export function splitMeal(text: string, locale?: string): string[] {
       .slice(0, 20)
   }
   return text
-    .split(locale === 'vi' ? SEPARATOR_VI : SEPARATOR)
+    .split(locale === 'vi' ? SEPARATOR_VI : locale === 'tr' ? SEPARATOR_TR : SEPARATOR)
     .map((s) => s.trim())
     .filter((s) => s.length >= 2)
     .slice(0, 20)

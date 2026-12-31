@@ -93,6 +93,7 @@ const plainWords = (s: string) =>
   s
     .toLowerCase()
     .replace(/đ/g, 'd')
+    .replace(/ı/g, 'i')
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .split(/[^a-z]+/)
