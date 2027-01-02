@@ -5,13 +5,13 @@ import { LocalBoot } from './LocalBoot'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { loadLocale, translator, type T } from '@/i18n'
-import { useLocaleReady } from '@/i18n/client'
+import { useDeviceLocale, useLocaleReady, useT } from '@/i18n/client'
 import { api, ApiError, invalidate } from '@/lib/client/api'
 import { onOutbox, setOutboxUser } from '@/lib/client/outbox'
 import { toast } from './ui'
 import { makeFormat, setDayStart, type Fmt } from '@/lib/client/format'
 import type { User } from '@/lib/client/types'
-import { browserLocale } from '@/i18n/locales'
+import { LAST_LOCALE_KEY } from '@/i18n/locales'
 import { applyAccent } from '@/lib/accent'
 import { hideBoot } from '@/lib/client/boot'
 
@@ -26,7 +26,7 @@ const Ctx = createContext<AppCtx | null>(null)
 
 // the language of the last session starts loading with the page, next to /me, so a German phone
 // does not wait for the account before it fetches German
-const LAST_LOCALE = 'on-locale'
+const LAST_LOCALE = LAST_LOCALE_KEY
 if (typeof window !== 'undefined') {
   try {
     const last = localStorage.getItem(LAST_LOCALE)
@@ -119,19 +119,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [value, failed])
 
   if (!value) {
-    if (failed) {
-      const t = translator(browserLocale())
-      return (
-        <div className="app">
-          <div className="empty" style={{ marginTop: '30vh' }}>
-            <b>{failed.offline ? t('common.offlineShort') : t('common.error')}</b>
-            <button className="btn tinted sm" style={{ marginTop: 12 }} onClick={() => void load()}>
-              {t('common.retry')}
-            </button>
-          </div>
-        </div>
-      )
-    }
+    if (failed) return <LoadFailed offline={!!failed.offline} retry={() => void load()} />
     return (
       <div className="app" aria-busy="true" data-boot-wait>
         <div className="skeleton" style={{ height: 40, width: '50%', margin: '24px 0' }} />
@@ -148,4 +136,19 @@ export function useApp(): AppCtx {
   const c = useContext(Ctx)
   if (!c) throw new Error('useApp outside AppProvider')
   return c
+}
+
+/** Why the app could not load. No account yet: the language last used here, loaded only when this shows. */
+function LoadFailed({ offline, retry }: { offline: boolean; retry: () => void }) {
+  const t = useT(useDeviceLocale())
+  return (
+    <div className="app">
+      <div className="empty" style={{ marginTop: '30vh' }}>
+        <b>{offline ? t('common.offlineShort') : t('common.error')}</b>
+        <button className="btn tinted sm" style={{ marginTop: 12 }} onClick={retry}>
+          {t('common.retry')}
+        </button>
+      </div>
+    </div>
+  )
 }

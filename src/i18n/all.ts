@@ -6,6 +6,7 @@ import fr from './fr'
 import it from './it'
 import es from './es'
 import pt from './pt'
+import ptBR from './pt-BR'
 import vi from './vi'
 import zh from './zh'
 import zhHant from './zh-Hant'
@@ -16,6 +17,7 @@ registerLocale('fr', fr)
 registerLocale('it', it)
 registerLocale('es', es)
 registerLocale('pt', pt)
+registerLocale('pt-BR', ptBR)
 registerLocale('vi', vi)
 registerLocale('zh-Hans', zh)
 registerLocale('zh-Hant', zhHant)

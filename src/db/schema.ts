@@ -39,6 +39,12 @@ const updatedAt = () => ts('updated_at').notNull().defaultNow()
 
 export interface UserSettings {
   mealSlots: { id: string; name: string }[]
+  /**
+   * Per meal slot, the language the server wrote its default name in (server-only, never from the
+   * client). A slot is missing once the user named it. It outlives a release that does not know it, as
+   * settings are merged on every save, so default names still follow a language change after a rollback.
+   */
+  mealNameDefaults?: Record<string, string>
   /** How long meal photos sent for AI analysis are kept: 0 = deleted right after analysis. */
   photoRetentionDays: number
   /** The user has read which provider receives their meal photos. */

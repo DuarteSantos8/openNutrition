@@ -48,6 +48,42 @@ describe('sign-in is on unless the operator turns it off', () => {
   })
 })
 
+describe('LOGIN_REQUIRED=false: the local account speaks the language that opened it', () => {
+  let h: Awaited<ReturnType<typeof freshDb>>
+  beforeAll(async () => {
+    h = await freshDb()
+  })
+  afterAll(() => h.close())
+
+  it('is made in the first browser\'s language, and later requests or choices are left alone', async () => {
+    off()
+    const first = await call(me, 'GET', '/api/v1/me', { headers: { 'accept-language': 'pt-BR,pt;q=0.9,en;q=0.8' } })
+    expect(first.json.user.locale).toBe('pt-BR')
+    expect(first.json.user.settings.mealSlots.map((m: { name: string }) => m.name)).toEqual(['Café da manhã', 'Almoço', 'Jantar', 'Lanches'])
+    // another device's language does not move the account it finds
+    resetLocalUser()
+    const other = await call(me, 'GET', '/api/v1/me', { headers: { 'accept-language': 'de-CH' } })
+    expect(other.json.user.locale).toBe('pt-BR')
+    // and a language the user picks stays picked
+    await call(patchMe, 'PATCH', '/api/v1/me', { body: { locale: 'en' } })
+    resetLocalUser()
+    expect((await call(me, 'GET', '/api/v1/me', { headers: { 'accept-language': 'pt-BR' } })).json.user.locale).toBe('en')
+  })
+})
+
+describe('LOGIN_REQUIRED=false: no Accept-Language', () => {
+  let h: Awaited<ReturnType<typeof freshDb>>
+  beforeAll(async () => {
+    h = await freshDb()
+  })
+  afterAll(() => h.close())
+
+  it('falls back to English', async () => {
+    off()
+    expect((await call(me, 'GET', '/api/v1/me')).json.user.locale).toBe('en')
+  })
+})
+
 describe('LOGIN_REQUIRED=false on a fresh server', () => {
   let h: Awaited<ReturnType<typeof freshDb>>
   beforeAll(async () => {

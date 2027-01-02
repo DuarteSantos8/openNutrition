@@ -17,3 +17,12 @@ export interface LocalResponse {
 
 export type FromWorker = { type: 'response'; res: LocalResponse } | { type: 'boot'; step: string } | { type: 'boot-error'; message: string }
 export type ToWorker = { type: 'request'; req: LocalRequest } | { type: 'abort'; id: number }
+
+/**
+ * A page-made Request carries no Accept-Language (the browser adds it only on the network), so the
+ * worker fills it from the phone's languages: the local account is made in the phone's language.
+ */
+export function withLanguages(headers: Headers, languages: readonly string[] | undefined): Headers {
+  if (!headers.has('accept-language') && languages?.length) headers.set('accept-language', languages.join(','))
+  return headers
+}

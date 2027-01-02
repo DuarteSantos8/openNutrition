@@ -1,6 +1,6 @@
 // Translations. English is always in the bundle (it is also the fallback for a missing key); every
 // other language is its own chunk, fetched when someone uses it, so a phone does not download and
-// parse nine languages to show one (about 250 KB gzipped less on every start).
+// parse ten languages to show one (about 250 KB gzipped less on every start).
 // Server code that translates (push texts, the manifest, AI prompts) imports './all', which
 // registers every language up front. Client screens wait for theirs with useLocale (./client).
 import en, { type MessageKey } from './en'
@@ -18,6 +18,7 @@ const loaders: Record<Locale, () => Promise<{ default: Dict }>> = {
   it: () => import('./it'),
   es: () => import('./es'),
   pt: () => import('./pt'),
+  'pt-BR': () => import('./pt-BR'),
   vi: () => import('./vi'),
   'zh-Hans': () => import('./zh'),
   'zh-Hant': () => import('./zh-Hant'),

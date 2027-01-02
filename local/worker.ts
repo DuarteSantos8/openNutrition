@@ -3,7 +3,7 @@
 import './shims/globals'
 import { ROUTES } from './routes.gen'
 import { backup, bootTimes, getDb, onBootStep, restore } from './shims/db'
-import type { FromWorker, LocalRequest, LocalResponse, ToWorker } from './protocol'
+import { withLanguages, type FromWorker, type LocalRequest, type LocalResponse, type ToWorker } from './protocol'
 
 type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response> | Response
 type RouteModule = Partial<Record<'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS', Handler>>
@@ -66,7 +66,7 @@ async function handle(r: LocalRequest): Promise<Response> {
   if (!handler) return json(405, 'method_not_allowed', 'Method not allowed')
   const abort = new AbortController()
   running.set(r.id, abort)
-  const headers = new Headers(r.headers)
+  const headers = withLanguages(new Headers(r.headers), self.navigator?.languages)
   // same origin by construction: the page and this worker are one app
   headers.set('host', url.host)
   headers.delete('origin')

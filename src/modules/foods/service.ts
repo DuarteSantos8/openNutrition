@@ -15,6 +15,16 @@ import { ProviderError, type NormalizedFood } from '../sources/types'
 import { englishFor, vietnameseTokens } from './terms'
 import { dedupeKey, searchKey } from './text'
 
+/**
+ * A record's name in the app language, as localName() reads it: Traditional Chinese also takes a name
+ * stored under zh-TW, Brazilian Portuguese one stored under pt (food sources keep a single Portuguese name).
+ */
+const LOCAL_NAME_FALLBACK: Partial<Record<string, string>> = { 'zh-Hant': 'zh-TW', 'pt-BR': 'pt' }
+function localNameSql(locale: string) {
+  const fallback = LOCAL_NAME_FALLBACK[locale]
+  return fallback ? sql`coalesce(${foods.names} ->> ${locale}, ${foods.names} ->> ${fallback})` : sql`${foods.names} ->> ${locale}`
+}
+
 export type Food = typeof foods.$inferSelect
 
 // ------------------------------------------------------------------ storage --
@@ -270,7 +280,7 @@ export async function searchFoods(db: Db, userId: string, input: SearchInput, lo
       ...(unusual.length ? [sql`(case when ${foods.searchText} ~ ${'\\m(' + unusual.join('|') + ')(s|es|d|ed)?\\M'} then 1 else 0 end) asc`] : []),
       // what was typed beats its translation: "Haferflocken" lists the Swiss record before "Oats";
       // in French "pomme" is the name of an apple, not the start of "Pommes frites"
-      sql`(case when ${locale && locale !== 'en' ? sql`lower(${locale === 'zh-Hant' ? sql`coalesce(${foods.names} ->> 'zh-Hant', ${foods.names} ->> 'zh-TW')` : sql`${foods.names} ->> ${locale}`}) ~ ${'^' + reEscape(input.q.trim().toLowerCase()) + '(s|es)?\\s*(,|\\(|$)'}` : sql`false`} then 3 when ${startsWith(key)} then 2 when ${startsWith(en)} then 1 else 0 end) desc`,
+      sql`(case when ${locale && locale !== 'en' ? sql`lower(${localNameSql(locale)}) ~ ${'^' + reEscape(input.q.trim().toLowerCase()) + '(s|es)?\\s*(,|\\(|$)'}` : sql`false`} then 3 when ${startsWith(key)} then 2 when ${startsWith(en)} then 1 else 0 end) desc`,
       // "milk whole" should list milk before "yogurt, whole milk": the name starts with the first word
       sql`(case when ${startsWith(tokens[0])} or ${startsWith(first)} then 1 else 0 end) desc`,
       // the everyday form: "chicken" means a raw breast, "oats" rolled, "banana" ripe, not overripe

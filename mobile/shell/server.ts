@@ -75,7 +75,7 @@ export function isOpenNutritionManifest(body: unknown): boolean {
   return !!b && [b.name, b.short_name].some((v) => typeof v === 'string' && /opennutrition/i.test(v))
 }
 
-export const LOCALES = ['en', 'de', 'fr', 'it', 'es', 'pt', 'vi', 'zh-Hans', 'zh-Hant'] as const
+export const LOCALES = ['en', 'de', 'fr', 'it', 'es', 'pt', 'pt-BR', 'vi', 'zh-Hans', 'zh-Hant'] as const
 export type Locale = (typeof LOCALES)[number]
 
 /** The first of the phone's languages the picker speaks, English otherwise. */
@@ -90,6 +90,8 @@ export function pickLocale(languages: readonly string[]): Locale {
       if ((LOCALES as readonly string[]).includes('zh-Hans')) return 'zh-Hans'
       continue
     }
+    // Brazilian Portuguese by region; any other Portuguese is pt-PT
+    if ((tag === 'pt-br' || tag.startsWith('pt-br-')) && (LOCALES as readonly string[]).includes('pt-BR')) return 'pt-BR'
     const base = tag.split('-')[0] as Locale
     if ((LOCALES as readonly string[]).includes(base)) return base
   }
@@ -304,6 +306,40 @@ const PACKS: Record<Locale, Pack> = {
     'st.ok': 'O openNutrition está a responder.',
     found: '{host} é um servidor openNutrition.',
     localNote: 'O teu diário fica neste telefone, sem servidor.',
+    otherLabel: 'Outro servidor',
+  },
+  'pt-BR': {
+    title: 'Conecte seu servidor',
+    lead: 'O openNutrition guarda seu diário no seu próprio servidor. Digite o endereço dele para entrar.',
+    label: 'Endereço do servidor',
+    placeholder: 'comida.example.org',
+    connect: 'Conectar',
+    checking: 'Verificando…',
+    opening: 'Abrindo {host}…',
+    'err.empty': 'Digite o endereço do seu servidor openNutrition.',
+    'err.invalid': 'Isso não parece um endereço web.',
+    'err.insecure': 'Use https:// para um servidor na internet. http:// só funciona na sua rede de casa.',
+    'err.credentials': 'Deixe o nome e a senha fora do endereço; você entra na próxima tela.',
+    'err.unreachable': 'Sem resposta de {host}. Confira o endereço e se este celular consegue alcançá-lo (VPN, Wi-Fi).',
+    'err.down': '{host} é openNutrition, mas o banco de dados não está respondendo agora. Tente novamente em um minuto.',
+    'err.other': '{host} responde, mas não é um servidor openNutrition.',
+    offlineTitle: 'Seu servidor não está respondendo',
+    offlineLead: 'O openNutrition não conseguiu acessar {host}. Confira sua conexão ou VPN e tente novamente.',
+    retry: 'Tentar novamente',
+    change: 'Usar outro servidor',
+    or: 'ou',
+    local: 'Usar só neste celular',
+    localHint: 'Sem servidor e sem conta. Tudo fica neste celular e funciona sem internet. Outros dispositivos não veem esses dados. A análise de fotos das refeições então precisa da sua própria chave de IA.',
+    localOpening: 'Preparando seu celular…',
+    selfHost: 'Ainda não tem servidor? O openNutrition é software livre que você mesmo hospeda, com Docker.',
+    selfHostLink: 'Como configurar um',
+    current: 'Servidor atual',
+    currentLocal: 'Só neste celular',
+    continueTo: 'Continuar para {host}',
+    continueLocal: 'Continuar neste celular',
+    'st.ok': 'O openNutrition está respondendo.',
+    found: '{host} é um servidor openNutrition.',
+    localNote: 'Seu diário fica neste celular, sem precisar de servidor.',
     otherLabel: 'Outro servidor',
   },
   vi: {
