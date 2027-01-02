@@ -64,6 +64,13 @@ describe('translations', () => {
   it('uses no em dashes in UI copy', () => {
     for (const pack of [en, ...Object.values(PACKS)]) for (const [k, v] of Object.entries(pack)) expect(v.includes('—'), k).toBe(false)
   })
+  it('reads a very long q-value in linear time', () => {
+    // backtracking over these digits takes seconds, a linear match a few milliseconds
+    const header = `en;q=${'1'.repeat(50_000)}x, de;q=0.5`
+    const start = performance.now()
+    expect(pickLocale(header)).toBe('de')
+    expect(performance.now() - start).toBeLessThan(1000)
+  })
   it('picks the first browser language we speak, with Swiss formats for the Swiss languages', () => {
     expect(pickLocale(['it-CH', 'de-CH'])).toBe('it')
     // Brazil by region; every other Portuguese is Portugal's

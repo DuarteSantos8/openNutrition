@@ -130,13 +130,15 @@ function relabelSlots(settings: UserSettings, from: string, to: string): UserSet
 
 /**
  * After the user saved meal slots: each keeps a recorded default while its name is still a default.
+ * A name changed in this save was just typed, so only the account language's default counts for it.
  * Saved together with a new language, only that language's defaults count: a name the client kept
  * from the old language ("Breakfast" under German) was kept on purpose.
  */
 function recordSavedSlots(before: UserSettings, saved: UserSettings['mealSlots'], was: string, locale: string): Record<string, string> {
   const recorded: Record<string, string> = {}
   for (const s of saved) {
-    const l = locale === was ? defaultNameLocale(before, locale, s) : defaultName(locale, s.id) === s.name ? locale : undefined
+    const unchanged = locale === was && before.mealSlots.some((b) => b.id === s.id && b.name === s.name)
+    const l = unchanged ? defaultNameLocale(before, locale, s) : defaultName(locale, s.id) === s.name ? locale : undefined
     if (l) recorded[s.id] = l
   }
   return recorded

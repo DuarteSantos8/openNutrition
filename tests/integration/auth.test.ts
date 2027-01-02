@@ -192,6 +192,17 @@ describe('profile, targets, export and deletion', () => {
     expect(mealNames(await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'fr' } }))).toEqual(['Petit-déjeuner', 'Mittagessen', 'Dîner', 'En-cas'])
   })
 
+  it('keeps a new name typed over a stale record, though it is the recorded language\'s default', async () => {
+    resetRateLimits()
+    const u = await signUp('lang-stale-rename')
+    await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'pt-BR' } })
+    // an older release switched to English and renamed breakfast, leaving its record at pt-BR
+    await setLocaleLikeAnOldRelease(u.id, 'en', ['Shake', 'Almoço', 'Jantar', 'Lanches'])
+    const slots = [{ id: 'breakfast', name: 'Café da manhã' }, { id: 'lunch', name: 'Almoço' }, { id: 'dinner', name: 'Jantar' }, { id: 'snacks', name: 'Lanches' }]
+    await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { settings: { mealSlots: slots } } })
+    expect(mealNames(await call(patchMe, 'PATCH', '/api/v1/me', { cookie: u.cookie, body: { locale: 'de' } }))).toEqual(['Café da manhã', 'Mittagessen', 'Abendessen', 'Snacks'])
+  })
+
   it('leaves an account from before the record as it always was: only its own language\'s defaults follow', async () => {
     const legacy = async (who: string, locale: string, names: string[], to: string) => {
       resetRateLimits()

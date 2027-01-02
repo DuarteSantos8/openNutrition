@@ -52,7 +52,7 @@ function acceptedTags(header: string): string[] {
       const [tag, ...params] = part.split(';').map((x) => x.trim())
       // held to the range RFC 9110 allows, 0 to 1; an unreadable q is kept but after every readable one
       const raw = params.find((p) => /^q=/i.test(p))?.slice(2)
-      const q = raw === undefined ? 1 : /^\s*(\d+\.?\d*|\.\d+)\s*$/.test(raw) ? Number(raw) : NaN
+      const q = raw === undefined ? 1 : /^\s*(\d+(?:\.\d*)?|\.\d+)\s*$/.test(raw) ? Number(raw) : NaN
       const weight = Number.isFinite(q) ? Math.min(1, Math.max(0, q)) : 1e-9
       return { tag, weight, i }
     })
